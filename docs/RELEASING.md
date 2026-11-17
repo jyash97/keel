@@ -43,10 +43,14 @@ That's all. The workflow:
 1. picks the next version from the last release (`0.11.0` + minor = `0.12.0`),
 2. moves the `[Unreleased]` notes under `## [0.12.0] - <date>` and sets the version in `VERSION`,
 3. commits `Release 0.12.0` to `main` and tags `v0.12.0`,
-4. builds and tests on macOS, makes the universal `Keel-0.12.0.dmg`, and publishes the GitHub release with
+4. checks first whether that release already exists (the **Already released?** step in `release.yml`). If it does,
+   the run says "already released; nothing to do" and skips every later step. This happens when a
+   `RELEASE_TOKEN` is set: the tag then starts the Release workflow by itself, next to the direct call, and the
+   second run finds the release and stops instead of building again and failing,
+5. builds and tests on macOS, makes the universal `Keel-0.12.0.dmg`, and publishes the GitHub release with
    the notes, the SHA-256, and `Keel.dmg` (what the website's Download button fetches),
-5. updates `version.json`, so installed copies say "Keel 0.12.0 is out" within a day,
-6. and the website is built from the new `v0.12.0` tag and deployed (the *Website* workflow starts when *Prepare
+6. updates `version.json`, so installed copies say "Keel 0.12.0 is out" within a day,
+7. and the website is built from the new `v0.12.0` tag and deployed (the *Website* workflow starts when *Prepare
    release* finishes), so the site describes this version; its Download button already gets 0.12.0 by itself.
    Website changes merged to `main` go live with the next stable release (or by running *Website* by hand). A
    beta never changes the site.
@@ -108,5 +112,5 @@ Never delete a tag or reuse a version number: people may already have that build
 | `scripts/prepare-release.sh` | Picks the version, updates `VERSION` and the changelog, commits and tags |
 | `scripts/bump-version.sh` | Writes a version into `VERSION` and the code's fallback (used by the above) |
 | `.github/workflows/prepare-release.yml` | The one-click button; runs the script, then the release |
-| `.github/workflows/release.yml` | Builds, tests, publishes the release, updates `version.json` |
+| `.github/workflows/release.yml` | Skips when the release already exists, otherwise builds, tests, publishes the release, updates `version.json` |
 | `version.json` | What installed copies read to say a new version is out (stable releases only) |

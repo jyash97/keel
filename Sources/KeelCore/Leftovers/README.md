@@ -25,7 +25,7 @@ or AppKit.
 - **Quiet for a while** (idle in code): sessions and processes (dev servers, language servers, build daemons, MCP
   servers, scripts, headless Chrome, test runners) that did nothing for the idle threshold (30 min,
   1 h or 2 h in Settings) and hold at least 200 MB. One stop icon each, no "stop all".
-- One batched macOS notification for the second list (Settings > Notifications > "Processes sit idle", on by default).
+- One batched macOS notification for the second list (Settings > Alerts and prompts > "Something stays quiet for a while", on by default).
 
 **Why.** Agents leave things behind: a dev server after the terminal closed, an MCP server whose
 session ended, a headless Chrome from a test. They hold gigabytes and nobody remembers them.

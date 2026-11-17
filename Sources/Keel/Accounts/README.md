@@ -44,7 +44,7 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | --- | --- |
 | `AppModel+Accounts.swift` | The shared part: small lookups (`accounts`, `activeAccount`, `account(for:)`, `claudeProfile(for:)`) and start-up (migration, writing the active-account files, `launchctl`). Its header comment lists the files below. |
 | `AppModel+AccountSwitching.swift` | Switching: writing the active-account files and `launchctl` on `accountQueue`, putting the old files back if that fails, the `account-switch` toast, the Dock setting, "Open terminal as ...", the dropdown. |
-| `AppModel+AddAccount.swift` | The Add account card, creating the folders after the confirm, and the "Name your current setup" card. |
+| `AppModel+AddAccount.swift` | The Add account card, creating the folders after the confirm, and the naming step of "Found on this Mac > Add". |
 | `AppModel+ShellHook.swift` | The shell hook: Connect / Disconnect after a confirm card, and the line to copy. |
 | `AppModel+AccountDetails.swift` | Rename, recolour, re-pair Codex, remove, Connect / Disconnect of the Claude hooks per account, the editor restart, and the refresh of emails and Codex logins. |
 | `AccountRows.swift` | The display models (props): pill, dropdown row, settings row, hook, found profile, next steps, editor card. Plain values. |
@@ -52,8 +52,8 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | `AccountPill.swift` | The header pill. |
 | `AccountDropdown.swift` | The list under the pill: rows, the terminal icon, "Manage accounts...". |
 | `EditorRestartCard.swift` | "VS Code and Cursor keep their account until restarted" with Restart buttons. |
-| `SetupNaming.swift` | The wording and card choice for "Name your current setup", shared by the Now and Accounts view models. |
-| `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save / Later. |
+| `SetupNaming.swift` | The wording and card choice for the "Name this account" card (Accounts builds it for "Found on this Mac > Add"; the Now view model can still ask for it, but no view draws it). |
+| `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save and Later or Cancel. |
 | `AddAccountCard.swift` | The Add account card: one sentence and one checkbox; the steps, "How switching works", the individual copy rows, the global skills line and what is never copied sit under Details. |
 | `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning, "Next: sign in", found setups, Add account, the one terminals switch). |
 | `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name, status; opened in place it holds the rename field, colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. |
@@ -93,18 +93,16 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   · Add" that opens to list them, **Add account** (a name field and Add), and one switch, **New terminals use the selected account**
   (the shell hook; its confirm card is one sentence with the file under Details). **Settings > Advanced** keeps
   the rest: the shell hook's state in words and the exact line with Copy line, "Apps opened from the Dock
-  follow the switch", "Open terminal in", the `CLAUDE_CONFIG_DIR` footnote and each account's Codex folder
+  use the selected account too", "Open terminal in", the `CLAUDE_CONFIG_DIR` footnote and each account's Codex folder
   (Change opens the list of `~/.codex*` folders and any `CODEX_HOME` seen on a process).
-- **Name your current setup.** A card at the top of the Now tab (at most one) for the first account whose
-  name Keel chose ("Default", or the folder-derived label): default account first, then the list order. It
-  is one sentence ("Pick a name so you can tell your accounts apart. Nothing else changes."), chips (Work,
-  Personal, your organisation from the sign-in email's domain, the current name), a field prefilled with
-  the organisation, **Save** (off while the field is empty) and **Later** (hides every naming card until
-  the next launch; kept in memory only; the title says "Name this setup" for an account that is not the
-  current one). Saving goes through the normal rename and says `Saved. This setup is now "Work".` The
-  account row in Settings shows the same card. "Found on this Mac" > Add opens the card first, with that
-  folder's automatic label prefilled; Save adds the account with the chosen name, Cancel adds nothing. Only
-  the label changes: the id and folders never change, nothing is created, moved or touched, and the email is shown but never saved.
+- **Naming a setup you add.** When you press **Add** on a folder under "Found on this Mac" in Settings > Accounts, a card
+  opens first and asks for a name. It is one sentence ("Pick a name so you can tell your accounts apart. Nothing else
+  changes."), chips (Work, Personal, your organisation from the sign-in email's domain, the current name), a field
+  prefilled with the organisation, **Save** (off while the field is empty) and a way to cancel. Save adds the account
+  with that name; cancel adds nothing. The card is not drawn on the Now tab any more: an account that already
+  exists is renamed in its open row in Settings. `NowViewModel.nameCard` still asks `SetupNaming` for the next
+  unnamed account, but no view draws it. Only the label changes: the id and folders never change, nothing is created,
+  moved or touched, and the email is shown but never saved.
 - **Add account card.** Title `Add "Personal"?`, one sentence about what is made, and ONE checkbox,
   "Copy my commands and instructions from Work" (ticked to start with; it ticks and unticks the commands and instructions rows
   together and shows a dash when they differ; the settings row is never part of it and starts off, because settings.json can hold keys and hooks). Everything else is folded under **Details**: the numbered
@@ -155,7 +153,7 @@ Every status is a word as well as a colour.
 - `.claude.json` is big and Claude Code rewrites it often while it works. A changed file whose login
   was read less than a minute ago is not read again (a timed refresh); a refresh that follows a
   user action (add, re-pair, opening Settings) always reads.
-- "Disconnect" under Terminals and editors shows a card that names each file: which ones lose Keel's
+- Switching off "New terminals use the selected account" shows a card that names each file: which ones lose Keel's
   block, and which Keel created and will delete. "Open terminal as" in a shell Keel does not support
   (`/bin/sh` and others) says so instead of typing bash syntax. The limits row for Codex follows the
   Codex that is running (named "Codex · <account>" when that is not the active account's); the badge

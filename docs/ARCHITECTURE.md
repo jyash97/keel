@@ -27,7 +27,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | Folder | What it does | Screen |
 | --- | --- | --- |
 | [`Core`](../Sources/KeelCore/Core/README.md) | `Config` and `ConfigStore`, `Paths`, `Shell` (every git and other command), `Libproc`, `Fmt`, `BuildConfig`, `SelfUsage`, the process models. | everywhere |
-| [`Sessions`](../Sources/KeelCore/Sessions/README.md) | Session status (Working, Idle, Needs you), the Claude Code scripts, hook and status parsers, `settings.json` editor, branch, terminal location. | Now, Jump |
+| [`Sessions`](../Sources/KeelCore/Sessions/README.md) | Session status (Working, Idle, Needs you), the Claude Code scripts, hook and status parsers, `settings.json` editor, branch, terminal location, stuck-subagent files and rules. | Now, Jump |
 | [`Codex`](../Sources/KeelCore/Codex/README.md) | Codex status from its rollout log, thread matching, the background service index, command trees. | Now, Memory |
 | [`Usage`](../Sources/KeelCore/Usage/README.md) | Claude profile discovery, Codex limits, silent reset detection, the menu bar glyph choice. | Now, menu bar |
 | [`Memory`](../Sources/KeelCore/Memory/README.md) | Memory sampling, the process scan and report, leak detection, stopping processes. | Memory |
@@ -210,7 +210,9 @@ Example: "show disk free space on the Now tab".
 | **Needs you** / Working / Idle (a session row) | `SessionStatus.needsYou`, `.working`, `.idle` |
 | **Jump** | `AppModel.jumpToSession(pid:)`, `TerminalLocator` |
 | **Usage limits reset early** (switch) and the Now note "Reset early" | silent reset detection: `ResetDetector`, `Config.notifyLimitReset` |
-| **Memory alert** / **Fast-growth alert** (Settings > Alerts) | `Config.warnLevel` (`WarnLevel.off / critical / elevated`), `PressureAlertRules`, leak rules |
+| **Memory alert** (Settings > Alerts and prompts), **Fast-growth alert** (Settings > Advanced > Thresholds) | `Config.warnLevel` (`WarnLevel.off / critical / elevated`), `PressureAlertRules`, leak rules |
+| **A subagent may be stuck** (a session row, a notification), **Tell me when a subagent may be stuck** (Settings > Alerts and prompts), **Counts as stuck after** (Settings > Advanced > Thresholds) | stuck subagents: `SubagentRules`, `SubagentEpisodes`, `SubagentText`, `SubagentHookEditor`, `keel-subagent.sh`, `Config.notifyStuck` / `stuckAfterMinutes`, `AppModel+Subagents` |
+| **Send test** (Settings > Alerts and prompts) | `Notifier.sendTest`, `NotificationTestResult`, `NotificationStatus` |
 | **Settings deep links** ("Open … in Settings" buttons) | `SettingsSection`, `AppModel.openSettings(section:)`, `AppModel.scrollTarget`, `PanelUIState.advancedExpanded` |
 | Account | `Account`: a Claude folder plus a Codex folder. A Claude folder alone is a profile (`ClaudeProfile`). |
 | Intent / tick / rules / service | see [Roles](#roles-inside-a-feature-folder) and [The tick in short](#the-tick-in-short) |
@@ -220,4 +222,4 @@ Example: "show disk free space on the Now tab".
 - `AppModel` is large: about 210 stored properties, 27 `extension AppModel` blocks and 11 serial queues, in a file of about 900 lines. The thread rules (main thread, `workQueue`, other queues) are kept by convention, not by the compiler.
 - Planned path: (1) a `TickEngine` that owns the `workQueue` state (the `work...` properties, caches and clocks); (2) then `@MainActor` on `AppModel` and the view models; (3) per-feature controllers with a lifecycle protocol (`init`, `start`, `tick`, `panelDidOpen`, `panelDidClose`, `shutdown`), starting with Accounts and lid-closed mode.
 - Shared helpers to add: `UserFileEditor` (backup, atomic write, keep the mode, skip when unchanged; the three editors of the person's files, `ClaudeIntegration`, `CodexHooksFile` and `ShellHookInstaller`, each repeat it), `JSONFileStore` and `DefaultsValue` (the small stores such as `ConfigStore`, `LockfileStore`, `LibraryCacheStore`, `WorkspaceCacheStore` and the `UserDefaults` stores each write their own load and save), and a `PollGate` throttle (the "at most every N seconds" checks are written by hand in many places).
-- The app target's tests (`Tests/KeelTests`: `LibraryContentBuilderTests`, `GlobalSkillsContentBuilderTests`, `AppPureHelpersTests`) cover pure builders only; view models that read `AppModel` are checked by hand ([MANUAL_TESTS](MANUAL_TESTS.md)).
+- The app target's tests (`Tests/KeelTests`: `LibraryContentBuilderTests`, `GlobalSkillsContentBuilderTests`, `AppPureHelpersTests`, `NowAccountTests`, `NotificationTargetTests`, `NotificationDeliveryTests`) cover pure builders and the notification rules only; view models that read `AppModel` are checked by hand ([MANUAL_TESTS](MANUAL_TESTS.md)).

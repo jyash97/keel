@@ -22,7 +22,7 @@ Written for a senior React/TypeScript developer who is new to Swift.
 - *A notification* "Codex limits were reset early" (or "Codex (Work) ...", "Claude ...") with one line
   per window: "Weekly: 72% → 0%. It was due Thu 09:00. Still 72% at 13:05, 0% by 16:40." Clicking it opens
   the panel on the Now tab.
-- *Settings > Notifications*: "Usage limits reset early" (on) and, only while that is on, "Scheduled resets
+- *Settings > Advanced > Usage limit resets*: "Usage limits reset early" (on) and, only while that is on, "Scheduled resets
   too" (off). The last five resets, with a Clear button, are under **Settings > Advanced > Usage limit resets >
   Recent resets**.
 

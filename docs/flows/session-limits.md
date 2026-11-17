@@ -3,7 +3,7 @@
 On screen: Settings > Pause agents, and each account card on the Now tab (pause level, budget, Paused and Resume). In code: session limits, the guard.
 
 ```
- turn on  Settings > Limits switch -> AppModel.requestSessionLimits(on: true)
+ turn on  Settings > Pause agents > Near a limit -> AppModel.requestSessionLimits(on: true)
           (or, from the Now tab, the first pause level / budget chosen while it is off:
            AppModel.setPauseAt / setChatBudget -> requestSessionLimits(on: true, applying:), the same card;
            once accepted only the chosen trigger is on)

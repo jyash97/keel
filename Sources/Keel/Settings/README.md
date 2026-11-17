@@ -24,11 +24,13 @@ Advanced):
 3. **Alerts and prompts** (scroll id `settings:notifications`): first what macOS says about Keel's notifications
    (`NotificationStatus`: "Notifications are on", "Notifications are on without banners" and "Notifications are off
    for Keel" with **Open System Settings**, "Notifications: not asked yet" with **Allow**, or "Notifications are
-   unavailable" without an app bundle; the row is left out until the first read answers), then **Send a test
-   notification** with its result under it (`NotificationTestResult`: "Sent. If you didn't see it, check Focus or
-   Notification settings.", off, unavailable, or macOS's error), then "An agent finishes" (off by default),
-   "Something stays quiet for a while" (on by default), "Answer permission prompts in Keel" and the
-   **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
+   unavailable" without an app bundle; the row is left out until the first read answers). While notifications are
+   on, that row carries the **Send test** button and the result of the last test under it
+   (`NotificationTestResult`: "Sent. If you didn't see it, check Focus or Notification settings.", off,
+   unavailable, or macOS's error). While the row asks for a fix (**Open System Settings**, **Allow**) or the status
+   is not known yet, the test is its own row, **Send a test notification** (`statusRowOffersTest`). Then come
+   "An agent finishes" (off by default), "Something stays quiet for a while" (on by default), "Tell me when a
+   subagent may be stuck" (on by default), "Answer permission prompts in Keel" and the **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
    you when an agent needs you (no switch). The two reset notices are in Advanced.
 4. **Pause agents** (scroll id `settings:limits`; the Memory tab's "Turn on" opens it): two rows.
    **Near a limit** is **Off / At 90% / Custom**. The mode is derived from the saved values
@@ -51,11 +53,14 @@ Advanced):
 6. **Appearance**: *Theme* (Match system, Light, Dark; the panel header has no theme control) and *Menu bar shows* (AI limits or Memory).
 7. **Advanced** (one closed row; open or closed is kept in `PanelUIState`): *Usage limit resets* (the
    "Usage limits reset early" switch, "Scheduled resets too" while it is on, and the "Recent resets" list
-   with Clear), the Accounts extras (Dock follow, "Open terminal in", the shell line and each account's Codex
-   folder), *Fast-growth alert* (1 to 8 GB in about 11 minutes, `LeakDetector.windowMinutes`, default 2),
-   *Offer to stop after quiet for* (30 min, 1 hour, 2 hours), *Check for updates*, *Usage stats* (when the
-   build has a key) and *Show the introduction again*. (Scan folders, "Counts as old after" and the removal
-   mode are on the Cleanup tab.)
+   with Clear), the Accounts extras (*Terminals and apps*: "Apps opened from the Dock use the selected account
+   too", "Open terminal in" and the shell line; *Codex folder per account*), **Thresholds** (the section that was
+   once called Memory: *Fast-growth alert*, 1 to 8 GB in about 11 minutes, `LeakDetector.windowMinutes`, default 2;
+   *Offer to stop after quiet for*, 30 min, 1 hour or 2 hours; *Counts as stuck after*, 5, 10, 20 or 30 min),
+   *Updates* (the "Check for updates" switch), *Usage stats* (when the build has a key) and a "Show the
+   introduction again" row with a **Play introduction** button. (Scan folders, "Counts as old after" and the removal
+   mode are on the Cleanup tab: "Folders and age" under the results, and "Delete for good | Move to Trash" in the
+   bar at the bottom.)
 8. **Support Keel** (only when the build has its links), then the version and **Quit Keel**.
 
 **Why.** Decisions:
@@ -70,20 +75,21 @@ Advanced):
 - *Connect edits a file outside Keel, so it asks first.* (It is the "Show limits and status" switch on an account row.) The view builds a confirm card; the real
   edit (`ClaudeIntegration.connect`) runs on the action queue, errors land in `settingsError`, a toast
   says "Showing limits and status for Work. Limits appear after Claude's next reply.", and `markProfilesDirty`
-  makes the next tick re-read profiles. Disconnect restores the old settings.
+  makes the next tick re-read profiles. Disconnect removes only Keel's own hooks and puts the original status line back; it does not restore the backup file.
 - *System status is asked once, not per redraw.* `refreshSystemStatus` reads the login item state and
   the notification status at launch, when the panel opens and after the switch is used;
   `refreshNotificationStatus` also runs when Settings appears (`SettingsView.onAppear` ->
   `settingsAppeared`), when Keel becomes the active app (AppDelegate) and after a permission answer. The
-  platform layer keeps the last answer (`PlatformActions.lastNotificationStatus`); a change that does not flip
-  `notificationsDenied` redraws through `objectWillChange`. Settings only shows the stored values.
+  platform layer keeps the last answer (`PlatformActions.lastNotificationStatus`), and a change redraws through
+  `objectWillChange`. Settings only shows the stored values.
 
 **How.**
 
 ```
 SettingsView (pure rendering) --taps--> SettingsViewModel --intents--> AppModel+Settings
-   values: folderRows, staleDays..., choices (ChoiceModel lists), captions, errorText, versionText
-   steppers: stepStaleDays(+1/-1), stepLeakThreshold(+1/-1), stepBatteryFloor(+1/-1 = 5 %)
+   values: choices (ChoiceModel lists), captions, errorText, versionText
+   steppers: stepLeakThreshold(+1/-1), stepBatteryFloor(+1/-1 = 5 %)
+   (the scan folders and "Counts as old after" belong to WorkspaceViewModel, on the Cleanup tab)
 AppModel+Settings: setX(...) -> updateConfig { clamp and assign }  ->  config (@Published) + save
                    addScanFolder (folder picker through the platform) / removeScanFolder
                    connectProfile / disconnectProfile (actionQueue) / setLoginItem (actionQueue, platform; see AppModel+LoginItem)
@@ -97,10 +103,10 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 
 | File | What it is |
 | --- | --- |
-| `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders, thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `notificationStatus`, `refreshNotificationStatus`, `performNotificationStatusAction` (Open System Settings / Allow), `sendTestNotification`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
+| `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders and the worktree age and removal mode (used by the Cleanup tab), thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `notificationStatus`, `refreshNotificationStatus`, `performNotificationStatusAction` (Open System Settings / Allow), `sendTestNotification`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
 | `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification status row and test (`notificationStatusTitle`, `notificationStatusCaption`, `notificationStatusActionTitle`, `notificationStatusAction`, `settingsAppeared`, `testNotificationCaption`, `sendTestNotification`; the test result lives in the view model while the panel is open), the notification and login captions (`alwaysNotifiesNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
 | `SettingRows.swift` | The two row layouts: `SettingRow` (title and caption left, a small control right) and `SettingBlock` (a wide control under the title). Used by `SettingsView` and the Accounts, Analytics and Updates sections. |
-| `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`foldersSection`, `memorySection`, `AccountsAdvancedSection`, `UpdateCheckSection`, `resetsSection`, `AnalyticsSettingsSection`, `introSection`), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
+| `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`resetsSection`, `AccountsAdvancedSection`, `memorySection` (drawn as **Thresholds**), `UpdateCheckSection`, `AnalyticsSettingsSection`, `introSection`), `testButton` (the **Send test** button), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
 | Open at login | It shows what the system says (`loginItemOn` = `LoginItemStatus.isOn`), the launch agent line, an "Allow Keel in System Settings > Login Items" row with a button, and, when Keel runs translocated or outside Applications, a note with Show in Finder and Open Applications buttons. |
 | Advanced and version | The Advanced fold has "Show the introduction again" (`SettingsViewModel.showIntroduction()` -> `AppModel.restartOnboarding()`); `versionText` reads "Keel (dev build)" outside a bundle (`AppModel.isDevBuild`), else "Keel " and `AppModel.appVersion`. |
 
@@ -152,16 +158,17 @@ swift test --filter ClaudeSettingsEditorTests
 
 ## Answer permission prompts in Keel
 
-In **Alerts and prompts**, after "Something stays quiet for a while": a switch (title and caption from `AskText`), disabled while
+In **Alerts and prompts**, after "Tell me when a subagent may be stuck": a switch (title and caption from `AskText`), disabled while
 the hook files are being edited (`askBusy`). On opens the confirm card (`AppModel.requestAnswerPrompts`); off removes Keel's entry.
 While it is on: a hint with **Turn on** when no agent can be reached yet (no Connected Claude Code profile and no Codex
 folder), the one-time Codex `/hooks` hint once a Codex entry exists, and a Details line. See [flow](../../../docs/flows/ask.md).
 
 ## Tell me when a subagent may be stuck
 
-In Alerts and prompts, after "Something stays quiet for a while": a switch (`Config.notifyStuck`, default on) and a
-picker "Counts as stuck after" with 5, 10 (default), 20 and 30 min (`Config.stuckAfterMinutes`, snapped to a choice by
-`SubagentRules.nearestThreshold`, also when a hand-edited file says something else). `AppModel.setNotifyStuck` records
+Two rows in two places. In **Alerts and prompts**, after "Something stays quiet for a while": the switch
+(`Config.notifyStuck`, default on). In **Advanced > Thresholds**: the picker "Counts as stuck after" with 5, 10 (default),
+20 and 30 min (`Config.stuckAfterMinutes`, snapped to a choice by `SubagentRules.nearestThreshold`, also when a
+hand-edited file says something else). `AppModel.setNotifyStuck` records
 `feature_toggled [notify_stuck]` when the value changes; `setStuckAfterMinutes` records nothing. Off stops the
-notification only: the Now-tab line and the menu bar colour stay. The two rows sit in one `Group` so the `RowGroup`
+notification only: the Now-tab line and the menu bar colour stay. The switch sits in a `Group` so the `RowGroup`
 stays under ten children. The words are in `SubagentText` (`KeelCore/Sessions`).

@@ -698,9 +698,6 @@ final class NowViewModel: ObservableObject {
     /// none (or each was set aside with "Later" until the next launch).
     var nameCard: NameSetupCardModel? { naming.nowCard() }
 
-    func saveSetupName(_ id: String, name: String) { naming.save(accountId: id, name: name) }
-    func postponeSetupName(_ id: String) { naming.later(accountId: id) }
-
     // MARK: - Intents
 
     func dismissSleepNotice() {

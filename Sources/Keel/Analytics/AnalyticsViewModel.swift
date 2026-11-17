@@ -63,7 +63,5 @@ final class AnalyticsViewModel: ObservableObject {
 
     /// Shown on the last step only in a build with a key.
     var showsOnboardingSwitch: Bool { AnalyticsRules.showsOnboardingSwitch(hasAnalytics: app.hasAnalytics) }
-    var onboardingSwitchOn: Bool { app.onboardingStatsOptIn }
     var onboardingCaption: String { AnalyticsText.onboardingCaption }
-    func setOnboardingSwitch(_ on: Bool) { app.onboardingStatsOptIn = on }
 }

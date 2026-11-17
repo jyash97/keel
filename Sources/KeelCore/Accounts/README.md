@@ -46,13 +46,14 @@ and can take it out again, and the readers are small async data sources.
 
 | File | What it is |
 | --- | --- |
+| `AccountText.swift` | Pure text: the toasts, confirm cards, Settings cards and status lines of Accounts, so the wording lives in one place. |
 | `AccountModels.swift` | `Account` (with a tolerant decoder), `ClaudeIdentity`, `CodexLoginState`, terminal and editor types, `ShellKind`, `AccountProposal`, `AccountError`, `Config.activeAccount`. |
 | `AccountRules.swift` | Pure rules: clean names, slugs and ids, which account is active, the first-run migration, the Codex pairing, what Add account proposes, which account a session belongs to, the environment an account stands for, shared-login groups and their warning text. |
 | `ShellHookRules.swift` | Pure text work for the shell hook: the marked block, detect / insert / remove (an exact inverse pair that keeps every line ending as it was), quoting for sh and fish, which files a shell really reads (bash: the login file order), a line the user added by hand, the user's own `CLAUDE_CONFIG_DIR` / `CODEX_HOME` lines, `ZDOTDIR`. |
 | `ShellHookInstaller.swift` | The file handling around it: backup first, symlinks resolved, atomic writes, Connect and Disconnect, the state of the hook, whether the current shell follows, whether `ZDOTDIR` is set. |
 | `ActiveAccountWriter.swift` | The text of the two active-account files and the atomic 0600 write. |
 | `TerminalCommandRules.swift` | The one line typed into a new terminal for "Open terminal as ...", and which terminal app opens (Terminal or iTerm2). |
-| `LaunchctlEnv.swift` | The `launchctl setenv / unsetenv` calls for "Apps opened from the Dock follow the switch". |
+| `LaunchctlEnv.swift` | The `launchctl setenv / unsetenv` calls for "Apps opened from the Dock use the selected account too". |
 | `AccountIdentityReader.swift` | Reads `oauthAccount` (email, name, organisation) out of `.claude.json`, and nothing else in it. For the default account `~/.claude.json` decides when it exists; `~/.claude/.claude.json` is read only when `~/.claude.json` is missing. |
 | `CodexLoginStatus.swift` | Parses `codex login status` and runs it (3 s) with a fallback. The `codex` program is searched in the usual places (nvm versions newest first, compared as numbers); a test can pass its own `locate`. |
 | `AccountDiscovery.swift` | Migration from the Claude profiles found, the `~/.codex*` folders, and creating the two empty folders for Add account. |
@@ -97,10 +98,10 @@ and can take it out again, and the readers are small async data sources.
 - **Naming a setup Keel found.** Keel suggests a name for a setup it found ("Default" for `~/.claude`, `.claude-work`
   gives "Work") and asks first. `AccountRules.needsNaming(account:confirmed:)` is true when the account is not in
   `Config.confirmedAccountNames` and its label is still the automatic one for its folder; a label the user typed
-  counts as named already. The card shows for the default account first, then the list order, one at a time.
+  counts as named already. The card is drawn when you press Add on a folder under "Found on this Mac" in Settings > Accounts (the Now tab no longer draws it).
   `nameSuggestions(email:currentLabel:)` gives at most four chips, in order and without repeats (any letter case):
   Work, Personal, an organisation from the email domain (`orgName(fromEmail:)`: subdomains and the public suffix
-  are dropped, "me@acme.com" gives Acme, "a@mail.acme.co.uk" gives Acme; personal mail providers such
+  are dropped, "you@mail.acme.co.uk" gives Acme, "me@example.com" gives Example; personal mail providers such
   as gmail.com and icloud.com give none), and the current name unless it is "Default". Why: a silent name is a
   guess, and the user asked to be asked (2026-10-24). Privacy: only the label changes, through the normal rename
   (which rewrites the active-account files, so `KEEL_ACCOUNT` follows); the id never changes; no folder is
@@ -115,7 +116,7 @@ and can take it out again, and the readers are small async data sources.
 
 ## The shell hook
 
-Opt in, one time, in Settings > Accounts > "New terminals follow the switch".
+Opt in, one time, in Settings > Accounts > "New terminals use the selected account".
 
 | Shell | What Connect does |
 | --- | --- |
@@ -191,7 +192,7 @@ with the hook connected, goes back to the active account.
   Add account) and, only if you tick them, copies of commands, instructions and settings inside those
   new folders. Nothing else. (Global skills also makes links inside a new account's `skills/` folder, listed in
   the ledger; see the Library README.)
-- `launchctl setenv` only runs when "Apps opened from the Dock follow the switch" is on (off by
+- `launchctl setenv` only runs when "Apps opened from the Dock use the selected account too" is on (off by
   default); turning it off clears both variables. It is done with an argument list, not a shell.
 - No network.
 

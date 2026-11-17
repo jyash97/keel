@@ -18,7 +18,7 @@ second button for `node_modules` only ("Remove node_modules · 1.1 GB"), a colla
 have unsaved work" (the engine's protected group), and "N deleted folders are still listed by git" with a
 "Clear N entries" button. The plain wording lives in `WorkspaceText.swift` and `StaleRules.staleReason`;
 the stored `protectionReason` strings stay technical because the rules and the cache depend on them. Old worktrees are deleted for good
-(Settings can choose the Trash instead); `node_modules` and kept-safe worktrees go to the Trash.
+(the Cleanup tab's "Delete for good | Move to Trash" choice can pick the Trash instead); `node_modules` and kept-safe worktrees go to the Trash.
 
 **Why.** Agents and humans create a git worktree per task and forget them. Each can hold gigabytes.
 Decisions from `docs/DECISIONS.md` that live here:
@@ -27,7 +27,7 @@ Decisions from `docs/DECISIONS.md` that live here:
   "Permanent delete for old worktrees"): the folder is renamed to `.<name>.keel-deleting-<8 hex>` in its own
   parent (instant), git's record and the merged branch are handled, then `/bin/rm -rf --` runs on that hidden
   folder in the background (`DeletingFolders`, behind a path guard). `node_modules` and protected worktrees still
-  use `FileManager.trashItem`; the Trash is also the older choice in Settings. Branches only with `git branch -d`.
+  use `FileManager.trashItem`; the Trash is also the older choice, now "Move to Trash" on the Cleanup tab. Branches only with `git branch -d`.
 - *Git never runs repo-configured programs* (`core.fsmonitor=false`, `core.hooksPath=/dev/null`,
   `log.showSignature=false`, `submodule.recurse=false` from `Shell.safeGitConfig`; `status` always
   with `--ignore-submodules=all`); repos with repo-local filters are not inspected (`GitFilterRules`).

@@ -1,6 +1,6 @@
 # Flow: Pause agents when memory is tight (and the memory notification)
 
-On screen: Settings > Limits > "Pause agents when memory is tight" (Off / Very tight / Getting tight), the "Paused for memory" block
+On screen: Settings > Pause agents > "When memory is tight" (Off / Very tight / Getting tight), the "Paused for memory" block
 on the Now tab with **Resume now**, and the "Memory is getting tight / very tight" and "Agents paused" notifications.
 In code: `Config.pauseOnMemory`, `MemoryPauseRules`, the `memory` guard file, `PressureAlertRules`. The opt-in extra,
 **Also freeze running commands** (`Config.freezeCommandsOnMemory`, `FreezeRules`, `FreezeSchedule`, `ProcessFreezer`), is the last section.
@@ -35,7 +35,7 @@ Both are applied first in `apply`, before any other work of the tick (see [tick.
 ## The memory pause
 
 ```
- turn on  Settings > Limits > "Pause agents when memory is tight" (Very tight / Getting tight)
+ turn on  Settings > Pause agents > "When memory is tight" (Very tight / Getting tight)
             -> AppModel.requestMemoryPause: off -> a level shows the SAME confirm card as Session limits
                (guardInstallDetails: the script, each settings.json / hooks.json, backups, /hooks trust)
             -> turnOnMemoryPause: Config.pauseOnMemory = level, reconcileGuards(allowWait: true)
@@ -74,7 +74,7 @@ resumes by itself: a pause near a limit still waits for **Resume**.
 ## Also freeze running commands (opt-in)
 
 A hold stops an agent at its NEXT step; a build or test it already started keeps running and keeps using memory.
-Settings > Limits shows a second switch right under the choice (only while the choice is not Off): **Also freeze running
+Settings > Pause agents shows a second switch right under the choice (only while the choice is not Off): **Also freeze running
 commands**. Off by default (`Config.freezeCommandsOnMemory`).
 
 ```

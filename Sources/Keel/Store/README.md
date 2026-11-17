@@ -74,7 +74,7 @@ Other flows through this folder:
   panel. The recipe is in [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#add-a-notification).
 - **Config.** `updateConfig { ... }` changes the config on the main thread and hands a copy to the work
   queue, which saves it and flags the profiles dirty. `showToast(_:isError:)` shows a message for 5 seconds (12 for an error, which a click also dismisses) and has VoiceOver read it (`PlatformActions.announce`).
-- **Start-up detail.** If "Apps opened from the Dock follow the switch" is on, `init` removes
+- **Start-up detail.** If "Apps opened from the Dock use the selected account too" is on, `init` removes
   `CODEX_HOME` and `CLAUDE_CONFIG_DIR` from Keel's own environment, so a relaunch does not mistake a
   value left in launchd for the user's choice.
 

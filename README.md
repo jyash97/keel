@@ -15,28 +15,40 @@ Keel is free and open source under the [MIT license](LICENSE).
 
 ## Features
 
-- **Now** - usage limits for each Claude Code profile and for Codex, every agent session (needs you, working,
-  idle) with a **Jump** button to its terminal tab, and cleanup suggestions.
-- **Memory** - memory pressure, agents with their MCP servers, leak alerts, Docker containers, and
-  **leftovers**: dev servers, test workers and language servers that are idle *and* abandoned by the agent or
-  terminal that started them. Nothing is ever stopped without a confirm card.
-- **Cleanup** - finds git worktrees in your code folders and marks old ones. Removing an old worktree that
-  passed Keel's safety re-checks (nothing open in it, no unsaved changes, no unpushed commits) deletes its
-  folder for good, right away (you can choose the Trash in Settings > Advanced); `node_modules` and
-  worktrees with unsaved work always go to the Trash. Never `--force`, never `git branch -D`.
-- **Skills** - every skill, MCP server, plugin, command and instruction file across Claude Code, Codex, Gemini
-  CLI and Cursor, with a security check, an exportable lockfile, and a **Use everywhere** switch that shares a
-  skill with every agent and account as links.
-- **Accounts** - switch between Claude Code / Codex profiles; new terminals follow the switch.
+- **Now** - one card for each Claude Code account and for Codex. A card shows the 5-hour and weekly usage limits,
+  when they reset, and a small chart of your daily usage. Under it are the agent sessions (needs you, working,
+  idle) with a **Jump** button to the terminal tab. A session says when a subagent (a helper agent) may be stuck.
+  A line at the bottom, **Worth a look**, points to memory and cleanup wins.
+- **Needs you** - Keel tells you when an agent waits for a permission or asks a question, so you do not have to
+  watch the terminal. Settings > Alerts and prompts shows whether macOS lets Keel's notifications through and
+  has a **Send test** button.
+- **Memory** - memory pressure, agents with their MCP servers, leak alerts (a process that grows fast), Docker
+  containers, and **leftovers**: dev servers, test workers and language servers that are idle *and* abandoned
+  by the agent or terminal that started them. Nothing is ever stopped without a confirm card.
+- **Cleanup** - finds git worktrees (extra copies of a project that agents make) in your code folders and
+  marks old ones. Removing an old worktree that passed Keel's safety re-checks (nothing open in it, no unsaved
+  changes, no unpushed commits) deletes its folder for good, right away (choose **Move to Trash** in the bar at
+  the bottom of the tab if you prefer); `node_modules` and worktrees with unsaved work always go to the Trash.
+  Never `--force`, never `git branch -D`.
+- **Skills** - every skill, MCP server, plugin, command, hook and instruction file across Claude Code, Codex,
+  Gemini CLI and Cursor, in one section for each kind. It has a security check, an exportable lockfile, and a
+  **Use everywhere** switch that shares a skill with every agent and account as links.
+- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch.
 - **Agent Awake** - keeps the Mac from idle-sleeping while agents work, with battery, heat and time limits.
-  Optional lid-closed mode (asks for your password, restores sleep through a watchdog).
-- **Pause agents near a limit** (session limits) - opt-in hooks that pause an agent before its next step near a
-  5-hour or weekly limit, or a per-conversation budget.
+  Agent Awake stops after 4 hours and below a battery floor you set. Optional lid-closed mode (asks for your password; a watchdog restores sleep, and after a crash it comes back at the next restart or with Keel's restore button). After the lid opens, a
+  lid check says whether the Mac really stayed awake.
+- **Pause agents near a limit** - opt-in hooks that pause an agent before its next step near a 5-hour or weekly
+  limit, or a per-conversation budget.
+- **Pause agents when memory is tight** - opt-in: while memory is Very tight (or Getting tight), working agents
+  wait before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops
+  agents starting new work; it does not free memory they already use. An opt-in extra freezes the commands they
+  started while memory is Very tight.
 - **Answer permission prompts in Keel** - opt-in: allow or deny what an agent asks to run from the Now tab or a
   notification. Keel never allows anything itself; unanswered prompts are asked in the terminal as usual.
-- **Pause agents when memory is tight** - opt-in: while memory is Very tight (or Getting tight), working agents wait
-  before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops agents
-  starting new work; it does not free memory they already use. An opt-in extra freezes the commands they started while memory is Very tight.
+- **Stuck subagents** - Keel tells you when a subagent has made no progress for a while (5, 10, 20 or 30
+  minutes, you choose). It says "may be stuck", never that it is.
+- **Setup** - the first time you open the panel, three short screens ask what you want Keel to do and show
+  exactly what will change before anything is written.
 
 ## Install
 
@@ -100,7 +112,7 @@ Sources/KeelCore/   the engine: all logic, no UI frameworks, unit tested
 Sources/Keel/       the app: AppKit glue, view models and SwiftUI views
 Tests/KeelCoreTests XCTest tests for KeelCore (rules, files, real git worktrees)
 Tests/KeelTests     XCTest tests for the app's pure builders and helpers
-scripts/            build-app, make-dmg, run-dev, bump-version
+scripts/            build-app, make-dmg, run-dev, bump-version, prepare-release
 docs/               architecture, flows, decisions, manual tests, user guide, privacy
 website/            the website (Next.js, static, Cloudflare Pages)
 ```

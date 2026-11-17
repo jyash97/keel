@@ -114,9 +114,10 @@ notification that was not added and why (the kind, such as `needs`, never its te
 
 **Status and test.** Settings > Alerts and prompts shows what macOS says (on, off, banners off, not asked yet) with
 Open System Settings or Allow, read when Keel starts, when the panel or Settings opens, when Keel becomes the active
-app and after a permission answer. **Send a test notification** posts "Keel test: notifications work" through the
-same path (time-sensitive like "needs you") and says "Sent. If you didn't see it, check Focus or Notification
-settings." or macOS's error.
+app and after a permission answer. When notifications are on, the status row itself has a **Send test** button; while
+the status needs a fix (or is unknown) the test is its own row, **Send a test notification**, and the fix is the status
+row's button. The test posts "Keel test: notifications work" through the same path (time-sensitive like "needs you")
+and says "Sent. If you didn't see it, check Focus or Notification settings." or macOS's error.
 
 ## What can go wrong
 

@@ -28,7 +28,8 @@ line says what the tab is for: "What your agents are doing and how much of your 
      ("resets Thu"). A window that holds the pause says "back at 2:00 pm" instead. The number is neutral until 70 %,
      amber from 70 %, red from 90 %, always next to the window's name. "As of 12 min ago" under them when the numbers
      are older than 10 minutes; for 24 hours after an early reset a green "Reset early · today 16:40" line.
-   - *Controls*: one line of two `InlineMenu`s: **Pause at 90%** (Don't pause, 80, 85, 90, 95, a divider, "Different for
+   - *Controls*: shown once for each tool, on the first Claude Code card and the first Codex card (`showsControls`; a second
+     Claude account's card has none, because the menus change every account). One line of two `InlineMenu`s: **Pause at 90%** (Don't pause, 80, 85, 90, 95, a divider, "Different for
      5-hour and week…" which opens Settings at `SettingsSection.limits`) and **Budget $5 a chat** (Codex: "Budget 2M
      tokens a chat"; Off and the existing choice lists). They change the GLOBAL `SessionLimitSettings`: the tooltips say
      "Applies to all accounts". With the feature off, the first choice goes through the same confirm card as Settings and
@@ -42,15 +43,15 @@ line says what the tab is for: "What your agents are doing and how much of your 
      "3 idle". A row is `[button: dot, "name · state word", branch · age]` plus a trailing 84 pt column, with no nested
      buttons. Trailing: what the conversation has used against its budget ("$3.10 of $5" and a 64 pt bar, amber from 70 %;
      Codex "1.2M of 2M"), else just "$3.10" / "1.2M tokens" when known, then "62% context"; **Paused** and **Resume** when
-     this conversation reached its budget; a real **Jump** button (primary) on a needs-you row, which keeps its amber
-     background. The host app is in the row's tooltip ("Running in iTerm2"). Words: "Needs you", "Asking you a question",
+     this conversation reached its budget; a real **Jump** button on a needs-you row, which keeps its amber
+     background (primary, or secondary while a permission request of that session waits in the "Waiting for you" block:
+     Allow is the action then, `jumpIsPrimary`). The host app is in the row's tooltip ("Running in iTerm2"). Words: "Needs you", "Asking you a question",
      "Working", "Idle for 12 min" (`NowViewModel.idleWord`).
 3. **Other sessions**: the same rows for sessions that belong to no card (Gemini, opencode, a Claude folder with no card), with
    the tool's name leading the line. Left out when empty. With no card and no session at all: "No agents running" (the first-run
    guidance).
 4. **The usage stats question** (at most one ask card; only when the build has the key and nobody has decided): "Help improve
-   Keel?" The "Name this account" card is no longer drawn on Now (Settings > Accounts renames; `NowViewModel.nameCard` and its
-   intents are kept).
+   Keel?" The "Name this account" card is no longer drawn on Now (Settings > Accounts renames; only `NowViewModel.nameCard` is kept, with no intents).
 5. **Worth a look**: at most two lines, amount first, each opening a tab: the one memory issue that wins (processes left running
    by agents "2.4 GB · 3 left running by agents", else fast growth "2.3 GB · Claude Code in dunder grew in 10 min", else things
    quiet for a while) and the cleanup line ("4.2 GB · 6 old worktrees", or "Old copies of your projects · Not checked yet" with

@@ -19,7 +19,7 @@ AppKit.
 
 ## What, why, how
 
-**What the user sees.** Settings > Limits has one choice, "Pause agents near a limit": **Off** (the default),
+**What the user sees.** Settings > Pause agents > **Near a limit** has one choice: **Off** (the default),
 **At 90%** (5-hour and weekly at 90%, no budgets: `SessionLimitSettings.isNearLimitPreset` is true) or
 **Custom**, which shows the four choices: the 5-hour and weekly percentage (80, 85, 90, 95 or off) and a budget
 per conversation (Claude Code in dollars, Codex in tokens, or off). When something trips, the agent stops at
@@ -82,7 +82,7 @@ not enforced.
 
 ### Pause agents when memory is tight
 
-**What the user sees.** Under the limits choice in Settings > Limits: **Off** (the default) / **Very tight** (pause at
+**What the user sees.** Under the memory choice in Settings > Pause agents ("When memory is tight"): **Off** (the default) / **Very tight** (pause at
 Critical) / **Getting tight** (pause at Elevated or Critical). While memory is at or above that level, the working
 agents wait before their next step and carry on by themselves when memory frees up. The Now tab shows "Agents paused
 · memory is very tight", "They carry on by themselves when memory frees up." and **Resume now**; one notification is

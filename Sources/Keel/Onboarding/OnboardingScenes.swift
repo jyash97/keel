@@ -44,7 +44,7 @@ private struct ScreenHeading: View {
             if let subtitle = subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(Typo.body)
-                    .lineSpacing(3)
+                    .lineSpacing(2)
                     .foregroundStyle(Tk.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)

@@ -923,7 +923,7 @@ ended, not why.
   path that passes `DeletingFolders.refusal` (absolute, clean, not `/` or home, Keel's exact name pattern, the
   parent it was renamed in, not a link). A scan deletes leftovers of an interrupted delete, only names matching
   the exact pattern, only in folders it walks or next to worktrees it lists, and never lists them as repos.
-- **A setting keeps the old way.** Settings > Advanced > Removed worktrees: Delete right away (default; an
+- **A setting keeps the old way.** The Cleanup tab bar, "Delete for good | Move to Trash" (it first lived in Settings > Advanced): Delete for good (default; an
   older config file without the key also gets it, which changes what existing users get, on purpose) or Move to
   Trash (the old `trashItem` path, with the same instant list update).
 - **Still Trash.** `node_modules` (the person said only the worktree) and kept-safe worktrees ("Remove anyway"):
@@ -937,7 +937,7 @@ ended, not why.
 ## Pause agents when memory is tight (unreleased)
 
 - **Request.** "An option to pause and resume sessions: if memory is elevated, pause a session and once we have
-  memory continue it, just for the ones we do automatically." Settings > Limits > "Pause agents when memory is tight":
+  memory continue it, just for the ones we do automatically." Settings > Pause agents > "When memory is tight":
   Off (default) / Very tight (Critical) / Getting tight (Elevated or Critical). *(Config.pauseOnMemory, MemoryPauseRules)*
 - **A waiting hook, not SIGSTOP.** The first idea was to freeze the agent process. Rejected: a stopped foreground
   process is put into the background by the shell's job control, which breaks the interactive session (the terminal
@@ -975,7 +975,7 @@ ended, not why.
 
 - **Request.** The hold stops an agent at its next step; a test suite or build already running keeps going and keeps using
   memory. The owner wanted an extra, immediate pause that freezes what the agents started and unfreezes it when memory
-  recovers. Settings > Limits, right under the memory pause choice (only while it is not Off): "Also freeze running commands".
+  recovers. Settings > Pause agents, right under the memory pause choice (only while it is not Off): "Also freeze running commands".
   Opt-in, off by default. *(Config.freezeCommandsOnMemory, FreezeRules, FreezeSchedule, ProcessFreezer)*
 - **SIGSTOP is right here, and wrong for the agent.** The memory pause itself still uses a waiting hook (see above). Commands are
   different: they are not foreground processes of a terminal and have no hook to wait in. **Never the agent process itself**:
@@ -1059,12 +1059,45 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
 - **A confirm card has Cancel on Esc and, unless it is destructive, Return on the confirm button.** A destructive card has no default, so
   Return can never delete.
 - **Every toast is announced** to VoiceOver (high priority). An error toast (`showToast(_, isError: true)`, for failures the person must act
-  on) stays 12 s instead of 5 s and a click hides it; ordinary toasts still let clicks through.
+  on) has a red mark, stays 12 s instead of 5 s and a click hides it; ordinary toasts still let clicks through.
 - **The introduction is slower and under the person's control**: 5 s a step, Back and Next always, it waits while the pointer is over the
   panel (a step finishes arriving, then holds) or VoiceOver runs, and each step title is announced.
 - **Limit-pause notification has a Resume button** (category `KEEL_LIMITPAUSE`), the same intent as Resume on the Now tab, without opening the panel.
 - **Contrast**: dark text3 #9296A0, light critFill #C43328, critText #B52E24, goodText #16703B, warnFill #B57F12 (icons, dots and bars only);
   the chosen segment has a 1 px line. Switches follow macOS and iOS: a white knob in both states, on a green track when on and a neutral grey track when off (the owner asked for this instead of the earlier dark knob and outline).
+
+## Stuck subagents (unreleased)
+
+- **Say "may be stuck", never "is".** A long Bash command, a slow tool or a model that is thinking looks the same as a
+  hang from outside, so the words, the row and the notification all say "may be". The cost of a wrong "is" is a
+  person killing good work.
+- **Three rules, not one timer.** No progress for 5, 10, 20 or 30 minutes (default 10) while no tool runs; a Bash
+  command running over 12 minutes; any other tool running over 35 minutes. A tool in flight is not silence, so the
+  quiet-time rule skips it, and the tool rules have their own, longer limits.
+- **Never while Keel or you caused the wait.** A session that needs you, a usage-limit pause, the memory pause and
+  frozen commands all hold the verdict (the agents were told to wait). Time asleep and time held do not count.
+- **Hooks, not transcripts.** A small script (`keel-subagent.sh`) keeps one tiny file per running subagent: ids,
+  times, the tool's name and the first 80 characters of a Bash command (secrets masked). It never reads a prompt or
+  an answer, and leaves within a few milliseconds for every call that is not a subagent's. *(SubagentHookEditor,
+  SubagentFiles, SubagentRules)*
+- **One notification per episode.** It is announced once, and again only after the subagent made progress and
+  stalled again. The Now-tab line and the menu bar colour show it whatever the notification switch says.
+- **The setting is split.** The switch "Tell me when a subagent may be stuck" is under Alerts and prompts, where the
+  other notifications are. "Counts as stuck after" is a threshold, so it is under Advanced > Thresholds.
+
+## Notifications that arrive (unreleased)
+
+- **A fresh identifier for every event.** macOS swaps a delivered notification whose identifier is reused, often
+  without a banner, so the second "needs you" of one session could be silent. The Notifier adds `#e<serial>` to
+  every id; clicks, cooldowns and usage stats use the id without it. *(NotificationIds)*
+- **Time-sensitive for what is urgent.** Needs you, questions, permission prompts, stuck subagents, "Memory is very
+  tight" and the test are marked time-sensitive. macOS lets those through a Focus only for an app with Apple's
+  entitlement, which needs a provisioning profile Keel's builds do not have, so for now the answer to a Focus is
+  "allow Keel in the Focus". *(KNOWN_LIMITS)*
+- **Show the state, offer a test.** Settings > Alerts and prompts says what macOS says about Keel's notifications and
+  has a **Send test** button on that row; failures are logged (kind and reason, never the text).
+- **A held "needs you" is not lost.** With "Answer permission prompts in Keel" on, the banner for a prompt is held
+  while Keel waits for your answer. Turning that setting off releases the held banner on the next tick.
 
 ## Not built yet (decided order)
 

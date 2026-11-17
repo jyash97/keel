@@ -5,208 +5,103 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
-- **Know when a subagent may be stuck.** When a helper agent that Claude Code (or Codex) started stops making progress,
-  Keel now says so. The Now tab's session row reads "2 subagents working" or, in the warning colour, "1 subagent may
-  be stuck · 14 min" (hover the row for each subagent's type, how long it has run, its last step and the tool it is
-  in), the menu bar icon turns to its warning colour, and one notification, "A subagent may be stuck", names it ("general-purpose
-  in api · no progress for 14 min · running `pnpm test --watch`") and takes you to the session's terminal. It is
-  announced once, and again only if it makes progress and then stalls again. A subagent counts as stuck when no tool is
-  running and it made no progress for 10 minutes (Settings can make that 5, 10, 20 or 30), when a Bash command has run
-  for more than 12 minutes, or when any other tool has run for more than 35 minutes. It is never reported while the
-  session waits for you, while Keel itself holds agents (a limit pause, "Pause agents when memory is tight"), or for
-  time the Mac was asleep or Keel held the agents. Settings > Alerts and prompts has **Tell me when a subagent may
-  be stuck** (on) and **Counts as stuck after**; off stops the notification and keeps the Now-tab line. Connect (and,
-  at launch, every Connected profile) adds five hook entries to `settings.json` (`SubagentStart`, `SubagentStop`, and
-  `PreToolUse`, `PostToolUse` and `PostToolUseFailure` for every tool, all running `keel-subagent.sh` with a 5 second timeout, which leaves within a few milliseconds
-  unless the event belongs to a subagent); Disconnect removes them. A Codex `hooks.json` that Keel already manages gets
-  `SubagentStart` and `SubagentStop` (Codex asks you to trust them with `/hooks`; Codex detection uses the start, the
-  stop and the subagent log's last change only). Keel keeps one small file per running subagent in
-  `~/Library/Application Support/Keel/subagents` (ids, type, folder, times, the tool's name and, for Bash, the first 80
-  characters of the command), deletes it when the subagent stops, and never stores a prompt, an output or transcript text.
-  Usage stats (opt-in) gain the notification kind `subagent_stuck` and the setting `notify_stuck`.
+- **Keel tells you when a subagent may be stuck.** Notifications are easier to check and more reliable, and the first run is shorter.
 
-- **Notifications you can check, and that arrive.** Settings > Alerts and prompts now starts with what macOS says about
-  Keel's notifications ("Notifications are on", "Notifications are off for Keel" with **Open System Settings**,
-  "Notifications are on without banners" when the style is None, or "Not asked yet" with **Allow**), read again when
-  Settings opens and when you come back from System Settings, and a **Send a test notification** button that posts a
-  real banner and says whether macOS took it (or its error). A second "needs you" from the same session now shows a new
-  banner instead of being swapped in silently (every event gets its own identifier; the older one leaves Notification
-  Center). "Needs you", questions, permission prompts, "Memory is very tight" and stuck-agent alerts are marked
-  time-sensitive with a sound (macOS lets them through a Focus only for an app with Apple's time-sensitive entitlement,
-  which Keel's builds do not have yet; allow Keel in the Focus instead), banners also show while Keel's panel is open
-  and stay in Notification Center, the first notification on a Mac that was never asked goes out after you allow it,
-  and a notification macOS refuses is written to the system log (`app.keel.mac`, category `notifications`) instead of
-  disappearing.
+- **Stuck subagents.** A subagent is a helper agent that Claude Code (or Codex) starts. When one stops making progress,
+  its session row on the Now tab says "1 subagent may be stuck · 14 min", the menu bar icon turns to its warning colour,
+  and one notification, "A subagent may be stuck", names it and takes you to the session's terminal. Keel says "may be",
+  because a long command and a hang look the same. It counts as stuck after 10 minutes with no tool running and no
+  progress (you can choose 5, 10, 20 or 30 under Settings > Advanced > Thresholds > **Counts as stuck after**), after a
+  Bash command has run for over 12 minutes, or after any other tool has run for over 35 minutes. It is never reported
+  while the session waits for you, while agents are paused, or for time the Mac was asleep. **Tell me when a subagent may
+  be stuck** (Settings > Alerts and prompts, on) turns off the notification and keeps the line. Keel keeps one tiny file
+  for each running subagent (ids, times, the tool's name and the first 80 characters of a Bash command) and deletes it
+  when the subagent stops; it never stores a prompt or an answer. Connect adds the hooks it needs to Claude Code's
+  `settings.json` and Disconnect removes them; Codex needs a one-time trust in `/hooks`.
+- **Notifications you can check, and that arrive.** Settings > Alerts and prompts starts with what macOS says about Keel's
+  notifications ("Notifications are on", "off for Keel" with **Open System Settings**, "on without banners", or "not
+  asked yet" with **Allow**). While they are on, a **Send test** button on that row sends a real banner and says whether
+  macOS took it. A second "needs you" from the same session now shows a new banner. "Needs you", questions, permission
+  prompts, stuck subagents and "Memory is very tight" are time-sensitive and have a sound. macOS lets those through a Focus
+  only for apps with Apple's time-sensitive entitlement, which Keel's builds do not have yet, so allow Keel in your Focus.
+  Banners show while the panel is open, the first notification on a Mac that was never asked goes out after you allow
+  it, and a notification macOS refuses is written to the system log (`app.keel.mac`, category `notifications`).
+- **A shorter first run.** The panel opens with a setup in three screens at your own pace: pick what helps (Don't run
+  out of usage, Know when an agent needs me, Keep my Mac fast, Free up disk space, Keep the Mac awake on long runs), read
+  one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing
+  (or why it did not work, with Try again). Open at login is offered on the last screen. "Skip for now" changes nothing,
+  and Settings > Advanced > Play introduction shows the screens again. macOS is asked about notifications from the setup
+  or the first time Keel has something to tell you, not at launch; Macs that already answered are not asked again.
+- **Limits are handled where your sessions are.** The Now tab is one card for each account: its 5-hour and weekly meters
+  (number first, a small tick where Keel pauses agents), your daily usage for the last 14 days with whether you are on
+  pace, and the account's own sessions. One line, "Pause at 90% · Budget $5 a chat", sets the level and a per-conversation
+  budget for every account; it shows once for each tool, on the first Claude Code card and the first Codex card. A paused
+  account says **Paused** with **Resume** and when it is back. Sessions Keel cannot tie to an account are under **Other
+  sessions**, and **Worth a look** has at most two lines, amount first. An account whose numbers come without a reset time
+  says only "37% of week used". Usage history is a small file on this Mac (`usage-history.json`: numbers only), and two
+  profiles signed in to one account count once.
+- **Questions notify again.** When Claude Code asks a multiple-choice question, Keel notifies at once ("Claude Code in
+  <folder> is asking you a question"), and a Codex question reads the same. Only the tool's name is saved, never the
+  question. Claude's informational notifications no longer overwrite a session that waits for you. On the Now tab, **Allow**
+  is the main button when a permission request waits in Keel and **Jump** is the quieter one.
+- **Answer permission prompts in Keel.** Opt-in (Settings > Alerts and prompts): when Claude Code or Codex asks to run a
+  command or edit a file, Keel shows it under "Waiting for you" and in a notification, and you choose Allow, Deny or Answer
+  in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the agent
+  asks in its terminal. A long command can only be allowed in the panel, where all of it is shown. If you turn the switch
+  off while a prompt waits, its "needs you" banner is kept.
+- **Pause agents when memory is tight.** Settings > Pause agents > **When memory is tight** (Off, Very tight, Getting tight):
+  while memory is that tight, working agents wait before their next step and carry on by themselves when memory frees up,
+  or at once with **Resume now**. It stops agents starting new work; it does not free memory they already use. An opt-in
+  **Also freeze running commands** freezes the builds, tests and servers they started (90 seconds at a time) while
+  memory is Very tight. The agent, its connected tools and Keel's own scripts are never frozen.
+- **Memory notifications and Keel under pressure.** "Memory is getting tight" and "Memory is very tight" come from the
+  same pressure the header shows, also when memory is already tight at launch. A very-tight alert is not hidden by an
+  earlier getting-tight one, even after a short dip. Under heavy pressure Keel no longer queues a backlog of checks.
+- **Cleanup.** Old worktrees are deleted for good right away after the safety re-checks, and the list updates the moment you
+  confirm ("Removing N worktrees…"). The "Delete for good | Move to Trash" choice, the main button and **Remove node_modules**
+  are a bar pinned to the bottom; the scan folders and "Counts as old after" are in a closed **Folders and age** section
+  under the results. `node_modules` and kept-safe worktrees still go to the Trash. A worktree that contains another worktree
+  or repo is never removed, and a stale one is re-checked for unpushed commits right before removal.
+- **Skills tab.** One collapsible section for each kind (Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins,
+  Instruction files), with a count and a plain line. A section with a problem opens itself with "Needs a look". Each skill
+  has a **Use everywhere** switch and a **Works in** line; **Use all mine everywhere…** and **Keep every account up to date**
+  share skills with every agent and account as links. Keel's own hooks (status line, event, guard, permission and subagent
+  hooks) show as Keel's own and are not flagged.
+- **A lid check after every lid-closed period.** When you open the lid after a run that mattered, a "Lid check" card on Now
+  says Passed, Didn't hold (with the reason and a link to the setting) or Couldn't tell. Settings > Mac shows the last
+  result, and Keel notifies only when the Mac slept. Lid-closed mode keeps Agent Awake on across launches, and its "Longest
+  run" is the cap.
+- **Simpler Settings and plainer words.** Settings is Accounts, **Alerts and prompts**, **Pause agents**, Mac and Appearance,
+  then a closed **Advanced** (usage-limit resets, terminals and apps, Codex folders, **Thresholds**, updates, usage stats,
+  Play introduction). Tabs are Now, Memory, Cleanup and Skills, each with a one-line description for its first five
+  visits. Memory says "getting tight" or "very tight", "Left running by agents" and "Quiet for a while", and the bar, agents,
+  apps and Docker are one closed row, "What's using memory". Confirm cards are one sentence with the files under Details,
+  the Agent Awake footer is one line, and clock times read "2:30 am". Accounts are one row each that opens in place; Add
+  account is a name and one checkbox; **New terminals use the selected account** is one switch.
+- **Keyboard and VoiceOver.** Esc steps back one layer at a time, Command-, opens Settings, Command-1 to 4 pick a tab,
+  Return confirms and Esc cancels a card, controls and steppers are named for VoiceOver, and toasts are read aloud. An
+  error toast has a red mark, stays 12 seconds and a click dismisses it. Several greys and reds are darker for contrast.
+- **Optional anonymous usage stats** (off by default, and absent from a build without a PostHog key). A switch on the last
+  setup screen, a one-time **Help improve Keel?** card, and Settings > Advanced > Usage stats with **What's sent**. Counts are
+  ranges; never a name, path, prompt, code or error text. See `docs/PRIVACY.md`.
+- **Less memory.** Screens are built only when you open them, an unchanged refresh no longer redraws the panel, the Skills
+  data is dropped when the panel closes, freed memory goes back to macOS, and `~/.claude.json` is no longer read whole on every
+  panel open.
+- **Robustness.** A broken number in a Claude or Codex status ("nan", "inf", a far-off reset time) is ignored instead of
+  crashing, and edits of `settings.json` and `hooks.json` never run two at once.
 
-- **A shorter, goal-based first run.** The six-step tour that advanced by itself (and said "Every feature is on") is replaced by a
-  setup in three screens at your own pace: pick what helps (Don't run out of usage, Know when an agent needs me, Keep my Mac fast, Free
-  up disk space, Keep the Mac awake on long runs; Keel shows what it found, and ticks the first two, plus the third on a Mac with 16 GB or
-  less), read one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing
-  (or why it did not work, with Try again). Open at login is offered on the last screen. "Skip for now" changes nothing, and
-  Settings > Advanced > Play introduction shows the screens again without turning anything on by itself. macOS is now asked to allow
-  notifications from the setup's "Know when an agent needs me", or the first time Keel has something to tell you, instead of at launch;
-  Macs that already answered are not asked again. Usage stats (opt-in) gain `onboarding_goals_chosen`, `onboarding_applied` and
-  `notification_permission_result`; the introduction's step counts now run 1 to 3.
+### Under the hood
 
-- **Daily usage.** The Now tab can show how much of each account's weekly limit you used each day over the last 14
-  days, and whether you are on pace for the week ("58% of week used · on pace", or when you would run out at this
-  pace). Two profiles signed in to one account count once. Keel works it out from the usage numbers it already
-  reads and keeps them in a small file on this Mac (`usage-history.json`: numbers only, never prompts, tokens or
-  file names); it needs about a day before it says more than "Tracking since ...".
-
-- **Limits are handled where your sessions are.** The Now tab is one card per account: its 5-hour and weekly meters
-  (the number first, a small tick where Keel pauses agents), a line "Pause at 90% · Budget $5 a chat" with a menu for
-  each (they change the settings for every account), your daily usage, and the account's own sessions under it. When an
-  account is paused near a limit its card says **Paused** with **Resume** and when it is back; a conversation that
-  reached its budget shows the same on its own row, with "$3.10 of $5" against the budget. The separate "Paused near a
-  limit" block, the Usage limits list and the Sessions list are gone, and sessions Keel cannot tie to an account are under
-  **Other sessions**. Memory and cleanup suggestions are at most two lines under **Worth a look**, amount first. The "Name
-  this account" card no longer shows on Now (rename in Settings > Accounts).
-
-- **Simpler Settings, Memory tab and footer.** Settings is five short sections plus a closed Advanced: Accounts, **Alerts and
-  prompts** (was Notifications; the two usage-reset switches moved to Advanced), **Pause agents** (was Limits: two rows,
-  "Near a limit" and "When memory is tight"; the custom levels and budgets, the folders and the notes are under
-  disclosures), Mac and Appearance. The Memory tab shows the state line, what agents left running and what is quiet first;
-  the bar, agents, apps and Docker are one closed row, "What's using memory". The Agent Awake footer is one line and the
-  switch (the lid note is its tooltip). Lid-closed mode now keeps Agent Awake on across launches and the 4-hour limit no
-  longer disarms it; its own "Longest run" is the cap. Clock times read "2:30 am" and percentages "25%". The panel opens on
-  Now after 5 minutes away, the toast clears the Cleanup bar, and tab descriptions show for the first 5 visits only.
-
-- **You hear about questions again.** When Claude Code asks you a multiple-choice question (AskUserQuestion), Keel now
-  notifies at once with "Claude Code in <folder> is asking you a question" and Claude's own line when it says something
-  more, instead of waiting for Claude's late, generic "needs your permission" notice, which a busy moment could hide for a
-  minute. A Codex question (`request_user_input`) reads "Codex in <folder> is asking you a question". One banner per
-  question; "Answer permission prompts in Keel" never holds a question back, and a permission banner it held goes out if
-  Keel's own request runs out unanswered. Profiles you already connected get the one new hook entry (`PreToolUse` for
-  `AskUserQuestion`) when Keel starts; only the tool's name is saved, never the question. Claude's informational
-  notifications (signed in, a background agent finished, a mod's notice) no longer overwrite a session that waits for you.
-
-- **Keel keeps up when memory is very tight.** Under heavy memory pressure Keel no longer queues a backlog of checks:
-  optional work (its own disk use, Docker, the Cleanup refresh after launch) waits, the memory alert, the agent hold and
-  frozen commands come first, and the "Memory is very tight" alert is no longer skipped when an earlier "Agents paused"
-  notice is still in its cooldown. Commands are frozen only when the safety net that continues them could be started,
-  and the lid check no longer keeps every reading while the lid stays closed.
-
-- **Cleanup buttons stay in view, and the Skills tab is easier to read.** On Cleanup, "Delete for good | Move to Trash", the
-  main button and "Remove node_modules" are a bar pinned to the bottom, so Move to Trash is never hidden below a long list. The
-  Skills tab is one collapsible section per kind (Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins, Instruction
-  files) with a count and a plain line each; Skills starts open, a section with a problem opens itself with "Needs a look",
-  security findings sit on their own row, and long lists show 8 rows with "Show all N".
-- **Answer permission prompts in Keel.** Opt-in (Settings > Alerts and prompts): when Claude Code or Codex asks permission to run a
-  command or edit a file, Keel shows it under "Waiting for you" on the Now tab and in a notification, and you choose Allow, Deny
-  or Answer in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the
-  agent asks in its terminal as usual. A long command can only be allowed in the panel, where all of it is shown. Requests stay
-  in a private folder until answered, then they are deleted; nothing is sent anywhere.
-
-- **A lid check after every lid-closed period.** When you open the lid after a run that mattered, Keel says whether your Mac
-  really stayed awake: a "Lid check" card on the Now tab (Passed, Didn't hold with the reason and a link to the setting, or
-  Couldn't tell), the last result under "Keep running with the lid closed" in Settings, and a notification only when the Mac slept.
-  It reads the lid state, sleep and wake and lid-closed mode's own state locally; nothing leaves your Mac.
-
-- **Fewer places to look, fewer words to learn.** One tap turns on **Show limits and status** wherever a hint mentions it,
-  every "...in Settings" pointer is a button that opens the right section, Cleanup holds its own folders, age and removal choice
-  (**Add a folder...**, **Folders and age**), and the Memory alert is a plain **Off / When very tight / When it gets tight** choice.
-- **One vocabulary.** Memory is "getting tight" or "very tight"; worktrees are "old"; processes are "quiet"; a Claude folder is an
-  "account"; MCP servers are "connected tools"; the Codex background service is the "Codex helper". Agent Awake shows the lid-closed
-  state with a button for it, a memory-tight row can offer to pause agents, and Keel's own memory and disk use moved to the Settings footer.
-- **Skills wording.** "Global" reads "Used everywhere", "Held back" reads "Not shared", and the "Other add-ons" parent is gone.
-
-- **Keel works with the keyboard and VoiceOver.** Esc steps back one layer at a time (card, dropdown, Settings, panel),
-  Command-, opens Settings and Command-1 to 4 pick a tab (the tab tooltips show them), Return confirms and Esc cancels a
-  confirm card, switches, choices and cards are named and announced by VoiceOver, the menu bar icon says its limits and memory
-  state, toasts are read aloud (a failure stays 12 seconds and a click dismisses it), the limit-pause notification has a Resume
-  button, the introduction takes 5 seconds a step with Back and Next, waits while the pointer is over it, and several greys and reds
-  are darker for contrast. On the Now tab what is paused comes first and the questions Keel asks come below the sessions, one at a time.
-- **The memory notification shows again.** "Memory is getting tight" and "Memory is very tight" now come from the
-  same memory pressure the header and the menu bar show, so you get them when memory is already Elevated at launch
-  and when a warning came first; a very-tight alert is no longer hidden by an earlier getting-tight one.
-- **Pause agents when memory is tight.** A new choice under Settings > Limits (Off, Very tight, Getting tight): while
-  memory is that tight, working Claude Code and Codex agents wait before their next step and carry on by themselves
-  when memory frees up. **Resume now** lets them go at once. It stops agents starting new work; it does not free
-  memory they already use. Only memory pauses resume by themselves; a pause near a limit still waits for Resume.
-  When a pause begins, "Agents paused" replaces the memory alert, so you get one notification, not two.
-  An opt-in **Also freeze running commands** goes further at Very tight: the builds, tests and servers your agents started
-  freeze (90 seconds at most at a time) and carry on where they stopped when memory recovers, Resume now or quit; the agent itself is never frozen.
-- **Cleanup deletes old worktrees right away and the list updates at once.** Removing old worktrees now deletes
-  them for good after the same safety re-checks (Settings > Advanced > Removed worktrees can switch back to the
-  Trash), the rows leave the list and ticks clear the moment you confirm with a quiet "Removing N worktrees…"
-  line (also while a scan is running: the removal then starts when it ends), and no full rescan follows. `node_modules` and kept-safe worktrees still go to the Trash.
-- **Keel is simpler to use.** A short tour that shows everything, plain words on every screen, Settings in five
-  sections, and a Skills tab that explains itself. Open source, with less memory and opt-in usage stats.
-- **Now, Memory and Cleanup read in plain words.** The Workspace tab is now **Cleanup** and Library is **Skills**.
-  Each tab has a one-line subtitle, Memory says "Left running by agents" and "Quiet for a while", reasons read
-  like "Its agent has closed" or "Merged and untouched for 14 days", the amount comes first on every row and
-  button, empty sections are left out, stop and trash confirm cards are one sentence with a Details list, the
-  header says "Memory is fine / getting tight / very tight", and the Agent Awake footer is one short line.
-- **The introduction has the website's water.** The calm blue water and the little coral boat from Keel's
-  website rock gently along the bottom of every step (still with Reduce motion).
-- **A shorter, fuller introduction.** The first-launch tour is now six steps of 3 seconds (about 18 s): Meet
-  Keel, your limits (with your real 5-hour usage and pause line), "needs you" and Jump, clean-up, Agent Awake /
-  accounts / skills in one line each, and You're set (the usage stats switch is still there, off by default).
-  Same motion as before; Skip and Reduce motion work as they did. The last step keeps a way to connect
-  Claude Code: **Show my Claude limits** with **Turn on** (it asks first, like Settings), or "Limits are on
-  for <account>" once it is on.
-- **Settings, accounts and limits are simpler.** Settings is five short sections (Accounts, Notifications,
-  Limits, Mac, Appearance) and one closed **Advanced** fold that keeps every other setting (scan folders,
-  thresholds, the shell line, Dock follow, Codex folders, update checks, usage stats, recent resets, the
-  introduction). Plain words on the main screen; file names and commands only under **Details** or in
-  Advanced. The "Keel X is out" line stays at the top.
-- **Accounts:** one row per account that opens in place (rename, colours, **Show limits and status**, Open
-  terminal, Sign in to Codex, Remove). Add account is a name and one checkbox, "Copy my commands and
-  settings from ...", then a **Next: sign in** card. One switch, **New terminals use the selected account**.
-  Confirm cards are one sentence with the files under **Details**. The theme button left the panel header;
-  Theme is in Settings > Appearance.
-- **Limits:** "Pause agents near a limit" is **Off / At 90% / Custom** (At 90% sets 5-hour and weekly to 90 and
-  both budgets off; saved values are unchanged, so nothing to migrate). A single status line replaces the
-  per-profile list. The Now tab says "Usage limits", "41% of 5-hour · 58% of week", "resets 2:00 pm" and shows
-  **Paused near a limit** with "Claude · Work: 5-hour at 91%, back at 2:00 pm".
-- **The Skills tab explains itself.** The Library tab is now **Skills**, with one line saying what a skill is and a
-  short **How skills work** box (open the first time, collapsible after). Each skill has one switch, **Use
-  everywhere**, and a plain **Works in** line ("Claude Code (Work), Codex"); a skill with a problem says **Needs a
-  fix** with **Fix**, and **Needs attention** at the top lists problems and security findings in one sentence
-  each. **Use all mine everywhere…** opens the same pick-and-confirm card, and **Keep every account up to date**
-  replaces "Keep them in sync". Toasts read "Now available everywhere: 3 skills." and "No longer shared:
-  test-writer."; MCP servers, plugins, commands, hooks and instruction files moved into a closed **Other add-ons**.
-  Every action and confirm card is still there (technical ones under **Details**).
-- **Skills tab: what each old control became.** The header "Skills & tools" and its counts line became "Skills"
-  with a one-line subtitle (the "Use everywhere is on for 12 of 23 skills." line replaces the counts). "Make
-  global" / "Share" is the **Use everywhere** switch turned on; "Remove from global" / "Stop sharing" is the
-  switch turned off. "Keep them in sync" is **Keep every account up to date**, and "Share all my skills…" is **Use
-  all mine everywhere…**. "Held back" is **Check first**. A broken link, two versions or a skill not in every Claude
-  account show **Needs a fix** with **Fix**; "Needs a look" is **Needs attention** with **Show me**. The list by
-  tool is **Skill files by tool**, and the lists of MCP servers, plugins, commands, hooks and instruction files
-  are inside the closed **Other add-ons**.
-- **Less memory.** Screens are built only when you open them, an unchanged refresh no longer redraws the panel,
-  the Library's data is dropped when the panel closes (the saved scan reloads from disk), freed memory is handed
-  back to macOS on close, the update check no longer keeps a network session alive, finished git processes are
-  no longer held for their whole timeout, and `~/.claude.json` is no longer read whole on every panel open.
-- **Optional anonymous usage stats** (off by default, and absent from a build without a PostHog key). A switch
-  on the last introduction step (above Start), a one-time **Help improve Keel?** card on the Now tab, and
-  **Settings > Advanced > Usage stats** with **What's sent**, a list of every event generated from the app's own list.
-  On: a random id (deleted when you turn it off) and a short list of events to PostHog (`POST /batch/`), with
-  counts as ranges and never a name, path, prompt, code or error text. Until you decide, events wait in memory
-  only and are dropped if you say no or quit; if you turn stats on, events from the current run so far are
-  included. See `docs/PRIVACY.md`. Builds set `KEEL_POSTHOG_KEY` and `KEEL_POSTHOG_HOST` (https; default
-  `https://us.i.posthog.com`) in `.env`, `scripts/build-app.sh` and `release.yml`.
-- Safety: a worktree that contains another worktree or repo is never removed; a stale worktree is
-  re-checked for unpushed commits right before it is removed; folder names ending in a space are kept exactly; a
-  workspace cache from an older build assumes the cautious git answers until the rescan; `git stash` before a
-  protected removal gets 5 minutes instead of 20 seconds.
-- Robustness: a broken number in a Claude or Codex status ("nan", "inf", a far-off reset time) is ignored
-  instead of crashing; edits of `settings.json` and `hooks.json` never run two at once; the Library skips
-  named pipes, caps nesting in Codex `config.toml`, gives up on slow `git log` owners after 20 seconds, and
-  Export… writes through a symlinked lockfile instead of replacing the link.
-
-### For contributors
-
-- **A release cycle.** Minor releases about every two weeks, patches as fixes land, optional betas. One
-  click in GitHub Actions (Prepare release) versions, tags, builds and publishes; betas are pre-releases that
-  never show as an update. See `docs/RELEASING.md`.
-- **The website is in the repository** (`website/`): Next.js, exported as static files and deployed to Cloudflare
-  Pages by `.github/workflows/website.yml`. Releases also upload `Keel.dmg`, so
-  `releases/latest/download/Keel.dmg` always downloads the newest version.
-- Open-source release: MIT license, `scripts/make-dmg.sh` for a downloadable disk image, a single `VERSION` file, GitHub Actions for CI and releases, and `version.json` served from the repository for update notices.
-- The Swift modules are now `Keel` and `KeelCore` (were `Tend` and `TendCore`).
+- **Release.** `release.yml` skips when the release already exists ("Already released?"), so a tag that starts the workflow
+  twice no longer fails the second run. One click in GitHub Actions (Prepare release) versions, tags, builds and publishes;
+  betas are pre-releases that never show as an update. See `docs/RELEASING.md`.
+- **Website.** The site is in the repository (`website/`), deployed to Cloudflare Pages by `.github/workflows/website.yml`.
+  Releases also upload `Keel.dmg`, so `releases/latest/download/Keel.dmg` is always the newest version.
+- **Notification code.** Every notification gets a fresh identifier (`<id>#e<serial>`); clicks, cooldowns and usage stats use
+  the id without it. A banner click is routed by `NotificationTarget`.
+- **Cleanup of unused code.** Dead settings code, unused text and old naming leftovers were removed.
+- Open-source release: MIT license, `scripts/make-dmg.sh` for a disk image, a single `VERSION` file, GitHub Actions for CI and
+  releases, and `version.json` for update notices. The Swift modules are `Keel` and `KeelCore` (were `Tend` and `TendCore`).
 
 ## [0.10.0]
 

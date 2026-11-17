@@ -59,7 +59,7 @@ that is already on changes nothing and is reported as already on. A replay ("Pla
 - **The Codex note** ("One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel.") appears
   when Codex was found and a pause goal (limits or memory) worked.
 - **Words:** sentence case, plain, no exclamation marks, nothing claimed that is not done. A failure is the cause in words
-  plus "Try again"; the notification "no" has no retry (macOS asks once) and points to System Settings > Notifications.
+  plus "Try again"; the notification "no" has no retry (macOS asks once) and points to System Settings > Notifications (macOS, not Keel).
 - **Usage stats** carry only fixed ids: `onboarding_goals_chosen` (ids), `onboarding_applied` (`id:ok` or `id:failed`),
   `notification_permission_result` (granted or denied); never the words of a result.
 - **The boat** starts 2.6 pt low and tilted, rocks, and is exactly at rest after 3 s; there is no loop. With Reduce motion

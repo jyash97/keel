@@ -14,8 +14,8 @@ Written for a senior React/TypeScript developer who is new to Swift.
 of your projects that agents made (git worktrees), and the space they use." (`PanelTab.subtitle`, drawn by
 `TabSubtitle`). Four states, chosen by `WorkspaceViewModel.phase`:
 
-- **No folders chosen yet** (the list in Settings is empty and no default folder exists): a note pointing to
-  Settings.
+- **No folders chosen yet** (no scan folder is set and no default folder exists): a note ("Choose the folders where you
+  keep code. ...") with an add-a-folder button.
 - **Find old copies of your projects** (never scanned): a "Find old copies" button. "Looking only reads; nothing
   is changed."
 - **Looking...**: "Going through your project folders. This can take a minute."
@@ -114,7 +114,7 @@ and handlers, `PanelUIState` is state lifted out of the component tree so it sur
 | --- | --- |
 | `AppModel+Workspace.swift` | The store side: `scanRoots` (the user's list or the default folders that exist), the cache restore and save, `scanWorkspace`, `finishScan`, progressive sizing, the optimistic list helpers (`removeRowsNow`, `putBack`, `finishWorkspaceAction`), the four actions with their toasts, `openFolderInTerminal`. |
 | `WorkspaceViewModel.swift` | `Phase`, the row models (`WorktreeRowModel`, `ProtectedRowModel`), every label and number ("Delete 3 · 2.1 GB"), the selection (stored in `PanelUIState`), and the plain-language reasons (from `WorkspaceText`), the intents that build confirm cards (`requestTrash`, `requestTrashNodeModules`, `requestRemoveProtected`, `requestPrune`). The buttons are disabled while a scan or an action runs, so a scan cannot publish an older list over an action's result. `actionNote` is the "Removing N worktrees…" line. |
-| `WorkspaceView.swift` | Rendering only: the four phases, the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky bar with the choice, the main button and Remove node_modules, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
+| `WorkspaceView.swift` | Rendering only: the four phases, the closed "Folders and age" section under the results (`foldersAndAge`: the scan folders with Remove and "Add a folder…", and "Counts as old after"), the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky bar with the choice, the main button and Remove node_modules, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
 
 Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard`, `EmptyNote`,
 `SectionHeader`, `RowGroup`, `Checkbox`, `TabSubtitle` (Panel), `TextButton` (DesignSystem), `PanelViewModel` (creates the
@@ -124,8 +124,8 @@ Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard
 
 - A scan only reads (git read-only commands with repo-configured programs switched off; see the
   KeelCore README). Reading `~/Documents`, `~/Desktop` and `~/Downloads` is never done unless you add
-  those folders yourself in Settings.
-- Old worktrees are deleted for good by default (after the safety re-checks; Settings can choose the Trash);
+  those folders yourself (**Add a folder…** under "Folders and age" on this tab).
+- Old worktrees are deleted for good by default (after the safety re-checks; the "Delete for good | Move to Trash" choice in the bar at the bottom of this tab can choose the Trash);
   `node_modules` and kept-safe worktrees always go to the Trash. Branches are removed only with `git branch -d`,
   never the default branch.
 - "Open in Terminal" uses `NSWorkspace` to open the folder in Terminal.app, which needs no Automation

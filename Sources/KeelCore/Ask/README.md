@@ -1,6 +1,6 @@
 # Ask (KeelCore): answer permission prompts in Keel
 
-The pure rules and the file service behind **Settings > Notifications > Answer permission prompts in Keel**. Read
+The pure rules and the file service behind **Settings > Alerts and prompts > Answer permission prompts in Keel**. Read
 [the flow](../../../docs/flows/ask.md) first; the app side is [Sources/Keel/Ask](../../Keel/Ask/README.md).
 
 Written for a senior React/TypeScript developer who is new to Swift.

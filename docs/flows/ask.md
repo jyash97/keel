@@ -1,6 +1,6 @@
 # Flow: answering permission prompts in Keel
 
-"Answer permission prompts in Keel" (Settings > Notifications, off by default) lets you Allow or Deny what Claude Code
+"Answer permission prompts in Keel" (Settings > Alerts and prompts, off by default) lets you Allow or Deny what Claude Code
 or Codex asks to run, from the Now tab or from a notification. This file follows one request from the agent to the
 answer. Rules: [KeelCore/Ask](../../Sources/KeelCore/Ask/README.md). App side: [Keel/Ask](../../Sources/Keel/Ask/README.md).
 
