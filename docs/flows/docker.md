@@ -7,7 +7,7 @@
                                    - the panel is open (AppModel.panelOpen)
                                    - the Memory tab is selected and Settings is not showing
                                      (selectedTab / showingSettings → dockerInterestChanged → dockerWatching)
-                                   - the last reading is at least 30 s old
+                                   - the last reading is at least 30 s old (120 s while memory is very tight)
                                    - vmRunning: this tick's process scan found a container VM process
                                      (ProcessReport.dockerVmBytes > 0)
         │

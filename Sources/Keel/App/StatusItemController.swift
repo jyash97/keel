@@ -111,12 +111,47 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     // MARK: - Drawing the menu bar item
 
+    /// What the drawn icon depends on. `menuBar` changes on most ticks (the tooltip carries the memory numbers), but
+    /// the picture only when one of these does: the image is made again only then (see `render`).
+    private struct IconKey: Equatable {
+        var glyph: MenuBarGlyph
+        var usages: [MenuBarUsage]
+        var moreCount: Int
+        var attention: Attention
+        var pressure: Pressure
+        /// The memory blocks' fill in whole percent (the three blocks are 36 points wide in all).
+        var fillPercent: Int
+        var isDark: Bool
+    }
+    private var lastIconKey: IconKey?
+
     private func render(_ state: MenuBarState) {
         lastState = state
         guard let button = statusItem.button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let glyph = MenuBarGlyphRules.glyph(mode: state.mode, usageCount: state.usages.count)
+        let fraction = state.memoryFraction.isFinite ? min(max(state.memoryFraction, 0), 1) : 0
+        let key = IconKey(glyph: glyph,
+                          usages: glyph == .usage ? state.usages : [],
+                          moreCount: glyph == .usage ? state.moreCount : 0,
+                          attention: state.attention,
+                          pressure: glyph == .memory ? state.pressure : .normal,
+                          fillPercent: glyph == .memory ? Int((fraction * 100).rounded()) : 0,
+                          isDark: isDark)
+        if key != lastIconKey || button.image == nil {
+            lastIconKey = key
+            drawIcon(glyph, state: state, isDark: isDark, on: button)
+        }
+        // The numbers are drawn inside the image (each next to its badge), so no title text.
+        button.title = ""
+        button.toolTip = state.tooltip.isEmpty ? nil : state.tooltip
+        // Spoken state, refreshed with every change of the menu bar state: "Claude Code: 5 h 41%, week 20% · Memory is fine".
+        button.setAccessibilityValue(MenuBarIcon.accessibilitySummary(for: state))
+    }
+
+    private func drawIcon(_ glyph: MenuBarGlyph, state: MenuBarState, isDark: Bool, on button: NSStatusBarButton) {
         // Which picture: the badges with their numbers, the Keel mark while no limit is known, or the memory blocks.
-        switch MenuBarGlyphRules.glyph(mode: state.mode, usageCount: state.usages.count) {
+        switch glyph {
         case .usage:
             button.image = MenuBarIcon.usageImage(usages: state.usages, moreCount: state.moreCount,
                                                   attention: state.attention, isDark: isDark)
@@ -127,11 +162,6 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             button.image = MenuBarIcon.memoryImage(fraction: state.memoryFraction, pressure: state.pressure,
                                                    attention: state.attention, isDark: isDark)
         }
-        // The numbers are drawn inside the image (each next to its badge), so no title text.
-        button.title = ""
-        button.toolTip = state.tooltip.isEmpty ? nil : state.tooltip
-        // Spoken state, refreshed with every change of the menu bar state: "Claude Code: 5 h 41%, week 20% · Memory is fine".
-        button.setAccessibilityValue(MenuBarIcon.accessibilitySummary(for: state))
     }
 
     // MARK: - Right-click menu and Cmd-Q

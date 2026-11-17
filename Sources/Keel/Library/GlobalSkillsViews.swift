@@ -1,5 +1,5 @@
 // GlobalSkillsViews.swift
-// Layer: UI (SwiftUI). The "Your skills" section of the Skills tab, the skill lines of "Needs attention", and the
+// Layer: UI (SwiftUI). The inside of the Skills section of the Skills tab (its rows and the end row), and the
 // "Use your skills everywhere" card. Pure rendering of the display models in GlobalSkillsRows.swift; every tap goes
 // back through a closure to LibraryViewModel (no KeelCore, no AppModel here).
 // Plain words on the surface (Use everywhere, Works in, Needs a fix, Fix, Details); the technical lines and every
@@ -27,86 +27,79 @@ struct GlobalSkillsSection: View {
     /// true = show every row, false = back to the first rows
     let onShowAll: (Bool) -> Void
 
+    /// Flat rows for the inside of the Skills section card (the section's own RowGroup draws the box): one quiet
+    /// line, the skills with hairlines between them, "Show all N", then ONE row at the end that holds both
+    /// "Use all mine everywhere…" and "Keep every account up to date".
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: content.heading)
-            VStack(alignment: .leading, spacing: 8) {
-                summaryLine
-                if let note = content.emptyNote {
-                    RowGroup {
-                        Text(note)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(Sp.rowH)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    list
-                    syncControl
-                }
+            if let note = content.emptyNote {
+                // Nothing yet: one line, not a box.
+                Text(note)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Sp.rowH)
+                    .padding(.vertical, Sp.rowV)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(content.useLine)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Sp.rowH)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Hairline()
+                list
+                Hairline()
+                endRow
             }
         }
     }
 
-    /// "Use everywhere is on for 4 of 23 skills." and the text button that opens the pick-and-confirm card.
-    private var summaryLine: some View {
+    private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(content.useLine)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text2)
+            DividedList(items: content.rows, inset: Sp.rowH) { row in
+                GlobalSkillRowView(model: row, switchTitle: content.switchTitle, isBusy: content.isBusy,
+                                   onButton: onButton, onUse: onUse, onSwitch: onSwitch,
+                                   onToggleDetails: onToggleDetails, onShowDetails: onShowDetails)
+            }
+            if content.moreCount > 0 {
+                Hairline(inset: Sp.rowH)
+                DisclosureRow(title: "Show all \(content.totalCount)", expanded: false, action: { onShowAll(true) })
+            }
+            if content.canCollapse {
+                Hairline(inset: Sp.rowH)
+                DisclosureRow(title: "Show fewer", expanded: true, action: { onShowAll(false) })
+            }
+        }
+    }
+
+    /// The one row at the end of the section: "Keep every account up to date" with its switch and one line on what
+    /// it does, and "Use all mine everywhere…" (opens the pick-and-confirm card) when some skills are ready for it.
+    private var endRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text(content.syncTitle)
+                    .font(Typo.name)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                // The Switch says its own name and "On" / "Off".
+                Switch(isOn: content.syncOn, label: content.syncTitle, onChange: { onSync($0) })
+                    .disabled(content.isBusy)
+            }
+            Text(content.syncExplanation)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
                 .fixedSize(horizontal: false, vertical: true)
             if let title = content.makeAllTitle {
                 TextButton(title: title, action: onMakeAll)
                     .disabled(content.isBusy)
             }
         }
-    }
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            RowGroup {
-                DividedList(items: content.rows, inset: Sp.rowH) { row in
-                    GlobalSkillRowView(model: row, switchTitle: content.switchTitle, isBusy: content.isBusy,
-                                       onButton: onButton, onUse: onUse, onSwitch: onSwitch,
-                                       onToggleDetails: onToggleDetails, onShowDetails: onShowDetails)
-                }
-            }
-            if content.moreCount > 0 {
-                RowGroup {
-                    DisclosureRow(title: "Show all \(content.totalCount)", expanded: false, action: { onShowAll(true) })
-                }
-            }
-            if content.canCollapse {
-                RowGroup {
-                    DisclosureRow(title: "Show fewer", expanded: true, action: { onShowAll(false) })
-                }
-            }
-        }
-    }
-
-    /// "Keep every account up to date", its switch, and one line on what it does.
-    private var syncControl: some View {
-        RowGroup {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
-                    Text(content.syncTitle)
-                        .font(Typo.name)
-                        .foregroundStyle(Tk.text)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    // The Switch says its own name and "On" / "Off".
-                    Switch(isOn: content.syncOn, label: content.syncTitle, onChange: { onSync($0) })
-                        .disabled(content.isBusy)
-                }
-                Text(content.syncExplanation)
-                    .font(Typo.caption)
-                    .foregroundStyle(Tk.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(Sp.rowH)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        .padding(Sp.rowH)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -248,33 +241,6 @@ private struct GlobalSkillRowView: View {
             }
         }
         .padding(.top, 2)
-    }
-}
-
-// MARK: - Needs attention: a skill that needs a fix
-
-/// One problem in one plain sentence, and one button: Fix (starts the fix, a confirm card follows) or Show me
-/// (opens the skill's row in the list, where the choice is).
-struct SkillAttentionRowView: View {
-    let model: SkillAttentionRowModel
-    let isBusy: Bool
-    let onFix: (String, GlobalSkillButton) -> Void
-    let onShow: (String) -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(model.text)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            TextButton(title: model.buttonTitle) {
-                if let kind = model.kind { onFix(model.id, kind) } else { onShow(model.id) }
-            }
-            .disabled(isBusy && model.kind != nil)
-        }
-        .padding(.horizontal, Sp.rowH)
-        .padding(.vertical, 6)
     }
 }
 

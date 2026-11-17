@@ -3,6 +3,7 @@
 // Parses the files written by `keel-hook.sh`:
 //   {"t": <unix seconds>, "event": "Notification", "cfg": "<config dir>",
 //    "pid": <script's parent pid>, "gpid": <grandparent pid>,
+//    "tool": "<PreToolUse / PostToolUse tool name>", "q": <unix seconds the open question appeared, or 0>,
 //    "payload": {"session_id", "cwd", "message", "notification_type"}}
 // "notification_type" is only present for Notification events (a short word such as "idle_prompt").
 import Foundation
@@ -23,6 +24,12 @@ public enum HookEventParser {
             time = now
         }
         let kind = (payload["notification_type"] as? String).flatMap { (s: String) -> String? in s.isEmpty ? nil : s }
+        let tool = (root["tool"] as? String).flatMap { (s: String) -> String? in s.isEmpty ? nil : s }
+        // "q": when the open question appeared (unix seconds); 0 or missing means no question.
+        var questionSince: Date?
+        if let q = ClaudeStatusParser.number(root["q"]), q > 0 {
+            questionSince = ClaudeStatusParser.plausibleDate(Date(timeIntervalSince1970: q))
+        }
         return SessionEvent(name: name,
                             sessionId: sessionId,
                             cwd: payload["cwd"] as? String,
@@ -30,7 +37,9 @@ public enum HookEventParser {
                             time: time,
                             configDir: root["cfg"] as? String,
                             pids: scriptPids(root),
-                            notificationType: kind)
+                            notificationType: kind,
+                            toolName: tool,
+                            questionSince: questionSince)
     }
 
     /// The only payload fields the current hook script writes.

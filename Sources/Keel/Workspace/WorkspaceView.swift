@@ -5,6 +5,7 @@
 // Look (from the design spec): a plain one-line subtitle, one big number ("4.2 GB in 6 old worktrees"),
 // a raised list of branches with checkboxes, then buttons that name the action and the amount. Worktrees
 // Keel keeps ("Kept safe: 3 — they have unsaved work") are marked with a lock and stay behind a collapsed row.
+// The removal buttons are not in the scrolling list: WorkspaceActionBar pins them to the bottom of the tab.
 // Under the summary a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
 // a worktree counts as old (the one home of both). The removal mode, "Delete for good | Move to Trash", is a
 // segmented choice right above the main button; deleting for good draws that button in the destructive colour.
@@ -114,8 +115,9 @@ struct WorkspaceView: View {
         VStack(alignment: .leading, spacing: Sp.section) {
             summary
             foldersAndAge
-            // One quiet line while an action runs in the background; the list above is already updated.
-            if let note = vm.actionNote {
+            // One quiet line while an action runs in the background; the list above is already updated. While the
+            // sticky action bar is on screen the line is in the bar instead.
+            if !vm.showsActionBar, let note = vm.actionNote {
                 Text(note)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text3)
@@ -184,37 +186,18 @@ struct WorkspaceView: View {
                         StaleRowView(model: row, onToggle: { vm.toggle(row.id) })
                     }
                 }
-                actionButtons
-                    .padding(.top, 12)
+                // What the buttons in the sticky bar (WorkspaceActionBar, pinned under the list by PanelView) do.
+                VStack(spacing: 4) {
+                    Text(vm.nodeModulesCaption)
+                    Text(vm.removalFootnote)
+                }
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineSpacing(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 12)
             }
-        }
-    }
-
-    private var actionButtons: some View {
-        VStack(spacing: 8) {
-            // The choice sits right above the button it changes.
-            SegmentedChoice(choices: vm.removalChoices, style: .inset, fullWidth: true, label: "Old worktrees",
-                            onSelect: { vm.chooseRemoval($0) })
-                .disabled(vm.removalChoiceLocked)
-            Button(vm.trashButtonLabel) { vm.requestTrash() }
-                .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary, fullWidth: true))
-                .disabled(!vm.canTrash)
-            Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
-                .buttonStyle(KeelButtonStyle(kind: .secondary, fullWidth: true))
-                .disabled(!vm.canTrashNodeModules)
-            Text(vm.nodeModulesCaption)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-            Text(vm.removalFootnote)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 2)
         }
     }
 
@@ -268,6 +251,52 @@ struct WorkspaceView: View {
                         .disabled(!vm.canRemoveProtected)
                 }
             }
+        }
+    }
+}
+
+// MARK: - The sticky action bar
+
+/// The removal choice, the main Delete / Move button and "Remove node_modules", pinned to the bottom of the Cleanup
+/// tab so they are always in view while the list scrolls. PanelView draws it between the scrolling content and the
+/// Agent Awake footer (only for the Cleanup tab), so it never covers the last rows. It draws nothing when there is
+/// nothing to remove. Order, top to bottom: "Removing N worktrees…" (only while busy), "Delete for good | Move to
+/// Trash", the full-width main button, then a quiet "Remove node_modules · size" button. Colours are the panel's
+/// raised surface with a top hairline; the keyboard and VoiceOver work as on any other button (the segmented
+/// choice reads as "Old worktrees").
+struct WorkspaceActionBar: View {
+    @ObservedObject var vm: WorkspaceViewModel
+
+    var body: some View {
+        if vm.showsActionBar {
+            VStack(spacing: 0) {
+                Hairline()
+                VStack(spacing: 8) {
+                    if let note = vm.actionNote {
+                        Text(note)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text2)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                    // The choice sits right above the button it changes.
+                    SegmentedChoice(choices: vm.removalChoices, style: .inset, fullWidth: true, label: "Old worktrees",
+                                    onSelect: { vm.chooseRemoval($0) })
+                        .disabled(vm.removalChoiceLocked)
+                    Button(vm.trashButtonLabel) { vm.requestTrash() }
+                        .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
+                                                     fullWidth: true))
+                        .disabled(!vm.canTrash)
+                    Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .disabled(!vm.canTrashNodeModules)
+                        .help(vm.nodeModulesCaption)
+                }
+                .padding(12)
+            }
+            .background(Tk.raise)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Cleanup actions")
         }
     }
 }

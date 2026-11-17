@@ -345,6 +345,49 @@ final class LidCheckRecorderTests: XCTestCase {
         XCTAssertEqual(end.pending, .clear)
     }
 
+    func testALongClosedLidStaysCompact() {
+        // Two days with the lid closed, a reading every 5 s (the rhythm under memory pressure): it used to keep
+        // all 34 560 readings. Identical readings are folded to about one per gap threshold (45 s).
+        var recorder = LidCheckRecorder()
+        var t: TimeInterval = 0
+        while t <= 2 * 86_400 {
+            _ = recorder.observe(sample(t, holding: true, agents: ["Codex in api"]), expectedInterval: 15)
+            t += 5
+        }
+        XCTAssertLessThan(recorder.sampleCount, 4_000)
+        XCTAssertGreaterThan(recorder.sampleCount, 3_000, "no more than one reading per 45 s is folded away")
+        let end = recorder.observe(sample(t, closed: false, relevant: false), expectedInterval: 15)
+        XCTAssertEqual(end.result?.verdict, .passed)
+    }
+
+    func testFoldingReadingsNeverChangesTheVerdict() {
+        // Readings every 5 s with a battery change, a 10-minute hole (the Mac slept) and a change of agents. The
+        // recorder's verdict must be exactly the one computed from every reading.
+        var all: [LidSample] = []
+        var t: TimeInterval = 0
+        while t <= 600 {
+            all.append(sample(t, cause: .settingOff, agents: ["Codex in api"], battery: t < 300 ? 80 : 79))
+            t += 5
+        }
+        t = 1_200
+        while t <= 1_800 {
+            all.append(sample(t, cause: .settingOff, agents: ["Codex in api", "Claude Code in web"], battery: 78))
+            t += 5
+        }
+        all.append(sample(1_805, closed: false, relevant: false))
+
+        var recorder = LidCheckRecorder()
+        var last = LidCheckRecorder.Step()
+        for reading in all { last = recorder.observe(reading, expectedInterval: 15) }
+
+        let everything = LidClosedPeriod(closedAt: at(0), openedAt: at(1_805), samples: all, events: [],
+                                         expectedInterval: 15, keelGap: false, relevant: true)
+        let expected = LidCheckRules.evaluate(everything)
+        XCTAssertEqual(expected?.verdict, .failed)
+        XCTAssertEqual(expected?.batteryPercent, 79)
+        XCTAssertEqual(last.result, expected)
+    }
+
     func testAMarkerIsDroppedWhenTheFirstReadingCannotSeeTheLid() {
         var recorder = LidCheckRecorder(restoredClosedAt: at(0))
         let step = recorder.observe(sample(10, closed: nil), expectedInterval: 15)

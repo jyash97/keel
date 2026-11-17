@@ -28,6 +28,10 @@ final class LibraryViewModel: ObservableObject {
         var baselineStamp: String
         var comparison: [Int]
         var expanded: Set<String>
+        var openSections: Set<String>
+        var closedSections: Set<String>
+        var skillCount: Int?
+        var skillProblems: Int
         var minute: Int
     }
     private var contentKey: ContentKey?
@@ -45,8 +49,9 @@ final class LibraryViewModel: ObservableObject {
     private var sharingKey: SharingKey?
     private var sharingCache: GlobalSkillsContent?
 
-    /// Open groups ("group:…"), lists ("section:…"), findings ("find:…"), skill details ("skill:…") and the
-    /// scan details.
+    /// Open groups ("group:…"), the nested skill files list ("section:…"), lists that show every row ("all:…"),
+    /// findings ("find:…"), skill details ("skill:…") and the scan details. (Which sections are open is
+    /// `librarySectionsOpen` and `librarySectionsClosed` in PanelUIState.)
     /// Each change tells SwiftUI to redraw.
     private var expanded: Set<String> {
         get { app.panelUI.libraryExpanded }
@@ -68,6 +73,10 @@ final class LibraryViewModel: ObservableObject {
     /// Everything the screen draws, worked out from the current scan (cached, see above).
     var content: LibraryContent {
         let now = Date()
+        // The Skills section counts skills by name and adds the skills that need a fix to "Needs a look".
+        let skills = globalSkills
+        let skillCount: Int? = skills.isReady ? skills.totalCount : nil
+        let skillProblems = skills.attention.count + skills.attentionMore
         let baseline = app.libraryBaseline
         let comparison = app.libraryComparison
         let key = ContentKey(
@@ -79,6 +88,10 @@ final class LibraryViewModel: ObservableObject {
             baselineStamp: baseline.map { $0.createdAt + "#" + String($0.items.count) } ?? "",
             comparison: comparison.map { [$0.sameCount, $0.changedCount, $0.newCount, $0.missingCount] } ?? [],
             expanded: app.panelUI.libraryExpanded,
+            openSections: app.panelUI.librarySectionsOpen,
+            closedSections: app.panelUI.librarySectionsClosed,
+            skillCount: skillCount,
+            skillProblems: skillProblems,
             minute: Int(now.timeIntervalSince1970 / 60))
         if let cached = contentCache, key == contentKey { return cached }
         let built = LibraryContentBuilder.build(snapshot: app.librarySnapshot,
@@ -87,6 +100,9 @@ final class LibraryViewModel: ObservableObject {
                                                 baseline: baseline,
                                                 comparison: comparison,
                                                 expanded: app.panelUI.libraryExpanded,
+                                                openSections: app.panelUI.librarySectionsOpen,
+                                                closedSections: app.panelUI.librarySectionsClosed,
+                                                skillCount: skillCount, skillProblems: skillProblems,
                                                 now: now)
         contentKey = key
         contentCache = built
@@ -116,15 +132,6 @@ final class LibraryViewModel: ObservableObject {
                              isCollapsed: app.skillsExplainerCollapsed,
                              learnMoreTitle: SkillsScreenText.learnMoreTitle,
                              learnLessTitle: SkillsScreenText.learnLessTitle, learnMore: SkillsScreenText.learnMore)
-    }
-
-    /// "2 skills need a look": the skills in a problem state plus the items with security findings; nil when
-    /// nothing needs a look. Says "things" when an item that is not a skill is on the list.
-    func attentionTitle(content: LibraryContent, skills: GlobalSkillsContent) -> String? {
-        let count = skills.attention.count + skills.attentionMore + content.attention.count + content.attentionMore
-        if count == 0 { return nil }
-        let skillsOnly = content.attentionMore == 0 && content.attention.allSatisfy { $0.isSkill }
-        return SkillsScreenText.attentionTitle(count: count, skillsOnly: skillsOnly)
     }
 
     /// The "Use your skills everywhere" card (nil when closed). While the confirm card that follows it is up, the
@@ -175,8 +182,8 @@ final class LibraryViewModel: ObservableObject {
     /// "Details" on a skill row.
     func toggleSkillDetails(name: String) { toggle(GlobalSkillsContentBuilder.detailsKey(name)) }
 
-    /// "Show me" in "Needs attention", and Fix on two versions: opens the skill's Details in the list, and the whole
-    /// list when the row is past the first ten.
+    /// Fix on two versions: opens the skill's Details in the list, and the whole
+    /// list when the row is past the first eight.
     func showSkill(name: String) {
         var copy = expanded
         copy.insert(GlobalSkillsContentBuilder.detailsKey(name))
@@ -192,6 +199,13 @@ final class LibraryViewModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// The tab went off screen: the "How skills work" box has been seen once, so it is collapsed from now on (it
+    /// stays on screen until then). Only UserDefaults changes, so nothing is redrawn.
+    func explainerWasSeen() {
+        guard content.phase != .loading, !app.skillsExplainerCollapsed else { return }
+        app.setSkillsExplainerCollapsed(true)
+    }
+
     /// Shows an item in Finder. Rows carry "~/…" paths (so nothing shows a home path); the real
     /// path is worked out here.
     func reveal(path: String) {
@@ -200,7 +214,35 @@ final class LibraryViewModel: ObservableObject {
 
     func toggleGroup(_ groupId: String) { toggle(LibraryContentBuilder.groupKey(groupId)) }
     func toggleFinding(_ itemId: String) { toggle(LibraryContentBuilder.findingKey(itemId)) }
+    /// The nested "Skill files by tool" list inside the Skills section.
     func toggleSection(_ sectionId: String) { toggle(LibraryContentBuilder.sectionKey(sectionId)) }
+    /// A group or list shows every row, or only the first few again.
+    func toggleShowAll(_ listId: String) { toggle(LibraryContentBuilder.allKey(listId)) }
+
+    /// A section header was tapped. `isOpen` is how it looks now (a section with a problem is open without being
+    /// in the open set), so the tap always flips what the person sees. The choice is remembered in PanelUIState.
+    func toggleKindSection(_ id: String, isOpen: Bool) {
+        objectWillChange.send()
+        if isOpen {
+            app.panelUI.librarySectionsOpen.remove(id)
+            app.panelUI.librarySectionsClosed.insert(id)
+        } else {
+            app.panelUI.librarySectionsOpen.insert(id)
+            app.panelUI.librarySectionsClosed.remove(id)
+        }
+    }
+
+    /// "2 need a look" at the top: opens every section that has a problem and scrolls to the first one.
+    func showProblems() {
+        let sections = content.sections.filter { $0.problemCount > 0 }
+        guard let first = sections.first else { return }
+        objectWillChange.send()
+        for section in sections {
+            app.panelUI.librarySectionsOpen.insert(section.id)
+            app.panelUI.librarySectionsClosed.remove(section.id)
+        }
+        app.scrollTarget = LibraryContentBuilder.scrollPrefix + first.id
+    }
     func toggleSummaryDetails() { toggle(LibraryContentBuilder.detailsKey) }
 
     private func toggle(_ key: String) {

@@ -20,6 +20,9 @@ public final class GuardFiles {
     private var written: [String: (expiry: Date, reason: String)] = [:]
     /// What this run wrote as the `memory` file (kept apart from `written`, which `sync` prunes).
     private var memoryWritten: (expiry: Date, reason: String)?
+    /// True while writing or deleting the `memory` file keeps failing (a full disk, ENOSPC): the failure is logged
+    /// once per streak, not on every tick, and the next tick simply tries again.
+    private var memoryFileFailing = false
 
     public init(paths: Paths = .standard) {
         self.paths = paths
@@ -68,17 +71,36 @@ public final class GuardFiles {
     /// Holds or releases every agent for "Pause agents when memory is tight". With a reason the single
     /// `memory` file is written (or renewed: it expires 2 minutes after the last write, so call this on every
     /// tick while the hold lasts); with nil it is deleted. Independent of `sync`, which never touches it.
+    ///
+    /// When the disk refuses (full, read-only): nothing throws, the failure is logged once and every later tick
+    /// tries again. A renewal that fails leaves the old file, which expires by itself (the hold lapses: agents go
+    /// on, never the other way round); a delete that fails is retried, and the file expires within 2 minutes anyway.
     public func syncMemory(reason: String?, now: Date) {
         guard let reason = reason else {
             if memoryWritten == nil { return }      // nothing of ours to remove (no disk access per tick)
-            if remove(name: GuardFileRules.memoryFileName) { memoryWritten = nil }
+            let removed = remove(name: GuardFileRules.memoryFileName)
+            if removed { memoryWritten = nil }
+            noteMemoryFile(ok: removed, action: "delete")
             return
         }
         let clean = GuardFileRules.sanitizedReason(reason)
         guard GuardFileRules.memoryNeedsWrite(existing: memoryWritten, desiredReason: clean, now: now) else { return }
         let expiry = GuardFileRules.memoryExpiry(now: now)
-        if write(name: GuardFileRules.memoryFileName, expiry: expiry, reason: clean) {
+        let wrote = write(name: GuardFileRules.memoryFileName, expiry: expiry, reason: clean)
+        if wrote {
             memoryWritten = (expiry: expiry, reason: clean)
+        }
+        noteMemoryFile(ok: wrote, action: "write")
+    }
+
+    /// Logs the first failure of a streak and the recovery (no path, no content).
+    private func noteMemoryFile(ok: Bool, action: String) {
+        if ok {
+            if memoryFileFailing { NSLog("Keel: the memory guard file works again") }
+            memoryFileFailing = false
+        } else if !memoryFileFailing {
+            memoryFileFailing = true
+            NSLog("Keel: could not \(action) the memory guard file; trying again at the next tick")
         }
     }
 
@@ -118,6 +140,8 @@ public final class GuardFiles {
         let finalPath = dir + "/" + name
         let text = GuardFileRules.fileText(expiry: expiry, reason: reason)
         guard fm.createFile(atPath: temp, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600]) else {
+            // A full disk can leave a short temp file behind: never keep it (it is hidden, but it is ours).
+            try? fm.removeItem(atPath: temp)
             return false
         }
         // rename(2) replaces the old file in one step.

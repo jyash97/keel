@@ -8,7 +8,7 @@
         │
         ▼ main: finishScan → worktrees, sizes (sizeQueue, one at a time), saveWorkspaceCache
 
- "Delete N" (WorkspaceViewModel.requestTrash → confirm card → AppModel.trashWorktrees)
+ "Delete N" in the sticky WorkspaceActionBar (WorkspaceViewModel.requestTrash → confirm card → AppModel.trashWorktrees)
    while a scan runs: rows leave the list now, kept in removalAfterScan; finishScan leaves them out of its
                     result, then calls trashWorktrees(rows) and the steps below run as usual
    main, at once:   isWorkspaceBusy = true, sizing cancelled, workspaceActionNote = "Removing N worktrees…"

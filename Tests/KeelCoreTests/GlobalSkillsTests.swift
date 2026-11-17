@@ -812,7 +812,12 @@ final class GlobalSkillsTests: XCTestCase {
         XCTAssertEqual(SkillsScreenText.attentionTitle(count: 1, skillsOnly: true), "1 skill needs a look")
         XCTAssertEqual(SkillsScreenText.attentionTitle(count: 3, skillsOnly: false), "3 things need a look")
         XCTAssertEqual(SkillsScreenText.addOn(id: "mcp").title, "Connected tools (MCP)")
-        XCTAssertEqual(SkillsScreenText.addOn(id: "commands").title, "Commands and helpers")
+        XCTAssertEqual(SkillsScreenText.addOn(id: "commands").title, "Commands")
+        XCTAssertEqual(SkillsScreenText.addOn(id: "agents").title, "Sub-agents")
+        XCTAssertEqual(SkillsScreenText.sectionOrder, ["skills", "mcp", "commands", "agents", "hooks", "plugins", "instructions"])
+        XCTAssertEqual(SkillsScreenText.needLookCount(1), "1 needs a look")
+        XCTAssertEqual(SkillsScreenText.needLookCount(2), "2 need a look")
+        XCTAssertEqual(SkillsScreenText.showAll(24), "Show all 24")
         XCTAssertEqual(SkillsScreenText.addOn(id: "instructions").subtitle,
                        "The notes each agent reads first (CLAUDE.md, AGENTS.md).")
         // Paths and the technical words stay in "Learn more": the other lines are plain. (The third explainer line
@@ -820,9 +825,10 @@ final class GlobalSkillsTests: XCTestCase {
         var plain = [SkillsScreenText.title, SkillsScreenText.subtitle, SkillsScreenText.explainerTitle,
                      SkillsScreenText.skillFilesTitle,
                      SkillsScreenText.skillFilesSubtitle]
-        for id in ["mcp", "plugins", "commands", "hooks", "instructions"] {
+        for id in SkillsScreenText.sectionOrder {
             plain.append(SkillsScreenText.addOn(id: id).title)
             plain.append(SkillsScreenText.addOn(id: id).subtitle)
+            plain.append(SkillsScreenText.emptySection(id: id))
         }
         plain.append(contentsOf: SkillsScreenText.explainerLines)
         for text in plain {

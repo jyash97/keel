@@ -2,7 +2,7 @@
 // Layer: KeelCore / Library (pure words). No files, no UI, no clock.
 // The words of the Skills tab that are not about one skill: the title and subtitle, the "How skills work"
 // explainer and its "Learn more", "Needs attention", and the one-line meaning of each
-// list under the skills (connected tools, plugins, commands, hooks, instruction files). They live here (not in the SwiftUI files) so a test can check them for jargon. The words about
+// section of the tab (skills, connected tools, commands, sub-agents, hooks, plugins, instruction files). They live here (not in the SwiftUI files) so a test can check them for jargon. The words about
 // one skill (Use everywhere, Works in, the toasts) are in GlobalSkillsRules.swift (`GlobalSkillsText`).
 //
 // The rule for the main screen: plain words. "global", "ledger", "lockfile", "hash" and paths such as
@@ -59,25 +59,59 @@ public enum SkillsScreenText {
     public static let skillFilesTitle = "Skill files by tool"
     public static let skillFilesSubtitle = "Every skill folder Keel found, by tool and account."
 
-    // MARK: Other lists (shown directly under the skills, each one closed)
+    // MARK: The sections of the tab (one per kind, in this order, each one collapsible)
 
-    /// (title, one plain line) of each list under the skills (Connected tools, Plugins, ...), by the id of the list.
+    /// The ids of the sections, top to bottom: Skills, Connected tools (MCP), Commands, Sub-agents, Hooks, Plugins,
+    /// Instruction files.
+    public static let sectionOrder = ["skills", "mcp", "commands", "agents", "hooks", "plugins", "instructions"]
+
+    /// (title, one plain line) of each section, by its id. The line says what the kind is for, in everyday words.
     public static func addOn(id: String) -> (title: String, subtitle: String) {
         switch id {
+        case "skills":
+            return ("Skills", "Folders that teach an agent how to do one job.")
         case "mcp":
-            return ("Connected tools (MCP)", "Apps and services an agent can call.")
-        case "plugins":
-            return ("Plugins", "Bundles of skills and tools you installed.")
+            return ("Connected tools (MCP)", "Apps and services your agents can call.")
         case "commands":
-            return ("Commands and helpers", "Shortcuts you type, and helper agents.")
+            return ("Commands", "Shortcuts you type to start a job, like /review.")
+        case "agents":
+            return ("Sub-agents", "Helper agents your main agent can hand work to.")
         case "hooks":
             return ("Hooks", "Scripts that run at certain moments.")
+        case "plugins":
+            return ("Plugins", "Bundles of skills and tools you installed.")
         case "instructions":
             return ("Instruction files", "The notes each agent reads first (CLAUDE.md, AGENTS.md).")
         default:
             return (id, "")
         }
     }
+
+    /// The one-line empty state of a section with nothing in it.
+    public static func emptySection(id: String) -> String {
+        switch id {
+        case "skills": return "No skills found yet."
+        case "mcp": return "No connected tools found."
+        case "commands": return "No commands found."
+        case "agents": return "No sub-agents found."
+        case "hooks": return "No hooks found."
+        case "plugins": return "No plugins installed."
+        case "instructions": return "No instruction files found."
+        default: return "Nothing here yet."
+        }
+    }
+
+    /// The pill on a section header (and the word on a row) when something inside needs a look.
+    public static let needsALook = "Needs a look"
+
+    /// The count in the summary line under the title: "2 need a look", "1 needs a look".
+    public static func needLookCount(_ count: Int) -> String {
+        let verb = count == 1 ? "needs" : "need"
+        return "\(count) \(verb) a look"
+    }
+
+    /// "Show all 24" under a list that is cut to its first rows.
+    public static func showAll(_ count: Int) -> String { "Show all \(count)" }
 
     // MARK: Scan details
 

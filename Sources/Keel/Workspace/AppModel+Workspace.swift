@@ -32,12 +32,22 @@ extension AppModel {
                 self.hasScannedWorktrees = true
                 // Refresh a few seconds after launch, off the main thread, without re-measuring.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                    // Not while a scan runs already (that would queue a needless second scan).
-                    guard let self = self, !self.isScanningWorktrees else { return }
-                    self.scanWorkspace(remeasure: false)
+                    self?.launchRefreshScan()
                 }
             }
         }
+    }
+
+    /// The automatic refresh after launch. Not while a scan runs already (that would queue a needless second scan).
+    /// While memory is very tight it waits (looked at again every minute): git in every repo on a Mac that is
+    /// swapping only makes it worse, and the saved list stays on screen meanwhile. "Check again" still scans at once.
+    private func launchRefreshScan() {
+        guard !isScanningWorktrees else { return }
+        if TickPacing.isVeryTight(memory.pressure) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.launchRefreshScan() }
+            return
+        }
+        scanWorkspace(remeasure: false)
     }
 
     /// Writes the current scan to disk (off the main thread).

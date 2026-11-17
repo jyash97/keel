@@ -38,7 +38,8 @@ runs the conversation, holds the rollout file open and starts the commands. Code
                            command: <the closure above>, observable: <confidence is not a guess>)
      a call without an output (matched by call_id; a call without an id is not tracked):
        - request_user_input / request_permissions: the model asks you -> Needs you after 3 s,
-         "Waiting for your answer"
+         "Waiting for your answer"; request_user_input is a question (CodexVerdict.asksQuestion), so the
+         banner reads "Codex in <folder> is asking you a question"
        - Codex's own waiting tools (wait_agent, spawn_agent, update_plan, view_image, sleep ...):
          Working, whatever the time
        - can ask for approval (function_call shell / shell_command / exec_command / local_shell /

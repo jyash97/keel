@@ -2,9 +2,16 @@
 // Layer: Features. Turns a scan result (plus the lockfile comparison and which rows are open) into
 // the display models in LibraryRows.swift. Pure functions: no AppModel, no IO, no UI framework.
 // LibraryViewModel caches its result (see there), so it runs only when the scan, the lockfile or the
-// open rows change. It builds nothing below a closed list or group: "Skill files by tool", every list under the
-// skills (connected tools, plugins, commands, hooks) and "Instruction files" start closed.
-// The main list of the tab ("Your skills") is built by GlobalSkillsContentBuilder, not here.
+// open rows change.
+//
+// The Skills tab is one collapsible section per kind, in this order (SkillsScreenText.sectionOrder): Skills,
+// Connected tools (MCP), Commands, Sub-agents, Hooks, Plugins, Instruction files. Each section has a count, a
+// one-line meaning and a "Needs a look" count (security findings of warning level or worse, on the items of that
+// kind; for Skills also the skills that need a fix, which GlobalSkillsContentBuilder works out and the view model
+// passes in). Which sections are open lives in PanelUIState: Skills starts open, the rest closed, and a section
+// with a problem opens itself unless the person closed it. It builds nothing below a closed section or group.
+// Skill rows (Use everywhere, Works in) are built by GlobalSkillsContentBuilder, not here; this file builds the
+// "Skill files by tool" list under them, the other kinds' rows, and the instruction files.
 //
 // In React terms: this is the selector that maps store state to props (like a `mapStateToProps`).
 import Foundation
@@ -14,8 +21,8 @@ enum LibraryContentBuilder {
 
     /// Rows built per open group, at most (the rest are summarised as "and N more").
     static let maxRowsPerGroup = 200
-    /// Items with findings listed under "Needs attention".
-    static let maxAttentionRows = 12
+    /// Rows a group or list shows before "Show all N".
+    static let firstRows = 8
     /// Repos listed under instruction files.
     static let maxInstructionRows = 40
     /// Lines per list on the compare card.
@@ -25,75 +32,105 @@ enum LibraryContentBuilder {
 
     static func groupKey(_ groupId: String) -> String { "group:" + groupId }
     static func findingKey(_ itemId: String) -> String { "find:" + itemId }
-    /// A whole list (Skill files by tool, Connected tools, ...). Stored while it is open.
+    /// The nested "Skill files by tool" list inside the Skills section. Stored while it is open.
     static func sectionKey(_ sectionId: String) -> String { "section:" + sectionId }
+    /// A group or list shows every row instead of the first few.
+    static func allKey(_ listId: String) -> String { "all:" + listId }
     /// The "Details" disclosure at the bottom of the tab.
     static let detailsKey = "details:summary"
-    /// The id of the instruction files list, and its plain title and one-line meaning.
+    /// The id of the instruction files section, and its plain title and one-line meaning.
     static let instructionsId = "instructions"
     static let instructionsTitle = SkillsScreenText.addOn(id: instructionsId).title
     static let instructionsSubtitle = SkillsScreenText.addOn(id: instructionsId).subtitle
     /// The title of the scan "Details" at the bottom of the tab.
     static let detailsTitle = SkillsScreenText.detailsTitle
-    /// The id of the closed list of every skill folder.
+    /// The id of the Skills section (and of the nested list of every skill folder).
+    static let skillsId = "skills"
     static let skillFilesId = "skills"
 
-    /// Every list and section starts closed. A section id in the expanded set means it is open.
-    static func isSectionOpen(_ sectionId: String, expanded: Set<String>) -> Bool {
-        expanded.contains(sectionKey(sectionId))
+    /// The title of the closed list of every skill folder, under the skills.
+    static let skillFilesTitle = SkillsScreenText.skillFilesTitle
+
+    /// "Show all 24".
+    static func showAllTitle(_ count: Int) -> String { SkillsScreenText.showAll(count) }
+
+    /// The pill on a section header that has something to look at.
+    static let needsALook = SkillsScreenText.needsALook
+
+    /// The panel scroll target of a section header ("library:mcp"), so "Needs a look" can jump to it.
+    static let scrollPrefix = "library:"
+
+    /// Skills is open the first time; every other section is closed.
+    static let defaultOpenSections: Set<String> = [skillsId]
+
+    /// Open when the person opened it, or when it has a problem and the person has not closed it.
+    static func isSectionOpen(_ sectionId: String, hasProblem: Bool, open openSet: Set<String>,
+                             closed: Set<String>) -> Bool {
+        if openSet.contains(sectionId) { return true }
+        return hasProblem && !closed.contains(sectionId)
+    }
+
+    /// The section a kind of item is listed in.
+    static func sectionId(for kind: LibraryKind) -> String {
+        switch kind {
+        case .skill: return "skills"
+        case .mcp: return "mcp"
+        case .command: return "commands"
+        case .agent: return "agents"
+        case .hook: return "hooks"
+        case .plugin: return "plugins"
+        }
     }
 
     // MARK: - The whole tab
 
+    /// - openSections / closedSections: which sections the person opened or closed (PanelUIState).
+    /// - skillCount: how many skills there are by name (a skill in two tools counts once); nil = count the folders.
+    /// - skillProblems: skills that need a fix (two versions, a broken link, not in every account); they add to the
+    ///   Skills section's "Needs a look".
     static func build(snapshot: LibrarySnapshot, hasSnapshot: Bool, scanning: Bool, baseline: Lockfile?,
-                      comparison: LockComparison?, expanded: Set<String>, now: Date) -> LibraryContent {
+                      comparison: LockComparison?, expanded: Set<String>,
+                      openSections: Set<String> = LibraryContentBuilder.defaultOpenSections,
+                      closedSections: Set<String> = [], skillCount: Int? = nil, skillProblems: Int = 0,
+                      now: Date) -> LibraryContent {
         if !hasSnapshot {
             let summary = summaryModel(snapshot: snapshot, hasSnapshot: false, scanning: scanning, baseline: baseline,
-                                       comparison: comparison, expanded: expanded, now: now)
-            return LibraryContent(phase: .loading, summary: summary, attention: [], attentionMore: 0,
-                                  suggestions: [], skillFiles: nil, addOnsOpen: false, hasAddOns: false, sections: [],
-                                  instructions: [], instructionsCount: 0, instructionsOpen: false,
-                                  instructionsMore: 0, notes: [])
+                                       comparison: comparison, expanded: expanded, sections: [], now: now)
+            return LibraryContent(phase: .loading, summary: summary, suggestions: [], sections: [], notes: [])
         }
 
         let missing: [LockItem] = comparison?.missing ?? []
         let nothingFound = snapshot.items.isEmpty && snapshot.instructions.isEmpty && missing.isEmpty
-        let attention = attentionRows(snapshot: snapshot, expanded: expanded)
-        let summary = summaryModel(snapshot: snapshot, hasSnapshot: true, scanning: scanning, baseline: baseline,
-                                   comparison: comparison, expanded: expanded, now: now)
-        let hasAddOns = snapshot.items.contains { $0.kind != .skill } || !snapshot.instructions.isEmpty
-            || missing.contains { $0.kind != LibraryKind.skill.rawValue }
-        // The other lists (connected tools, plugins, commands, hooks, instruction files) sit directly under the
-        // skills, each closed: only their counts are worked out until one is opened.
-        let addOnsOpen = hasAddOns
-        let instructionsOpen = addOnsOpen && isSectionOpen(instructionsId, expanded: expanded)
-        var instructions: (rows: [LibraryInstructionRowModel], count: Int, more: Int) = (rows: [], count: 0, more: 0)
-        if addOnsOpen { instructions = instructionRows(snapshot.instructions, now: now, build: instructionsOpen) }
+        let findings = findingModels(snapshot: snapshot, expanded: expanded)
         let all = sections(snapshot: snapshot, comparison: comparison, missing: missing, expanded: expanded,
-                           includeAddOns: addOnsOpen)
-
+                           findings: findings, openSections: openSections, closedSections: closedSections,
+                           skillCount: skillCount, skillProblems: skillProblems, now: now)
+        let summary = summaryModel(snapshot: snapshot, hasSnapshot: true, scanning: scanning, baseline: baseline,
+                                   comparison: comparison, expanded: expanded, sections: all, now: now)
         return LibraryContent(
             phase: nothingFound ? .empty : .ready,
             summary: summary,
-            attention: attention.rows,
-            attentionMore: attention.more,
             suggestions: snapshot.suggestions.map { LibrarySuggestionRowModel(id: $0.id, text: $0.text) },
-            skillFiles: all.first { $0.id == skillFilesId },
-            addOnsOpen: addOnsOpen,
-            hasAddOns: hasAddOns,
-            sections: all.filter { $0.id != skillFilesId },
-            instructions: instructions.rows,
-            instructionsCount: instructions.count,
-            instructionsOpen: instructionsOpen,
-            instructionsMore: instructions.more,
+            sections: all,
             notes: snapshot.notes)
+    }
+
+    /// "12 skills · 5 connected tools · 2 commands": what is installed, kind by kind, only the kinds that have
+    /// something. Instruction files are not counted (they are files, not things agents use).
+    static func summaryLine(_ sections: [LibrarySectionModel]) -> String {
+        var parts: [String] = []
+        for section in sections where section.id != instructionsId && section.count > 0 {
+            let kind = LibraryKind.allCases.first { sectionId(for: $0) == section.id }
+            parts.append("\(section.count) " + (kind?.noun(section.count) ?? section.title.lowercased()))
+        }
+        return parts.isEmpty ? "Nothing installed yet" : parts.joined(separator: " \u{00B7} ")
     }
 
     /// The title, the subtitle, the technical lines of Details and what the "Snapshot" menu may do. The technical
     /// lines (scan time, lockfile state, what a snapshot is) are built only while Details is open.
     private static func summaryModel(snapshot: LibrarySnapshot, hasSnapshot: Bool, scanning: Bool, baseline: Lockfile?,
                                      comparison: LockComparison?, expanded: Set<String>,
-                                     now: Date) -> LibrarySummaryModel {
+                                     sections: [LibrarySectionModel], now: Date) -> LibrarySummaryModel {
         let hasItems = !snapshot.items.isEmpty
         let detailsOpen = hasSnapshot && expanded.contains(detailsKey)
         var details: [String] = []
@@ -106,9 +143,13 @@ enum LibraryContentBuilder {
         }
         // An empty inventory can still be saved over an existing lockfile (to clear the baseline),
         // but not exported (an empty file helps nobody).
+        let problems = sections.reduce(0) { $0 + $1.problemCount }
         return LibrarySummaryModel(
             title: SkillsScreenText.title,
             subtitle: SkillsScreenText.subtitle,
+            line: hasSnapshot ? summaryLine(sections) : "",
+            problemCount: problems,
+            problemText: problems > 0 ? SkillsScreenText.needLookCount(problems) : nil,
             detailsOpen: detailsOpen,
             detailsLines: details,
             canSave: hasSnapshot && !scanning && (hasItems || baseline != nil),
@@ -136,26 +177,19 @@ enum LibraryContentBuilder {
 
     private struct SectionSpec {
         let id: String
-        let title: String
-        let subtitle: String
         let kinds: [LibraryKind]
     }
 
-    /// "skills" is the closed list "Skill files by tool"; the rest are the other lists under the skills (their
-    /// plain titles and one-line meanings are in SkillsScreenText).
+    /// The sections that hold items, by id (titles and one-line meanings are in SkillsScreenText). Instruction files
+    /// are built separately. "skills" holds the nested "Skill files by tool" list.
     private static let sectionSpecs: [SectionSpec] = [
-        SectionSpec(id: skillFilesId, title: SkillsScreenText.skillFilesTitle, subtitle: SkillsScreenText.skillFilesSubtitle,
-                    kinds: [.skill]),
-        addOnSpec("mcp", kinds: [.mcp]),
-        addOnSpec("plugins", kinds: [.plugin]),
-        addOnSpec("commands", kinds: [.command, .agent]),
-        addOnSpec("hooks", kinds: [.hook])
+        SectionSpec(id: "skills", kinds: [.skill]),
+        SectionSpec(id: "mcp", kinds: [.mcp]),
+        SectionSpec(id: "commands", kinds: [.command]),
+        SectionSpec(id: "agents", kinds: [.agent]),
+        SectionSpec(id: "hooks", kinds: [.hook]),
+        SectionSpec(id: "plugins", kinds: [.plugin])
     ]
-
-    private static func addOnSpec(_ id: String, kinds: [LibraryKind]) -> SectionSpec {
-        let words = SkillsScreenText.addOn(id: id)
-        return SectionSpec(id: id, title: words.title, subtitle: words.subtitle, kinds: kinds)
-    }
 
     /// One entry of a group: an installed item, or a lockfile item that is not installed.
     private struct Entry {
@@ -172,10 +206,12 @@ enum LibraryContentBuilder {
         var entries: [Entry]
     }
 
-    /// - includeAddOns: false when there is nothing but skills: only the skill files list is worked out.
+    /// All seven sections in order. A closed section builds no groups and no rows: only its count is worked out.
     private static func sections(snapshot: LibrarySnapshot, comparison: LockComparison?, missing: [LockItem],
-                                 expanded: Set<String>, includeAddOns: Bool) -> [LibrarySectionModel] {
-        // Info-level findings are not listed under "Needs attention"; they show in the item's tooltip.
+                                 expanded: Set<String>, findings: FindingSummary, openSections: Set<String>,
+                                 closedSections: Set<String>, skillCount: Int?, skillProblems: Int,
+                                 now: Date) -> [LibrarySectionModel] {
+        // Info-level findings are not shown on the row; they show in the item's tooltip.
         var notesByItem: [String: [String]] = [:]
         for finding in snapshot.findings where finding.level == .info {
             notesByItem[finding.itemId, default: []].append(finding.displayLine)
@@ -183,8 +219,21 @@ enum LibraryContentBuilder {
 
         let labels = currentLabels(items: snapshot.items)
         var result: [LibrarySectionModel] = []
-        for spec in sectionSpecs {
-            if spec.id != skillFilesId && !includeAddOns { continue }
+        for id in SkillsScreenText.sectionOrder {
+            let words = SkillsScreenText.addOn(id: id)
+            if id == instructionsId {
+                let isOpen = isSectionOpen(id, hasProblem: false, open: openSections, closed: closedSections)
+                let showAll = expanded.contains(allKey(id))
+                let built = instructionRows(snapshot.instructions, now: now, build: isOpen, showAll: showAll)
+                result.append(LibrarySectionModel(
+                    id: id, title: words.title, subtitle: words.subtitle, trailing: "\(built.count)",
+                    count: built.count, problemCount: 0, isExpanded: isOpen,
+                    emptyText: built.count == 0 ? SkillsScreenText.emptySection(id: id) : nil,
+                    groups: [], instructions: built.rows, instructionsMore: built.more, filesOpen: false,
+                    canShowFewer: isOpen && showAll && built.count > firstRows))
+                continue
+            }
+            guard let spec = sectionSpecs.first(where: { $0.id == id }) else { continue }
             let kindSet = Set(spec.kinds)
             var buckets: [String: GroupBucket] = [:]
 
@@ -206,7 +255,6 @@ enum LibraryContentBuilder {
                                             kindOrder: kind.order, path: lock.path))
                 buckets[key] = bucket
             }
-            if buckets.isEmpty { continue }
 
             let ordered = buckets.values.sorted { a, b in
                 if a.agent.order != b.agent.order { return a.agent.order < b.agent.order }
@@ -216,24 +264,34 @@ enum LibraryContentBuilder {
                 return a.profile < b.profile
             }
 
-            // A closed section builds no groups and no rows: only its count is worked out.
-            let isOpen = isSectionOpen(spec.id, expanded: expanded)
+            let problems = (findings.problems[id] ?? 0) + (id == skillsId ? skillProblems : 0)
+            let isOpen = isSectionOpen(id, hasProblem: problems > 0, open: openSections, closed: closedSections)
+            // Skills: the groups are the nested "Skill files by tool" list, which has its own open state.
+            // It stays open while a skill folder has a finding, so the row that says what is wrong is in view.
+            let filesOpen = id == skillsId && (expanded.contains(sectionKey(skillFilesId)) || (findings.problems[id] ?? 0) > 0)
+            let buildGroups = isOpen && (id != skillsId || filesOpen)
             var groups: [LibraryGroupModel] = []
             var installedTotal = 0
             for bucket in ordered {
-                if isOpen {
-                    groups.append(groupModel(spec: spec, bucket: bucket, comparison: comparison,
-                                             notesByItem: notesByItem, expanded: expanded))
+                if buildGroups {
+                    groups.append(groupModel(spec: spec, bucket: bucket, single: ordered.count == 1,
+                                             comparison: comparison, notesByItem: notesByItem,
+                                             findings: findings.byItem, expanded: expanded))
                 }
                 installedTotal += bucket.entries.filter { $0.item != nil }.count
             }
             let missingTotal = ordered.reduce(0) { total, bucket in
                 total + bucket.entries.filter { $0.locked != nil }.count
             }
-            var trailing = "\(installedTotal)"
-            if missingTotal > 0 { trailing += " · \(missingTotal) missing" }
-            result.append(LibrarySectionModel(id: spec.id, title: spec.title, subtitle: spec.subtitle,
-                                              trailing: trailing, isExpanded: isOpen, groups: groups))
+            let count = id == skillsId ? (skillCount ?? installedTotal) : installedTotal
+            var trailing = "\(count)"
+            if missingTotal > 0 { trailing += " \u{00B7} \(missingTotal) missing" }
+            result.append(LibrarySectionModel(
+                id: id, title: words.title, subtitle: words.subtitle, trailing: trailing, count: count,
+                problemCount: problems, isExpanded: isOpen,
+                emptyText: (count == 0 && missingTotal == 0) ? SkillsScreenText.emptySection(id: id) : nil,
+                groups: groups, instructions: [], instructionsMore: 0, filesOpen: filesOpen,
+                canShowFewer: false))
         }
         return result
     }
@@ -259,12 +317,20 @@ enum LibraryContentBuilder {
         agent.rawValue + "|" + profile
     }
 
-    private static func groupModel(spec: SectionSpec, bucket: GroupBucket, comparison: LockComparison?,
-                                   notesByItem: [String: [String]], expanded: Set<String>) -> LibraryGroupModel {
+    private static func groupModel(spec: SectionSpec, bucket: GroupBucket, single: Bool, comparison: LockComparison?,
+                                   notesByItem: [String: [String]], findings: [String: LibraryFindingModel],
+                                   expanded: Set<String>) -> LibraryGroupModel {
         let groupId = spec.id + "|" + bucketKey(agent: bucket.agent, profile: bucket.profile)
-        let isOpen = expanded.contains(groupKey(groupId))
+        // The only group of a list is always open and has no chevron: there is nothing to choose between. A group with
+        // a finding on one of its rows stays open too, so the row that says what is wrong is in view.
+        let hasFindingRow = bucket.entries.contains { entry in
+            guard let item = entry.item else { return false }
+            return findings[item.id] != nil
+        }
+        let isOpen = single || hasFindingRow || expanded.contains(groupKey(groupId))
+        let showAll = expanded.contains(allKey(groupId))
         var title = bucket.agent.displayName
-        if !bucket.profile.isEmpty { title += " · " + bucket.profile }
+        if !bucket.profile.isEmpty { title += " \u{00B7} " + bucket.profile }
 
         var installed = 0
         var toReview = 0
@@ -287,27 +353,36 @@ enum LibraryContentBuilder {
                 if na != nb { return na < nb }
                 return a.path < b.path
             }
-            let showKind = spec.kinds.count > 1
-            for entry in sorted.prefix(maxRowsPerGroup) {
+            // Items that need a look come first, so they are among the first rows.
+            func hasFinding(_ entry: Entry) -> Bool {
+                guard let item = entry.item else { return false }
+                return findings[item.id] != nil
+            }
+            let ordered = sorted.filter { hasFinding($0) } + sorted.filter { !hasFinding($0) }
+            let limit = showAll ? maxRowsPerGroup : firstRows
+            for entry in ordered.prefix(limit) {
                 if let item = entry.item {
-                    rows.append(itemRow(item, status: comparison?.statuses[item.id], showKind: showKind,
-                                        notes: notesByItem[item.id] ?? []))
+                    rows.append(itemRow(item, status: comparison?.statuses[item.id], showKind: false,
+                                        notes: notesByItem[item.id] ?? [], finding: findings[item.id]))
                 } else if let lock = entry.locked {
                     rows.append(missingRow(lock))
                 }
             }
-            hidden = max(0, sorted.count - rows.count)
+            hidden = max(0, ordered.count - rows.count)
         }
 
         return LibraryGroupModel(id: groupId, title: title, badge: LibraryBadges.badge(for: bucket.agent),
                                  countText: "\(installed)",
                                  reviewText: toReview > 0 ? "\(toReview) to review" : nil,
-                                 isExpanded: isOpen, rows: rows, hiddenCount: hidden)
+                                 isExpanded: isOpen, isStatic: single, rows: rows, hiddenCount: hidden,
+                                 rowTotal: bucket.entries.count,
+                                 canShowFewer: isOpen && showAll && bucket.entries.count > firstRows)
     }
 
     // MARK: - Item rows
 
-    static func itemRow(_ item: LibraryItem, status: LibraryStatus?, showKind: Bool, notes: [String]) -> LibraryItemRowModel {
+    static func itemRow(_ item: LibraryItem, status: LibraryStatus?, showKind: Bool, notes: [String],
+                        finding: LibraryFindingModel? = nil) -> LibraryItemRowModel {
         // The second line: a command line for MCP servers and hooks, the description otherwise.
         var detail = ""
         var detailIsCode = false
@@ -370,7 +445,7 @@ enum LibraryContentBuilder {
             footnote: footnote.isEmpty ? nil : footnote.joined(separator: " · "),
             statusText: statusText, statusTone: statusTone, tag: tag,
             path: item.path.isEmpty ? nil : item.path,
-            help: help.joined(separator: "\n"), isMissing: false)
+            help: help.joined(separator: "\n"), isMissing: false, finding: finding)
     }
 
     /// An item the lockfile lists that is not installed: greyed, "Missing", nothing to reveal.
@@ -390,7 +465,7 @@ enum LibraryContentBuilder {
             id: "missing" + "\u{1F}" + lock.key, name: lock.name, detail: detail, detailIsCode: detailIsCode,
             footnote: footnote.isEmpty ? nil : footnote.joined(separator: " · "),
             statusText: "Missing", statusTone: .neutral, tag: nil, path: nil,
-            help: help.joined(separator: "\n"), isMissing: true)
+            help: help.joined(separator: "\n"), isMissing: true, finding: nil)
     }
 
     /// "From plugin pdf@tools" or "Project ~/code/dunder" (the whole path, so two repos with the
@@ -401,21 +476,27 @@ enum LibraryContentBuilder {
         return nil
     }
 
-    // MARK: - Needs attention (security findings)
+    // MARK: - Needs a look (security findings, shown on the row they are about)
 
-    private static func attentionRows(snapshot: LibrarySnapshot, expanded: Set<String>) -> (rows: [LibraryAttentionRowModel], more: Int) {
+    /// The findings that put an item on "Needs a look", by item id, and how many items that is per section.
+    private struct FindingSummary {
+        var byItem: [String: LibraryFindingModel] = [:]
+        var problems: [String: Int] = [:]
+    }
+
+    private static func findingModels(snapshot: LibrarySnapshot, expanded: Set<String>) -> FindingSummary {
         var itemsById: [String: LibraryItem] = [:]
         for item in snapshot.items { itemsById[item.id] = item }
 
-        // Only warnings and critical findings put an item on this list.
         var byItem: [String: [SecurityFinding]] = [:]
         for finding in snapshot.findings { byItem[finding.itemId, default: []].append(finding) }
 
-        var entries: [(item: LibraryItem, findings: [SecurityFinding], level: SecurityLevel)] = []
+        var summary = FindingSummary()
         for (itemId, findings) in byItem {
             guard let item = itemsById[itemId] else { continue }
             var top = SecurityLevel.info
             for finding in findings where finding.level > top { top = finding.level }
+            // Only warnings and critical findings put an item on "Needs a look".
             if top < SecurityLevel.warning { continue }
             // Most serious first, then file and line.
             let sorted = findings.sorted { a, b in
@@ -423,31 +504,15 @@ enum LibraryContentBuilder {
                 if a.file != b.file { return a.file < b.file }
                 return a.line < b.line
             }
-            entries.append((item: item, findings: sorted, level: top))
-        }
-        entries.sort { a, b in
-            if a.level != b.level { return a.level > b.level }
-            let na = a.item.name.lowercased()
-            let nb = b.item.name.lowercased()
-            if na != nb { return na < nb }
-            return a.item.id < b.item.id
-        }
-
-        var rows: [LibraryAttentionRowModel] = []
-        for entry in entries.prefix(maxAttentionRows) {
-            let item = entry.item
             let opened = expanded.contains(findingKey(item.id))
-            rows.append(LibraryAttentionRowModel(
-                id: item.id, name: item.name, badge: LibraryBadges.badge(for: item.agent),
-                isSkill: item.kind == .skill,
-                levelWord: entry.level.word, tone: entry.level == .critical ? .crit : .warn,
-                firstReason: entry.findings.first?.reason ?? "",
+            summary.byItem[itemId] = LibraryFindingModel(
+                levelWord: top.word, tone: top == .critical ? .crit : .warn,
+                firstReason: sorted.first?.reason ?? "",
                 buttonTitle: opened ? "Hide" : SkillsScreenText.showMeTitle,
-                details: entry.findings.map { $0.displayLine },
-                path: item.path.isEmpty ? nil : item.path,
-                isExpanded: opened))
+                details: sorted.map { $0.displayLine }, isExpanded: opened, itemId: item.id)
+            summary.problems[sectionId(for: item.kind), default: 0] += 1
         }
-        return (rows: rows, more: max(0, entries.count - rows.count))
+        return summary
     }
 
     // MARK: - Instruction files
@@ -456,8 +521,9 @@ enum LibraryContentBuilder {
     /// compared (they are in sync or different). The many repos that have a single instruction file
     /// have nothing to say, so they are folded into one quiet line at the end.
     /// - build: false while the section is closed (the default): only the count is worked out.
-    private static func instructionRows(_ groups: [InstructionGroup], now: Date,
-                                        build: Bool) -> (rows: [LibraryInstructionRowModel], count: Int, more: Int) {
+    /// - showAll: every row (up to maxInstructionRows) instead of the first few; the quiet line stays last.
+    private static func instructionRows(_ groups: [InstructionGroup], now: Date, build: Bool,
+                                        showAll: Bool) -> (rows: [LibraryInstructionRowModel], count: Int, more: Int) {
         var shown: [InstructionGroup] = []
         var single: [InstructionGroup] = []
         for group in groups {
@@ -470,11 +536,13 @@ enum LibraryContentBuilder {
         let count = min(shown.count, maxInstructionRows) + (single.isEmpty ? 0 : 1)
         if !build { return (rows: [], count: count, more: 0) }
         var rows: [LibraryInstructionRowModel] = []
-        for group in shown.prefix(maxInstructionRows) {
+        let limit = showAll ? maxInstructionRows : firstRows
+        for group in shown.prefix(limit) {
             rows.append(instructionRow(group, now: now))
         }
         if !single.isEmpty { rows.append(singleFileRow(single)) }
-        return (rows: rows, count: count, more: max(0, shown.count - min(shown.count, maxInstructionRows)))
+        // Rows left out: past the first few, or past the cap.
+        return (rows: rows, count: count, more: max(0, min(shown.count, maxInstructionRows) - min(shown.count, limit)))
     }
 
     /// "12 repos with one instruction file": no drift word, the repo names in the tooltip.

@@ -139,14 +139,17 @@ public struct CodexVerdict: Equatable {
     /// False when the row still says Working but Agent Awake should no longer hold the Mac awake for
     /// it: a call Keel cannot classify has been waiting for a long time (see `softWorkLimitSeconds`).
     public var countsAsWork: Bool
+    /// True for a Needs you that is a question the model asked (`request_user_input`), not an approval.
+    public var asksQuestion: Bool
 
     public init(status: SessionStatus, note: String? = nil, callId: String? = nil, finishedToken: String? = nil,
-                countsAsWork: Bool = true) {
+                countsAsWork: Bool = true, asksQuestion: Bool = false) {
         self.status = status
         self.note = note
         self.callId = callId
         self.finishedToken = finishedToken
         self.countsAsWork = countsAsWork
+        self.asksQuestion = asksQuestion
     }
 }
 
@@ -215,6 +218,8 @@ public enum CodexTurnRules {
     /// Tools that really do wait for the user: the model asked a question, asked for a permission, or
     /// asked to install a plugin (the install request is an MCP elicitation the user answers).
     static let asksUser: Set<String> = ["request_user_input", "request_permissions", "request_plugin_install"]
+    /// Of those, the ones that are a question (the notification says "... is asking you a question").
+    static let questionTools: Set<String> = ["request_user_input"]
 
     private struct PendingCall {
         var callId: String
@@ -319,7 +324,8 @@ public enum CodexTurnRules {
         // The model asks the user something: that really waits for the user.
         if asksUser.contains(tool) {
             if quietFor >= approvalQuietSeconds {
-                return CodexVerdict(status: .needsYou(answerNote), callId: call.callId)
+                return CodexVerdict(status: .needsYou(answerNote), callId: call.callId,
+                                    asksQuestion: questionTools.contains(tool))
             }
             return CodexVerdict(status: .working)
         }

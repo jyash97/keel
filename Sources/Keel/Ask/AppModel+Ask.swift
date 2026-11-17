@@ -82,8 +82,11 @@ extension AppModel {
         for (id, old) in rt.known where current[id] == nil {
             // It ended without an answer from Keel: the banner goes, and the stats say how it most likely ended.
             platform.removeNotification(id: AskRules.notificationId(for: id))
-            track(.askAnswered(answer: AskRules.vanishedOutcome(old.request, now: now), place: .panel,
-                               seconds: now.timeIntervalSince(old.request.time)))
+            let outcome = AskRules.vanishedOutcome(old.request, now: now)
+            track(.askAnswered(answer: outcome, place: .panel, seconds: now.timeIntervalSince(old.request.time)))
+            // It ran out unanswered: the agent now asks in its terminal, so the session's own "needs you" banner,
+            // held back while Keel was asking, may go out (sendNotifications).
+            if outcome == .timeout, let pid = old.sessionPid { rt.released.insert(pid) }
         }
         rt.known = current
         if askRequests != pending { askRequests = pending }
@@ -210,6 +213,8 @@ extension AppModel {
         for id in rt.known.keys { platform.removeNotification(id: AskRules.notificationId(for: id)) }
         rt.known = [:]
         rt.answered = []
+        rt.heldNeeds = [:]
+        rt.released = []
         askRequests = []
         rt.queue.async {
             rt.stop()

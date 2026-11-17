@@ -1,7 +1,7 @@
 // PanelView.swift
 // Layer: UI / Panel. The root view inside the popover (380 x 600 pt):
 // header (name, account pill, memory state in plain words, Settings button), the tab bar, scrollable content, the
-// Agent Awake footer (Keel's own memory use moved to the Settings footer), plus the confirm card, the Add account card, survivor card, account dropdown, editor restart card and
+// Cleanup tab's sticky action bar (Cleanup tab only), the Agent Awake footer (Keel's own memory use moved to the Settings footer), plus the confirm card, the Add account card, survivor card, account dropdown, editor restart card and
 // toast overlays. It only renders PanelViewModel state and forwards taps to its intent methods. The panel's colours come from the tokens, so it
 // follows the Appearance setting (the App layer sets the popover's appearance).
 // There are no animations in the panel: state changes are instant. (The one exception is the first-launch
@@ -32,6 +32,12 @@ struct PanelView: View {
             header
             TabBar(choices: vm.tabChoices, onSelect: { vm.selectTab(id: $0) })
             content
+            // The Cleanup tab's removal buttons stay in view under the scrolling list (and above the Agent Awake
+            // footer). It is outside the ScrollView, so it never covers the last rows; it draws nothing when
+            // there is nothing to remove.
+            if vm.selectedTab == .workspace && !vm.showingSettings {
+                WorkspaceActionBar(vm: vm.workspace)
+            }
             Hairline()
             AwakeFooter(isOn: vm.awakeOn, isHolding: vm.awakeHolding, line: vm.awakeLine,
                         subline: vm.awakeSubline, lidNote: vm.awakeLidNote, lidButton: vm.awakeLidButton,

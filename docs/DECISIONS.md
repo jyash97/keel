@@ -64,6 +64,23 @@ Format: **Decision**: why. *(where it lives)*
   the first version stored whole payloads, including prompts. Old event files are deleted on upgrade. *(KeelScripts)*
 - **`idle_prompt` is Idle, not Needs you**: Claude sends it after ~60 s of no input; treating it as
   Needs you re-notified every idle session. *(SessionStateResolver)*
+- **A question is seen through its own `PreToolUse`, not through Claude's Notification.** Claude Code's
+  multiple-choice question (`AskUserQuestion`) raises a Notification only after ~6 s without typing, and
+  with the kind `permission_prompt` and the text "Claude needs your permission" (Claude Code 2.1; a
+  dedicated kind was announced, its name is unknown). Keel adds `PreToolUse` with the matcher
+  `AskUserQuestion` to Connect (and to Connected profiles at launch) so the question is Needs you the
+  moment it appears; the Notification after it carries the question's time (`"q"`) so it stays one event,
+  one banner, "<agent> in <folder> is asking you a question". A question is never turned into Working by
+  CPU (its answer fires `PostToolUse`) and never held back by "Answer permission prompts in Keel". Only
+  the tool's name is stored, never the question's text. *(KeelScripts, SessionStateResolver, AgentNoticeRules)*
+- **The approval guess ignores a CPU sample that reaches back before the prompt.** A sample is the average
+  since the previous tick (15 s with the panel closed), so one taken a few seconds after a prompt measured
+  the work that showed it; that turned prompts into "Working" and delayed their banner by a minute.
+  Only a sample at least 17 s after the prompt's margin counts. *(SessionAssembler)*
+- **Notification kinds that are news are not written** (`auth_success`, `agent_completed`,
+  `plugin_notification`, `quota_auto_resume_disabled`): they overwrote a waiting prompt. Answers
+  (`elicitation_response`, `elicitation_complete`, `quota_auto_resume_fired`) mean the turn goes on, not
+  Needs you. *(KeelScripts, SessionStateResolver)*
 - **After an approved prompt, the session returns to Working once the command starts; an interrupted
   turn (Esc) falls back to the CPU rule after 5 min.** *(SessionStateResolver, SessionAssembler)*
 - **Codex "Needs you" is inferred, never guessed.** Codex writes tool calls to its session log before

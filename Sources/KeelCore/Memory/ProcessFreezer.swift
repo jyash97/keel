@@ -13,7 +13,8 @@
 //      started (see FreezeWatchdog). It outlives Keel, so even a crash that is never followed by a launch
 //      continues them. SIGCONT to a process that is not stopped does nothing. The one risk: after the
 //      commands exited normally, a pid could be reused by an unrelated program within those ~100 s and get
-//      a harmless SIGCONT.
+//      a harmless SIGCONT. If the watchdog cannot be started (a Mac so short on memory that a process cannot be
+//      spawned), nothing is frozen: SIGSTOP without the net that outlives Keel is not allowed.
 // Call it from ONE queue (AppModel uses the work queue). The signal, the start-time reader and the watchdog
 // are parameters, so tests need no real process; `ProcessFreezer.live...` are the real ones.
 import Darwin
@@ -102,10 +103,12 @@ public enum FreezeWatchdog {
         return "sleep \(wait); kill -CONT " + valid.map { String($0) }.joined(separator: " ") + " 2>/dev/null"
     }
 
-    /// Starts it and does not wait. A failure to start is silent: the record file is the other safety net.
-    public static func start(pids: [Int32], seconds: Int) {
-        guard let line = script(pids: pids, seconds: seconds) else { return }
-        Shell.startDetached(executable: "/bin/sh", args: ["-c", line])
+    /// Starts it and does not wait. Returns false when it could not be started (no valid pid, or the process could
+    /// not be spawned): the caller then freezes nothing.
+    @discardableResult
+    public static func start(pids: [Int32], seconds: Int) -> Bool {
+        guard let line = script(pids: pids, seconds: seconds) else { return false }
+        return Shell.startDetached(executable: "/bin/sh", args: ["-c", line])
     }
 }
 
@@ -114,8 +117,8 @@ public final class ProcessFreezer {
     public typealias Signal = (_ pid: Int32, _ signal: Int32) -> Int32
     /// The start time of the process that has this pid now; nil when it is gone, a zombie or not ours.
     public typealias StartTime = (_ pid: Int32) -> UInt64?
-    /// Starts the safety net for these pids, `seconds` from now.
-    public typealias Watchdog = (_ pids: [Int32], _ seconds: Int) -> Void
+    /// Starts the safety net for these pids, `seconds` from now. Returns false when it could not be started.
+    public typealias Watchdog = (_ pids: [Int32], _ seconds: Int) -> Bool
 
     private let record: FreezeRecordFile
     private let ownPid: Int32
@@ -151,7 +154,7 @@ public final class ProcessFreezer {
         return info.startSec
     }
 
-    public static func liveWatchdog(_ pids: [Int32], _ seconds: Int) {
+    public static func liveWatchdog(_ pids: [Int32], _ seconds: Int) -> Bool {
         FreezeWatchdog.start(pids: pids, seconds: seconds)
     }
 
@@ -166,7 +169,8 @@ public final class ProcessFreezer {
     // MARK: - Freeze
 
     /// Freezes the commands that are still the same process. The record is written first, then the watchdog is
-    /// started, then the signals go out. Returns how many were frozen (0 when the record could not be written).
+    /// started, then the signals go out. Returns how many were frozen (0 when the record could not be written or
+    /// the watchdog could not be started).
     /// - secondsIntoStretch: how long the stretch has lasted; it shortens the watchdog so that every batch of
     ///   a stretch ends at about the same moment.
     @discardableResult
@@ -189,8 +193,13 @@ public final class ProcessFreezer {
             frozen = before
             return 0
         }
-        // 2. The safety net that outlives Keel.
-        watchdog(fresh.map { $0.pid }, FreezeSchedule.watchdogDelay(secondsIntoStretch: secondsIntoStretch))
+        // 2. The safety net that outlives Keel. Under very tight memory spawning a process can fail; then nothing is
+        //    stopped (a Keel that crashed later could not continue them) and the record goes back to what it was.
+        guard watchdog(fresh.map { $0.pid }, FreezeSchedule.watchdogDelay(secondsIntoStretch: secondsIntoStretch)) else {
+            frozen = before
+            _ = record.save(frozen)
+            return 0
+        }
         // 3. Stop them, checking the identity once more right before each signal.
         var failed = Set<FrozenProcess>()
         for item in fresh {

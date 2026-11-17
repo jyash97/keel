@@ -92,27 +92,35 @@ extension AppModel {
 
     /// Called from `apply` (and after Resume now): publishes the hold, and for a hold that just began sends
     /// one notification and one usage event. A hold that lifts is quiet (only a usage event).
-    func applyMemoryPause(_ tick: MemoryPauseTick) {
+    /// - Returns: true when the "Agents paused" notification went out now. Only then may the memory alert of the same
+    ///   tick be left out (it would be replaced anyway); a hold that began while its notice is in its cooldown, or
+    ///   while the option was being turned off, must not swallow a "Memory is very tight" alert.
+    @discardableResult
+    func applyMemoryPause(_ tick: MemoryPauseTick) -> Bool {
         dispatchPrecondition(condition: .onQueue(.main))
         // With the option off nothing is shown, even for a tick that started before it was turned off.
         let status = config.pauseOnMemory == .off ? nil : tick.status
         if memoryPause != status { memoryPause = status }
+        var notified = false
         if tick.started, let started = status {
+            // The notification first: on a struggling Mac it matters more than the usage event.
+            notified = notifyMemoryPause(started)
             track(.memoryPauseStarted(level: AnalyticsRules.pressure(tick.startLevel)))
-            notifyMemoryPause(started)
         }
         if let end = tick.ended, let reason = AnalyticsRules.memoryPauseEnd(end) {
             track(.memoryPauseLifted(reason: reason, durationSeconds: TimeInterval(tick.heldSeconds)))
         }
+        return notified
     }
 
     /// "Agents paused: memory is very tight. They'll carry on when memory frees up." With leftovers the body
     /// also says how much they use and the Review action opens the panel; nothing is ever stopped from here.
-    private func notifyMemoryPause(_ status: MemoryPauseStatus) {
+    /// Returns false when the cooldown kept it back.
+    private func notifyMemoryPause(_ status: MemoryPauseStatus) -> Bool {
         // A hold that comes and goes is shown on the Now tab; the notification is sent at most once per
         // NotificationCooldown.memoryPause.
         let now = Date()
-        if let last = lastMemoryPauseNotice, now.timeIntervalSince(last) < NotificationCooldown.memoryPause { return }
+        if let last = lastMemoryPauseNotice, now.timeIntervalSince(last) < NotificationCooldown.memoryPause { return false }
         lastMemoryPauseNotice = now
         // Same id as the memory alert for this level, so this replaces "Memory is very tight" instead of
         // adding a second notification. Cooldown 0: the check above already rate-limits it.
@@ -126,6 +134,7 @@ extension AppModel {
         } else {
             platform.notify(id: id, title: title, body: body, cooldown: 0)
         }
+        return true
     }
 
     /// How many working Claude Code and Codex sessions the hold is keeping from their next step. Only a

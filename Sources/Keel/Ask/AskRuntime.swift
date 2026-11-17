@@ -30,6 +30,11 @@ final class AskRuntime {
     /// Keel's can still be cleaned.
     var installed = Set<String>()
     var reconcileKey = "?"   // never equal to a real key, so the first tick reconciles
+    /// Session key ("pid:start") -> the "needs you" event whose banner was held back because Keel was asking
+    /// about that session (see `AskRules.sendsHeldNeedsYou`). Pruned to live sessions on every tick.
+    var heldNeeds: [String: String] = [:]
+    /// Session pids whose request ran out its wait unanswered (the script gave up): their held banner may go.
+    var released = Set<Int32>()
 
     init(paths: Paths) {
         self.folder = AskFolder(paths: paths)

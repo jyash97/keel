@@ -6,9 +6,15 @@
 import Foundation
 
 public enum ClaudeSettingsEditor {
-    /// Hook events Keel listens to.
-    public static let hookEvents = ["SessionStart", "UserPromptSubmit", "PostToolUse",
+    /// Hook events Keel listens to. `PreToolUse` only for Claude's questions (see `hookMatchers`).
+    public static let hookEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                                     "Notification", "Stop", "SessionEnd"]
+
+    /// The `matcher` of Keel's group per event (events not listed have none). PostToolUse: every tool.
+    /// PreToolUse: only `AskUserQuestion`, so the hook runs when Claude shows a question and for nothing
+    /// else (one tiny file write, no output, so the question appears exactly as before).
+    public static let hookMatchers: [String: String] = ["PostToolUse": "*",
+                                                        "PreToolUse": SessionStateResolver.questionTool]
 
     /// The command string stored in settings.json. Quoted because the path contains a space
     /// ("Application Support").
@@ -97,20 +103,40 @@ public enum ClaudeSettingsEditor {
         statusLine["command"] = statusLineCommand(binDir: binDir)
         out["statusLine"] = statusLine
 
-        // hooks: one group per event, unless a Keel group is already there.
-        var hooks = (settings["hooks"] as? [String: Any]) ?? [:]
+        out["hooks"] = withKeelHooks((settings["hooks"] as? [String: Any]) ?? [:], binDir: binDir)
+        return out
+    }
+
+    /// The `hooks` table with one Keel group added to every event in `hookEvents` that has none yet (a group
+    /// whose command runs keel-hook.sh, or tend-hook.sh until the migration rewrites it). Nothing else changes.
+    static func withKeelHooks(_ original: [String: Any], binDir: String) -> [String: Any] {
+        var hooks = original
         for event in hookEvents {
             var groups = (hooks[event] as? [[String: Any]]) ?? []
             if !groups.contains(where: { groupContainsKeelHook($0) }) {
                 let entry: [String: Any] = ["type": "command",
                                             "command": hookCommand(binDir: binDir, event: event)]
                 var group: [String: Any] = ["hooks": [entry]]
-                if event == "PostToolUse" { group["matcher"] = "*" }
+                if let matcher = hookMatchers[event] { group["matcher"] = matcher }
                 groups.append(group)
             }
             hooks[event] = groups
         }
-        out["hooks"] = hooks
+        return hooks
+    }
+
+    /// A copy of an already Connected profile's settings with the hook entries a newer Keel listens to added
+    /// (the `PreToolUse` question entry came after the first release). Only Keel's own missing groups are
+    /// added; the status line and every other key and hook stay as they are. The same dictionary comes back
+    /// when the profile is not Connected, when its hooks have a shape Keel does not know, or when nothing is
+    /// missing.
+    public static func addingMissingHooks(settings: [String: Any], binDir: String) -> [String: Any] {
+        guard isConnected(settings), unexpectedShape(settings) == nil else { return settings }
+        let hooks = (settings["hooks"] as? [String: Any]) ?? [:]
+        let updated = withKeelHooks(hooks, binDir: binDir)
+        if NSDictionary(dictionary: updated).isEqual(to: hooks) { return settings }
+        var out = settings
+        out["hooks"] = updated
         return out
     }
 

@@ -43,10 +43,13 @@ extension AppModel {
     /// Reads Docker when it is wanted and the last reading is old enough. Runs on `dockerQueue`,
     /// started from the end of `tick`.
     /// - vmRunning: the process scan found a container VM process. Without one nothing is run.
-    func fetchDockerIfDue(now: Date, idleThreshold: TimeInterval, vmRunning: Bool) {
+    /// - every: the seconds between two readings; the tick passes a longer one while memory is very tight
+    ///   (TickPacing.dockerInterval).
+    func fetchDockerIfDue(now: Date, idleThreshold: TimeInterval, vmRunning: Bool,
+                          every: TimeInterval = AppModel.dockerEvery) {
         dispatchPrecondition(condition: .onQueue(dockerQueue))
         guard dockerWatching else { return }
-        guard now.timeIntervalSince(lastDockerFetch) >= AppModel.dockerEvery else { return }
+        guard now.timeIntervalSince(lastDockerFetch) >= every else { return }
         lastDockerFetch = now   // set first: a slow reading must not be repeated at once
 
         var result = dockerService.fetch(now: now, vmRunning: vmRunning)

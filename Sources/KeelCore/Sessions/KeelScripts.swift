@@ -80,16 +80,29 @@ else
 fi
 """#
 
-    /// The hook script saves only a few small fields: the session id, the folder, the event name
-    /// and (for Notification events) Claude's one-line message such as "Claude needs your
-    /// permission to use Bash", plus its short kind word `notification_type` ("permission_prompt",
-    /// "idle_prompt" ...; letters and underscores only, so it can never hold user text). Claude sends hooks much more (your prompt
-    /// text, tool inputs and outputs); the script never writes any of that to disk. `grep -o ... | head -n 1` takes the
-    /// FIRST match, so text inside tool output can never be mistaken for these fields.
+    /// The hook script saves only a few small fields: the session id, the folder, the event name, the
+    /// tool's name for PreToolUse / PostToolUse (letters, digits, `_ . -` only, such as "AskUserQuestion"),
+    /// and (for Notification events) Claude's one-line message such as "Claude needs your permission to
+    /// use Bash", plus its short kind word `notification_type` ("permission_prompt", "idle_prompt" ...;
+    /// letters and underscores only, so it can never hold user text). Claude sends hooks much more (your
+    /// prompt text, tool inputs and outputs, the text of a question); the script never writes any of that to
+    /// disk. `grep -o ... | head -n 1` takes the FIRST match, so text inside tool output can never be
+    /// mistaken for these fields.
+    ///
+    /// Questions: Keel's `PreToolUse` entry has the matcher `AskUserQuestion`, so the moment Claude
+    /// shows a multiple-choice question the file says `"event":"PreToolUse","tool":"AskUserQuestion"`. A
+    /// Notification that arrives while that question is open (Claude sends `permission_prompt`, or a newer
+    /// kind, about six seconds later) keeps the question's time in `"q"`, read from the session's previous
+    /// file; `"q":0` means no question. `idle_prompt` ("Claude finished a minute ago") and the kinds that say
+    /// an answer went back end it. The file always starts `{"t":N,"event":"X","tool":"Y","q":N,` so that
+    /// read is a fixed pattern. Notification kinds that only report news (`auth_success`, `agent_completed`,
+    /// `plugin_notification`, `quota_auto_resume_disabled`) are not written at all: they would hide what the
+    /// session is doing. See SessionStateResolver for what each event means.
     public static let hook = #"""
 #!/bin/sh
 # Keel hook: records the latest Claude Code event per session for Keel. Prints nothing, never fails.
-# Saves only: session id, folder, event name, and for Notification the short message and its kind word. Nothing else.
+# Saves only: session id, folder, event name, the tool's name (PreToolUse / PostToolUse), and for Notification
+# the short message and its kind word. Nothing else: never a prompt, a question's text or a tool's input.
 umask 077
 input=$(cat)
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -100,22 +113,54 @@ field() {
   printf '%s' "$input" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n 1 \
     | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//'
 }
+event=$(printf '%s' "$1" | tr -cd 'A-Za-z')
+[ -n "$event" ] || exit 0
 sid=$(field session_id | tr -cd 'A-Za-z0-9_-')
 [ -n "$sid" ] || exit 0
 cwd=$(field cwd)
 msg=""
 ntype=""
-if [ "$1" = "Notification" ]; then
+tool=""
+q=0
+case "$event" in
+  PreToolUse|PostToolUse) tool=$(field tool_name | tr -cd 'A-Za-z0-9_.-' | cut -c 1-80) ;;
+esac
+if [ "$event" = "Notification" ]; then
+  ntype=$(field notification_type | tr -cd 'a-z_')
+  # News, not a wait (signed in, a background agent finished, a mod's notice): writing it would hide what the
+  # session is really doing.
+  case "$ntype" in
+    auth_success|agent_completed|plugin_notification|quota_auto_resume_disabled) exit 0 ;;
+  esac
   # cut can slice a \uXXXX escape in half; drop the broken tail so the file stays valid JSON.
   msg=$(field message | cut -c 1-300 | sed 's/\\u[0-9a-fA-F]\{0,3\}$//; s/\\*$//')
-  ntype=$(field notification_type | tr -cd 'a-z_')
+  # A question Claude is asking (AskUserQuestion, recorded by its PreToolUse) stays a question through the
+  # notifications that follow it ("q" keeps the time the question appeared), except the ones that say it is
+  # over: an answer went back, or idle_prompt (Claude finished a minute ago: the question was dismissed).
+  case "$ntype" in
+    idle_prompt|elicitation_response|elicitation_complete|quota_auto_resume_fired) ;;
+    *)
+      prev=$(head -c 400 "$dir/$sid.json" 2>/dev/null)
+      parts=$(printf '%s' "$prev" | sed -n 's/^{"t":\([0-9]*\),"event":"\([A-Za-z]*\)","tool":"\([A-Za-z0-9_.-]*\)","q":\([0-9]*\),.*/\1|\2|\3|\4/p' | head -n 1)
+      IFS='|' read -r p_t p_event p_tool p_q <<KEELEOF
+$parts
+KEELEOF
+      if [ "$p_event" = "PreToolUse" ] && [ "$p_tool" = "AskUserQuestion" ]; then
+        q="$p_t"
+      elif [ "$p_event" = "Notification" ]; then
+        q="$p_q"
+      fi
+      ;;
+  esac
 fi
+case "$q" in ''|*[!0-9]*) q=0 ;; esac
+[ "${#q}" -le 12 ] || q=0
 mkdir -p "$dir"
 # The parent (or grandparent, when Claude runs the hook through a shell) is the Claude process.
 gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
 tmp="$dir/.$sid.$$"
-printf '{"t":%s,"event":"%s","cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
-  "$(date +%s)" "$1" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+printf '{"t":%s,"event":"%s","tool":"%s","q":%s,"cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
+  "$(date +%s)" "$event" "$tool" "$q" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
 exit 0
 """#
 

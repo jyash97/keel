@@ -145,10 +145,13 @@ final class PanelViewModel: ObservableObject {
     // MARK: - Scrolling to a Memory section (from a notification action or the Now tab)
 
     /// The section the panel should scroll to, once, or nil: a Memory section ("leftovers" or "idle") while the
-    /// Memory tab is showing, or a Settings section ("settings:limits", see SettingsSection) while Settings is open.
+    /// Memory tab is showing, a Skills section ("library:mcp") while the Skills tab is showing, or a Settings
+    /// section ("settings:limits", see SettingsSection) while Settings is open.
     var pendingScrollTarget: String? {
         guard let target = app.scrollTarget else { return nil }
         if app.showingSettings { return target.hasPrefix(SettingsSection.scrollPrefix) ? target : nil }
+        // A Skills section ("library:mcp"): "Needs a look" at the top of the Skills tab jumps to it.
+        if app.selectedTab == .library { return target.hasPrefix(LibraryContentBuilder.scrollPrefix) ? target : nil }
         return app.selectedTab == .memory && !target.hasPrefix(SettingsSection.scrollPrefix) ? target : nil
     }
 

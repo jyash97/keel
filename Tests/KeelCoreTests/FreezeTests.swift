@@ -294,6 +294,8 @@ final class ProcessFreezerTests: XCTestCase {
         var sent: [(pid: Int32, signal: Int32)] = []
         var failing = Set<Int32>()
         var watchdogs: [(pids: [Int32], seconds: Int)] = []
+        /// False: the watchdog cannot be started (a process could not be spawned).
+        var watchdogStarts = true
         /// The record file as it was when the first signal went out.
         var recordAtFirstSignal: Bool?
         var recordPath = ""
@@ -311,7 +313,10 @@ final class ProcessFreezerTests: XCTestCase {
         return ProcessFreezer(recordPath: used, ownPid: ownPid,
                               signal: { fake.signal($0, $1) },
                               startTime: { fake.starts[$0] },
-                              watchdog: { fake.watchdogs.append(($0, $1)) })
+                              watchdog: { pids, seconds in
+                                  fake.watchdogs.append((pids, seconds))
+                                  return fake.watchdogStarts
+                              })
     }
 
     private func key(_ pid: Int32, _ start: UInt64) -> ProcKey { ProcKey(pid: pid, startSec: start) }
@@ -379,6 +384,31 @@ final class ProcessFreezerTests: XCTestCase {
         XCTAssertTrue(fake.sent.isEmpty)
         XCTAssertTrue(fake.watchdogs.isEmpty)
         XCTAssertEqual(freezer.frozenCount, 0)
+    }
+
+    func testWithoutAWatchdogNothingIsFrozenAndTheRecordIsPutBack() {
+        // Very tight memory: the detached `sleep; kill -CONT` could not be spawned. A SIGSTOP without the net that
+        // outlives Keel is not allowed, and the record must not list processes that were never stopped.
+        let fake = Fake()
+        fake.starts = [20: 200, 21: 210]
+        let freezer = makeFreezer(fake)
+        XCTAssertEqual(freezer.freeze([key(20, 200)]), 1)
+        fake.watchdogStarts = false
+        XCTAssertEqual(freezer.freeze([key(21, 210)]), 0)
+        XCTAssertEqual(fake.sent.map { $0.pid }, [20], "no SIGSTOP for the batch without a watchdog")
+        XCTAssertEqual(freezer.frozenKeys, [key(20, 200)])
+        XCTAssertEqual(FreezeRecordFile(path: recordPath).load(), [FrozenProcess(pid: 20, startSec: 200)])
+    }
+
+    func testWithoutAWatchdogTheFirstBatchLeavesNoRecord() {
+        let fake = Fake()
+        fake.starts = [20: 200]
+        fake.watchdogStarts = false
+        let freezer = makeFreezer(fake)
+        XCTAssertEqual(freezer.freeze([key(20, 200)]), 0)
+        XCTAssertTrue(fake.sent.isEmpty)
+        XCTAssertEqual(freezer.frozenCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordPath))
     }
 
     func testThawContinuesOnlyProcessesThatAreStillTheSameOne() {
@@ -488,7 +518,10 @@ final class ProcessFreezerTests: XCTestCase {
         }
 
         var watchdogPids: [Int32] = []
-        let freezer = ProcessFreezer(recordPath: recordPath, watchdog: { pids, _ in watchdogPids += pids })
+        let freezer = ProcessFreezer(recordPath: recordPath, watchdog: { pids, _ in
+            watchdogPids += pids
+            return true
+        })
         XCTAssertFalse(state().contains("T"))
         XCTAssertEqual(freezer.freeze([ProcKey(pid: pid, startSec: start)]), 1)
         XCTAssertTrue(waitFor(stopped: true), "ps should show T, got \(state())")

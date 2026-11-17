@@ -26,8 +26,15 @@ final class PanelUIState {
     var expandedGroups = Set<String>()
     /// Whether the "N idle sessions" group on the Now tab is open.
     var idleExpanded = false
-    /// Library tab rows that are open: groups ("group:skill|claude|Work") and findings ("find:<item id>").
+    /// Library tab rows that are open: groups ("group:skills|claude|Work"), findings ("find:<item id>"), the nested
+    /// "Skill files by tool" ("section:skills") and lists that show every row ("all:<list id>").
     var libraryExpanded = Set<String>()
+    /// Skills tab sections the person opened ("skills", "mcp", "commands", "agents", "hooks", "plugins",
+    /// "instructions"). Skills starts open; the rest start closed.
+    var librarySectionsOpen: Set<String> = ["skills"]
+    /// Skills tab sections the person closed. Only matters for a section with a problem: it opens itself
+    /// unless it is in here.
+    var librarySectionsClosed = Set<String>()
     /// Whether the "Advanced" fold at the bottom of Settings is open. Kept here so it does not close each
     /// time the panel is reopened, and so a link into Advanced can open it first.
     var advancedExpanded = false

@@ -87,6 +87,10 @@ final class WorkspaceViewModel: ObservableObject {
         return .scanned
     }
 
+    /// True when the sticky action bar (removal choice, main button, Remove node_modules) is drawn: a finished scan
+    /// found old worktrees. With nothing to remove the bar is hidden and the summary says "Nothing to clean up".
+    var showsActionBar: Bool { phase == .scanned && hasStale }
+
     /// The one plain line under the top of the tab.
     var tabSubtitle: String { PanelTab.workspace.subtitle ?? "" }
 

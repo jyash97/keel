@@ -185,8 +185,20 @@ public enum AskRules {
     }
 
     /// True when the plain "needs you" notification of this session is left out: Keel is asking about it instead
-    /// (the setting is on and a request belongs to the session).
-    public static func suppressesNeedsYou(sessionPid: Int32, settingOn: Bool, pending: [AskPending]) -> Bool {
-        settingOn && pending.contains { $0.sessionPid == sessionPid }
+    /// (the setting is on and a request belongs to the session). Never for a question the agent asks
+    /// (`isQuestion`): Keel never shows those as a request, so its own banner is the only one there is.
+    public static func suppressesNeedsYou(sessionPid: Int32, settingOn: Bool, pending: [AskPending],
+                                          isQuestion: Bool = false) -> Bool {
+        !isQuestion && settingOn && pending.contains { $0.sessionPid == sessionPid }
+    }
+
+    /// A "needs you" banner that was held back because Keel was asking about the session itself goes out later
+    /// when the same prompt still waits (`currentKey` is the held one), Keel's request for the session ran out
+    /// its whole wait without an answer (`released`: the script gave up, so the agent asks in its terminal and
+    /// Keel's own banner is gone), and no other request of the session is waiting (`stillAsking`). A request
+    /// answered in Keel, or in the terminal, never releases it.
+    public static func sendsHeldNeedsYou(heldKey: String, currentKey: String?, released: Bool,
+                                         stillAsking: Bool) -> Bool {
+        currentKey == heldKey && released && !stillAsking
     }
 }

@@ -42,7 +42,10 @@ applyAsk (main)     AskRules.live (younger than cap + 5 s, a pid still exists) -
                     then conversation id, then the only session in that folder) -> askRequests (Now tab)
                     new ones: notification "<agent> in <folder> wants to run" + ask_shown;
                     gone ones: banner removed + ask_answered(timeout or terminal)
-                    the session's plain "needs you" banner is not sent while a request is waiting
+                    the session's plain "needs you" banner is held while a request is waiting
+                    (AskRuntime.heldNeeds); a request that ran out unanswered (timeout) releases it, so it
+                    goes out if the same prompt still waits (AskRules.sendsHeldNeedsYou). A question
+                    (AskUserQuestion, request_user_input) is never held: Keel never shows it as a request
 ```
 
 ## The answer
@@ -70,4 +73,6 @@ the agent shows its own permission dialog.
 | Nobody answers | After the cap (2 minutes) the script prints nothing: the terminal asks. Keel drops the request after cap + 5 s. |
 | The answer file cannot be written | A toast says so; the script times out into the terminal. |
 | The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
+| Nobody answers, and the terminal's own prompt was already showing | Keel's banner goes with the request; the session's "needs you" banner, held until then, is sent now. |
+| The agent asks a question (AskUserQuestion) | `keel-ask.sh` exits at once; the question gets its own banner, "... is asking you a question" ([needs-you.md](needs-you.md)). |
 | A command is long or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, where the whole command (up to 300 characters) is shown. |

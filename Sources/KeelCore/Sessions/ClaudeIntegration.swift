@@ -135,6 +135,25 @@ public final class ClaudeIntegration {
         try? fm.removeItem(atPath: origFile)
     }
 
+    /// Brings a Connected profile's hook entries up to date after an app update, without a new Connect: adds
+    /// the entries a newer Keel listens to (the `PreToolUse` entry for Claude's questions). Rules, as for the
+    /// Tend migration: only a profile that is Connected and whose `keel-hook.sh` is installed; Keel's own
+    /// missing groups only; no new backup (the existing one still means "before Keel"); a file Keel cannot
+    /// read, or whose hooks have a shape it does not know, is left alone. Returns true when the file changed.
+    @discardableResult
+    public func refreshHooks(profileDir: String) throws -> Bool {
+        Self.editLock.lock()
+        defer { Self.editLock.unlock() }
+        guard fm.fileExists(atPath: paths.binDir + "/" + KeelScripts.hookName) else { return false }
+        let url = settingsURL(profileDir: profileDir)
+        guard fm.fileExists(atPath: url.path) else { return false }
+        let settings = try readSettings(at: url)
+        let updated = ClaudeSettingsEditor.addingMissingHooks(settings: settings, binDir: paths.binDir)
+        if NSDictionary(dictionary: updated).isEqual(to: settings) { return false }
+        try writeSettings(updated, to: url)
+        return true
+    }
+
     /// Copies settings.json to settings.json.keel-backup (owner-only). The new copy is made beside
     /// the old backup first and then swapped in, so the old backup is never deleted before a new
     /// one exists. If no backup can be made this throws and the caller changes nothing.

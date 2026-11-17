@@ -22,13 +22,22 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
 - **Scanned**: "4.2 GB in 6 old worktrees" (or "Measuring sizes..." while the sizes arrive), a line like
   "12 worktrees in 4 repos · scanned 2 min ago", the **Old worktrees** list with a checkbox per row (all
   ticked, reasons like "Merged and untouched for 14 days") under a "Select all" box with "9 of 12 selected"
-  (a dash when some are ticked; a click ticks all, or clears all when all are ticked), the buttons "Delete 3 ·
-  2.1 GB" (or "Move 3 to Trash · 2.1 GB" when Settings > Advanced > Removed worktrees says Trash) and "Remove
-  node_modules · 1.4 GB", a collapsed row "Kept safe: 3 — they have unsaved work"
+  (a dash when some are ticked; a click ticks all, or clears all when all are ticked), two quiet lines on what the
+  buttons do, a collapsed row "Kept safe: 3 — they have unsaved work"
   (lock icon; each row says why it is kept, for example "Has changes you haven't saved — kept", and has Show in
   Finder and Open in Terminal), the red "Remove N anyway · size" button that appears only once one is ticked,
   and "N deleted folders are still listed by git" with "Clear N entries". Nothing old: "Nothing to clean up"
   with the reason, and the Old worktrees list is left out.
+
+**The sticky action bar.** The removal buttons are not in the scrolling list: `WorkspaceActionBar` (in
+`WorkspaceView.swift`) is pinned under it, so "Move to Trash" is never hidden below the rows. `PanelView` draws it
+between the scrolling content and the Agent Awake footer, only for the Cleanup tab (outside the `ScrollView`, so it
+never covers the last rows). Top to bottom: "Removing 3 worktrees…" (only while an action runs), the choice
+"Delete for good | Move to Trash", the full-width main button "Delete 3 · 2.1 GB" (red when it deletes for good;
+"Move 3 to Trash · 2.1 GB" otherwise) and a quiet "Remove node_modules · 1.4 GB" button. It has the panel's raised
+colour and a top hairline, and it is hidden when there is nothing to remove (`WorkspaceViewModel.showsActionBar`:
+a finished scan with old worktrees); the "Removing…" line then shows in the list instead. The red "Remove N anyway"
+button for kept-safe worktrees stays in the list.
 
 Every confirm card is one sentence ("Delete 6 old worktrees permanently?") with a Details list under it; the list is
 open when it has 5 lines or fewer (`ConfirmRequest.listDetails`) and behind a closed Details link above that.
@@ -105,7 +114,7 @@ and handlers, `PanelUIState` is state lifted out of the component tree so it sur
 | --- | --- |
 | `AppModel+Workspace.swift` | The store side: `scanRoots` (the user's list or the default folders that exist), the cache restore and save, `scanWorkspace`, `finishScan`, progressive sizing, the optimistic list helpers (`removeRowsNow`, `putBack`, `finishWorkspaceAction`), the four actions with their toasts, `openFolderInTerminal`. |
 | `WorkspaceViewModel.swift` | `Phase`, the row models (`WorktreeRowModel`, `ProtectedRowModel`), every label and number ("Delete 3 · 2.1 GB"), the selection (stored in `PanelUIState`), and the plain-language reasons (from `WorkspaceText`), the intents that build confirm cards (`requestTrash`, `requestTrashNodeModules`, `requestRemoveProtected`, `requestPrune`). The buttons are disabled while a scan or an action runs, so a scan cannot publish an older list over an action's result. `actionNote` is the "Removing N worktrees…" line. |
-| `WorkspaceView.swift` | Rendering only: the four phases, the big number, the old worktrees list, the kept-safe disclosure, the buttons, the "Removing…" line, the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
+| `WorkspaceView.swift` | Rendering only: the four phases, the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky bar with the choice, the main button and Remove node_modules, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
 
 Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard`, `EmptyNote`,
 `SectionHeader`, `RowGroup`, `Checkbox`, `TabSubtitle` (Panel), `TextButton` (DesignSystem), `PanelViewModel` (creates the

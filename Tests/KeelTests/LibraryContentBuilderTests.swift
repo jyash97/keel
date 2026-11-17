@@ -40,11 +40,16 @@ final class LibraryContentBuilderTests: XCTestCase {
                         notes: notes, scannedAt: now.addingTimeInterval(-2 * day))
     }
 
+    /// `open` / `closed` are the sections the person opened or closed (Skills is open by default).
     private func build(_ snap: LibrarySnapshot, hasSnapshot: Bool = true, scanning: Bool = false,
                        baseline: Lockfile? = nil, comparison: LockComparison? = nil,
-                       expanded: Set<String> = []) -> LibraryContent {
+                       expanded: Set<String> = [],
+                       open openSet: Set<String> = LibraryContentBuilder.defaultOpenSections, closed: Set<String> = [],
+                       skillCount: Int? = nil, skillProblems: Int = 0) -> LibraryContent {
         LibraryContentBuilder.build(snapshot: snap, hasSnapshot: hasSnapshot, scanning: scanning,
-                                    baseline: baseline, comparison: comparison, expanded: expanded, now: now)
+                                    baseline: baseline, comparison: comparison, expanded: expanded,
+                                    openSections: openSet, closedSections: closed,
+                                    skillCount: skillCount, skillProblems: skillProblems, now: now)
     }
 
     private func comparison(statuses: [String: LibraryStatus] = [:], missing: [LockItem] = [],
@@ -66,16 +71,16 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertFalse(content.summary.canSave)
         XCTAssertFalse(content.summary.canExport)
         XCTAssertFalse(content.summary.canCompare)
-        XCTAssertNil(content.skillFiles)
         XCTAssertTrue(content.sections.isEmpty)
-        XCTAssertFalse(content.hasAddOns)
+        XCTAssertEqual(content.summary.line, "")
+        XCTAssertNil(content.summary.problemText)
     }
 
     func testFinishedScanWithNothingFoundIsEmpty() {
         let content = build(.empty)
         XCTAssertEqual(content.phase, .empty)
-        XCTAssertNil(content.skillFiles)
-        XCTAssertEqual(content.attention.count, 0)
+        XCTAssertEqual(content.summary.problemCount, 0)
+        XCTAssertEqual(content.summary.line, "Nothing installed yet")
         XCTAssertFalse(content.summary.canSave, "nothing to save and no lockfile to replace")
         XCTAssertFalse(content.summary.canExport, "an empty file helps nobody")
         XCTAssertTrue(content.summary.canCompare, "a Mac with nothing installed can still be compared")
@@ -103,62 +108,91 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertEqual(content.phase, .ready)
     }
 
-    // MARK: - Closed lists build nothing
+    // MARK: - The sections: order, counts, what is open
 
-    func testEverythingStartsClosedAndOnlyCountsAreBuilt() {
+    private let sectionIds = ["skills", "mcp", "commands", "agents", "hooks", "plugins", "instructions"]
+
+    func testEverySectionIsBuiltInOrderEvenWhenEmpty() {
+        let content = build(snapshot(items: [item(name: "pdf")]))
+        XCTAssertEqual(content.sections.map { $0.id }, sectionIds)
+        XCTAssertEqual(content.sections.map { $0.title },
+                       ["Skills", "Connected tools (MCP)", "Commands", "Sub-agents", "Hooks", "Plugins",
+                        "Instruction files"])
+        XCTAssertEqual(content.sections.map { $0.count }, [1, 0, 0, 0, 0, 0, 0])
+        XCTAssertTrue(content.sections.allSatisfy { !$0.subtitle.isEmpty }, "each section says what the kind is")
+    }
+
+    func testSkillsStartsOpenAndTheRestStartClosed() {
+        let snap = snapshot(items: [
+            item(name: "pdf"), item(.mcp, name: "github", command: "npx github-mcp"),
+            item(.command, name: "review"), item(.agent, name: "planner"),
+            item(.hook, name: "stop-hook", command: "keel-hook"), item(.plugin, name: "pdf@tools")
+        ])
+        let content = build(snap)
+        XCTAssertEqual(content.sections.map { $0.isExpanded }, [true, false, false, false, false, false, false])
+        XCTAssertEqual(content.sections.map { $0.count }, [1, 1, 1, 1, 1, 1, 0])
+        XCTAssertEqual(content.sections.map { $0.trailing }, ["1", "1", "1", "1", "1", "1", "0"])
+        for section in content.sections where section.id != "skills" {
+            XCTAssertTrue(section.groups.isEmpty, "a closed section builds no groups")
+            XCTAssertTrue(section.instructions.isEmpty)
+        }
+        XCTAssertTrue(content.section("skills")?.groups.isEmpty ?? false,
+                      "Skill files by tool is closed inside the open Skills section")
+    }
+
+    func testAPersonOpenedSectionIsOpenAndASectionTheyClosedStaysClosed() {
+        let snap = snapshot(items: [item(name: "pdf"), item(.mcp, name: "github")])
+        let content = build(snap, open: ["mcp"], closed: ["skills"])
+        XCTAssertEqual(content.section("mcp")?.isExpanded, true)
+        XCTAssertEqual(content.section("skills")?.isExpanded, false)
+        XCTAssertEqual(content.section("mcp")?.groups.count, 1, "an open section builds its groups")
+    }
+
+    func testSectionOpenRule() {
+        typealias B = LibraryContentBuilder
+        XCTAssertFalse(B.isSectionOpen("mcp", hasProblem: false, open: [], closed: []))
+        XCTAssertTrue(B.isSectionOpen("mcp", hasProblem: false, open: ["mcp"], closed: []))
+        XCTAssertTrue(B.isSectionOpen("mcp", hasProblem: true, open: [], closed: []), "a problem opens it")
+        XCTAssertFalse(B.isSectionOpen("mcp", hasProblem: true, open: [], closed: ["mcp"]),
+                       "unless the person closed it")
+        XCTAssertTrue(B.isSectionOpen("mcp", hasProblem: true, open: ["mcp"], closed: ["mcp"]))
+        XCTAssertEqual(B.defaultOpenSections, ["skills"])
+    }
+
+    func testEmptySectionsHaveOneLineEmptyState() {
+        let content = build(snapshot(items: [item(name: "pdf")]), open: ["skills", "mcp", "instructions"])
+        XCTAssertNil(content.section("skills")?.emptyText)
+        XCTAssertEqual(content.section("mcp")?.emptyText, "No connected tools found.")
+        XCTAssertEqual(content.section("agents")?.emptyText, "No sub-agents found.")
+        XCTAssertEqual(content.section("instructions")?.emptyText, "No instruction files found.")
+        XCTAssertEqual(content.section("mcp")?.isExpanded, true)
+        XCTAssertTrue(content.section("mcp")?.groups.isEmpty ?? false)
+    }
+
+    func testSummaryLineCountsKindsThatHaveSomething() {
         let snap = snapshot(items: [
             item(name: "pdf"), item(name: "deploy"), item(.skill, .codex, name: "lint"),
-            item(.mcp, name: "github", command: "npx github-mcp")
-        ])
-        let content = build(snap)
-        XCTAssertEqual(content.phase, .ready)
-        guard let files = content.skillFiles else { return XCTFail("the skill list is missing") }
-        XCTAssertEqual(files.id, "skills")
-        XCTAssertEqual(files.title, "Skill files by tool")
-        XCTAssertEqual(files.trailing, "3")
-        XCTAssertFalse(files.isExpanded)
-        XCTAssertEqual(files.groups.count, 0, "a closed list builds no groups")
-        XCTAssertTrue(content.hasAddOns)
-        XCTAssertTrue(content.addOnsOpen, "the other lists are shown directly, there is no parent fold")
-        XCTAssertEqual(content.sections.map { $0.id }, ["mcp"])
-        XCTAssertEqual(content.sections.map { $0.isExpanded }, [false], "each list starts closed")
-        XCTAssertEqual(content.sections.map { $0.groups.count }, [0], "a closed list builds no groups")
-        XCTAssertEqual(content.instructionsCount, 0)
-        XCTAssertTrue(content.instructions.isEmpty)
-    }
-
-    func testOnlySkillsMeansNoOtherAddOns() {
-        let content = build(snapshot(items: [item(name: "pdf")]))
-        XCTAssertFalse(content.hasAddOns)
-        XCTAssertFalse(content.addOnsOpen)
-    }
-
-    func testNoOtherListsWhenThereAreNoOtherKinds() {
-        let content = build(snapshot(items: [item(name: "pdf")]))
-        XCTAssertFalse(content.addOnsOpen)
-        XCTAssertTrue(content.sections.isEmpty)
-    }
-
-    func testOpenAddOnsListsEachKindClosedWithItsCount() {
-        let snap = snapshot(items: [
-            item(.hook, name: "stop-hook", command: "keel-hook"),
-            item(.plugin, name: "pdf@tools"),
             item(.mcp, name: "github"), item(.mcp, name: "notes"),
-            item(.command, name: "review")
+            item(.agent, name: "planner"), item(.hook, name: "stop-hook", command: "keel-hook")
         ])
         let content = build(snap)
-        XCTAssertTrue(content.addOnsOpen)
-        XCTAssertEqual(content.sections.map { $0.id }, ["mcp", "plugins", "commands", "hooks"])
-        XCTAssertEqual(content.sections.map { $0.trailing }, ["2", "1", "1", "1"])
-        XCTAssertEqual(content.sections.map { $0.isExpanded }, [false, false, false, false])
-        XCTAssertEqual(content.sections.map { $0.groups.count }, [0, 0, 0, 0])
-        XCTAssertEqual(content.sections[0].title, "Connected tools (MCP)")
-        XCTAssertNil(content.skillFiles, "no skills, so no skill list")
+        XCTAssertEqual(content.summary.line, "3 skills \u{00B7} 2 connected tools \u{00B7} 1 sub-agent \u{00B7} 1 hook")
+        XCTAssertNil(content.summary.problemText)
+        XCTAssertEqual(content.summary.problemCount, 0)
     }
 
-    // MARK: - Open lists
+    func testSkillCountByNameOverridesTheFolderCount() {
+        // "lint" is in two tools, so there are three folders but two skills.
+        let snap = snapshot(items: [item(name: "lint"), item(.skill, .codex, name: "lint"), item(name: "pdf")])
+        let content = build(snap, skillCount: 2)
+        XCTAssertEqual(content.section("skills")?.count, 2)
+        XCTAssertEqual(content.section("skills")?.trailing, "2")
+        XCTAssertTrue(content.summary.line.hasPrefix("2 skills"))
+    }
 
-    func testOpenSkillListBuildsGroupsInToolOrderAndOnlyOpenGroupsGetRows() {
+    // MARK: - Open sections
+
+    func testOpenSkillFilesListBuildsGroupsInToolOrderAndOnlyOpenGroupsGetRows() {
         let snap = snapshot(items: [
             item(.skill, .codex, name: "lint"),
             item(name: "pdf", description: "Read PDFs"),
@@ -169,14 +203,16 @@ final class LibraryContentBuilderTests: XCTestCase {
             LibraryContentBuilder.groupKey("skills|claude|Default")
         ]
         let content = build(snap, expanded: open)
-        guard let files = content.skillFiles else { return XCTFail("the skill list is missing") }
+        guard let files = content.section("skills") else { return XCTFail("the skill section is missing") }
         XCTAssertTrue(files.isExpanded)
+        XCTAssertTrue(files.filesOpen)
         XCTAssertEqual(files.groups.map { $0.title }, ["Claude Code \u{00B7} Default", "Codex \u{00B7} Default"])
         let claude = files.groups[0]
         XCTAssertEqual(claude.id, "skills|claude|Default")
         XCTAssertEqual(claude.countText, "2")
         XCTAssertNil(claude.reviewText)
         XCTAssertTrue(claude.isExpanded)
+        XCTAssertFalse(claude.isStatic)
         XCTAssertEqual(claude.badge, LibraryBadges.badge(for: .claude))
         XCTAssertEqual(claude.rows.map { $0.name }, ["deploy", "pdf"], "sorted by name, ignoring case")
         XCTAssertEqual(claude.rows[0].detail, "No description")
@@ -189,37 +225,52 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertEqual(codex.badge, LibraryBadges.badge(for: .codex))
     }
 
-    func testRowsPerGroupAreCappedAndTheRestIsCounted() {
-        let many = (0..<(LibraryContentBuilder.maxRowsPerGroup + 5)).map { index in
-            item(name: String(format: "skill-%03d", index))
-        }
-        let open: Set<String> = [
-            LibraryContentBuilder.sectionKey("skills"),
-            LibraryContentBuilder.groupKey("skills|claude|Default")
-        ]
-        let content = build(snapshot(items: many), expanded: open)
-        guard let group = content.skillFiles?.groups.first else { return XCTFail("no group") }
-        XCTAssertEqual(group.countText, "\(LibraryContentBuilder.maxRowsPerGroup + 5)")
-        XCTAssertEqual(group.rows.count, LibraryContentBuilder.maxRowsPerGroup)
-        XCTAssertEqual(group.hiddenCount, 5)
-        XCTAssertEqual(group.rows.first?.name, "skill-000")
+    func testTheOnlyGroupOfASectionIsStaticAndAlwaysOpen() {
+        let content = build(snapshot(items: [item(.mcp, name: "github"), item(.mcp, name: "notes")]), open: ["mcp"])
+        guard let group = content.section("mcp")?.groups.first else { return XCTFail("no group") }
+        XCTAssertTrue(group.isStatic)
+        XCTAssertTrue(group.isExpanded)
+        XCTAssertEqual(group.rows.map { $0.name }, ["github", "notes"])
     }
 
-    func testCommandsAndSubAgentsShareOneListAndSayWhichIsWhich() {
+    func testRowsShowTheFirstEightThenShowAll() {
+        let many = (0..<(LibraryContentBuilder.maxRowsPerGroup + 5)).map { index in
+            item(.mcp, name: String(format: "tool-%03d", index))
+        }
+        let content = build(snapshot(items: many), open: ["mcp"])
+        guard let group = content.section("mcp")?.groups.first else { return XCTFail("no group") }
+        XCTAssertEqual(group.countText, "\(LibraryContentBuilder.maxRowsPerGroup + 5)")
+        XCTAssertEqual(group.rows.count, LibraryContentBuilder.firstRows)
+        XCTAssertEqual(LibraryContentBuilder.firstRows, 8)
+        XCTAssertEqual(group.hiddenCount, LibraryContentBuilder.maxRowsPerGroup + 5 - 8)
+        XCTAssertEqual(group.rowTotal, LibraryContentBuilder.maxRowsPerGroup + 5)
+        XCTAssertFalse(group.canShowFewer)
+        XCTAssertEqual(group.rows.first?.name, "tool-000")
+
+        let all = build(snapshot(items: many), expanded: [LibraryContentBuilder.allKey(group.id)], open: ["mcp"])
+        guard let full = all.section("mcp")?.groups.first else { return XCTFail("no group") }
+        XCTAssertEqual(full.rows.count, LibraryContentBuilder.maxRowsPerGroup, "Show all is still capped")
+        XCTAssertEqual(full.hiddenCount, 5)
+        XCTAssertTrue(full.canShowFewer)
+    }
+
+    func testAGroupWithEightRowsHasNothingToShowAll() {
+        let eight = (0..<8).map { item(.hook, name: "h\($0)", command: "run") }
+        let group = build(snapshot(items: eight), open: ["hooks"]).section("hooks")?.groups.first
+        XCTAssertEqual(group?.rows.count, 8)
+        XCTAssertEqual(group?.hiddenCount, 0)
+    }
+
+    func testCommandsAndSubAgentsAreTheirOwnSections() {
         let snap = snapshot(items: [
             item(.agent, name: "planner"),
             item(.command, name: "review")
         ])
-        let open: Set<String> = [
-            LibraryContentBuilder.sectionKey("addons"),
-            LibraryContentBuilder.sectionKey("commands"),
-            LibraryContentBuilder.groupKey("commands|claude|Default")
-        ]
-        let content = build(snap, expanded: open)
-        XCTAssertEqual(content.sections.map { $0.id }, ["commands"])
-        guard let group = content.sections.first?.groups.first else { return XCTFail("no group") }
-        XCTAssertEqual(group.rows.map { $0.name }, ["review", "planner"], "commands come before sub-agents")
-        XCTAssertEqual(group.rows.map { $0.footnote }, ["Command", "Sub-agent"])
+        let content = build(snap, open: ["commands", "agents"])
+        XCTAssertEqual(content.section("commands")?.groups.first?.rows.map { $0.name }, ["review"])
+        XCTAssertEqual(content.section("agents")?.groups.first?.rows.map { $0.name }, ["planner"])
+        XCTAssertNil(content.section("commands")?.groups.first?.rows.first?.footnote,
+                     "no need to say Command or Sub-agent: the section says it")
     }
 
     // MARK: - Lockfile comparison
@@ -236,7 +287,7 @@ final class LibraryContentBuilderTests: XCTestCase {
         ]
         let content = build(snapshot(items: [installed]), baseline: lockfile(items: [gone]),
                             comparison: compared, expanded: open)
-        guard let files = content.skillFiles else { return XCTFail("no skill list") }
+        guard let files = content.section("skills") else { return XCTFail("no skill section") }
         XCTAssertEqual(files.trailing, "1 \u{00B7} 1 missing")
         XCTAssertEqual(files.groups.count, 1, "the missing item joins the renamed profile's group")
         let group = files.groups[0]
@@ -259,24 +310,23 @@ final class LibraryContentBuilderTests: XCTestCase {
             LibraryContentBuilder.groupKey("skills|claude|Default")
         ]
         let content = build(snapshot(items: [installed]), baseline: lockfile(), comparison: compared, expanded: open)
-        XCTAssertNil(content.skillFiles?.groups.first?.reviewText)
-        XCTAssertNil(content.skillFiles?.groups.first?.rows.first?.statusText)
+        XCTAssertNil(content.section("skills")?.groups.first?.reviewText)
+        XCTAssertNil(content.section("skills")?.groups.first?.rows.first?.statusText)
     }
 
-    func testMissingNonSkillItemsCountAsAddOns() {
+    func testMissingNonSkillItemsAreCountedInTheirSection() {
         let gone = lockItem("mcp", "claude", name: "github", command: "npx github-mcp")
-        let content = build(.empty, baseline: lockfile(items: [gone]), comparison: comparison(missing: [gone]),
-                            expanded: [LibraryContentBuilder.sectionKey("addons")])
-        XCTAssertTrue(content.hasAddOns)
-        XCTAssertEqual(content.sections.map { $0.id }, ["mcp"])
-        XCTAssertEqual(content.sections.first?.trailing, "0 \u{00B7} 1 missing")
+        let content = build(.empty, baseline: lockfile(items: [gone]), comparison: comparison(missing: [gone]))
+        XCTAssertEqual(content.phase, .ready)
+        XCTAssertEqual(content.section("mcp")?.trailing, "0 \u{00B7} 1 missing")
+        XCTAssertNil(content.section("mcp")?.emptyText, "something is missing, so it is not empty")
     }
 
     func testUnknownKindsAndToolsFromANewerLockfileAreIgnoredInTheLists() {
         let odd = lockItem("gizmo", "zed", name: "thing")
         let content = build(snapshot(items: [item(name: "pdf")]), baseline: lockfile(items: [odd]),
                             comparison: comparison(missing: [odd]))
-        XCTAssertEqual(content.skillFiles?.trailing, "1")
+        XCTAssertEqual(content.section("skills")?.trailing, "1")
     }
 
     // MARK: - Details
@@ -323,7 +373,7 @@ final class LibraryContentBuilderTests: XCTestCase {
         SecurityFinding(level: level, itemId: owner.id, file: file, line: line, reason: reason)
     }
 
-    func testAttentionListsWarningsAndCriticalsMostSeriousFirst() {
+    func testFindingsAreOnTheRowAndCountedInTheirSection() {
         let deploy = item(name: "deploy", path: "~/.claude/skills/deploy")
         let notes = item(.mcp, name: "notes")
         let quiet = item(name: "quiet")
@@ -334,50 +384,77 @@ final class LibraryContentBuilderTests: XCTestCase {
             finding(.info, quiet, "Mentions an API key")
         ]
         let content = build(snapshot(items: [deploy, notes, quiet], findings: findings))
-        XCTAssertEqual(content.attention.map { $0.name }, ["deploy", "notes"], "an info-only item is not listed")
-        XCTAssertEqual(content.attentionMore, 0)
-        let first = content.attention[0]
-        XCTAssertEqual(first.id, deploy.id)
+        XCTAssertEqual(content.section("skills")?.problemCount, 1, "an info-only item is not a problem")
+        XCTAssertEqual(content.section("mcp")?.problemCount, 1)
+        XCTAssertEqual(content.section("hooks")?.problemCount, 0)
+        XCTAssertEqual(content.summary.problemCount, 2)
+        XCTAssertEqual(content.summary.problemText, "2 need a look")
+        XCTAssertEqual(content.firstProblemSectionId, "skills")
+        XCTAssertEqual(content.section("mcp")?.isExpanded, true, "a section with a problem opens itself")
+        XCTAssertEqual(content.section("mcp")?.groups.first?.rows.first?.finding?.levelWord, "Warning")
+
+        // The skill row is in "Skill files by tool", which stays open while a skill has a finding.
+        guard let files = content.section("skills") else { return XCTFail("no skill section") }
+        XCTAssertTrue(files.filesOpen)
+        let rows = files.groups.first?.rows ?? []
+        XCTAssertEqual(rows.map { $0.name }, ["deploy", "quiet"], "the item with a finding comes first")
+        guard let first = rows.first?.finding else { return XCTFail("no finding on the row") }
+        XCTAssertEqual(first.itemId, deploy.id)
         XCTAssertEqual(first.levelWord, "Critical")
         XCTAssertEqual(first.tone, .crit)
-        XCTAssertTrue(first.isSkill)
         XCTAssertEqual(first.firstReason, "Pipes a download straight into a shell")
         XCTAssertEqual(first.details, ["run.sh:9 \u{00B7} Pipes a download straight into a shell",
                                        "SKILL.md:3 \u{00B7} Reads your SSH keys"])
-        XCTAssertEqual(first.path, "~/.claude/skills/deploy")
         XCTAssertEqual(first.buttonTitle, "Show me")
         XCTAssertFalse(first.isExpanded)
-        XCTAssertEqual(first.badge, LibraryBadges.badge(for: .claude))
-        let second = content.attention[1]
-        XCTAssertEqual(second.levelWord, "Warning")
-        XCTAssertEqual(second.tone, .warn)
-        XCTAssertFalse(second.isSkill)
-        XCTAssertNil(second.path, "an item with no path has nothing to reveal")
-        XCTAssertEqual(second.details, ["settings \u{00B7} Runs a command with sudo"], "line 0 shows no number")
+        XCTAssertNil(rows[1].finding)
+        XCTAssertEqual(content.section("mcp")?.groups.first?.rows.first?.finding?.details,
+                       ["settings \u{00B7} Runs a command with sudo"], "line 0 shows no number")
     }
 
-    func testAnOpenAttentionRowSaysHide() {
+    func testAnOpenFindingSaysHide() {
         let deploy = item(name: "deploy")
         let findings = [finding(.warning, deploy, "Reads your SSH keys")]
         let content = build(snapshot(items: [deploy], findings: findings),
                             expanded: [LibraryContentBuilder.findingKey(deploy.id)])
-        XCTAssertEqual(content.attention.first?.buttonTitle, "Hide")
-        XCTAssertEqual(content.attention.first?.isExpanded, true)
+        let found = content.section("skills")?.groups.first?.rows.first?.finding
+        XCTAssertEqual(found?.buttonTitle, "Hide")
+        XCTAssertEqual(found?.isExpanded, true)
+    }
+
+    func testASectionWithAProblemStaysClosedWhenThePersonClosedIt() {
+        let notes = item(.mcp, name: "notes")
+        let content = build(snapshot(items: [notes], findings: [finding(.warning, notes, "Runs a command with sudo")]),
+                            closed: ["mcp"])
+        XCTAssertEqual(content.section("mcp")?.problemCount, 1, "the pill and the count stay")
+        XCTAssertEqual(content.section("mcp")?.isExpanded, false)
+        XCTAssertTrue(content.section("mcp")?.groups.isEmpty ?? false)
+    }
+
+    func testAGroupWithAFindingStaysOpenAmongSeveral() {
+        let bad = item(.mcp, .codex, name: "bad")
+        let fine = item(.mcp, .claude, name: "fine")
+        let content = build(snapshot(items: [bad, fine], findings: [finding(.critical, bad, "Bad")]))
+        let groups = content.section("mcp")?.groups ?? []
+        XCTAssertEqual(groups.map { $0.isExpanded }, [false, true], "Claude Code (fine) is closed, Codex (bad) is open")
+        XCTAssertFalse(groups[0].isStatic)
+    }
+
+    func testSkillsThatNeedAFixAddToTheSkillsSectionAndTheSummary() {
+        let content = build(snapshot(items: [item(name: "pdf")]), skillProblems: 2)
+        XCTAssertEqual(content.section("skills")?.problemCount, 2)
+        XCTAssertEqual(content.summary.problemText, "2 need a look")
+        let one = build(snapshot(items: [item(name: "pdf")]), skillProblems: 1)
+        XCTAssertEqual(one.summary.problemText, "1 needs a look")
+        XCTAssertTrue(build(snapshot(items: [item(name: "pdf")]), closed: ["skills"], skillProblems: 1)
+            .section("skills")?.isExpanded == false)
     }
 
     func testAFindingForAnItemThatIsNotInstalledIsIgnored() {
         let ghost = item(name: "ghost")
         let content = build(snapshot(items: [item(name: "pdf")], findings: [finding(.critical, ghost, "Bad")]))
-        XCTAssertTrue(content.attention.isEmpty)
-    }
-
-    func testAttentionIsCappedAndTheRestIsCounted() {
-        let skills = (1...(LibraryContentBuilder.maxAttentionRows + 2)).map { item(name: String(format: "s%02d", $0)) }
-        let findings = skills.map { finding(.warning, $0, "Reads your SSH keys") }
-        let content = build(snapshot(items: skills, findings: findings))
-        XCTAssertEqual(content.attention.count, LibraryContentBuilder.maxAttentionRows)
-        XCTAssertEqual(content.attentionMore, 2)
-        XCTAssertEqual(content.attention.first?.name, "s01", "equal levels are sorted by name")
+        XCTAssertEqual(content.summary.problemCount, 0)
+        XCTAssertNil(content.firstProblemSectionId)
     }
 
     // MARK: - Suggestions and notes
@@ -416,23 +493,24 @@ final class LibraryContentBuilderTests: XCTestCase {
     }
 
     func testInstructionFilesAreCountedButNotBuiltWhileClosed() {
-        let addOnsOnly = build(instructionSnapshot())
-        XCTAssertTrue(addOnsOnly.hasAddOns)
-        XCTAssertTrue(addOnsOnly.addOnsOpen)
-        XCTAssertFalse(addOnsOnly.instructionsOpen)
-        XCTAssertEqual(addOnsOnly.instructionsCount, 2, "the global row and one quiet line for the single-file repos")
-        XCTAssertTrue(addOnsOnly.instructions.isEmpty)
+        let content = build(instructionSnapshot())
+        guard let section = content.section("instructions") else { return XCTFail("no section") }
+        XCTAssertFalse(section.isExpanded)
+        XCTAssertEqual(section.count, 2, "the global row and one quiet line for the single-file repos")
+        XCTAssertEqual(section.trailing, "2")
+        XCTAssertTrue(section.instructions.isEmpty)
+        XCTAssertEqual(content.phase, .ready, "instruction files alone are something")
     }
 
     func testOpenInstructionFilesShowGlobalRowAndOneQuietLineForSingleFileRepos() {
-        let open: Set<String> = [LibraryContentBuilder.sectionKey(LibraryContentBuilder.instructionsId)]
-        let content = build(instructionSnapshot(), expanded: open)
-        XCTAssertTrue(content.instructionsOpen)
-        XCTAssertEqual(content.instructionsCount, 2)
-        XCTAssertEqual(content.instructionsMore, 0)
-        XCTAssertEqual(content.instructions.map { $0.id }, ["global", "repos-one-file"])
+        let content = build(instructionSnapshot(), open: ["instructions"])
+        guard let section = content.section("instructions") else { return XCTFail("no section") }
+        XCTAssertTrue(section.isExpanded)
+        XCTAssertEqual(section.count, 2)
+        XCTAssertEqual(section.instructionsMore, 0)
+        XCTAssertEqual(section.instructions.map { $0.id }, ["global", "repos-one-file"])
 
-        let global = content.instructions[0]
+        let global = section.instructions[0]
         XCTAssertEqual(global.title, "Global")
         XCTAssertEqual(global.filesLine, "CLAUDE.md + AGENTS.md \u{00B7} 3 KB \u{00B7} edited 3 h ago")
         XCTAssertEqual(global.driftWord, "In sync")
@@ -440,7 +518,7 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertEqual(global.readBy, "Read by: Claude Code, Codex")
         XCTAssertEqual(global.path, "~/work/CLAUDE.md")
 
-        let quiet = content.instructions[1]
+        let quiet = section.instructions[1]
         XCTAssertEqual(quiet.title, "2 repos with one instruction file")
         XCTAssertEqual(quiet.filesLine, "AGENTS.md in 1 \u{00B7} CLAUDE.md in 1")
         XCTAssertEqual(quiet.driftWord, "")
@@ -450,13 +528,33 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertTrue(quiet.help.contains("beta"))
     }
 
+    func testInstructionRowsShowTheFirstEightThenShowAll() {
+        let repos = (0..<12).map { index in
+            InstructionGroup(
+                id: "repo:r\(index)", title: String(format: "r%02d", index), isGlobal: false,
+                files: [instructionFile("CLAUDE.md", size: 1, agent: .claude),
+                        instructionFile("AGENTS.md", size: 2, agent: .codex)],
+                drift: .different, readers: [])
+        }
+        let content = build(snapshot(instructions: repos), open: ["instructions"])
+        guard let section = content.section("instructions") else { return XCTFail("no section") }
+        XCTAssertEqual(section.count, 12)
+        XCTAssertEqual(section.instructions.count, 8)
+        XCTAssertEqual(section.instructionsMore, 4)
+        XCTAssertFalse(section.canShowFewer)
+        let all = build(snapshot(instructions: repos), expanded: [LibraryContentBuilder.allKey("instructions")],
+                        open: ["instructions"])
+        XCTAssertEqual(all.section("instructions")?.instructions.count, 12)
+        XCTAssertEqual(all.section("instructions")?.instructionsMore, 0)
+        XCTAssertEqual(all.section("instructions")?.canShowFewer, true)
+    }
+
     func testOneSingleFileRepoSaysRepoNotRepos() {
         let only = InstructionGroup(id: "repo:solo", title: "solo", isGlobal: false,
                                     files: [instructionFile("CLAUDE.md", size: 1, agent: .claude)],
                                     drift: .onlyOne, readers: ["Claude Code"])
-        let open: Set<String> = [LibraryContentBuilder.sectionKey(LibraryContentBuilder.instructionsId)]
-        let content = build(snapshot(instructions: [only]), expanded: open)
-        XCTAssertEqual(content.instructions.first?.title, "1 repo with one instruction file")
+        let content = build(snapshot(instructions: [only]), open: ["instructions"])
+        XCTAssertEqual(content.section("instructions")?.instructions.first?.title, "1 repo with one instruction file")
     }
 
     func testInstructionRowForDifferingFilesIsAWarning() {
@@ -661,9 +759,9 @@ final class LibraryContentBuilderTests: XCTestCase {
     func testRowKeys() {
         XCTAssertEqual(LibraryContentBuilder.groupKey("skills|claude|Default"), "group:skills|claude|Default")
         XCTAssertEqual(LibraryContentBuilder.findingKey("x"), "find:x")
-        XCTAssertEqual(LibraryContentBuilder.sectionKey("mcp"), "section:mcp")
-        XCTAssertTrue(LibraryContentBuilder.isSectionOpen("mcp", expanded: ["section:mcp"]))
-        XCTAssertFalse(LibraryContentBuilder.isSectionOpen("mcp", expanded: ["group:mcp"]))
+        XCTAssertEqual(LibraryContentBuilder.sectionKey("skills"), "section:skills")
+        XCTAssertEqual(LibraryContentBuilder.allKey("mcp|claude|Default"), "all:mcp|claude|Default")
+        XCTAssertEqual(LibraryContentBuilder.scrollPrefix + "mcp", "library:mcp")
     }
 
     func testBadgesPerTool() {

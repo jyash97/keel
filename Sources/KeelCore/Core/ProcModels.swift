@@ -223,6 +223,10 @@ public struct AgentSession: Equatable, Identifiable {
     /// cannot classify has waited a long time (see `CodexVerdict.countsAsWork`). Filled in by
     /// `SessionAssembler`; true for every other session.
     public var countsAsWork: Bool = true
+    /// True when the session is Needs you because the agent asked the person a question (Claude Code's
+    /// AskUserQuestion, Codex's request_user_input), not for a permission. The notification then says
+    /// "... is asking you a question". Filled in by `SessionAssembler`; false otherwise.
+    public var asksQuestion: Bool = false
     /// The conversation this session is in, when Keel is sure which one: Claude Code's session id (from
     /// the status line), or a Codex thread id (lowercased) from a rollout that certainly belongs to the
     /// session. nil otherwise. Session limits names a per-conversation pause by it. Filled in by

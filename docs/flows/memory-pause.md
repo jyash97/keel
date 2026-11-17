@@ -18,7 +18,8 @@ In code: `Config.pauseOnMemory`, `MemoryPauseRules`, the `memory` guard file, `P
 ```
 
 The alert comes from the polled level, the same one the header and the menu bar show. The kernel's memory-pressure event
-(`DispatchSource.makeMemoryPressureSource`) is kept only to ask for an extra tick (`refreshSoon`): it does not arrive for a
+(`DispatchSource.makeMemoryPressureSource`) is kept only to ask for an extra tick (`refreshSoon`, at most one queued) and to hand
+Keel's free malloc pages back to macOS: it does not arrive for a
 level that was already there at launch and may not be delivered at all, and a second source would double the alerts.
 Rules (`PressureAlertRulesTests`): a rise into an alerting level alerts (Normal to Elevated only when "Warn me at" is Elevated;
 anything to Critical); the first reading after launch counts; Elevated to Critical always alerts; each level has its own 10 minute
@@ -27,6 +28,9 @@ The alert is always sent, so a short spike is never missed. One notification, no
 later, its "Agents paused" notification ("Memory is very tight. They'll carry on when memory frees up.", Review action with
 leftovers) reuses the alert's id (`AppModel.pressureNotificationId`), so it replaces the alert in Notification Center instead of
 adding a second one. It is sent at most once every 10 minutes (`lastMemoryPauseNotice`); a click opens the Now tab while the hold lasts.
+The alert is left out only when "Agents paused" really went out in the same tick (`applyMemoryPause` returns whether it
+did): a hold that begins while its notice is in that 10 minute cooldown no longer swallows a "Memory is very tight" alert.
+Both are applied first in `apply`, before any other work of the tick (see [tick.md](tick.md#when-memory-is-very-tight)).
 
 ## The memory pause
 
@@ -42,7 +46,8 @@ adding a second one. It is sent at most once every 10 minutes (`lastMemoryPauseN
                enter: pressure at / above the level for 10 s     lift: below the level for 30 s
                cap: never more than 30 min in a row               Resume now: no new hold until 30 s below once
             paused     -> GuardFiles.syncMemory(reason, now): guard/memory = expiry (now + 2 min) + one sentence,
-                          rewritten when less than 90 s remain
+                          rewritten when less than 90 s remain; a write the disk refuses (full) is logged once
+                          and tried again every tick (the old file just expires: agents go on)
             not paused -> GuardFiles.syncMemory(nil): the file is deleted
           TickResult.memoryPause (status, started, ended, heldSeconds)
               |
@@ -85,7 +90,8 @@ commands**. Off by default (`Config.freezeCommandsOnMemory`).
                   -> FreezeSnapshotReader.snapshot(roots)   libproc: every pid's parent; path + arguments only below the roots
                   -> FreezeRules.select(...)                descendants minus the exclusions below, oldest first
                   -> ProcessFreezer.freeze(keys)            1. verify (pid, start time)   2. write frozen-commands.json
-                                                            3. start the watchdog        4. kill(pid, SIGSTOP), verified again
+                                                            3. start the watchdog (cannot start: nothing is frozen)
+                                                            4. kill(pid, SIGSTOP), verified again
      thaw        -> ProcessFreezer.thawAll()                verify (pid, start time) again, kill(pid, SIGCONT), delete the file
    TickResult.freeze (frozenCount, started, thawed + seconds)
         v  main: applyFreeze -> frozenCommandCount -> Now: "N commands frozen." in the "Agents paused" block (nothing at 0)
@@ -114,7 +120,9 @@ pressure below Critical for 10 s, Resume now, the hold lifting, the switch or th
 frozen. At launch every recorded identity that still matches gets SIGCONT and the file is deleted. (2) When commands are frozen a
 detached `/bin/sh -c 'sleep N; kill -CONT <pids> 2>/dev/null'` is started (pids are integers, validated; N is 100 for the first batch of
 a stretch and shorter for a later batch so they all end together), not waited on, so a Keel that crashed and is never relaunched still
-continues everything about 100 s after the stretch began. SIGCONT to a process that is not stopped does nothing. Why a stopped
+continues everything about 100 s after the stretch began. SIGCONT to a process that is not stopped does nothing. If the
+watchdog cannot be started (on a Mac this short on memory a process can fail to spawn), that batch is not frozen and the
+record goes back to what it was: no SIGSTOP without both safety nets. Why a stopped
 process is safe to hold for a while: it keeps its memory and its sockets, and carries on where it was; a command frozen past its
 agent's own time limit may be stopped and retried by the agent.
 

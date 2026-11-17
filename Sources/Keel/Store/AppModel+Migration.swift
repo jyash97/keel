@@ -77,6 +77,10 @@ extension AppModel {
             }
             // Bring Keel's Claude scripts up to date if they were installed by an older version.
             integration.refreshScriptsIfInstalled()
+            // ... and the hook entries of the Connected profiles (the question entry, PreToolUse with the
+            // matcher AskUserQuestion, came with a later version). Only Keel's own missing entries are added.
+            // A file Keel cannot read stays as it is (Connect shows the problem when it is pressed).
+            for dir in claudeDirs { _ = try? integration.refreshHooks(profileDir: dir) }
         }
     }
 

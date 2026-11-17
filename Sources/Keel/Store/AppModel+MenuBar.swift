@@ -58,6 +58,11 @@ extension AppModel {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         source.setEventHandler { [weak self] in
             guard let self = self else { return }
+            // Memory got tighter: hand Keel's own free malloc pages back to macOS (cheap; off the main thread).
+            if let event = self.pressureSource?.data, !event.isDisjoint(with: [.warning, .critical]) {
+                DispatchQueue.global(qos: .utility).async { _ = malloc_zone_pressure_relief(nil, 0) }
+            }
+            // One extra tick (coalesced in refreshSoon: a burst of events queues one tick, not one each).
             self.refreshSoon()
         }
         pressureSource = source

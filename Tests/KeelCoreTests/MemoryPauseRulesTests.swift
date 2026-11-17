@@ -290,6 +290,24 @@ final class MemoryGuardFileTests: XCTestCase {
         XCTAssertEqual(files.currentNames(), ["memory"])
     }
 
+    func testAMemoryFileThatCannotBeWrittenIsTriedAgainAtTheNextTick() throws {
+        // A full or read-only disk, simulated with a plain file where the guard folder should be: every write fails.
+        try paths.ensureSupportDirs()
+        XCTAssertTrue(fm.createFile(atPath: paths.guardDir, contents: Data("x".utf8)))
+        let files = GuardFiles(paths: paths)
+        files.syncMemory(reason: "Keel is holding agents while memory is very tight.", now: now)     // no crash, no throw
+        // Lifting a hold that was never written touches nothing (there is nothing of ours to delete).
+        files.syncMemory(reason: nil, now: now.addingTimeInterval(5))
+        // Held again; still failing.
+        files.syncMemory(reason: "Keel is holding agents while memory is very tight.", now: now.addingTimeInterval(10))
+        // The disk recovers: the very next tick writes the file, with a fresh expiry.
+        try fm.removeItem(atPath: paths.guardDir)
+        files.syncMemory(reason: "Keel is holding agents while memory is very tight.", now: now.addingTimeInterval(15))
+        XCTAssertEqual(read("memory"), "1800000135\nKeel is holding agents while memory is very tight.\n")
+        // No hidden temp file is left behind.
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: paths.guardDir), ["memory"])
+    }
+
     func testRemoveAllAndRemoveEverythingTakeTheMemoryFileToo() {
         let files = GuardFiles(paths: paths)
         files.syncMemory(reason: "Keel is holding agents while memory is very tight.", now: now)

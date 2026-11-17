@@ -5,6 +5,26 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **You hear about questions again.** When Claude Code asks you a multiple-choice question (AskUserQuestion), Keel now
+  notifies at once with "Claude Code in <folder> is asking you a question" and Claude's own line when it says something
+  more, instead of waiting for Claude's late, generic "needs your permission" notice, which a busy moment could hide for a
+  minute. A Codex question (`request_user_input`) reads "Codex in <folder> is asking you a question". One banner per
+  question; "Answer permission prompts in Keel" never holds a question back, and a permission banner it held goes out if
+  Keel's own request runs out unanswered. Profiles you already connected get the one new hook entry (`PreToolUse` for
+  `AskUserQuestion`) when Keel starts; only the tool's name is saved, never the question. Claude's informational
+  notifications (signed in, a background agent finished, a mod's notice) no longer overwrite a session that waits for you.
+
+- **Keel keeps up when memory is very tight.** Under heavy memory pressure Keel no longer queues a backlog of checks:
+  optional work (its own disk use, Docker, the Cleanup refresh after launch) waits, the memory alert, the agent hold and
+  frozen commands come first, and the "Memory is very tight" alert is no longer skipped when an earlier "Agents paused"
+  notice is still in its cooldown. Commands are frozen only when the safety net that continues them could be started,
+  and the lid check no longer keeps every reading while the lid stays closed.
+
+- **Cleanup buttons stay in view, and the Skills tab is easier to read.** On Cleanup, "Delete for good | Move to Trash", the
+  main button and "Remove node_modules" are a bar pinned to the bottom, so Move to Trash is never hidden below a long list. The
+  Skills tab is one collapsible section per kind (Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins, Instruction
+  files) with a count and a plain line each; Skills starts open, a section with a problem opens itself with "Needs a look",
+  security findings sit on their own row, and long lists show 8 rows with "Show all N".
 - **Answer permission prompts in Keel.** Opt-in (Settings > Notifications): when Claude Code or Codex asks permission to run a
   command or edit a file, Keel shows it under "Waiting for you" on the Now tab and in a notification, and you choose Allow, Deny
   or Answer in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the

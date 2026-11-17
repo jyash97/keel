@@ -171,7 +171,7 @@ struct GlobalSkillsCardModel {
 enum GlobalSkillsContentBuilder {
 
     /// Rows past this many are not drawn ("Show all N"); the screen stays light with hundreds of skills.
-    static let maxRows = 10
+    static let maxRows = 8
     /// Problem skills listed under "Needs attention" (the rest are marked in the list).
     static let maxAttention = 12
 

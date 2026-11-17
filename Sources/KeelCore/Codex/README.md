@@ -70,6 +70,8 @@ step 4 a tail-the-log subscription, steps 5 and 6 a pure reducer with explicit "
 1. A call with no output yet (its call id has no `function_call_output` / `custom_tool_call_output`):
    - A tool that asks the user (`request_user_input`, `request_permissions`,
      `request_plugin_install`): Working for 3 seconds, then Needs you, "Waiting for your answer".
+     `request_user_input` is a question (`CodexVerdict.asksQuestion`): its banner reads "Codex in
+     <folder> is asking you a question".
    - A Codex-internal tool that waits on something else (`wait_agent`, `spawn_agent`, `sleep`,
      `update_plan`, `view_image` ...): Working however long it takes.
    - A call that can ask for approval (shell, `exec_command`, `local_shell`, `container.exec`,

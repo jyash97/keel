@@ -13,26 +13,84 @@ struct LibraryGroupHeaderView: View {
     let onToggle: () -> Void
 
     var body: some View {
+        if model.isStatic {
+            // The only group of its list: a plain label, nothing to open or close.
+            line
+        } else {
+            Button(action: onToggle) { line }
+                .buttonStyle(.plain)
+                .accessibilityValue(model.isExpanded ? "Expanded" : "Collapsed")
+        }
+    }
+
+    private var line: some View {
+        HStack(spacing: 10) {
+            AgentBadgeView(badge: model.badge)
+            Text(model.title)
+                .font(Typo.label)
+                .foregroundStyle(Tk.text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let review = model.reviewText {
+                Pill(text: review)
+                    .fixedSize()
+            }
+            Text(model.countText)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+                .lineLimit(1)
+            if !model.isStatic {
+                Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Tk.text2)
+                    .frame(width: 12)
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.vertical, Sp.rowV)
+        // Hit area rule: the whole row, including the empty space, is clickable.
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - A section header ("Connected tools (MCP)  5  v")
+
+/// The header row of one section of the tab: the title, a "Needs a look" pill when something inside needs a look,
+/// one plain line on what the kind is, the count and a chevron. The whole row is the button.
+struct LibraryKindHeaderView: View {
+    let model: LibrarySectionModel
+    let onToggle: () -> Void
+
+    var body: some View {
         Button(action: onToggle) {
-            HStack(spacing: 10) {
-                AgentBadgeView(badge: model.badge)
-                Text(model.title)
-                    .font(Typo.label)
-                    .foregroundStyle(Tk.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if let review = model.reviewText {
-                    Pill(text: review)
-                        .fixedSize()
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(model.title)
+                            .font(Typo.name)
+                            .foregroundStyle(Tk.text)
+                            .lineLimit(1)
+                        if model.problemCount > 0 {
+                            Pill(text: LibraryContentBuilder.needsALook, tone: .warn)
+                                .fixedSize()
+                        }
+                    }
+                    Text(model.subtitle)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(model.countText)
-                    .font(Typo.caption)
-                    .foregroundStyle(Tk.text3)
+                Spacer(minLength: 4)
+                Text(model.trailing)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
                     .lineLimit(1)
                 Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Tk.text2)
                     .frame(width: 12)
+                    .padding(.top, 3)
             }
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, Sp.rowV)
@@ -40,58 +98,15 @@ struct LibraryGroupHeaderView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(spokenLabel))
+        .accessibilityValue(model.isExpanded ? "Expanded" : "Collapsed")
     }
-}
 
-// MARK: - A section header that opens and closes the whole list
-
-/// "Connected tools (MCP servers)  6  v" with one plain line under the title: the title, how many there are, a
-/// chevron, and what the list is. The whole block is the button. Used by every list under the skills and
-/// "Skill files by tool".
-struct LibrarySectionHeaderView: View {
-    let title: String
-    var subtitle: String = ""
-    let trailing: String
-    let isExpanded: Bool
-    /// The font of the title: a section heading for the top lists, the smaller label for lists inside another.
-    var titleFont: Font = Typo.section
-    let onToggle: () -> Void
-
-    var body: some View {
-        Button(action: onToggle) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title)
-                        .font(titleFont)
-                        .foregroundStyle(Tk.text)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    if !trailing.isEmpty {
-                        Text(trailing)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text3)
-                            .lineLimit(1)
-                    }
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Tk.text2)
-                        .frame(width: 12)
-                }
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(.bottom, Sp.heading)
-            // Hit area rule: the whole block, including the empty space.
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(title + (isExpanded ? ", open" : ", closed")))
+    /// "Connected tools (MCP), 5, Needs a look": what VoiceOver reads for the row.
+    private var spokenLabel: String {
+        var text = model.title + ", " + model.trailing
+        if model.problemCount > 0 { text += ", " + LibraryContentBuilder.needsALook }
+        return text
     }
 }
 
@@ -102,6 +117,8 @@ struct LibrarySectionHeaderView: View {
 struct LibraryItemRowView: View {
     let model: LibraryItemRowModel
     let onReveal: (String) -> Void
+    /// The item's findings open or close (the item's id).
+    var onToggleFinding: (String) -> Void = { _ in }
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -135,6 +152,7 @@ struct LibraryItemRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                if let finding = model.finding { findingView(finding) }
             }
             // The tooltip holds the full description and the path.
             .help(model.help)
@@ -146,71 +164,40 @@ struct LibraryItemRowView: View {
         .padding(.vertical, 6)
     }
 
+    /// What the security scan noticed, on the row it is about: the level as a word, the first reason and Show me,
+    /// which lists every finding (file and line). Keel only reads these files, it never runs them.
+    private func findingView(_ finding: LibraryFindingModel) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Pill(text: finding.levelWord, tone: finding.tone)
+                    .fixedSize()
+                Text(finding.firstReason)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text2)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                TextButton(title: finding.buttonTitle) { onToggleFinding(finding.itemId) }
+            }
+            if finding.isExpanded {
+                ForEach(Array(finding.details.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
     /// The folder button (a missing item has nothing to show).
     @ViewBuilder
     private var reveal: some View {
         if let path = model.path {
             IconButton(systemName: "folder", help: "Show in Finder", isDestructive: false) {
                 onReveal(path)
-            }
-        }
-    }
-}
-
-// MARK: - Needs attention: a security finding
-
-/// An item the security scan noticed something about: its level as a word, the first reason, and one button,
-/// Show me, that lists every finding (file and line). The folder button shows the item in Finder.
-struct LibraryAttentionRowView: View {
-    let model: LibraryAttentionRowModel
-    let onToggle: () -> Void
-    let onReveal: (String) -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Pill(text: model.levelWord, tone: model.tone)
-                        .fixedSize()
-                    Text(model.name)
-                        .font(Typo.name)
-                        .foregroundStyle(Tk.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    AgentBadgeView(badge: model.badge)
-                    Spacer(minLength: 4)
-                    TextButton(title: model.buttonTitle, action: onToggle)
-                }
-                Text(model.firstReason)
-                    .font(Typo.caption)
-                    .foregroundStyle(Tk.text2)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if model.isExpanded {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(model.details.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(Typo.caption)
-                                .foregroundStyle(Tk.text3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, Sp.rowH)
-            .padding(.vertical, Sp.rowV)
-            if let path = model.path {
-                // A sibling of the text block, not inside a button.
-                IconButton(systemName: "folder", help: "Show in Finder", isDestructive: false) {
-                    onReveal(path)
-                }
-                .padding(.top, 6)
-                .padding(.horizontal, 6)
-            } else {
-                Color.clear.frame(width: 12, height: 1)
             }
         }
     }

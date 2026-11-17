@@ -33,6 +33,12 @@ struct LibrarySummaryModel {
     var title: String
     /// "Instructions your agents can use, like 'how we write tests here'."
     var subtitle: String
+    /// "12 skills · 5 connected tools · 2 commands": the compact summary under the title (empty while loading).
+    var line: String
+    /// How many things need a look, over every section (0 = nothing).
+    var problemCount: Int
+    /// "2 need a look"; nil when nothing needs a look. The view draws it as a button that opens those sections.
+    var problemText: String?
     /// True when the "Details" disclosure at the bottom is open.
     var detailsOpen: Bool
     /// The technical lines inside Details: when it was scanned, and what the lockfile says
@@ -81,6 +87,24 @@ struct LibraryItemRowModel: Identifiable {
     /// The whole description, path, short hash and notes, for the tooltip (the hash is not drawn in the row).
     var help: String
     var isMissing: Bool
+    /// A security finding of warning level or worse, shown on the row (nil = none).
+    var finding: LibraryFindingModel?
+}
+
+/// What the security scan noticed about one item: its level as a word, the first reason, and a button that lists
+/// every finding (file and line). Drawn on the item's own row, never in a separate list.
+struct LibraryFindingModel {
+    /// "Critical" or "Warning" (always a word; the tone only backs it up).
+    var levelWord: String
+    var tone: Tone
+    var firstReason: String
+    /// "Show me" (opens the findings), "Hide" when they are open.
+    var buttonTitle: String
+    /// Every finding as "SKILL.md:12 · Pipes a download straight into a shell".
+    var details: [String]
+    var isExpanded: Bool
+    /// The item's id (the key that opens the findings).
+    var itemId: String
 }
 
 /// One group row inside a section: a tool and profile ("Claude Code · Work") with its items.
@@ -93,46 +117,50 @@ struct LibraryGroupModel: Identifiable {
     /// "3 to review" when some item is new, changed or missing against the lockfile.
     var reviewText: String?
     var isExpanded: Bool
+    /// The only group of its list: always open, drawn without a chevron.
+    var isStatic: Bool
     /// Empty while the group is closed (rows are only built for open groups).
     var rows: [LibraryItemRowModel]
-    /// Rows left out of `rows` to keep the screen light ("and 40 more").
+    /// Rows left out of `rows` ("Show all 24"): all but the first few, until Show all.
     var hiddenCount: Int
+    /// Every row the group holds, for "Show all N".
+    var rowTotal: Int
+    /// True when every row is shown and there are more than the first few ("Show fewer").
+    var canShowFewer: Bool
 }
 
-/// "Skill files by tool", or one of the other lists (Connected tools, Plugins, Commands and helpers, Hooks).
+/// One section of the tab: Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins or Instruction files.
+/// Its header (title, count, one-line meaning, "Needs a look" pill) is always built; everything below is built
+/// only while the section is open.
 struct LibrarySectionModel: Identifiable {
     var id: String
     var title: String
-    /// One plain line on what is in the list.
+    /// One plain line on what the kind is ("Apps and services your agents can call.").
     var subtitle: String
-    /// "24 items".
+    /// "24", or "3 · 1 missing".
     var trailing: String
-    /// Every list starts closed.
+    /// How many are installed.
+    var count: Int
+    /// Things in this section that need a look (a security finding, or for Skills a skill that needs a fix).
+    var problemCount: Int
+    /// Skills starts open and the rest closed; a section with a problem opens itself (see PanelUIState).
     var isExpanded: Bool
-    /// Empty while the section is closed (nothing below a closed section is built).
+    /// A one-line empty state, nil when there is something in the section.
+    var emptyText: String?
+    /// The items by tool and profile. Empty while the section is closed (nothing below a closed section is built).
+    /// For Skills these are the files of "Skill files by tool", built only while that nested list is open.
     var groups: [LibraryGroupModel]
+    /// Instruction files only: the rows (empty while closed).
+    var instructions: [LibraryInstructionRowModel]
+    /// Instruction rows left out ("Show all N").
+    var instructionsMore: Int
+    /// Skills only: the nested "Skill files by tool" list is open.
+    var filesOpen: Bool
+    /// Instruction files only: every row is shown and there are more than the first few.
+    var canShowFewer: Bool
 }
 
-// MARK: - Needs attention, suggestions, instructions
-
-/// One item the security scan noticed something about (one row of "Needs attention").
-struct LibraryAttentionRowModel: Identifiable {
-    var id: String
-    var name: String
-    var badge: AgentBadge
-    /// True for a skill (the title of "Needs attention" says "skills" when every row is one).
-    var isSkill: Bool
-    /// "Critical" or "Warning" (always a word; the tone only backs it up).
-    var levelWord: String
-    var tone: Tone
-    var firstReason: String
-    /// "Show me" (opens the findings), "Hide" when they are open.
-    var buttonTitle: String
-    /// Every finding as "SKILL.md:12 · Pipes a download straight into a shell".
-    var details: [String]
-    var path: String?
-    var isExpanded: Bool
-}
+// MARK: - Suggestions, instructions
 
 struct LibrarySuggestionRowModel: Identifiable {
     var id: String
@@ -170,29 +198,16 @@ enum LibraryPhase {
 struct LibraryContent {
     var phase: LibraryPhase
     var summary: LibrarySummaryModel
-    /// Security findings, for "Needs attention" (the skills in a problem state are in GlobalSkillsContent).
-    var attention: [LibraryAttentionRowModel]
-    /// Items with findings that are left out of `attention` ("and 3 more").
-    var attentionMore: Int
     var suggestions: [LibrarySuggestionRowModel]
-    /// The closed list "Skill files by tool" (nil when no skill folder was found). Its groups and rows are
-    /// built only while it is open.
-    var skillFiles: LibrarySectionModel?
-    /// True when the other lists (connected tools, plugins, ...) are drawn: there is something besides skills.
-    var addOnsOpen: Bool
-    /// True when there is anything to put in the other lists (a list of items, or instruction files).
-    var hasAddOns: Bool
-    /// The other lists (each closed to start with); empty when there is nothing besides skills.
+    /// The seven sections in order (empty while loading). Security findings are on the rows inside them.
     var sections: [LibrarySectionModel]
-    /// Empty while "Instruction files" is closed (the default).
-    var instructions: [LibraryInstructionRowModel]
-    /// How many rows that section holds, for its header (0 when there are no other lists).
-    var instructionsCount: Int
-    var instructionsOpen: Bool
-    /// Repos with instruction files that are left out of `instructions`.
-    var instructionsMore: Int
     /// Quiet one-line remarks from the scan ("~/.claude.json is larger than 64 MB ...").
     var notes: [String]
+
+    /// The section with this id.
+    func section(_ id: String) -> LibrarySectionModel? { sections.first { $0.id == id } }
+    /// The first section, top to bottom, that has something to look at (where "Needs a look" jumps to).
+    var firstProblemSectionId: String? { sections.first { $0.problemCount > 0 }?.id }
 }
 
 // MARK: - Compare card

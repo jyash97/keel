@@ -314,7 +314,8 @@ final class NowViewModel: ObservableObject {
         // Session limits: a session that Keel has paused says so first (words, no new colour).
         if app.limitPause(for: session) != nil { subtitle = "Paused near a limit \u{00B7} " + subtitle }
         // A permission request of this session is in the "Waiting for you" block: the row says so instead of the generic line.
-        if case .needsYou = session.status, app.askPending(forSessionPid: session.pid) != nil {
+        // Not for a question the agent asks: that is answered in the terminal, so the row keeps saying so.
+        if case .needsYou = session.status, !session.asksQuestion, app.askPending(forSessionPid: session.pid) != nil {
             subtitle = AskText.rowPointer
         }
         return SessionRowModel(

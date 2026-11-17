@@ -33,10 +33,18 @@ public struct SessionEvent: Equatable {
     /// that ran the hook, which is how an event is tied to exactly one session even when two
     /// sessions share a folder. Empty for events written by older versions of the script.
     public var pids: [Int32]
+    /// For PreToolUse / PostToolUse: the tool's name ("AskUserQuestion"). nil otherwise, and for
+    /// files written by older versions of the script. A name, never the tool's input.
+    public var toolName: String?
+    /// For a Notification that arrived while Claude's question (AskUserQuestion) was open: when that
+    /// question appeared. nil when no question was open (the script writes "q":0).
+    public var questionSince: Date?
 
     public init(name: String, sessionId: String, cwd: String?, message: String?,
                 time: Date, configDir: String? = nil, pids: [Int32] = [],
-                notificationType: String? = nil) {
+                notificationType: String? = nil, toolName: String? = nil, questionSince: Date? = nil) {
+        self.toolName = toolName
+        self.questionSince = questionSince
         self.notificationType = notificationType
         self.pids = pids
         self.name = name

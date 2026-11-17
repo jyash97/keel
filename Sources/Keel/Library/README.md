@@ -13,27 +13,35 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 **What.** A fourth tab, "Skills", written for someone who has never heard of skills. Top to bottom:
 
-1. **Header.** "Skills" and one always-visible line, "Instructions your agents can use, like 'how we write tests
-   here'.", with a small Rescan and a **More** menu (**Save a snapshot** = the lockfile baseline Keel compares
-   against, **Export…**, **Compare with a file…**).
-2. **How skills work.** Open on the first visit, collapsible after (the choice is kept in UserDefaults,
-   `skillsExplainerCollapsed.v1`, read and written by `AppModel.skillsExplainerCollapsed` and
-   `setSkillsExplainerCollapsed`). Three numbered lines and a small **Learn more** that adds one sentence on where
-   the folders are (the only place paths appear outside Details).
-3. **Needs attention** (only when something needs a look): "2 skills need a look". Each skill in a problem state
-   is one plain sentence and one button, **Fix** (starts the fix; a confirm card follows) or **Show me** (opens
-   that skill's row in the list, where the choice is). Items the security scan flagged are listed under them with
-   their level as a word and **Show me** (the findings with file and line).
-4. **Your skills.** One line, "Use everywhere is on for 4 of 23 skills.", and the text button **Use all mine
-   everywhere…**; then one row per skill: name, description (one line), "Works in: Claude Code (Work), Codex" and
-   the switch **Use everywhere**. A row in a problem state shows **Needs a fix** and **Fix** instead of the
-   switch. Show 10, then **Show all N**. Under the list, **Keep every account up to date** with one line on what
-   it does. Under that, the closed list **Skill files by tool** (every skill folder by tool and account, with the
-   lockfile's Changed / New / Missing words and a Show in Finder button).
-5. **Suggestions** (up to 8 local hints), then closed lists (no "Other add-ons" parent) with a one-line meaning and
-   the old lists inside it, each closed: Connected tools (MCP servers), Plugins, Commands and helpers, Hooks,
-   Instruction files.
-6. **Details** (scan time, the saved snapshot's state, what a snapshot is) and the scan's quiet notes.
+1. **Top.** "Skills" with a small Rescan and a **Snapshot** menu (**Save a snapshot** = the lockfile baseline Keel
+   compares against, **Export…**, **Compare with a file…**); one always-visible line, "Instructions your agents can
+   use, like 'how we write tests here'."; a compact summary line, "12 skills · 5 connected tools · 2 commands", with
+   a **"2 need a look"** button when anything has a problem (it opens those sections and scrolls to the first); and
+   **How skills work**, open on the first visit and collapsed after it (kept in UserDefaults,
+   `skillsExplainerCollapsed.v1`, written when the tab goes off screen; `AppModel.skillsExplainerCollapsed` and
+   `setSkillsExplainerCollapsed`). Three numbered lines and a small **Learn more** (the only place paths appear
+   outside Details).
+2. **One collapsible section per kind**, in this order: **Skills**, **Connected tools (MCP)**, **Commands**,
+   **Sub-agents**, **Hooks**, **Plugins**, **Instruction files**. Each is one raised card whose header row shows the
+   name, a **Needs a look** pill when something inside has a problem, one plain line on what the kind is
+   ("Apps and services your agents can call."), the count and a chevron. Skills starts open and the others closed;
+   the choice is remembered while Keel runs (`PanelUIState.librarySectionsOpen` / `librarySectionsClosed`, never
+   saved to disk). A section with a problem opens itself unless you closed it. A section with nothing in it shows
+   one line ("No connected tools found."). Long lists show their first 8 rows and **Show all N** (**Show fewer**
+   after).
+3. **Skills section.** One quiet line ("Use everywhere is on for 4 of 23 skills."), then one row per skill: name,
+   description (one line), "Works in: Claude Code (Work), Codex" and the switch **Use everywhere**. A skill in a
+   problem state shows **Needs a fix** and **Fix** instead of the switch; problem skills are listed first. Then
+   **Show all N**, and ONE row at the end with **Keep every account up to date** (switch and one line) and
+   **Use all mine everywhere…**. Under that, the closed **Skill files by tool** (every skill folder by tool and
+   account, with the lockfile's Changed / New / Missing words and a Show in Finder button).
+4. **The other sections** list their items grouped by tool and account ("Claude Code · Work"). When there is only
+   one group it has no header; with several, each group opens and closes (a group with a finding stays open).
+   **Security findings** are on the row they are about: the level as a word (Critical or Warning), the first reason
+   and **Show me** (file, line and reason). There is no separate "Needs attention" list. **Instruction files** has
+   one row per place (global files, a repo whose files differ) and a quiet "12 repos with one instruction file".
+5. **Suggestions** (up to 8 local hints), **Details** (scan time, the saved snapshot's state, what a snapshot is,
+   closed) and the scan's quiet notes.
 
 The technical words (lockfile, hash, `~/.agents/skills`, link, ledger) are in a "Details" disclosure, a tooltip or
 the "Learn more" sentence, never on the main screen. (The explainer's third line says "link" on purpose.)
@@ -66,16 +74,16 @@ hook that selects from the store and exposes callbacks, `LibraryContentBuilder` 
 | File | What it is | In React terms |
 | --- | --- | --- |
 | `AppModel+Library.swift` | Scan, save, export and compare intents. Runs on `libraryQueue` and publishes back on the main thread. Holds `LibraryCompareResult`, the restore of the saved copy and `releaseLibraryMemory()`. | thunks / sagas |
-| `LibraryRows.swift` | The display models the views draw: summary, group, item row, attention row, suggestion, instruction row, compare card. Also the agent badges. | view-model types (props) |
-| `LibraryContentBuilder.swift` | Pure function from snapshot + baseline + open lists to `LibraryContent` (header words, security findings, suggestions, the closed "Skill files by tool", "Other add-ons" and the lists in it). Builds nothing below a closed list. | a selector with `useMemo` |
-| `LibraryViewModel.swift` | What the view reads, and the intents it calls (the Use everywhere switch, Show me, the explainer). Expanded state (lists, groups, findings, a skill's Details) lives in `PanelUIState`. `content` and `globalSkills` are cached and rebuilt only when their inputs change. | `useLibrary()` |
-| `LibraryRowViews.swift` | List header (title, one plain line, count, chevron), group header, item row, security finding row, suggestion row, instruction row. | presentational components |
+| `LibraryRows.swift` | The display models the views draw: summary (with the summary line), section, group, item row with its finding, suggestion, instruction row, compare card. Also the agent badges. | view-model types (props) |
+| `LibraryContentBuilder.swift` | Pure function from snapshot + baseline + open sections and rows to `LibraryContent`: the summary line, the seven sections in order (counts, "Needs a look" counts, groups, rows with their findings, instruction rows), suggestions and notes. Builds nothing below a closed section or group. | a selector with `useMemo` |
+| `LibraryViewModel.swift` | What the view reads, and the intents it calls (the Use everywhere switch, Show me, the explainer). Open state (sections, groups, "Show all", findings, a skill's Details) lives in `PanelUIState`. `content` and `globalSkills` are cached and rebuilt only when their inputs change. | `useLibrary()` |
+| `LibraryRowViews.swift` | Section header (title, "Needs a look" pill, one plain line, count, chevron), group header, item row (with its finding), suggestion row, instruction row. | presentational components |
 | `SkillsExplainerView.swift` | The "How skills work" box (three numbered lines, Learn more). | a collapsible panel |
 | `LibraryCompareCard.swift` | The overlay that shows the result of Compare…. | a modal |
-| `LibraryView.swift` | The tab: header, explainer, Needs attention, Your skills (with Skill files by tool), Suggestions, the closed lists, Details, notes. | the screen component |
+| `LibraryView.swift` | The tab: the top (title, summary line, explainer), the seven section cards (Skills with Skill files by tool inside), Suggestions, Details, notes. | the screen component |
 | `AppModel+GlobalSkills.swift` | Use everywhere on (`makeSkillGlobal`) and off (`removeSkillFromGlobal`), Use this one, Find it, Link into Claude, Unlink from Claude (each plans, then shows one confirm card), Keep every account up to date, the "Use your skills everywhere" card (a draft), linking into a new account. Runs on `libraryQueue`. | thunks |
-| `GlobalSkillsRows.swift` | The display models of the section, the skill lines of Needs attention and the card, and the builder that makes them from `GlobalSkillsState` (technical lines only for rows whose Details are open). | a selector plus prop types |
-| `GlobalSkillsViews.swift` | `GlobalSkillsSection` (the count line, Use all mine everywhere…, one row per skill with the switch and Details, the sync switch), `SkillAttentionRowView` and `GlobalSkillsCard` (one checklist). | presentational components |
+| `GlobalSkillsRows.swift` | The display models of the Skills section rows, the count of skills that need a fix and the card, and the builder that makes them from `GlobalSkillsState` (technical lines only for rows whose Details are open). | a selector plus prop types |
+| `GlobalSkillsViews.swift` | `GlobalSkillsSection` (the inside of the Skills card: the count line, one row per skill with the switch and Details, and the one end row with the sync switch and Use all mine everywhere…) and `GlobalSkillsCard` (one checklist). | presentational components |
 
 Shared pieces it uses: `PanelViewModel` creates `LibraryViewModel` like the other tabs;
 `PanelView` switches on `PanelTab.library`; `PlatformActions.chooseSaveLocation` and `chooseFile`
@@ -93,7 +101,7 @@ finding (the switch still works; the confirm card is red). A skill you put in `~
 "linked from project dunder", "also in project B (same)", "loaded twice") and every other action: Stop using
 everywhere (when the switch is replaced by Fix), Remove link, Find it, Link into Claude, Unlink from Claude, and,
 for two versions, **Use this one** per version. A skill's Details open state is kept in `PanelUIState` (key
-`skill:<name>`), which is how **Show me** in Needs attention can open it; the technical lines are built only for
+`skill:<name>`), which is how Fix on two versions can open it; the technical lines are built only for
 a row whose Details are open. The list shows the first 10 rows, problems first; **Show all N** opens the rest
 (Show me opens it too when the skill is past the tenth) and **Show fewer** folds it back.
 
@@ -178,18 +186,18 @@ tab can and cannot show.
   something installed) and **Compare with a file…** (only needs a finished scan). Until the first result arrives
   the tab says "Reading your agent folders".
 - **How skills work.** See above; the collapsed choice is the only thing here that survives a restart.
-- **Needs attention.** "N skills need a look" ("N things" when an item that is not a skill is flagged). First the
-  skills in a problem state, one sentence and Fix or Show me each (at most 12; the rest are marked in the list);
-  then one row per item with a Warning or Critical finding, at most 12, the level as a word. Show me on a finding
-  shows the file, line and reason; a separate button reveals the item in Finder. Note-level findings are only in
-  the item's tooltip.
-- **Your skills.** See above.
-- **Skill files by tool.** Closed by default, under Your skills. Click its title to open it; it is split into
-  groups such as "Claude Code · Work", closed by default. Rows are built only for an open list and open group, at
-  most 200 per group ("and N more"). A row has no hash: the hash, the path and the notes are in its tooltip.
+- **Needs a look.** A skill that needs a fix (two versions, a broken link, not in every account) and an item with a
+  Warning or Critical finding both count: once on the section's pill, and in the summary line at the top. The
+  button there opens every section with a problem and scrolls to the first (`LibraryViewModel.showProblems`, through
+  `AppModel.scrollTarget` = `library:<section id>`). Note-level findings are only in the item's tooltip.
+- **Skills.** See above.
+- **Skill files by tool.** Closed by default, at the end of the Skills section (it stays open while a skill folder
+  has a finding). It is split into groups such as "Claude Code · Work". Rows are built only for an open section and
+  group: the first 8, then "Show all N" (at most 200 per group, "Show fewer" to go back). A row has no hash: the
+  hash, the path and the notes are in its tooltip.
 - **Suggestions.** Up to 8 local, text-only hints. Keel never changes agent files because of one.
-- **Other lists (no parent section).** Closed by default. Open, it holds Connected tools (MCP servers), Plugins, Commands and
-  helpers and Hooks (each closed, with groups like Skill files by tool) and **Instruction files**.
+- **Other sections.** Connected tools, Commands, Sub-agents, Hooks and Plugins, closed by default, built like
+  Skill files by tool.
 - **Instruction files.** Closed by default. One row per place: the global files and each
   extra profile or Codex home, and each repo whose files can be compared (in sync or different). It shows
   the files with their total size and last edit, whether they agree, and which tools read them. The many

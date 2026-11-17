@@ -18,19 +18,32 @@ extension AppModel {
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
             liveKeys.insert(key)
 
+            // Keel is asking about this session already ("Answer permission prompts in Keel"): one banner is
+            // enough. Never for a question the agent asks: Keel does not show those as a request.
+            let asking = AskRules.suppressesNeedsYou(sessionPid: session.pid, settingOn: config.answerPromptsInKeel,
+                                                     pending: askRequests, isQuestion: session.asksQuestion)
             if AgentNoticeRules.shouldAnnounceNeedsYou(session, lastAnnouncedKey: announcedNeeds[key]),
-               case .needsYou(let text) = session.status,
                let eventKey = AgentNoticeRules.needsYouKey(session) {
                 announcedNeeds[key] = eventKey
-                // Keel is asking about this session already ("Answer permission prompts in Keel"): one banner is enough.
-                let asking = AskRules.suppressesNeedsYou(sessionPid: session.pid, settingOn: config.answerPromptsInKeel,
-                                                         pending: askRequests)
-                // The id names the session (pid + start time), not the folder, so two sessions in
-                // one folder get separate banners. No cooldown: the per-event check above is the
-                // limiter.
-                if !asking {
-                    platform.notify(id: "needs:\(session.pid):\(session.startSec)",
-                                    title: "\(session.folderName) needs you", body: text, cooldown: 0)
+                if asking {
+                    // Held, not dropped: if Keel's request runs out unanswered while this prompt still waits,
+                    // the banner goes out then (below).
+                    askRuntime.heldNeeds[key] = eventKey
+                    askRuntime.released.remove(session.pid)
+                } else {
+                    askRuntime.heldNeeds[key] = nil
+                    sendNeedsYou(session)
+                }
+            } else if let held = askRuntime.heldNeeds[key] {
+                let current = AgentNoticeRules.needsYouKey(session)
+                if AskRules.sendsHeldNeedsYou(heldKey: held, currentKey: current,
+                                              released: askRuntime.released.contains(session.pid),
+                                              stillAsking: asking) {
+                    askRuntime.heldNeeds[key] = nil
+                    askRuntime.released.remove(session.pid)
+                    sendNeedsYou(session)
+                } else if current != held {
+                    askRuntime.heldNeeds[key] = nil       // that prompt is over
                 }
             }
 
@@ -55,6 +68,9 @@ extension AppModel {
         lastStatus = lastStatus.filter { liveKeys.contains($0.key) }
         finishedTokens = finishedTokens.filter { liveKeys.contains($0.key) }
         finishedAt = finishedAt.filter { liveKeys.contains($0.key) }
+        askRuntime.heldNeeds = askRuntime.heldNeeds.filter { liveKeys.contains($0.key) }
+        let livePids = Set(r.sessions.map { $0.pid })
+        askRuntime.released = askRuntime.released.filter { livePids.contains($0) }
 
         // "Idle for a while": one batched notification for the things that newly crossed the
         // threshold (each item once, and at most one notification every 6 hours).
@@ -74,6 +90,16 @@ extension AppModel {
                             body: "It grew by \(Fmt.bytes(alert.growthBytes)) in \(LeakDetector.windowPhrase). \(LeakAdvice.forKind(alert.kind).sentence)",
                             cooldown: NotificationCooldown.leak)
         }
+    }
+
+    /// One "needs you" banner: "orbit needs you" over the agent's message, or for a question "Claude Code in
+    /// orbit is asking you a question" over its one-line message (AgentNoticeRules). The id names the session
+    /// (pid + start time), not the folder, so two sessions in one folder get separate banners; a later event of
+    /// the same session replaces the earlier banner. No cooldown: the per-event check is the limiter.
+    private func sendNeedsYou(_ session: AgentSession) {
+        platform.notify(id: "needs:\(session.pid):\(session.startSec)",
+                        title: AgentNoticeRules.needsYouTitle(session),
+                        body: AgentNoticeRules.needsYouBody(session), cooldown: 0)
     }
 
     /// Reads the idle notices that were already sent (see `idleNotified`). Called once, from `init`.

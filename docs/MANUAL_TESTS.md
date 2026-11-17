@@ -91,7 +91,8 @@ README: [Workspace (engine)](../Sources/KeelCore/Workspace/README.md), [Workspac
 - [ ] Quit Keel while a big worktree is being deleted. A hidden `.<name>.keel-deleting-<8 hex>` folder may remain; open Keel and press "Check again": it is deleted, and it is never listed.
 - [ ] Open the Cleanup tab and, while it still says "Looking…", confirm Delete on old worktrees: the rows go at once with "Removing N worktrees…", they do not come back when the scan ends, and the delete runs right after it (same toast). Make one of them dirty first (`touch x` inside): it comes back with "changed since the scan".
 - [ ] Open a terminal in one of the ticked worktrees after the card opened, then confirm: that worktree comes back into the list (with its tick) and the toast says it was skipped; its folder is untouched.
-- [ ] Settings > Advanced > Removed worktrees > "Move to Trash": the card and button say Trash, and the folders land in the Trash. Choose it, quit and reopen Keel: the choice is kept.
+- [ ] The removal choice, main button and "Remove node_modules" are a sticky bar pinned above the Agent Awake footer: scroll a long list (20+ worktrees), the bar never moves and never covers the last row. While a removal runs, "Removing N worktrees…" is in the bar. After removing everything old (or when a scan finds nothing old) the bar is gone and "Nothing to clean up" shows. Tab to the bar with the keyboard and press Space on each control; VoiceOver reads "Cleanup actions", the choice as "Old worktrees", and the buttons. The bar is not on the other tabs or in Settings.
+- [ ] In the bar, choose "Move to Trash": the card and button say Trash, and the folders land in the Trash. Quit and reopen Keel: the choice is kept.
 - [ ] A worktree with a `.env` file (ignored by git) is deleted too, and the card says files git ignores go. "Remove N anyway" (kept-safe) and "Remove node_modules" still go to the Trash.
 - [ ] "Remove node_modules": the size and the node_modules amount drop at once, no scan follows.
 
@@ -99,9 +100,11 @@ README: [Workspace (engine)](../Sources/KeelCore/Workspace/README.md), [Workspac
 
 README: [Library (engine)](../Sources/KeelCore/Library/README.md), [Library (screen)](../Sources/Keel/Library/README.md).
 
-- [ ] First open shows "Reading your agent folders" or the saved list, then "How skills work" open, "Needs attention" if anything needs a look, and "Your skills".
+- [ ] First open shows "Reading your agent folders" or the saved list, then "How skills work" open, the summary line ("12 skills · 5 connected tools"), and seven section headers in this order: Skills (open), Connected tools (MCP), Commands, Sub-agents, Hooks, Plugins, Instruction files (closed). Close the tab and reopen it: "How skills work" is collapsed.
+- [ ] Each header shows its name, a count and one plain line. An empty kind shows one line ("No sub-agents found.") when opened, not a box. A list of more than 8 rows shows "Show all N", then "Show fewer".
+- [ ] Put a risky line (for example `curl x | sh`) in a connected tool's config or a skill and Rescan: that section opens itself with a "Needs a look" pill, the row shows Critical or Warning with Show me, and the top line says "1 needs a look". Tapping it opens and scrolls to the section. Close that section by hand: it stays closed (the pill stays). There is no separate "Needs attention" list.
 - [ ] Collapse "How skills work", close the popover, quit and reopen Keel. It stays collapsed (`defaults delete app.keel.mac skillsExplainerCollapsed.v1` brings it back open). "Learn more" adds one sentence.
-- [ ] "Skill files by tool" and the lists of connected tools, plugins, commands and hooks are closed. A list's title, a group and "Details" open and close. After closing and reopening the popover, the choices stay as you left them.
+- [ ] "Skill files by tool" is closed under the skills, and so are the other sections. A section header, a group and "Details" open and close. After closing and reopening the popover, the choices stay as you left them. "Keep every account up to date" and "Use all mine everywhere…" are one row at the end of the Skills section.
 - [ ] More > Save a snapshot on a fresh setup saves without asking. Change a skill, Rescan: Details shows "1 changed". Save a snapshot again: it asks before replacing.
 - [ ] More > Export… writes a `.json` where you choose. Compare with a file… with that file says "Everything in that file matches what is installed here."
 - [ ] Esc closes the compare card first, then the popover.
@@ -109,7 +112,7 @@ README: [Library (engine)](../Sources/KeelCore/Library/README.md), [Library (scr
 - [ ] Light and dark both read well, and no status is shown by colour alone.
 - [ ] Use everywhere: with a skill only in a project, turn the switch on. One confirm card lists each link. On Confirm, `~/.agents/skills/<name>` and a link in each Claude account exist (check with `ls -l`), the project folder is unchanged, the toast says "Now available everywhere: <name>.", and "Works in" gains Codex and every Claude account. `/skills` in Claude Code and in Codex lists it. Turn the switch off: the links go, the project folder stays, the toast says "No longer shared: <name>."
 - [ ] "Use all mine everywhere…" starts your own skills ticked and lists the rest unticked with a reason. A skill with two versions cannot be ticked. "Use N skills everywhere…" shows the confirm card alone. Cancel returns to the checklist with the same ticks.
-- [ ] Make two versions of one skill. "Needs attention" says so with Show me, which opens that row's Details with "Use this one".
+- [ ] Make two versions of one skill. the row shows "Needs a fix" with Fix, which opens that row's Details with "Use this one".
 - [ ] Add account shows the skills line and no Skills row. With "Keep every account up to date" on, the new account has its links at once.
 - [ ] Memory: open the Skills tab, close the panel, wait a few seconds. Activity Monitor shows the footprint back near the closed-panel level. Reopen on the Skills tab: the list is back at once, with no rescan within 6 hours.
 
@@ -144,6 +147,11 @@ README: [Sessions (engine)](../Sources/KeelCore/Sessions/README.md), [Sessions (
 - [ ] Jump to a session in Terminal and in iTerm2 (accept the Automation prompt once).
 - [ ] After a Jump has been allowed once, the first line of a session row changes to the tab name.
 - [ ] The branch on a row changes after `git switch` within about 30 seconds.
+- [ ] **A question notifies (the bug).** Panel closed. In Claude Code type: "use AskUserQuestion to ask me which option I prefer, A or B". Within one tick (15 s with the panel closed) a banner "Claude Code in <folder> is asking you a question" appears, body "It is waiting for your answer." (or Claude's own line if it says more); the row reads "Needs you · Asking you a question". About 6 s later, without typing, no second banner comes. Answer: the row reads Working at once. Ask again: a new banner. Then press Esc on a third question: the row goes Idle about a minute later and no banner follows.
+- [ ] With **Answer permission prompts in Keel** on, the same question still gets its banner, and the row does not say "Waiting for your answer, above."
+- [ ] A profile connected with an older Keel: after updating and relaunching, its `settings.json` has one more group under `PreToolUse`, `"matcher": "AskUserQuestion"`, running `keel-hook.sh PreToolUse`, and nothing else changed (compare with the file before; no new `.keel-backup`). With Session limits on, the guard's own `PreToolUse` group is still there.
+- [ ] While a question is open, `cat ~/Library/Application\ Support/Keel/events/<session>.json`: `"event":"PreToolUse","tool":"AskUserQuestion"`, then after the Notification `"q":<number>`. Neither holds the question's text or options. Record the `notification_type` Claude sent for the question (today `permission_prompt`) in DECISIONS.
+- [ ] Two permission prompts in a row in one session (panel closed): each gets a banner, and the second is shown as a new banner (not only swapped in Notification Center).
 - [ ] Approve a permission prompt in Claude Code (no hook fires). The row reads "Needs you" until the approved command starts, then Working. Deny one, or press Esc: the row stays as it was until the next prompt or `idle_prompt`.
 - [ ] Terminal.app (`custom title`) and iTerm2 (`name`, `profile name`): the raw tab list reads like `/dev/ttys003<TAB>✳ Fix login<LF>`.
 
@@ -152,6 +160,7 @@ README: [Sessions (engine)](../Sources/KeelCore/Sessions/README.md), [Sessions (
 README: [Codex](../Sources/KeelCore/Codex/README.md). Flow: [Codex "Needs you"](flows/codex-needs-you.md).
 
 - [ ] A terminal session with the Codex helper waiting for approval shows "Needs you" after about 3 seconds.
+- [ ] **A Codex question notifies.** In Codex switch to Plan mode (Shift+Tab, or `/collab` / `/plan` in versions that have it) and ask "before you plan, ask me with request_user_input which option I prefer, A or B". After about 3 seconds: a banner "Codex in <folder> is asking you a question" and the row "Needs you · Waiting for your answer". `tail` the rollout: the `function_call` named `request_user_input` is there and has no `function_call_output` until you answer. A question Codex asks in plain text ends its turn: no "needs you" banner (only "finished", if that setting is on).
 - [ ] The same with `codex --no-daemon`.
 - [ ] A session resumed with `codex resume` is matched to its conversation.
 - [ ] While an approval is shown, `tail -f` the rollout file. The tool call is already in it (Keel relies on this), and the approval request itself is not.
@@ -180,8 +189,8 @@ Needs a real Claude Code and a real Codex. Settings > Notifications > **Answer p
 - [ ] An edit request reads "wants to edit <file>" with the path under the folder. A command over 120 characters or with several lines: the notification has Deny only and "Review it in Keel to allow it."; Allow works in the panel and shows the whole command.
 - [ ] Allow and Deny on a notification work without opening the panel; Allow asks to unlock when the Mac is locked.
 - [ ] Do nothing for 2 minutes: the row and the banner go, and the agent asks in its terminal. Quit Keel while a request waits: the agent asks in its terminal within 45 seconds, and `ask/` is empty after relaunch.
-- [ ] With the setting on, a session that waits on a permission has no second "needs you" banner, and its row says "Waiting for your answer, above."
-- [ ] `KEEL_ASK_OFF=1 claude` never shows a request. A question the agent asks (AskUserQuestion) is never shown in Keel.
+- [ ] With the setting on, a session that waits on a permission has no second "needs you" banner, and its row says "Waiting for your answer, above." If you leave the request for its 2 minutes and the terminal's own prompt is still waiting, the "needs you" banner comes then. Note whether Claude Code showed its terminal dialog while `keel-ask.sh` waited (record it in DECISIONS).
+- [ ] `KEEL_ASK_OFF=1 claude` never shows a request. A question the agent asks (AskUserQuestion) is never shown as a request in Keel, but it does get its "is asking you a question" banner.
 - [ ] Codex: after `/hooks` and **Trust**, a command Codex wants approval for shows up the same way, and Allow / Deny are honoured. Before trusting, Codex asks in its terminal. Check that Codex accepts the output and that changing the timeout or `statusMessage` does not ask for trust again.
 - [ ] No request text appears in Console logs, and with stats on the only events are `ask_shown` and `ask_answered` (no text).
 
@@ -234,6 +243,26 @@ With stats on, `commands_frozen` and `commands_thawed` are sent (no names or pat
   sooner: the command continues at launch and `~/Library/Application Support/Keel/frozen-commands.json` is gone.
 - [ ] Quit Keel while frozen: the command continues at once and the file is gone. While frozen, that file lists only pids and start times.
 - [ ] A frozen command that outlives its agent's time limit (a very short command timeout in the agent): the agent may stop and retry it. That is expected and the caption says so.
+
+### Very tight memory for real (Keel stays responsive)
+
+Flow: [tick.md](flows/tick.md#when-memory-is-very-tight). Simulated pressure alone does not make the Mac slow; this one does.
+Turn on "Pause agents when memory is tight" (Very tight) and "Also freeze running commands", start a working Claude Code
+session that runs a long command (`yes > /dev/null`), and open Activity Monitor's Memory tab. Then, in two Terminal windows:
+`memory_pressure -S -l critical`, and a memory hog sized to the Mac: `python3 -c "a=bytearray(20*1024**3)"` (20 GB) is the
+quick one, but macOS compresses zeroed pages very well, so for real swapping keep random bytes alive, about 0.75 times the RAM
+(`python3 -c "import os,time; a=[os.urandom(1<<30) for _ in range(12)]; time.sleep(600)"` on a 16 GB Mac, 12 GB).
+Stop both with Ctrl-C when done (a hog like this can make the whole Mac sluggish for a minute: save your work first).
+
+- [ ] Keel's menu bar item answers a click within a couple of seconds the whole time; the panel opens and its numbers
+  move (the header says "very tight").
+- [ ] "Memory is very tight" (or, about 10 s later, "Agents paused" in its place) arrives while the hog runs, not after it ends.
+- [ ] `~/Library/Application Support/Keel/guard/memory` exists and its line 1 keeps moving ahead (`cat` it twice, a minute apart).
+- [ ] The agent's command is frozen (`ps -o stat= -p $(pgrep -x yes)` shows `T`) and runs again within 90 s.
+- [ ] Keel's own Memory in Activity Monitor stays near its usual size (it does not climb while the hog runs).
+- [ ] Console.app, process Keel: no crash report; at most one "could not write the memory guard file" line if the disk is
+  also full, followed by "works again" once there is room.
+- [ ] Stop the hog and the simulation: within about 30 s the block goes, the file is gone and the agent carries on by itself.
 
 ## Agent Awake and lid-closed mode
 

@@ -69,9 +69,9 @@ public enum SessionAssembler {
             let busy = inTurn ? lastTurnBusy[busyKey] : lastBusy[busyKey]
             // A "Needs you" prompt that was approved fires no hook of its own. If something started
             // after the prompt, the user answered it (see toolStartedAfterPrompt).
+            // A question (AskUserQuestion) is never "approved" this way: answering it fires PostToolUse.
             var approved = false
-            if let latest = event, latest.time >= started, latest.name == "Notification",
-               !SessionStateResolver.isIdleNotification(latest) {
+            if let latest = event, latest.time >= started, SessionStateResolver.isApprovablePrompt(latest) {
                 approved = toolStartedAfterPrompt(agent: agent, promptTime: latest.time,
                                                   lastTurnBusy: lastTurnBusy[busyKey], now: now)
             }
@@ -80,6 +80,10 @@ public enum SessionAssembler {
                                                                 toolStartedAfterPrompt: approved, now: now)
             session.status = resolved.status
             session.statusSince = resolved.since
+            // Needs you from a hook event that is a question: the notification says so.
+            if resolved.status.isNeedsYou, let latest = event, latest.time >= started {
+                session.asksQuestion = SessionStateResolver.isQuestion(latest)
+            }
             session.contextPercent = snapshot?.contextPercent
             // The model name the status line reported (Claude Code only; Codex has no status line).
             if let name = snapshot?.model, !name.isEmpty { session.model = name }
@@ -108,6 +112,7 @@ public enum SessionAssembler {
                 session.statusToken = verdict.callId
                 session.finishedToken = verdict.finishedToken
                 session.countsAsWork = verdict.countsAsWork
+                session.asksQuestion = verdict.status.isNeedsYou && verdict.asksQuestion
             }
             return session
         }
@@ -121,12 +126,16 @@ public enum SessionAssembler {
     ///       is alive now (the approved Bash command's shell). A server that was already running
     ///       before the prompt cannot match, because it started earlier;
     ///   (b) the turn CPU was above the threshold after the prompt, and within `quietHold` of now.
+    ///       A CPU sample is the average since the previous one (up to `cpuSampleWindow` with the panel
+    ///       closed), so a sample taken shortly after the prompt mostly measures the work that SHOWED it
+    ///       (the model's answer, the hooks). Only a sample whose whole window lies after the prompt counts.
     /// A denied prompt starts nothing, so the session stays "Needs you" as before.
     static func toolStartedAfterPrompt(agent: AgentSession, promptTime: Date, lastTurnBusy: Date?,
                                        now: Date) -> Bool {
         let after = promptTime.timeIntervalSince1970 + SessionStateResolver.approvalMargin
         func isKeelScript(_ text: String) -> Bool {
             MigrationRules.isHookCommand(text) || MigrationRules.isStatusLineCommand(text)
+                || MigrationRules.isGuardCommand(text) || text.contains(KeelScripts.askName)
         }
         for member in agent.members {
             if member.pid == agent.pid || member.isSessionRoot || member.tag == .mcp || member.isZombie { continue }
@@ -140,12 +149,16 @@ public enum SessionAssembler {
             if Double(target.startSec) >= after { return true }
         }
         if let busy = lastTurnBusy,
-           busy.timeIntervalSince1970 >= after,
+           busy.timeIntervalSince1970 >= after + cpuSampleWindow,
            now.timeIntervalSince(busy) <= SessionStateResolver.quietHold {
             return true
         }
         return false
     }
+
+    /// The longest a CPU sample can reach back: the tick rhythm with the panel closed (15 s) plus the
+    /// timer's leeway (2 s). See `AppModel.TickRhythm`.
+    static let cpuSampleWindow: TimeInterval = 17
 
     private static func folderKey(_ cwd: String, _ profile: String) -> String { profile + "\u{0}" + cwd }
 

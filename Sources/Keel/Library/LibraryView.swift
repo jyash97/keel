@@ -1,12 +1,19 @@
 // LibraryView.swift
-// Layer: Library / UI. The "Skills" tab, in plain words: what a skill is, which skills need a look, every skill with
-// one switch (Use everywhere) and where it works, and, folded away, the other things agents use. Pure rendering
-// from LibraryViewModel (no KeelCore, no AppModel).
-// Order, top to bottom: header (title, one-line subtitle, Rescan, Snapshot menu), How skills work, Needs attention
-// (only when something needs a look), Your skills (the list, with Skill files by tool closed under it), Suggestions,
-// the other lists (each closed: connected tools, plugins, commands, hooks, instruction files), Details, notes.
+// Layer: Library / UI. The "Skills" tab, in plain words: one collapsible section per kind of thing agents use.
+// Pure rendering from LibraryViewModel (no KeelCore, no AppModel).
+// Order, top to bottom:
+//   - the top: "Skills" with Rescan and the Snapshot menu, the one-line "what is a skill", a compact summary line
+//     ("12 skills · 5 connected tools") with "2 need a look" (opens the sections that have a problem), and the
+//     "How skills work" box (open on the first visit, collapsed after)
+//   - the sections: Skills (open), Connected tools (MCP), Commands, Sub-agents, Hooks, Plugins, Instruction files
+//     (closed). Each header row has the name, a "Needs a look" pill when something inside has a problem (such a
+//     section opens itself), the count and one line on what the kind is. A section with nothing in it shows one line.
+//   - Suggestions, the scan Details (closed) and quiet notes
+// Skills holds the per-skill Use everywhere switch and "Works in" line, one row at the end for "Keep every account
+// up to date" and "Use all mine everywhere…", and the closed "Skill files by tool". A security finding is shown on
+// the row it is about. Long lists show their first 8 rows and "Show all N".
 // Technical detail (hashes, lockfile, ~/.agents/skills) lives in "Details", "Learn more" or tooltips.
-// There are no animations: lists open and close instantly.
+// There are no animations: sections open and close instantly.
 import SwiftUI
 
 struct LibraryView: View {
@@ -23,21 +30,24 @@ struct LibraryView: View {
             if content.phase == .loading {
                 loading
             } else {
-                if content.phase == .empty { empty }
-                attention(content, skills: skills)
-                yourSkills(content, skills: skills)
+                if content.phase == .empty {
+                    empty
+                } else {
+                    sections(content, skills: skills)
+                }
                 suggestions(content)
-                addOns(content)
                 scanDetails(content)
                 notes(content)
             }
         }
+        // The "How skills work" box is open on the first visit and collapsed after it (the choice is remembered).
+        .onDisappear { vm.explainerWasSeen() }
     }
 
-    // MARK: - Header
+    // MARK: - The top
 
-    /// "Skills", the one-line subtitle that is always visible, a small Rescan and the Snapshot menu
-    /// (Save a snapshot, Export…, Compare with a file…).
+    /// "Skills", a small Rescan and the Snapshot menu (Save a snapshot, Export…, Compare with a file…), the one-line
+    /// "what is a skill", and the summary line with "N need a look".
     private func header(_ content: LibraryContent) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -59,6 +69,34 @@ struct LibraryView: View {
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text2)
                 .fixedSize(horizontal: false, vertical: true)
+            if !content.summary.line.isEmpty {
+                summaryLine(content.summary)
+                    .padding(.top, 2)
+            }
+        }
+    }
+
+    /// "12 skills · 5 connected tools" and, when something has a problem, a "2 need a look" button that opens
+    /// those sections and scrolls to the first.
+    private func summaryLine(_ summary: LibrarySummaryModel) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(summary.line)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if let problems = summary.problemText {
+                Button(action: { vm.showProblems() }) {
+                    Pill(text: problems, tone: .warn)
+                        .fixedSize()
+                        // Hit area rule: the padded pill.
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open the sections that need a look")
+                .accessibilityLabel(Text(problems + ". Show them"))
+            }
         }
     }
 
@@ -107,62 +145,64 @@ struct LibraryView: View {
         }
     }
 
-    // MARK: - Needs attention
+    // MARK: - The sections
 
-    /// Skills that need a fix (one sentence and Fix or Show me) and items the security scan noticed something
-    /// about (Show me lists the findings). Not drawn when nothing needs a look.
-    @ViewBuilder
-    private func attention(_ content: LibraryContent, skills: GlobalSkillsContent) -> some View {
-        if let title = vm.attentionTitle(content: content, skills: skills) {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: title)
+    /// One raised card per kind, 8 pt apart. Only the header row of a closed section is built. The card's id is
+    /// "library:<section id>", which is what "N need a look" scrolls to.
+    private func sections(_ content: LibraryContent, skills: GlobalSkillsContent) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(content.sections) { section in
                 RowGroup {
-                    if !skills.attention.isEmpty {
-                        DividedList(items: skills.attention, inset: Sp.rowH) { row in
-                            SkillAttentionRowView(model: row, isBusy: skills.isBusy,
-                                                  onFix: { vm.globalSkillButton(name: $0, kind: $1) },
-                                                  onShow: { vm.showSkill(name: $0) })
-                        }
-                    }
-                    if !skills.attention.isEmpty && !content.attention.isEmpty { Hairline(inset: Sp.rowH) }
-                    if !content.attention.isEmpty {
-                        DividedList(items: content.attention, inset: Sp.rowH) { row in
-                            LibraryAttentionRowView(model: row,
-                                                    onToggle: { vm.toggleFinding(row.id) },
-                                                    onReveal: { vm.reveal(path: $0) })
+                    VStack(alignment: .leading, spacing: 0) {
+                        LibraryKindHeaderView(model: section,
+                                              onToggle: { vm.toggleKindSection(section.id, isOpen: section.isExpanded) })
+                        if section.isExpanded {
+                            Hairline()
+                            sectionBody(section, skills: skills)
                         }
                     }
                 }
-                if skills.attentionMore > 0 {
-                    Text("and \(skills.attentionMore) more marked in the list below")
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .padding(.top, 6)
-                }
-                if content.attentionMore > 0 {
-                    Text("and \(content.attentionMore) more with findings")
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .padding(.top, 6)
-                }
-                if !content.attention.isEmpty {
-                    Text("Keel scanned these files for risky instructions. It only reads them, never runs them.")
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .padding(.top, 6)
-                }
+                .id(LibraryContentBuilder.scrollPrefix + section.id)
             }
         }
     }
 
-    // MARK: - Your skills
-
-    /// The main list, and under it the closed "Skill files by tool". The files stay where they are; Keel only adds
-    /// links when Use everywhere is turned on.
+    /// What is inside an open section: a one-line empty state, or the kind's own list.
     @ViewBuilder
-    private func yourSkills(_ content: LibraryContent, skills: GlobalSkillsContent) -> some View {
-        if skills.isReady && (skills.totalCount > 0 || content.phase != .empty) {
-            VStack(alignment: .leading, spacing: Sp.section) {
+    private func sectionBody(_ section: LibrarySectionModel, skills: GlobalSkillsContent) -> some View {
+        if section.id == LibraryContentBuilder.skillsId {
+            skillsBody(section, skills: skills)
+        } else if section.id == LibraryContentBuilder.instructionsId {
+            if let text = section.emptyText {
+                emptyLine(text)
+            } else {
+                instructionsBody(section)
+            }
+        } else if let text = section.emptyText {
+            emptyLine(text)
+        } else {
+            groupsBody(section.groups)
+        }
+    }
+
+    private func emptyLine(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.caption)
+            .foregroundStyle(Tk.text3)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Sp.rowH)
+            .padding(.vertical, Sp.rowV)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Skills
+
+    /// Every skill with its Use everywhere switch (Needs a fix and Fix on a row with a problem), the end row, and under
+    /// them the closed "Skill files by tool".
+    @ViewBuilder
+    private func skillsBody(_ section: LibrarySectionModel, skills: GlobalSkillsContent) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if skills.isReady && skills.totalCount > 0 {
                 GlobalSkillsSection(content: skills,
                                     onSync: { vm.setKeepInSync($0) },
                                     onMakeAll: { vm.makeAllGlobal() },
@@ -172,9 +212,91 @@ struct LibraryView: View {
                                     onToggleDetails: { vm.toggleSkillDetails(name: $0) },
                                     onShowDetails: { vm.showSkill(name: $0) },
                                     onShowAll: { vm.showAllGlobal($0) })
-                if let files = content.skillFiles {
-                    itemList(files, titleFont: Typo.section)
+            } else if let text = section.emptyText {
+                emptyLine(text)
+            } else if !skills.isReady {
+                emptyLine("Reading your skills\u{2026}")
+            }
+            if section.emptyText == nil {
+                Hairline()
+                skillFiles(section)
+            }
+        }
+    }
+
+    /// The closed "Skill files by tool": every skill folder Keel found, by tool and account. A small header inside
+    /// the Skills card; its groups are built only while it is open.
+    private func skillFiles(_ section: LibrarySectionModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: { vm.toggleSection(LibraryContentBuilder.skillFilesId) }) {
+                HStack(spacing: 10) {
+                    Text(LibraryContentBuilder.skillFilesTitle)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: section.filesOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Tk.text2)
+                        .frame(width: 12)
                 }
+                .padding(.horizontal, Sp.rowH)
+                .padding(.vertical, Sp.rowV)
+                // Hit area rule: the whole row, including the empty space, is clickable.
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(section.filesOpen ? "Expanded" : "Collapsed")
+            if section.filesOpen {
+                Hairline()
+                groupsBody(section.groups)
+            }
+        }
+    }
+
+    // MARK: Items by tool
+
+    /// The groups of one section ("Claude Code · Work" and its rows). A group that is the only one has no header.
+    /// Rows are built only for an open group: the first 8, then "Show all N".
+    private func groupsBody(_ groups: [LibraryGroupModel]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                if index > 0 { Hairline() }
+                LibraryGroupHeaderView(model: group, onToggle: { vm.toggleGroup(group.id) })
+                if group.isExpanded {
+                    Hairline()
+                    DividedList(items: group.rows, inset: Sp.rowH) { row in
+                        LibraryItemRowView(model: row, onReveal: { vm.reveal(path: $0) },
+                                           onToggleFinding: { vm.toggleFinding($0) })
+                    }
+                    if group.hiddenCount > 0 {
+                        Hairline(inset: Sp.rowH)
+                        DisclosureRow(title: LibraryContentBuilder.showAllTitle(group.rowTotal), expanded: false,
+                                      action: { vm.toggleShowAll(group.id) })
+                    } else if group.canShowFewer {
+                        Hairline(inset: Sp.rowH)
+                        DisclosureRow(title: "Show fewer", expanded: true, action: { vm.toggleShowAll(group.id) })
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Instruction files
+
+    private func instructionsBody(_ section: LibrarySectionModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DividedList(items: section.instructions, inset: Sp.rowH) { row in
+                LibraryInstructionRowView(model: row, onReveal: { vm.reveal(path: $0) })
+            }
+            if section.instructionsMore > 0 {
+                Hairline(inset: Sp.rowH)
+                DisclosureRow(title: LibraryContentBuilder.showAllTitle(section.count), expanded: false,
+                              action: { vm.toggleShowAll(LibraryContentBuilder.instructionsId) })
+            } else if section.canShowFewer {
+                Hairline(inset: Sp.rowH)
+                DisclosureRow(title: "Show fewer", expanded: true,
+                              action: { vm.toggleShowAll(LibraryContentBuilder.instructionsId) })
             }
         }
     }
@@ -189,86 +311,6 @@ struct LibraryView: View {
                 RowGroup(verticalPad: 4) {
                     ForEach(content.suggestions) { row in
                         LibrarySuggestionRowView(model: row)
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - The other lists
-
-    /// Connected tools, plugins, commands and helpers, hooks and instruction files, one under the other, right
-    /// below the skills (there is no parent fold). Each list starts closed, and a list's groups and rows are
-    /// built only when it is open.
-    @ViewBuilder
-    private func addOns(_ content: LibraryContent) -> some View {
-        if content.hasAddOns {
-            VStack(alignment: .leading, spacing: Sp.section) {
-                ForEach(content.sections) { section in
-                    itemList(section, titleFont: Typo.label)
-                }
-                instructions(content)
-            }
-        }
-    }
-
-    /// One list of items (skill folders, MCP servers, plugins, commands and agents, hooks) with its groups by tool
-    /// and profile. Rows are only built for an open list and an open group.
-    @ViewBuilder
-    private func itemList(_ section: LibrarySectionModel, titleFont: Font) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            LibrarySectionHeaderView(title: section.title, subtitle: section.subtitle, trailing: section.trailing,
-                                     isExpanded: section.isExpanded, titleFont: titleFont,
-                                     onToggle: { vm.toggleSection(section.id) })
-            // Nothing below a closed list is built.
-            if section.isExpanded {
-                RowGroup {
-                    ForEach(Array(section.groups.enumerated()), id: \.element.id) { index, group in
-                        if index > 0 { Hairline() }
-                        LibraryGroupHeaderView(model: group, onToggle: { vm.toggleGroup(group.id) })
-                        // Rows are only built for an open group, to keep the view tree small.
-                        if group.isExpanded {
-                            Hairline()
-                            DividedList(items: group.rows, inset: Sp.rowH) { row in
-                                LibraryItemRowView(model: row, onReveal: { vm.reveal(path: $0) })
-                            }
-                            if group.hiddenCount > 0 {
-                                Text("and \(group.hiddenCount) more")
-                                    .font(Typo.caption)
-                                    .foregroundStyle(Tk.text3)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, Sp.rowH)
-                                    .padding(.bottom, 8)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Instruction files
-
-    @ViewBuilder
-    private func instructions(_ content: LibraryContent) -> some View {
-        if content.instructionsCount > 0 {
-            VStack(alignment: .leading, spacing: 0) {
-                LibrarySectionHeaderView(title: LibraryContentBuilder.instructionsTitle,
-                                         subtitle: LibraryContentBuilder.instructionsSubtitle,
-                                         trailing: "\(content.instructionsCount)",
-                                         isExpanded: content.instructionsOpen, titleFont: Typo.label,
-                                         onToggle: { vm.toggleSection(LibraryContentBuilder.instructionsId) })
-                if content.instructionsOpen {
-                    RowGroup {
-                        DividedList(items: content.instructions, inset: Sp.rowH) { row in
-                            LibraryInstructionRowView(model: row, onReveal: { vm.reveal(path: $0) })
-                        }
-                    }
-                    if content.instructionsMore > 0 {
-                        Text("and \(content.instructionsMore) more")
-                            .font(Typo.caption)
-                            .foregroundStyle(Tk.text3)
-                            .padding(.top, 6)
                     }
                 }
             }

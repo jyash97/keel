@@ -411,6 +411,11 @@ final class AppModel: ObservableObject {
     var workMemoryPause = MemoryPauseState()
     /// Frozen commands, work queue only: the timing state of `FreezeSchedule` (memory only, never saved).
     var workFreeze = FreezeState()
+    /// At most one extra tick waits in the work queue, however often `refreshSoon` is asked (TickPacing). Thread safe.
+    let tickRequest = PendingFlag()
+    /// When the last tick finished (system uptime, seconds), so the timer fire merged during a slow tick is skipped
+    /// (see `timerFired`). Work queue only.
+    private var lastTickEnded: TimeInterval?
     // MARK: - Docker queue state (touch only on dockerQueue)
 
     /// True while the panel is open on the Memory tab; the idle clocks live here and are dropped
@@ -622,7 +627,7 @@ final class AppModel: ObservableObject {
         // One timer for the whole app. It runs on workQueue; `leeway` lets macOS batch our wake-ups
         // with other work, which saves energy.
         let source = DispatchSource.makeTimerSource(queue: workQueue)
-        source.setEventHandler { [weak self] in self?.tick() }
+        source.setEventHandler { [weak self] in self?.timerFired() }
         source.schedule(deadline: .now() + 0.2, repeating: TickRhythm.closed, leeway: .seconds(3))
         source.resume()
         timer = source
@@ -709,13 +714,31 @@ final class AppModel: ObservableObject {
 
     /// Asks for an immediate extra sample (after an action, for example).
     func refreshSoon() {
-        workQueue.async { [weak self] in self?.tick() }
+        // At most ONE extra tick waits in the queue: memory pressure events come in bursts exactly when ticks are
+        // slow, and each used to queue a full tick of its own. The flag is cleared right before that tick runs, so
+        // a change made while it runs still gets a tick of its own.
+        guard tickRequest.claim() else { return }
+        workQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.tickRequest.clear()
+            self.tick()
+        }
     }
 
     // MARK: - The tick (runs on workQueue)
 
+    /// The timer's handler. A DispatchSource timer merges the fires that come due while a tick runs into one, which
+    /// would run right after a slow tick ends; that one is skipped so the work queue gets a rest (TickPacing).
+    private func timerFired() {
+        dispatchPrecondition(condition: .onQueue(workQueue))
+        guard TickPacing.timerFireShouldRun(lastTickEnded: lastTickEnded,
+                                            now: ProcessInfo.processInfo.systemUptime) else { return }
+        tick()
+    }
+
     private func tick() {
         dispatchPrecondition(condition: .onQueue(workQueue))
+        defer { lastTickEnded = ProcessInfo.processInfo.systemUptime }
         if !activityRestored {
             activityRestored = true
             if let saved = UserDefaults.standard.dictionary(forKey: AppModel.activityKey) as? [String: [Double]] {
@@ -790,8 +813,9 @@ final class AppModel: ObservableObject {
             lastCodexHome = codexHome
         }
 
-        // Profiles: every 10 seconds, or right after something changed.
-        if profilesDirty || now.timeIntervalSince(lastProfileRefresh) >= 10 {
+        // Profiles: every 10 seconds (60 while memory is very tight), or right after something changed.
+        if TickPacing.profilesDue(last: lastProfileRefresh, now: now, dirty: profilesDirty,
+                                  pressure: memorySample.pressure) {
             var seen = Set<String>()
             for agent in processReport.agents { if let dir = agent.configDir { seen.insert(dir) } }
             for status in files.statuses where !status.configDir.isEmpty { seen.insert(status.configDir) }
@@ -841,10 +865,11 @@ final class AppModel: ObservableObject {
                                               quiet: quietAll,
                                               thresholdSeconds: cfg.idleThresholdSeconds, now: now)
 
-        // Keel's own footprint every tick (one cheap call); its disk use once a minute.
+        // Keel's own footprint every tick (one cheap call); its disk use once a minute, never while memory is very
+        // tight (a folder walk on a swapping disk; the last value stays on screen).
         let selfMemory = SelfUsage.memoryBytes()
         var selfStorage: SelfStorage?
-        if now.timeIntervalSince(lastSelfStorageRead) >= 60 {
+        if TickPacing.selfStorageDue(last: lastSelfStorageRead, now: now, pressure: memorySample.pressure) {
             // Outside Keel.app (`swift run`) bundlePath is the whole build folder; measure only
             // the executable then, so a dev build never walks thousands of files every minute.
             let bundle = Bundle.main.bundlePath
@@ -865,12 +890,13 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async { [weak self] in self?.apply(result) }
 
         // Docker, on its own queue so a slow `docker` never delays the numbers above. Only does
-        // anything while the Memory tab is open, at most every 30 seconds, and only when a container
-        // VM process is already running (Keel never starts an engine).
+        // anything while the Memory tab is open, at most every 30 seconds (120 while memory is very tight), and
+        // only when a container VM process is already running (Keel never starts an engine).
         let idleThreshold = cfg.idleThresholdSeconds
         let vmRunning = processReport.dockerVmBytes > 0
+        let dockerEvery = TickPacing.dockerInterval(normal: AppModel.dockerEvery, pressure: memorySample.pressure)
         dockerQueue.async { [weak self] in
-            self?.fetchDockerIfDue(now: now, idleThreshold: idleThreshold, vmRunning: vmRunning)
+            self?.fetchDockerIfDue(now: now, idleThreshold: idleThreshold, vmRunning: vmRunning, every: dockerEvery)
         }
     }
 
@@ -894,17 +920,20 @@ final class AppModel: ObservableObject {
         if claudeLimits != r.claudeLimits { claudeLimits = r.claudeLimits }
         if codexLimits != r.codexLimits { codexLimits = r.codexLimits }
         if profiles != r.profiles { profiles = r.profiles }
+        // The memory hold, frozen commands and the memory notification come first (they need `report` and
+        // `sessions` above, nothing below), so they go out before any other work of this tick on a slow Mac.
+        let pauseNotified = applyMemoryPause(r.memoryPause)
+        applyFreeze(r.freeze)
+        // The memory notification, from the polled level the screen shows (not from the kernel's event). Left out
+        // only when the "Agents paused" notification really went out in this tick: it replaces it (same id).
+        checkPressureAlert(level: r.memory.pressure, now: r.now, pauseJustStarted: pauseNotified)
         // Notice a reset nobody announced, from the numbers just read (Usage/AppModel+Resets.swift).
         // After `profiles` is set, so the first tick already has the right labels.
         observeLimitResets(r)
         analyticsTick(r)
         applySessionLimits(r.limitPauses, now: r.now)
-        applyMemoryPause(r.memoryPause)
-        applyFreeze(r.freeze)
         maintainGuards(profiles: r.profiles)
         askTick(profiles: r.profiles)
-        // The memory notification, from the polled level the screen shows (not from the kernel's event).
-        checkPressureAlert(level: r.memory.pressure, now: r.now, pauseJustStarted: r.memoryPause.started)
         lastPower = r.power
         if selfMemory != r.selfMemory { selfMemory = r.selfMemory }
         if let storage = r.selfStorage, selfStorage != storage { selfStorage = storage }

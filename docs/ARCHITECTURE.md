@@ -108,6 +108,8 @@ the panel is open; closed, every 5 s under Elevated or Critical memory pressure 
   Claude scripts write; session activity; Codex turn verdicts; `SessionAssembler` (working, idle, needs you); session-limit rules and guard files;
   the "Quiet for a while" list; Keel's own footprint; battery and heat. The result is one `TickResult`.
 - **Throttled inside the tick:** Codex limits (60 s), profile discovery (10 s), the Codex service index (30 s), Keel's disk use (60 s).
+  While memory is very tight (`TickPacing`): profile discovery every 60 s, Docker every 120 s, no disk-use walk, at most one
+  extra tick queued, and the hold, the freeze and the memory notification applied first ([details](flows/tick.md#when-memory-is-very-tight)).
 - **Only while the panel is open:** session details (branch, tab title), account details, Docker (Memory tab, at most every 30 s, on `dockerQueue`).
 - **Then on main:** `apply(result)` assigns only changed `@Published` values, then runs reset detection, usage stats, session-limit pauses,
   notifications, the update schedule, Agent Awake, the menu bar and the next rhythm.
