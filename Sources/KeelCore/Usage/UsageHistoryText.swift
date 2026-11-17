@@ -67,9 +67,14 @@ public enum UsageHistoryText {
         }
     }
 
-    /// The headline for one account straight from the history.
+    /// The headline for one account straight from the history. An account whose numbers come without a reset time
+    /// has no pace, but its window has not reset either: it says only how much of the week is used.
     public static func headline(history: UsageHistory, accountKey: String, now: Date, calendar: Calendar) -> String {
         let pace = UsageHistoryRules.pace(history: history, accountKey: accountKey, now: now, calendar: calendar)
+        if pace == nil, let account = history.accounts[accountKey], let used = account.lastWeekly,
+           account.lastWeeklyResetsAt == nil {
+            return "\(percentText(used)) of week used"
+        }
         let since = UsageHistoryRules.trackedSince(history: history, accountKey: accountKey, calendar: calendar)
         return headline(pace: pace, trackedSince: since, now: now, calendar: calendar)
     }

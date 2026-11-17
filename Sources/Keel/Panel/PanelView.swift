@@ -87,8 +87,10 @@ struct PanelView: View {
                     .foregroundStyle(Tk.text2)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .fixedSize(horizontal: true, vertical: false)
+            // One VoiceOver line, "Memory is fine": the dot only backs up the words.
+            .accessibilityElement(children: .combine)
             settingsButton
         }
         .frame(height: 30)
@@ -121,6 +123,8 @@ struct PanelView: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+        // While Settings is open the button reads as selected (it is drawn raised then).
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 
     private var content: some View {

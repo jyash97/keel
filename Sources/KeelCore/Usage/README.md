@@ -130,8 +130,9 @@ calendar day: `firstWeekly`, `lastWeekly`, `usedPoints`, `hit5hAt90`, `sawReadin
   `.onPace`, `.ahead(runsOutAt:)` (the limit would be used up before the reset), `.unknown` (no full day
   of data yet; only today's points so far can still say "ahead", because the real rate is at least that).
 - `UsageHistoryText.headline` is one calm sentence: "58% of week used · on pace", "71% of week used · at
-  this pace you run out Thu around 3 pm", "12% of week used · plenty left", "Tracking since Tue". Fixed
-  English, 12-hour times rounded to the hour; the calendar (time zone) is a parameter.
+  this pace you run out Thu around 3 pm", "12% of week used · plenty left", "Tracking since Tue"; numbers
+  that came without a reset time say only "37% of week used". Fixed English, 12-hour times rounded to the
+  hour; the calendar (time zone) is a parameter.
 
 In React terms: `ProfileDiscovery` is a selector over the file system ("list the profiles"), and
 `CodexLimitsReader` is a polling fetch with a cache the caller owns (`codexCache`) so a failed fetch

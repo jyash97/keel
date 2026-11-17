@@ -255,7 +255,7 @@ status at a reading. The saved file holds verdicts, times, a count and a cause c
 
 | File | What it is |
 | --- | --- |
-| `AwakeRules.swift` | Pure. `AwakeRules.decide` (the ordered rules above, with `maxDuration` 4 h and `idleGrace` 10 min), the footer sentences as constants, `clamshellPossible(onAC:hasExternalDisplay:)`, and `sleepInterruptedWork` which builds the `SleepInterruptedNotice` (title names the first working session) only when Awake was on and a session was working. |
+| `AwakeRules.swift` | Pure. `AwakeRules.decide` (the ordered rules above, with `defaultMaxHours` 4 h and `idleGrace` 10 min), the footer sentences as constants, `clamshellPossible(onAC:hasExternalDisplay:)`, and `sleepInterruptedWork` which builds the `SleepInterruptedNotice` (title names the first working session) only when Awake was on and a session was working. |
 | `AwakeDecision.swift` | `AwakeDecision`: what `AwakeRules.decide` returns. Whether to hold the sleep assertion now, the footer line, and two flags (a safety pause, the 4-hour switch-off). |
 | `AgentAwakeController.swift` | `AwakeHolding` protocol (`hold`, `release`, `isHolding`, so tests can use a fake) and the IOKit implementation. `hold()` is idempotent; `release()` is idempotent and is also called on `deinit` and on quit. If the system refuses the assertion, `isHolding` stays false. |
 | `PowerInfo.swift` | `PowerState` (onAC, battery percent, thermal 0 to 3), `PowerSampling` protocol, and `PowerInfo.read()` from the internal battery only (a UPS is ignored). A Mac without a battery reads as "on AC" with no percentage, which is how the app knows it has no lid. |

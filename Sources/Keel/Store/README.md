@@ -69,7 +69,7 @@ Other flows through this folder:
   `limitpause:` (`SessionLimits/AppModel+SessionLimits.swift`), "Agents paused" (`SessionLimits/AppModel+MemoryPause.swift`, reusing the `pressure-...` id so it replaces the alert), `update:<version>` (`Updates/AppModel+Updates.swift`),
   `awake-paused` and `awake-slept` (`Awake/AppModel+Awake.swift`), `lid-leftover` (`Awake/AppModel+LidMode.swift`) and
   `account-switch` (`Accounts/AppModel+AccountSwitching.swift`). Clicking a banner goes to `openFromNotification(id:)`, which
-  routes by id: `needs:` and `finished:` to the session's terminal (else the Now tab), `leak:` and `pressure-...` to the
+  routes by id (the pure `NotificationTarget.forId`, tested in `KeelTests`): `needs:`, `finished:` and `stuck:` to the session's terminal (else the Now tab), `ask:` to the Now tab, `leak:` and `pressure-...` to the
   Memory tab (but `pressure-...` to the Now tab while agents are held for memory), `limitreset:` and `limitpause:` to the Now tab, `update:` to Settings; anything else just shows the
   panel. The recipe is in [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#add-a-notification).
 - **Config.** `updateConfig { ... }` changes the config on the main thread and hands a copy to the work
@@ -87,7 +87,7 @@ Other flows through this folder:
 | `AppModel+MenuBar.swift` | `updateMenuBar(now:)` (the menu bar item, its tooltip and attention colour), the kernel pressure source (it only triggers `refreshSoon`) and the memory pressure notice (`checkPressureAlert`, `notifyPressure`). `pressureSource` and `pressureAlert` themselves are declared in `AppModel.swift`. |
 | `AppModel+Migration.swift` | The rest of the Tend -> Keel migration. Finds every Claude Code profile and Codex home, calls `LegacyMigration.migrateIntegrations` on the work queue (it waits while the old Tend app runs), refreshes the scripts, flags the "Tend is now Keel" notice (and the Codex `/hooks` line) when files were rewritten, looks at a Claude folder first seen later (`migrateNewlySeenProfiles`), and watches the old Tend app and offers to quit it and move it to the Trash (`offerToRemoveLegacyApp`). (The storage half runs at the top of `AppModel.init`.) See `KeelCore/Migration/README.md`. |
 | `Presentation.swift` | Plain values the views render: `PanelTab` (now, memory, workspace, library), `Tone`, `ChoiceModel`, `ConfirmRequest`, `SurvivorCard` (with `dismissLabel` and `quitApp`), `AppQuitTarget`, `AppQuitRequest` (name, target, main process, bytes, `members`, `isTerminal`, `sessionLines`), `AppSignalResult` (sent, notFound, refused), `Attention`, `MenuBarUsage`, `MenuBarState`, `TickResult`, the `PlatformActions` protocol (including the quit calls `bundleIdentifier(atPath:)`, `runningAppPid`, `askToQuit`, `isRunning` and `forceQuit`, `runAdminShell`, the one call that can show the admin password prompt, and `cancelAdminShell`, which closes it), `AdminError` (cancelled, busy, failed), `LoginItemStatus` (enabled, off, needsApproval, launchAgent; `isOn`), `LoginItemResult`, `NotificationStatus` (on, bannersOff, off, notAsked, unavailable, with the Settings row's title, caption and `NotificationStatusAction`), `NotificationTestResult` (sent, off, unavailable, failed; its line) and `CancelToken`. The notification calls are `prepareNotifications`, `requestNotificationPermission`, `notificationStatus` / `lastNotificationStatus`, `sendTestNotification`, `openNotificationSettings`, the `notify*` family and `removeNotification`. The platform calls `setLoginItem`, `healLoginItem`, `openLoginItemsSettings` and `openFolder` belong to Open at login (the first two run on `actionQueue`). No UI framework is imported. |
-| `AppModel+Actions.swift` | Cross-screen actions: `requestConfirm` / `acceptConfirm` / `cancelConfirm`, `jumpToSession(pid:)` (activate the terminal and close the panel, or explain in a toast), `openFromNotification(id:)`, `revealInFinder`, `quitApp`. |
+| `AppModel+Actions.swift` | Cross-screen actions: `requestConfirm` / `acceptConfirm` / `cancelConfirm`, `jumpToSession(pid:)` (activate the terminal and close the panel, or explain in a toast), `openFromNotification(id:)` (where each id leads is the pure `NotificationTarget.forId`), `revealInFinder`, `quitApp`. |
 | `ChangeForwarder.swift` | Seventeen lines: forwards `app.objectWillChange` to a screen view model's publisher, so views of that screen re-render when the store changes ("the view model subscribes to the store"). |
 | `PanelUIState.swift` | State that must outlive the panel: un-ticked worktrees, ticked protected ones, open protected list, open Memory groups (including the Codex service's command trees, by `tree:<pid>:<start>` ids), the idle group, open Library rows. Plain class, not `@Published` on purpose (view models send `objectWillChange` themselves). Pruned after each refresh so ids that are reused never open expanded. Never saved. |
 
@@ -130,13 +130,15 @@ used once after a relaunch). Nothing is sent anywhere.
 
 ## Tests
 
-`AppModel` and `PanelUIState` need a live app and have no unit tests. The app target's tests are in `Tests/KeelTests` (so far `LibraryContentBuilderTests`). The rules the tick calls have tests (see
+`AppModel` and `PanelUIState` need a live app and have no unit tests. The app target's tests are in `Tests/KeelTests`
+(for this folder: `NotificationTargetTests`, where a banner click leads, and `NotificationDeliveryTests`). The rules the tick calls have tests (see
 the KeelCore feature READMEs); notification decisions are in `AgentNoticeRulesTests` and
 `IdleReportRulesTests`.
 
 ```
 swift test --filter AgentNoticeRulesTests
 swift test --filter IdleReportRulesTests
+swift test --filter NotificationTargetTests
 ```
 
 ## Subagents in the tick

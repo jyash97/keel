@@ -126,6 +126,7 @@ final class FreezeRulesTests: XCTestCase {
         XCTAssertTrue(FreezeRules.isKeelScript(name: "bash", args: ["bash", "-c", "~/x/keel-hook.sh PreToolUse"]))
         XCTAssertTrue(FreezeRules.isKeelScript(name: "sh", args: ["sh", "tend-statusline.sh"]))
         XCTAssertTrue(FreezeRules.isKeelScript(name: "keel-guard.sh", args: []))
+        XCTAssertTrue(FreezeRules.isKeelScript(name: "sh", args: ["/bin/sh", "/Users/me/Library/Application Support/Keel/bin/keel-ask.sh", "claude", "PermissionRequest"]))
         XCTAssertFalse(FreezeRules.isKeelScript(name: "sh", args: ["sh", "-c", "npm test"]))
         XCTAssertTrue(FreezeRules.isShell(name: "zsh"))
         XCTAssertFalse(FreezeRules.isShell(name: "node"))

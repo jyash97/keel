@@ -20,6 +20,17 @@ final class MigrationRulesTests: XCTestCase {
         XCTAssertTrue(MigrationRules.isGuardCommand("\"\(oldBin)/tend-guard.sh\" claude PreToolUse"))
     }
 
+    func testEveryOneOfKeelsScriptsIsKeels() {
+        for command in ["\"\(bin)/keel-statusline.sh\"", "\"\(bin)/keel-hook.sh\" Stop",
+                        "\"\(bin)/keel-guard.sh\" claude PreToolUse 540", "\"\(bin)/keel-ask.sh\" claude PermissionRequest 120",
+                        "\"\(bin)/keel-subagent.sh\" claude SubagentStart", "\"\(oldBin)/tend-guard.sh\" codex PreToolUse"] {
+            XCTAssertTrue(MigrationRules.isKeelScriptCommand(command), command)
+        }
+        for command in ["/usr/local/bin/audit.sh --token x", "/opt/extend-guard.sh claude", "npx keel"] {
+            XCTAssertFalse(MigrationRules.isKeelScriptCommand(command), command)
+        }
+    }
+
     func testAForeignScriptThatMerelyEndsWithTheOldNameIsNotOurs() {
         XCTAssertFalse(MigrationRules.isGuardCommand("/opt/extend-guard.sh claude"))
         XCTAssertFalse(MigrationRules.isHookCommand("/opt/extend-hook.sh Stop"))

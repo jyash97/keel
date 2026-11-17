@@ -203,8 +203,4 @@ public struct WorktreeReport: Equatable, Codable {
 
     public var stale: [Worktree] { worktrees.filter { $0.isStale } }
     public var protected: [Worktree] { worktrees.filter { $0.protectionReason != nil } }
-    /// Repos that have at least one worktree whose folder is gone.
-    public var reposWithPrunable: [String] {
-        Array(Set(worktrees.filter { $0.isPrunable }.map { $0.repoPath })).sorted()
-    }
 }

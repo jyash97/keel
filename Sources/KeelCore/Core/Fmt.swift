@@ -66,11 +66,6 @@ public enum Fmt {
         weekdayFormatter.string(from: date)
     }
 
-    /// Whole days between two dates (rounded down, never negative).
-    public static func wholeDays(from date: Date, to now: Date) -> Int {
-        max(0, Int(now.timeIntervalSince(date) / 86_400))
-    }
-
     // DateFormatter is expensive to create, so they are created once and reused.
     private static let clockFormatter: DateFormatter = {
         let f = DateFormatter()

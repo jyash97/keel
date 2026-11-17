@@ -24,8 +24,6 @@ final class PanelUIState {
     var protectedExpanded = false
     /// Memory tab groups that are open ("agent:123", "app:Cursor", "origin:Terminal").
     var expandedGroups = Set<String>()
-    /// Whether the "N idle sessions" group on the Now tab is open.
-    var idleExpanded = false
     /// Now tab folds that are open, one entry per account card: "idle:<card id>" (its idle sessions) and
     /// "usage:<card id>" (its daily-usage chart shows 14 days instead of the compact one). "idle:other" is the
     /// idle group of "Other sessions".

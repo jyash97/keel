@@ -14,8 +14,9 @@ Written for a senior React/TypeScript developer who is new to Swift.
 **What is in it.**
 
 - *Tokens* (`Tokens.swift`): `Tk` colours, `Typo` text styles, `Sp` spacing, `Rad` corner radii.
-- *Controls*: `KeelButtonStyle`, `TextButton`, `IconButton`, `DisclosureRow`, `Checkbox`, `Switch`,
-  `StepperControl`, `InlineMenu` (a setting written inside a sentence: "Pause at 90%" with a chevron, which opens a menu;
+- *Controls*: `KeelButtonStyle`, `TextButton`, `IconButton`, `DisclosureRow`, `DisclosureChevron` (the one chevron
+  every fold uses), `Checkbox`, `Switch`, `StepperControl` (pass `label:` so VoiceOver names the setting and its two
+  buttons), `InlineMenu` (a setting written inside a sentence: "Pause at 90%" with a chevron, which opens a menu;
   entries are `InlineMenuEntry`) and `SegmentedChoice` (also the tab bar).
 - *Layout*: `SectionHeader`, `RowGroup`, `Hairline`, `DividedList`, `IconTile`.
 - *Indicators*: `StatusDot`, `HollowDot`, `MiniBar`, `LimitMeter` (a fixed-width `MiniBar` with a 1.5 x 10 pt tick at the
@@ -77,7 +78,7 @@ NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / UsageRi
 | `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. |
 | `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), the two usage rings, pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; matches `MenuBarIcon`). |
 | `OwnerBar.swift` | The by-owner memory bar and legend and the hatched fill for Leftovers. Owners keep distinct hues (indigo, blue, violet and teal for the 4 largest apps, orange for AI agents, grey for the rest, striped red for Leftovers), always next to the owner's name. |
-| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones are red), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, shows a small x and a click hides it). |
+| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones are red), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it). |
 
 ## Permissions, safety and privacy
 

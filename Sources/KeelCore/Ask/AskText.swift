@@ -43,8 +43,6 @@ public enum AskText {
 
     /// Added under the command when it is too long or has several lines to be approved from a notification.
     public static let reviewHint = "Review it in Keel to allow it."
-    public static let notificationActionAllow = "Allow"
-    public static let notificationActionDeny = "Deny"
 
     // MARK: Cards and toasts
 

@@ -1,7 +1,8 @@
 // KeelScripts.swift
 // Layer: KeelCore / Sessions / services (data).
 // The small shell scripts Keel installs. They are written into ~/Library/Application Support/Keel/bin
-// (the first two on every Connect, the third when Session limits is turned on):
+// (the status line, hook and subagent scripts on every Connect, the guard when Session limits is turned on, the
+// ask script when its setting is on):
 //   - keel-statusline.sh as Claude Code's status line (it receives a JSON blob on stdin)
 //   - keel-hook.sh for Claude Code hook events (it receives a JSON blob on stdin and the event name as $1)
 //   - keel-guard.sh for the PreToolUse and UserPromptSubmit hooks of Claude Code AND Codex (v0.7.0,
@@ -396,11 +397,12 @@ done
 # once, before any other work.
 src="$1"
 event="$2"
-case "$src" in claude|codex) ;; *) exit 0 ;; esac
+# An early exit still reads stdin first (like keel-guard.sh), so the agent never writes into a closed pipe.
+case "$src" in claude|codex) ;; *) cat >/dev/null 2>&1; exit 0 ;; esac
 case "$event" in
   SubagentStart|SubagentStop) ;;
-  PreToolUse|PostToolUse|PostToolUseFailure) [ "$src" = "claude" ] || exit 0 ;;
-  *) exit 0 ;;
+  PreToolUse|PostToolUse|PostToolUseFailure) [ "$src" = "claude" ] || { cat >/dev/null 2>&1; exit 0; } ;;
+  *) cat >/dev/null 2>&1; exit 0 ;;
 esac
 input=$(cat)
 # The fast path: only a subagent's events carry "agent_id" (a quote after the name cannot appear inside a JSON string).

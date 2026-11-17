@@ -312,7 +312,7 @@ private struct LeakCardView: View {
         return combined
             .font(Typo.meta)
             .foregroundStyle(Tk.text2)
-            .lineSpacing(3)
+            .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -331,7 +331,7 @@ private struct LeakCardView: View {
                     Text(model.detail)
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text2)
-                        .lineSpacing(3)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                     instruction
                         .padding(.top, 2)

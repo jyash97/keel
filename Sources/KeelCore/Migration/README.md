@@ -14,7 +14,7 @@ AppKit.
 
 | File | What it is |
 |---|---|
-| `MigrationRules.swift` | The decisions, pure (no files, no UserDefaults): which names are old, how an old hook command is rewritten, what to do with the support folder, which UserDefaults keys are copied, what happens to the old scripts. Tested in `MigrationRulesTests`. |
+| `MigrationRules.swift` | The decisions, pure (no files, no UserDefaults): which names are old, which commands run one of Keel's own scripts (`isKeelScriptCommand`: status line, hook, guard, ask, subagent; the Library and the session rules use it), how an old hook command is rewritten, what to do with the support folder, which UserDefaults keys are copied, what happens to the old scripts. Tested in `MigrationRulesTests`. |
 | `RetiredLicenseCleanup.swift` | Once, right after `migrateStorage` (and only when the folder is settled or both folders are kept), removes what old builds with a trial and license key left behind: the UserDefaults values `licenseTrialStart.v1` and `licenseNoticesSent.v1`, and `license.json` / `license.json.bad` in the support folder. Marker `retiredLicenseCleanup.v1`. Those two keys are no longer in the list of keys carried over from Tend. Tested in `RetiredLicenseCleanupTests`. |
 | `LegacyMigration.swift` | The file and UserDefaults work around those rules. `migrateStorage` (folder, lockfile, defaults) and `migrateIntegrations` (settings.json / hooks.json, old scripts, the link). |
 

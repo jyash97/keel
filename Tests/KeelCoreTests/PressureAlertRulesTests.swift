@@ -100,6 +100,23 @@ final class PressureAlertRulesTests: XCTestCase {
         XCTAssertEqual(alerts([(0, .critical), (5, .normal), (10, .critical)]), [.veryTight])
     }
 
+    func testAShortDipDoesNotHideAHigherLevel() {
+        // Elevated alerted, a 5 s dip to Normal, then Critical: Critical has not been told yet.
+        XCTAssertEqual(alerts([(0, .normal), (15, .warning), (20, .normal), (25, .critical)]), [.gettingTight, .veryTight])
+        // Critical alerted, a short dip, then Elevated: lower than what was already said, nothing.
+        XCTAssertEqual(alerts([(0, .critical), (5, .normal), (10, .warning), (15, .warning)]), [.veryTight])
+    }
+
+    func testACalmMinuteForgetsWhatTheEpisodeAlerted() {
+        var state = PressureAlertRules.step(state: PressureAlertState(), level: .critical, warnAt: .elevated, now: t0).state
+        XCTAssertEqual(state.alertedSeverity, 2)
+        state = PressureAlertRules.step(state: state, level: .normal, warnAt: .elevated, now: t0.addingTimeInterval(5)).state
+        XCTAssertEqual(state.alertedSeverity, 2, "a short dip keeps it")
+        state = PressureAlertRules.step(state: state, level: .normal, warnAt: .elevated, now: t0.addingTimeInterval(70)).state
+        XCTAssertEqual(state.alertedSeverity, 0)
+        XCTAssertTrue(state.armed)
+    }
+
     func testCalmMinuteIsCountedFromTheFirstNormalReading() {
         var state = PressureAlertState(previous: .warning, armed: false, normalSince: nil,
                                        lastSent: [.gettingTight: t0.addingTimeInterval(-3600)])

@@ -40,6 +40,7 @@ struct CommandTreeRowView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(model.isExpanded ? "Expanded" : "Collapsed")
 
                 stopButton
                     .padding(.top, 4)

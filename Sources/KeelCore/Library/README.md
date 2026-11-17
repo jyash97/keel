@@ -274,6 +274,9 @@ sentence. So each line (or part of a line) gets one context, and every rule has 
 | `allowed-tools: Bash` | Warning (from the frontmatter) | | | |
 | scripts included, hooks on every tool call, unpinned `npx -y` / `uvx`, no description, over 1 MB | Note | | | |
 
+Keel's own hooks (status line, event hook, guard, ask and subagent scripts, `MigrationRules.isKeelScriptCommand`) are
+marked as Keel's (`isTend`) and never scanned or noted.
+
 A Note shows only in the row's tooltip, never under "Needs a look". Normal uses are left alone:
 a byte order mark at the start of a file, ZWJ in emoji, ZWNJ in Persian, Urdu or Hindi, LRM and RLM in
 Arabic or Hebrew, a flag emoji; `rm -rf node_modules`; `| python3 -m json.tool`; `.ssh/config`,

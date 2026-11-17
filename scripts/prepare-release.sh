@@ -28,7 +28,7 @@ for arg in "$@"; do
     --beta) BETA=1 ;;
     --push) PUSH=1 ;;
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' scripts/prepare-release.sh; exit 0 ;;
     *)
       if [[ "$arg" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then BUMP="$arg"
       else echo "error: unknown argument '$arg' (see --help)" >&2; exit 2; fi ;;
@@ -92,7 +92,7 @@ else
   if ! python3 - <<'PY'
 import re, sys
 text = open("CHANGELOG.md", encoding="utf-8").read()
-m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## \[)", text, re.S | re.M)
+m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
 sys.exit(0 if m and m.group(1).strip() else 1)
 PY
   then

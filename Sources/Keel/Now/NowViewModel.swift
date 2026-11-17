@@ -40,6 +40,9 @@ struct SessionRowModel: Identifiable {
     var subagentStuck = false
     /// One line per subagent (type, running for, last step, current tool): the row's tooltip and VoiceOver text.
     var subagentDetails: [String] = []
+    /// False when this session's question is already in the "Waiting for you" block (Allow is the primary action
+    /// there): its Jump button is then drawn as a secondary one, so the screen has one clear primary action.
+    var jumpIsPrimary = true
 }
 
 /// One of the two meter lines of an account card: "41%" "5-hour" [bar with a tick] "resets 2:00 pm".
@@ -85,6 +88,8 @@ struct AccountCardModel: Identifiable {
     var pauseId: String?
     /// "After Resume, send the agent a message to continue." while paused.
     var pauseNote: String?
+    /// The pause level and budget line. The settings are shared by every account, so the line is drawn once per
+    /// tool: on the first Claude card and the first Codex card that can show it, not repeated on every card.
     var showsControls: Bool
     var pauseLabel: String
     var pauseEntries: [InlineMenuEntry]
@@ -247,6 +252,8 @@ final class NowViewModel: ObservableObject {
         let pauses = app.limitPauses
 
         var cards: [AccountCardModel] = []
+        // The tools (false = Claude, true = Codex) whose card already carries the shared limit controls.
+        var controlsShown = Set<Bool>()
         for shell in shells {
             let parts = split(rows(grouped.byCard[shell.id] ?? [], showTool: false))
             let pause = pauses.first { $0.target.id == shell.id }
@@ -261,6 +268,7 @@ final class NowViewModel: ObservableObject {
                     hint = "Limits appear after Claude's next reply."
                 }
             }
+            let showsControls = !offersTurnOn && controlsShown.insert(shell.isCodex).inserted
             var staleNote: String? = nil
             if let limits = shell.limits, now.timeIntervalSince(limits.asOf) > 600 {
                 staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
@@ -274,7 +282,7 @@ final class NowViewModel: ObservableObject {
                 hint: hint, offersTurnOn: offersTurnOn,
                 pauseId: pause?.id,
                 pauseNote: pause == nil ? nil : "After Resume, send the agent a message to continue.",
-                showsControls: !offersTurnOn,
+                showsControls: showsControls,
                 pauseLabel: NowGrouping.pauseLabel(settings),
                 pauseEntries: NowGrouping.pauseEntries(settings),
                 budgetLabel: NowGrouping.budgetLabel(settings, codex: shell.isCodex),
@@ -441,10 +449,13 @@ final class NowViewModel: ObservableObject {
             // A Codex turn that ended says so ("Finished · your turn").
             if let note = session.statusNote { subtitle = note + " \u{00B7} " + subtitle }
         }
-        // A permission request of this session is in the "Waiting for you" block: the row says so instead of the generic line.
+        // A permission request of this session is in the "Waiting for you" block: the row says so instead of the generic line,
+        // and its Jump steps back to a secondary button (Allow above is the action).
         // Not for a question the agent asks: that is answered in the terminal, so the row keeps saying so.
+        var jumpIsPrimary = true
         if case .needsYou = session.status, !session.asksQuestion, app.askPending(forSessionPid: session.pid) != nil {
             subtitle = AskText.rowPointer
+            jumpIsPrimary = false
         }
         let amount = NowGrouping.amountText(kind: session.kind, amount: session.conversationAmount, settings: settings)
         var budgetPause: String? = nil
@@ -468,7 +479,8 @@ final class NowViewModel: ObservableObject {
             budgetPauseId: budgetPause,
             subagentLine: SubagentText.rowLine(reports),
             subagentStuck: reports.contains { $0.status.isStuck },
-            subagentDetails: subagentDetails)
+            subagentDetails: subagentDetails,
+            jumpIsPrimary: jumpIsPrimary)
     }
 
     /// How long a session has been idle: the time of the hook event that said so, else the quiet clock the

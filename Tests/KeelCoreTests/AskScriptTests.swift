@@ -76,6 +76,8 @@ final class AskScriptTests: XCTestCase {
         XCTAssertTrue(script.hasPrefix("#!/bin/sh"))
         XCTAssertTrue(script.contains("KEEL_ASK_OFF"))
         XCTAssertTrue(script.contains("cap=\(AskHookEditor.waitSeconds)"))
+        XCTAssertTrue(script.contains("-le \(AskRules.heartbeatFreshSeconds) ]"), "the script's heartbeat age is Keel's")
+        XCTAssertTrue(script.contains("[ \"$cap\" -le \(AskRules.capRange.upperBound) ]"), "the script's cap range is Keel's")
         XCTAssertFalse(script.contains("exit 2"), "exit 2 would block the agent")
         XCTAssertFalse(script.contains("set -e"))
         for word in ["curl", "wget", "/dev/tcp", "ssh", "nc "] {

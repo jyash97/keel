@@ -139,8 +139,8 @@ final class WorkspaceViewModel: ObservableObject {
     var noFoldersSubtitle: String {
         "Choose the folders where you keep code. Keel never looks in Documents, Desktop or Downloads unless you add them."
     }
-    /// Under the node_modules button.
-    var nodeModulesCaption: String { "Installed packages; npm install brings them back." }
+    /// Under the list and the node_modules button's tooltip: what those folders are and how they come back.
+    var nodeModulesCaption: String { "node_modules folders hold installed packages; npm install brings them back." }
     var scanButtonLabel: String {
         if app.isScanningWorktrees { return "Looking…" }
         return app.hasScannedWorktrees ? "Check again" : "Find old copies"

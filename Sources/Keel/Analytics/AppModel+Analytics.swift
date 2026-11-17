@@ -127,12 +127,7 @@ extension AppModel {
         setAnalyticsConsent(on, source: .settings)
     }
 
-    // MARK: - Once-only helpers
-
-    /// True the first time `key` is asked for in this run.
-    func analyticsFirstTime(_ key: String) -> Bool {
-        analyticsOnceKeys.insert(key).inserted
-    }
+    // MARK: - Throttling
 
     /// True when `interval` seconds passed since the last time this returned true for `key` (memory only).
     func analyticsDue(_ key: String, interval: TimeInterval, now: Date) -> Bool {

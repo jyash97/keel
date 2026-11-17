@@ -178,15 +178,16 @@ public enum SubagentRules {
     // MARK: - Which session a subagent belongs to
 
     /// The parent session of a subagent: the session whose process tree holds one of the pids the hook script
-    /// saw (the same rule that ties a hook event to one session, so two sessions in one folder stay apart), else
-    /// the session whose conversation id is the subagent's session id. The agent kind has to fit (a Claude
-    /// subagent never belongs to a Codex session).
+    /// saw (the same rule that ties a hook event or a permission request to one session, so two sessions in one
+    /// folder stay apart; the tree includes `agentPids`, the native `codex` below an npm wrapper, like
+    /// `AskRules.match`), else the session whose conversation id is the subagent's session id. The agent kind has
+    /// to fit (a Claude subagent never belongs to a Codex session).
     public static func owner(of activity: SubagentActivity, in sessions: [AgentSession]) -> AgentSession? {
         let kind: ProcKind = activity.source == "codex" ? .codex : .claudeCode
         let candidates = sessions.filter { $0.kind == kind }
         if !activity.pids.isEmpty {
             for session in candidates {
-                var tree = Set(session.members.map { $0.pid })
+                var tree = Set(session.members.map { $0.pid } + session.agentPids)
                 tree.insert(session.pid)
                 if activity.pids.contains(where: { tree.contains($0) }) { return session }
             }

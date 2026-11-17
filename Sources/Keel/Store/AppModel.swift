@@ -230,8 +230,6 @@ final class AppModel: ObservableObject {
     /// "Name your current setup": the accounts whose card was set aside with "Later". Memory only, so
     /// the card comes back at the next launch.
     @Published var namingLater: Set<String> = []
-    /// Settings > Accounts, "Name it": the account whose card is open inline.
-    @Published var namingOpenId: String? = nil
     /// Settings > Found on this Mac, "Add...": the folder whose card is open, with what Keel read about
     /// it (the email, the Codex folder). Memory only; nothing in it is saved.
     @Published var namingFound: FoundSetupInfo? = nil
@@ -311,15 +309,9 @@ final class AppModel: ObservableObject {
     var analyticsLimitsSeenSaved = Set<String>()
     var analyticsLimitsSeenRun = Set<String>()
     var analyticsLevels: [String: [Int: Double]] = [:]
-    var analyticsOnceKeys = Set<String>()
     var analyticsThrottleMarks: [String: Date] = [:]
     var analyticsOnboardingStarted = false
     var analyticsOnboardingSteps = Set<Int>()
-    /// What the last stop confirm card was about, for `processes_stopped` (and the Force quit after it).
-    var analyticsStopScope: AnalyticsStopScope = .process
-    /// The running worktree scan: when it started and whether the user asked for it.
-    var workspaceScanStartedAt: Date?
-    var workspaceScanTrigger: AnalyticsScanTrigger = .auto
     let updateStore = UpdateStore()
     /// The one way Keel reaches the network: only the version file uses it. Created on first use, so a Mac
     /// that never asks (checks off, or no address) never builds a URLSession. Main thread.
@@ -1013,6 +1005,12 @@ final class AppModel: ObservableObject {
             self?.profilesDirty = true
             self?.configStore.save(snapshot)
         }
+    }
+
+    /// True while a process with this pid exists (signal 0 only checks; EPERM means it exists but belongs to
+    /// someone else). Any thread.
+    static func isProcessAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
     }
 
     /// Forces the next tick to re-read profiles (after Connect / Disconnect).

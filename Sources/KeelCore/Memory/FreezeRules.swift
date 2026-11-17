@@ -85,9 +85,11 @@ public enum FreezeRules {
     /// Shells and the like: their arguments are read (once) to tell Keel's own scripts from other commands.
     static let shellNames: Set<String> = ["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]
 
-    /// The script names that are Keel's own (the old Tend names too).
+    /// The script names that are Keel's own (the old Tend names too). The ask script waits for an answer from Keel:
+    /// freezing it would hold that answer back until the thaw.
     static let keelScriptNames: [String] = [
-        KeelScripts.statusLineName, KeelScripts.hookName, KeelScripts.guardName, KeelScripts.subagentName,
+        KeelScripts.statusLineName, KeelScripts.hookName, KeelScripts.guardName, KeelScripts.askName,
+        KeelScripts.subagentName,
         KeelScripts.legacyStatusLineName, KeelScripts.legacyHookName, KeelScripts.legacyGuardName
     ]
 

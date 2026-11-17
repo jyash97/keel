@@ -38,10 +38,8 @@ enum LibraryContentBuilder {
     static func allKey(_ listId: String) -> String { "all:" + listId }
     /// The "Details" disclosure at the bottom of the tab.
     static let detailsKey = "details:summary"
-    /// The id of the instruction files section, and its plain title and one-line meaning.
+    /// The id of the instruction files section.
     static let instructionsId = "instructions"
-    static let instructionsTitle = SkillsScreenText.addOn(id: instructionsId).title
-    static let instructionsSubtitle = SkillsScreenText.addOn(id: instructionsId).subtitle
     /// The title of the scan "Details" at the bottom of the tab.
     static let detailsTitle = SkillsScreenText.detailsTitle
     /// The id of the Skills section (and of the nested list of every skill folder).

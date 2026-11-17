@@ -288,6 +288,24 @@ final class UsageHistoryRecordTests: XCTestCase {
         XCTAssertTrue(UsageHistoryRules.shouldSave(dirty: true, lastSavedAt: t(17, 9), now: t(17, 9, 1)))
         XCTAssertTrue(UsageHistoryRules.shouldSave(dirty: true, lastSavedAt: t(17, 10), now: t(17, 9)))
     }
+
+    func testDayKeysRoundTripAndABadKeyIsNoDay() {
+        XCTAssertEqual(UsageHistoryRules.dayKey(t(17, 23, 59), calendar: utc), "2026-11-17")
+        XCTAssertEqual(UsageHistoryRules.startOfDay(forKey: "2026-11-17", calendar: utc), t(17, 0))
+        for bad in ["", "2026-11", "2026-xx-17", "17/11/2026"] {
+            XCTAssertNil(UsageHistoryRules.startOfDay(forKey: bad, calendar: utc), bad)
+        }
+    }
+
+    func testAFiveHourWindowThatHadEndedIsNotACrossing() {
+        let ended = LimitWindow(usedPercent: 95, resetsAt: t(17, 7))
+        let history = replay([
+            (reading(10, resets: friReset, at: t(17, 8), five: LimitWindow(usedPercent: 40, resetsAt: t(17, 12))), t(17, 8)),
+            (reading(11, resets: friReset, at: t(17, 9), five: ended), t(17, 9)),
+        ])
+        XCTAssertEqual(dayOf(history, 17)?.hit5hAt90, 0, "numbers of a window that already ended are old numbers")
+        XCTAssertEqual(history.accounts[key]?.lastFiveHour, 40)
+    }
 }
 
 final class UsagePaceTests: XCTestCase {
@@ -417,6 +435,11 @@ final class UsageHistoryTextTests: XCTestCase {
                        "Daily usage starts today")
         XCTAssertEqual(UsageHistoryText.headline(pace: nil, trackedSince: t(14, 0), now: now, calendar: utc),
                        "Weekly limit reset \u{00B7} waiting for new numbers")
+    }
+
+    func testNumbersWithoutAResetTimeSayOnlyTheShareUsed() {
+        // No reset time (a Codex log line without one) means no pace, but the window did not reset.
+        XCTAssertEqual(headline(weekly: 37, days: ["2026-11-16": day(5)], resets: nil), "37% of week used")
     }
 
     func testLimitReached() {

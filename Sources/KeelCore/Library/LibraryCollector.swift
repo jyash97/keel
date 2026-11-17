@@ -458,8 +458,8 @@ final class LibraryCollector {
 
     private func addHook(_ hook: PendingHook, nameByCommand: Bool, agent: LibraryAgent, profile: ProfileRef,
                          source: String, path: String) {
-        let isTend = MigrationRules.isHookCommand(hook.command) || MigrationRules.isStatusLineCommand(hook.command)
-            || MigrationRules.isSubagentCommand(hook.command)
+        // Every hook Keel installs (event hook, guard, ask, subagent): never flagged as "runs on every tool call".
+        let isTend = MigrationRules.isKeelScriptCommand(hook.command)
         let shownMatcher = hook.matcher.isEmpty ? "*" : hook.matcher
         var name = hook.event + " · " + shownMatcher
         if nameByCommand { name += " · " + String(LibraryHasher.sha256Hex(hook.shown).prefix(6)) }

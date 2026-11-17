@@ -70,7 +70,7 @@ struct NowView: View {
                 Text(vm.askHint)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text2)
-                    .lineSpacing(3)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Sp.heading)
             }
@@ -93,7 +93,7 @@ struct NowView: View {
                 Text(vm.memoryPauseHint)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text2)
-                    .lineSpacing(3)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Sp.heading)
             }
@@ -120,7 +120,7 @@ struct NowView: View {
                 SectionHeader(title: "Your accounts")
                 RowGroup {
                     EmptyNote(icon: "terminal", title: "No agents running",
-                              subtitle: "Claude Code, Codex and other agents show up here.")
+                              subtitle: "Start Claude Code or Codex in a terminal and it shows up here.")
                 }
             }
         }
@@ -163,9 +163,9 @@ struct NowView: View {
 // MARK: - Account card
 
 /// One account: a header (badge, colour dot, name; Paused and Resume while its limit pause holds), the two meter
-/// lines, one line of controls (pause level and budget, written as a sentence), the daily usage and, under a
-/// hairline, the account's own sessions. A Claude account whose limits are not connected shows its hint and a
-/// "Turn on" button instead of meters and controls.
+/// lines, one line of controls (pause level and budget, written as a sentence; only on the first card of each tool,
+/// because every account shares them), the daily usage and, under a hairline, the account's own sessions. A Claude
+/// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls.
 private struct AccountCardView: View {
     let model: AccountCardModel
     let vm: NowViewModel
@@ -247,7 +247,7 @@ private struct AccountCardView: View {
                     Text(hint)
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text2)
-                        .lineSpacing(3)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.offersTurnOn {
                         TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimits() })
@@ -660,7 +660,7 @@ private struct SessionRowView: View {
         VStack(alignment: .trailing, spacing: 4) {
             if model.dot == .needsYou {
                 Button("Jump") { vm.jump(pid: model.pid) }
-                    .buttonStyle(KeelButtonStyle(kind: .primary))
+                    .buttonStyle(KeelButtonStyle(kind: model.jumpIsPrimary ? .primary : .secondary))
                     .accessibilityLabel(Text("Jump to \(model.name)"))
             } else if let pauseId = model.budgetPauseId {
                 Pill(text: "Paused", tone: .warn)

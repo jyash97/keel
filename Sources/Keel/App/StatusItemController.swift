@@ -25,13 +25,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var outsideClickMonitor: Any?
     /// Watches the Esc key inside Keel while the panel is open.
     private var escapeMonitor: Any?
-    /// Closes the panel when Keel stops being the active app (Jump, Cmd-Tab, Finder, a Space switch).
-    /// Watches Space switches while the panel is open (a Space change closes it).
+    /// Watches Space switches while the panel is open (a Space change closes it, like a menu).
     private var spaceObserver: NSObjectProtocol?
     /// The app that was in front before the panel opened. Focus goes back to it on close.
     private var previousApp: NSRunningApplication?
-    /// When the panel was last shown. A resign right after showing is the activation flap, not a
-    /// real switch to another app, so it is ignored for a short grace period.
+    /// When the panel was last shown. A click in another app right after showing is the click that opened
+    /// the panel arriving late, not a real click elsewhere, so it is ignored for a short grace period
+    /// (`isRealOutsideClick`).
     private var shownAt = Date.distantPast
     /// Set by close paths that must NOT hand focus back to the previous app (a click in another
     /// app, or the right-click menu), because that app is already where the user is going.

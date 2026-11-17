@@ -95,7 +95,6 @@ extension AppModel {
             if wasActive { c.activeAccountId = AccountRules.active(accounts: c.accounts, activeId: nil)?.id }
         }
         namingLater.remove(id)
-        if namingOpenId == id { namingOpenId = nil }
         accountIdentities.removeValue(forKey: id)
         codexStates.removeValue(forKey: id)
         if newAccountId == id { newAccountId = nil }

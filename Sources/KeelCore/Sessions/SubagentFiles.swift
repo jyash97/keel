@@ -49,7 +49,10 @@ public final class SubagentFiles {
                 try? fm.removeItem(atPath: path)        // not ours: nothing of Keel's ever has another name
                 continue
             }
-            guard let data = fm.contents(atPath: path) else { continue }
+            // One bounded read: a byte more than the parser accepts, so an oversized file is refused, not read whole.
+            guard let handle = FileHandle(forReadingAtPath: path) else { continue }
+            let data = (try? handle.read(upToCount: SubagentParser.maxFileBytes + 1)) ?? Data()
+            try? handle.close()
             guard var activity = SubagentParser.parse(data: data, now: now) else {
                 // Unreadable. A half-written file is gone from the script's side in a moment, so only an old one
                 // is deleted.

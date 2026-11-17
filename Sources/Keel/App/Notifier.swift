@@ -221,8 +221,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // The delegate receives the click on the notification or on its action button.
         // (UNUserNotificationCenter keeps only a weak reference; PlatformServices owns this object.)
         center.delegate = self
-        // A category = a named set of buttons. Notifications that set `categoryIdentifier` to this
-        // name show a "Review leftovers" button. `.foreground` brings the app forward when pressed.
+        // A category = a named set of buttons. Notifications that set `categoryIdentifier` to one of these
+        // names show its buttons ("Review", "Resume", "Allow" / "Deny"). `.foreground` brings the app forward
+        // when pressed.
         let review = UNNotificationAction(identifier: Notifier.reviewAction, title: "Review", options: [.foreground])
         let category = UNNotificationCategory(identifier: Notifier.leftoversCategory, actions: [review],
                                               intentIdentifiers: [], options: [])

@@ -218,8 +218,6 @@ public enum SecurityScanRules {
 
     /// File types read as scripts (Run).
     public static let scriptExtensions: Set<String> = ["sh", "bash", "zsh", "py", "js", "mjs", "cjs", "ts", "rb", "pl"]
-    /// File types read as documents or prompts.
-    public static let documentExtensions: Set<String> = ["md", "toml", "json"]
 
     /// How a file inside an item is read, or nil when it is not read at all.
     /// - relativePath: the file's path inside the item ("scripts/run.sh"); the file name for a

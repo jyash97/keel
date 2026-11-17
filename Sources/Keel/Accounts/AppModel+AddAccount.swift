@@ -308,22 +308,15 @@ extension AppModel {
 
     // MARK: - Naming a setup Keel found
 
-    /// True when Keel, not the user, chose this account's name and the user has not decided it yet.
-    func accountNeedsNaming(_ id: String) -> Bool {
-        guard let account = config.accounts.first(where: { $0.id == id }) else { return false }
-        return AccountRules.needsNaming(account: account, confirmed: config.confirmedAccountNames)
-    }
-
     /// The accounts that still need a name, default account first, then the list order.
     var accountsNeedingName: [Account] {
         AccountRules.accountsNeedingName(accounts: config.accounts, confirmed: config.confirmedAccountNames)
     }
 
-    /// Records that the user has decided this account's name (Save name or Keep) so the card never
-    /// comes back. Only the id is saved. Closes the card in Settings when it was open for this account.
+    /// Records that the user has decided this account's name (Save name) so the card never comes back. Only
+    /// the id is saved.
     func confirmAccountName(_ id: String) {
         namingLater.remove(id)
-        if namingOpenId == id { namingOpenId = nil }
         updateConfig { c in
             if !c.confirmedAccountNames.contains(id) { c.confirmedAccountNames.append(id) }
         }
@@ -342,22 +335,9 @@ extension AppModel {
         showToast(AccountText.savedSetupName(name: saved))
     }
 
-    /// `Keep "Default"` on the card: the name stays and the card never comes back.
-    func keepAccountName(_ id: String) {
-        confirmAccountName(id)
-    }
-
     /// "Later": hides the card until the next launch (memory only).
     func postponeAccountName(_ id: String) {
         namingLater.insert(id)
-        if namingOpenId == id { namingOpenId = nil }
-    }
-
-    /// Settings > "Name it": opens the card under that account.
-    func openAccountNaming(_ id: String) {
-        guard accountNeedsNaming(id) else { return }
-        namingFound = nil
-        namingOpenId = id
     }
 
     /// Settings > Found on this Mac > "Add": reads what the folder holds (its Claude email for the name
@@ -386,7 +366,6 @@ extension AppModel {
         // The folder may have become an account (or gone) while it was being read.
         guard profiles.contains(where: { $0.dir == info.dir }),
               !config.accounts.contains(where: { $0.claudeDir == info.dir }) else { return }
-        namingOpenId = nil
         namingFound = info
     }
 

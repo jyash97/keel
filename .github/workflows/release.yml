@@ -59,8 +59,22 @@ jobs:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
 
+      # With a RELEASE_TOKEN, the tag that "Prepare release" pushes also starts this workflow by itself, next to the
+      # direct call: the second run (it waits for the first, see `concurrency`) finds the release and stops here
+      # instead of building again and failing at "Create the release". A release that exists cannot be made again.
+      - name: Already released?
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::$TAG is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check the version
         id: version
+        if: steps.exists.outputs.skip != 'true'
         run: |
           NAME="${TAG#v}"                 # 0.11.0 or 0.11.0-beta.2
           BASE="${NAME%%-*}"              # 0.11.0
@@ -101,10 +115,12 @@ jobs:
           ' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
 
       - name: Test
+        if: steps.exists.outputs.skip != 'true'
         run: swift test
 
       - name: Import the signing certificate
         id: signing
+        if: steps.exists.outputs.skip != 'true'
         env:
           P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -135,6 +151,7 @@ jobs:
           fi
 
       - name: Build the disk image
+        if: steps.exists.outputs.skip != 'true'
         env:
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
@@ -148,6 +165,7 @@ jobs:
           fi
 
       - name: Create the release
+        if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -165,7 +183,7 @@ jobs:
           fi
 
       - name: Point version.json at the new release
-        if: steps.version.outputs.beta != 'true'
+        if: steps.exists.outputs.skip != 'true' && steps.version.outputs.beta != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |

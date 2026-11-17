@@ -6,7 +6,7 @@
 // a raised list of branches with checkboxes, then buttons that name the action and the amount. Worktrees
 // Keel keeps ("Kept safe: 3 — they have unsaved work") are marked with a lock and stay behind a collapsed row.
 // The removal buttons are not in the scrolling list: WorkspaceActionBar pins them to the bottom of the tab.
-// Under the summary a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
+// Under the results a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
 // a worktree counts as old (the one home of both). The removal mode, "Delete for good | Move to Trash", is a
 // segmented choice right above the main button; deleting for good draws that button in the destructive colour.
 import SwiftUI
@@ -93,7 +93,7 @@ struct WorkspaceView: View {
                 .padding(Sp.rowH)
                 Hairline(inset: Sp.rowH)
                 SettingRow(title: vm.staleDaysTitle, caption: vm.staleDaysCaption) {
-                    StepperControl(valueText: vm.staleDaysText,
+                    StepperControl(label: vm.staleDaysTitle, valueText: vm.staleDaysText,
                                    canDecrease: vm.canDecreaseStaleDays, canIncrease: vm.canIncreaseStaleDays,
                                    onDecrease: { vm.stepStaleDays(-1) },
                                    onIncrease: { vm.stepStaleDays(1) })
@@ -114,7 +114,6 @@ struct WorkspaceView: View {
     private var scanned: some View {
         VStack(alignment: .leading, spacing: Sp.section) {
             summary
-            foldersAndAge
             // One quiet line while an action runs in the background; the list above is already updated. While the
             // sticky action bar is on screen the line is in the bar instead.
             if !vm.showsActionBar, let note = vm.actionNote {
@@ -125,6 +124,8 @@ struct WorkspaceView: View {
             staleSection
             if vm.prunableCount > 0 { pruneRow }
             protectedSection
+            // Settings come after the results, so the list is the first thing under the number.
+            foldersAndAge
         }
     }
 
@@ -187,16 +188,16 @@ struct WorkspaceView: View {
                     }
                 }
                 // What the buttons in the sticky bar (WorkspaceActionBar, pinned under the list by PanelView) do.
-                VStack(spacing: 4) {
-                    Text(vm.nodeModulesCaption)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(vm.removalFootnote)
+                    Text(vm.nodeModulesCaption)
                 }
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text3)
                 .lineSpacing(2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 12)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Sp.heading)
             }
         }
     }
@@ -329,7 +330,9 @@ private struct SelectAllRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(isOn ? "Clear all" : "Select all"))
+        // The label stays "Select all"; the state is the value, as on every other tick box.
+        .accessibilityLabel(Text("Select all, \(detail)"))
+        .accessibilityValue(Text(isMixed && !isOn ? "Some selected" : (isOn ? "Selected" : "Not selected")))
     }
 }
 
@@ -364,6 +367,8 @@ private struct StaleRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text([model.title, model.subtitle, model.sizeText].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityValue(Text(model.isSelected ? "Selected" : "Not selected"))
     }
 }
 
@@ -397,6 +402,7 @@ private struct ProtectedRowView: View {
         if model.isSelectable {
             Button(action: onToggle) { summaryContent }
                 .buttonStyle(.plain)
+                .accessibilityValue(Text(model.isSelected ? "Selected" : "Not selected"))
         } else {
             summaryContent
         }

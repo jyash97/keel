@@ -71,9 +71,7 @@ extension AppModel {
     var lidFooterLine: String? {
         switch lidMode.phase {
         case .active:
-            var until = "the time limit"
-            if let end = lidMode.until { until = LidModeRules.clockText(end) }
-            return LidModeRules.activeLine(untilText: until, floor: lidMode.floor)
+            return lidActiveLine
         case .asking:
             return LidModeRules.askingLine
         case .restoring:
@@ -81,6 +79,14 @@ extension AppModel {
         case .off, .waiting:
             return nil
         }
+    }
+
+    /// "Keeping your Mac awake with the lid closed until 14:30 · stops at 20% battery" for an active run (the footer
+    /// and Settings say the same).
+    private var lidActiveLine: String {
+        var until = "the time limit"
+        if let end = lidMode.until { until = LidModeRules.clockText(end) }
+        return LidModeRules.activeLine(untilText: until, floor: lidMode.floor)
     }
 
     /// True while lid-closed mode is on, Agent Awake is on and the only thing missing is an agent at work: the
@@ -114,9 +120,7 @@ extension AppModel {
         case .asking:
             return LidModeRules.askingLine
         case .active:
-            var until = "the time limit"
-            if let end = lidMode.until { until = LidModeRules.clockText(end) }
-            return LidModeRules.activeLine(untilText: until, floor: lidMode.floor)
+            return lidActiveLine
         case .restoring:
             return LidModeRules.restoringLine
         }

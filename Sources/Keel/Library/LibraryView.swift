@@ -111,16 +111,24 @@ struct LibraryView: View {
             Button("Compare with a file\u{2026}") { vm.compareWithFile() }
                 .disabled(!content.summary.canCompare)
         } label: {
-            Text("Snapshot")
-                .font(Typo.label)
-                .foregroundStyle(Tk.text2)
-                .padding(.vertical, 4)
-                // Hit area rule: the padded label, not only the letters.
-                .contentShape(Rectangle())
+            // The small chevron says it opens a menu (the same look as the inline menus on the Now tab).
+            HStack(spacing: 3) {
+                Text("Snapshot")
+                    .font(Typo.label)
+                    .foregroundStyle(Tk.text2)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Tk.text3)
+            }
+            .padding(.vertical, 4)
+            // Hit area rule: the padded label, not only the letters.
+            .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .help("Save, export or compare a snapshot of what is installed")
+        .accessibilityLabel(Text("Snapshot"))
     }
 
     // MARK: - How skills work
@@ -235,10 +243,7 @@ struct LibraryView: View {
                         .foregroundStyle(Tk.text2)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Image(systemName: section.filesOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Tk.text2)
-                        .frame(width: 12)
+                    DisclosureChevron(isOpen: section.filesOpen)
                 }
                 .padding(.horizontal, Sp.rowH)
                 .padding(.vertical, Sp.rowV)

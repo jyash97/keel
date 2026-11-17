@@ -1,5 +1,6 @@
 // AppModel+Actions.swift
-// Layer: Features. Cross-screen actions: the confirm step, jumping to a terminal.
+// Layer: Features. Cross-screen actions: the confirm step, jumping to a terminal, and where a click on a banner leads
+// (`NotificationTarget`, pure and tested in Tests/KeelTests/NotificationTargetTests.swift).
 // (Stopping processes lives in AppModel+Stop.swift.) Anything destructive is only reachable through `requestConfirm`.
 import Foundation
 import KeelCore
@@ -54,34 +55,19 @@ extension AppModel {
     }
 
     /// A click on the body of a banner (see Notifier). Returns true when the panel should be shown,
-    /// false when another app was brought forward instead.
-    ///  - "needs:<pid>:<start>" and "finished:<pid>:<start>": the session's terminal, when that exact
-    ///    session (same pid and start time) is still running and its app is found; else the Now tab.
-    ///  - "stuck:<pid>:<start>:<agent id>" (a subagent may be stuck): the parent session's terminal, like "needs:".
-    ///  - "leak:<pid>", "pressure-warning" and "pressure-critical": the Memory tab; but while agents are held for
-    ///    memory (the "Agents paused" notification reuses the pressure ids) the Now tab, where Resume now is.
-    ///  - "limitreset:<provider>:<folder>": the Now tab, where the usage rows are.
-    ///  - "limitpause:<target>": the Now tab, where the "Paused by Keel" block and its Resume button are.
-    ///  - "ask:<id>": the Now tab, where the permission request waits for an answer.
-    ///  - "update:<version>": Settings, where the update line is.
-    ///  - anything else: the panel as it is.
+    /// false when another app was brought forward instead. Where each id leads is `NotificationTarget.forId`.
     func openFromNotification(id: String) -> Bool {
-        if id.hasPrefix("update:") {
+        switch NotificationTarget.forId(id, memoryPaused: memoryPause != nil) {
+        case .settings:
             showingSettings = true
-            return true
-        }
-        if id.hasPrefix(AskRules.notificationPrefix) {
-            // "ask:<id>": the Now tab, where the request and its Allow / Deny are.
+        case .nowTab:
             selectedTab = .now
             showingSettings = false
-            return true
-        }
-        if id.hasPrefix("needs:") || id.hasPrefix("finished:") || id.hasPrefix(SubagentText.notificationPrefix) {
-            // "needs:<pid>:<start>", "finished:<pid>:<start>" and "stuck:<pid>:<start>:<agent id>" all name the session.
-            let parts = id.components(separatedBy: ":")
-            let isStuck = id.hasPrefix(SubagentText.notificationPrefix)
-            if parts.count == (isStuck ? 4 : 3), let pid = Int32(parts[1]), let start = UInt64(parts[2]),
-               sessions.contains(where: { $0.pid == pid && $0.startSec == start }),
+        case .memoryTab:
+            reviewMemory()
+        case .session(let pid, let start):
+            // That exact session (same pid and start time) still runs and its app was found: go there.
+            if sessions.contains(where: { $0.pid == pid && $0.startSec == start }),
                platform.activateTerminal(forPid: pid) {
                 trackSessionJumped(pid: pid)
                 platform.closePanel()
@@ -89,21 +75,8 @@ extension AppModel {
             }
             selectedTab = .now
             showingSettings = false
-            return true
-        }
-        if id.hasPrefix("pressure") && memoryPause != nil {
-            selectedTab = .now
-            showingSettings = false
-            return true
-        }
-        if id.hasPrefix("leak:") || id.hasPrefix("pressure") {
-            reviewMemory()
-            return true
-        }
-        if id.hasPrefix("limitreset:") || id.hasPrefix("limitpause:") {
-            selectedTab = .now
-            showingSettings = false
-            return true
+        case .panel:
+            break
         }
         return true
     }
@@ -115,5 +88,48 @@ extension AppModel {
 
     func quitApp() {
         platform.quit()
+    }
+}
+
+/// Where a click on the body of a banner leads (`AppModel.openFromNotification`). Pure: decided from the id alone
+/// (and whether agents are held for memory), so it is tested without a notification centre.
+enum NotificationTarget: Equatable {
+    /// Settings, where the update line is.
+    case settings
+    /// The Now tab.
+    case nowTab
+    /// The Memory tab.
+    case memoryTab
+    /// The session's terminal when that exact session (same pid and start time) still runs and its app is found;
+    /// else the Now tab.
+    case session(pid: Int32, startSec: UInt64)
+    /// The panel as it is.
+    case panel
+
+    ///  - "update:<version>": Settings.
+    ///  - "ask:<id>": the Now tab, where the permission request waits for an answer.
+    ///  - "needs:<pid>:<start>" and "finished:<pid>:<start>": that session; the Now tab when the id is malformed.
+    ///  - "stuck:<pid>:<start>:<agent id>" (a subagent may be stuck): the parent session, like "needs:".
+    ///  - "leak:<pid>", "pressure-warning" and "pressure-critical": the Memory tab; but while agents are held for
+    ///    memory (the "Agents paused" notification reuses the pressure ids) the Now tab, where Resume now is.
+    ///  - "limitreset:<provider>:<folder>" and "limitpause:<target>": the Now tab (the usage rows, the "Paused by
+    ///    Keel" block and its Resume button).
+    ///  - anything else: the panel as it is.
+    static func forId(_ id: String, memoryPaused: Bool) -> NotificationTarget {
+        if id.hasPrefix("update:") { return .settings }
+        if id.hasPrefix(AskRules.notificationPrefix) { return .nowTab }
+        if id.hasPrefix(SubagentText.notificationPrefix) {
+            guard let session = SubagentText.session(fromNotificationId: id) else { return .nowTab }
+            return .session(pid: session.pid, startSec: session.startSec)
+        }
+        if id.hasPrefix("needs:") || id.hasPrefix("finished:") {
+            let parts = id.components(separatedBy: ":")
+            guard parts.count == 3, let pid = Int32(parts[1]), let start = UInt64(parts[2]) else { return .nowTab }
+            return .session(pid: pid, startSec: start)
+        }
+        if id.hasPrefix("pressure") && memoryPaused { return .nowTab }
+        if id.hasPrefix("leak:") || id.hasPrefix("pressure") { return .memoryTab }
+        if id.hasPrefix("limitreset:") || id.hasPrefix("limitpause:") { return .nowTab }
+        return .panel
     }
 }

@@ -24,7 +24,7 @@ extension AppModel {
         // Time held counts like time asleep: when the hold ends, silence and a tool's age start again, so a subagent
         // that waited for Keel is not reported the moment it is let go.
         if holdActive { workLastWake = now }
-        let activities = subagentFiles.read(now: now, isAlive: { pid in kill(pid, 0) == 0 || errno == EPERM })
+        let activities = subagentFiles.read(now: now, isAlive: AppModel.isProcessAlive)
         guard !activities.isEmpty else { return [:] }
         return SubagentRules.reports(activities: activities, sessions: sessions,
                                      thresholdMinutes: cfg.stuckAfterMinutes, lastWake: workLastWake,

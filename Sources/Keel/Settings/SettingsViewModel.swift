@@ -164,6 +164,17 @@ final class SettingsViewModel: ObservableObject {
         willSet { objectWillChange.send() }
     }
 
+    /// True when the status row itself carries "Send test" (notifications are on, or there is nothing to fix): the
+    /// common case is then one row instead of two. While something needs fixing, the fix is the row's button and the
+    /// test keeps its own row.
+    var statusRowOffersTest: Bool { notificationStatus != nil && notificationStatusActionTitle == nil }
+
+    /// The status row's caption: the last test's result, else what the status says, else what the test does.
+    var notificationRowCaption: String? {
+        guard statusRowOffersTest else { return notificationStatusCaption }
+        return testNotificationResult?.line ?? notificationStatusCaption ?? testNotificationCaption
+    }
+
     func sendTestNotification() {
         guard !testInFlight else { return }
         testInFlight = true

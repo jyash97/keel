@@ -203,6 +203,13 @@ public enum MigrationRules {
         command.contains("keel-subagent")
     }
 
+    /// A command that runs any of Keel's own scripts: the status line, the event hook, the guard, the ask script or
+    /// the subagent script (new or old name). The one list the Library and the session rules share.
+    public static func isKeelScriptCommand(_ command: String) -> Bool {
+        isHookCommand(command) || isStatusLineCommand(command) || isGuardCommand(command)
+            || command.contains(KeelScripts.askName) || isSubagentCommand(command)
+    }
+
     /// The old script a command runs, e.g. "tend-hook.sh". The name must stand as a file name
     /// (after a "/"), so a foreign file that merely contains it is left alone.
     public static func legacyScriptName(in command: String) -> String? {

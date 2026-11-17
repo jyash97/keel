@@ -153,7 +153,7 @@ public struct Config: Equatable, Codable {
                 appearance: AppearanceMode = .system, notifyIdle: Bool = true,
                 notifyFinished: Bool = false, accounts: [Account] = [], activeAccountId: String? = nil,
                 appsFollowSwitch: Bool = false, terminalChoice: TerminalChoice = .automatic,
-                lidModeEnabled: Bool = false, lidModeWarned: Bool = false, lidModeHours: Int = 4,
+                lidModeEnabled: Bool = false, lidModeWarned: Bool = false, lidModeHours: Int = LidModeRules.defaultHours,
                 lidRunOpen: Bool = false, notifyLimitReset: Bool = true,
                 notifyScheduledReset: Bool = false, confirmedAccountNames: [String] = [],
                 confirmedNamesSeeded: Bool = false, sessionLimits: SessionLimitSettings = SessionLimitSettings(),

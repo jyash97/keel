@@ -1,10 +1,11 @@
 # Sessions (app side)
 
-This folder is the part of the app that makes agent session rows **recognisable** and that keeps
-**Codex** sessions honest. It has two files, both extensions of `AppModel`:
+This folder is the part of the app that makes agent session rows **recognisable**, keeps
+**Codex** sessions honest and says when a **subagent** may be stuck. It has three files, all extensions of `AppModel`:
 
 - `AppModel+Details.swift`: the tab title and the git branch of each session.
 - `AppModel+Codex.swift`: what each Codex session is doing, worked out from its rollout log. It also records each certain conversation's thread id and token total (`workCodexConversations`) for Session limits budgets.
+- `AppModel+Subagents.swift`: the subagents of each session, which ones may be stuck (`SubagentRules`), and one notification per stuck episode.
 
 The rules and readers they call are in `Sources/KeelCore/Sessions/` (statuses, scripts, Connect Claude
 Code, git branch reading, title cleaning) and `Sources/KeelCore/Codex/` (the Codex rules). The tick

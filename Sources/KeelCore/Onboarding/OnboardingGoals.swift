@@ -146,7 +146,6 @@ public enum OnboardingGoals {
     public static let notFoundLine = "Keel didn\u{2019}t find Claude Code or Codex yet. They\u{2019}ll show up when you start one."
     public static let codexTrustWords = "One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel."
     public static let notificationsOffWords = "Notifications are off for Keel. Turn them on in System Settings > Notifications."
-    public static let nothingChosenWords = "Nothing was set up."
 
     // MARK: Found, offered, ticked
 
@@ -208,8 +207,9 @@ public enum OnboardingGoals {
         let newLimits = chosen.contains(.limits) && !facts.limitsOn
         let newMemory = chosen.contains(.memory) && !facts.memoryPauseOn
         // Limits, "needs you" (Claude Code tells Keel through its hooks) and the memory pause (the pause check lives in
-        // the connected settings file) all need "Show limits and status" on every Claude Code folder.
-        let hooksWanted = newLimits || chosen.contains(.needsYou) || newMemory || chosen.contains(.limits)
+        // the connected settings file) all need "Show limits and status" on every Claude Code folder. Limits want it
+        // even when the pause is already on: the numbers come through the status line.
+        let hooksWanted = chosen.contains(.limits) || chosen.contains(.needsYou) || newMemory
         let connects = hooksWanted ? facts.unconnectedClaude : []
 
         var changes: [OnboardingChange] = []

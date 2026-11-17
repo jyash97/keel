@@ -68,7 +68,7 @@ every field has `.catch(default)`.
 | `ProcModels.swift` | `ProcKind`, `CodexServiceRole`, `ProcInfo` (one process), `AgentSession` (a root process plus its tree, with status fields filled later by `SessionAssembler`, and `conversationId` / `conversationAmount` for Session limits), `AppUsage`, `LeakAlert`, `CodexServiceUsage`, `ProcessReport` (everything one scan produced). | the main TypeScript interfaces |
 | `BackupFiles.swift` | The backup file name next to a file Keel edits: `.keel-backup`, and the old `.tend-backup` (old name, kept so a backup made under Tend still counts) (`allPaths(forFile:)`, `exists(forFile:)`: "Keel never made a backup" means neither exists). | a `backupPath()` helper |
 | `KeelMarkData.swift` | The four paths of the Keel mark (hull, fin, bulb, rudder) as SVG path text in a 64 x 64 box and a small parser (M, H, L, Q, Z). The SwiftUI `KeelMark` shape and the AppKit menu bar image both read it, so the two cannot differ. | an SVG constants file |
-| `Fmt.swift` | `bytes` ("4.2 GB", binary units like Activity Monitor), `ramSize`, `duration` ("1 h 44 m"), `relative` ("2 min ago"), `clock`, `weekday`, `wholeDays`. The two `DateFormatter`s are created once. | `Intl` helpers |
+| `Fmt.swift` | `bytes` ("4.2 GB", binary units like Activity Monitor), `ramSize`, `duration` ("1 h 44 m"), `relative` ("2 min ago"), `clock`, `weekday`. The two `DateFormatter`s are created once. | `Intl` helpers |
 | `SelfUsage.swift` | `SelfUsage.memoryBytes()` (one `proc_pid_rusage` call on Keel's own pid) and `storage(appPath:paths:bundleId:)` (app bundle, support folder, `~/Library/Caches/<bundle id>`, measured with `WorktreeSizer.measure`). | `process.memoryUsage()` |
 
 ## How a process is identified

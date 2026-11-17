@@ -133,11 +133,7 @@ public enum SessionAssembler {
     static func toolStartedAfterPrompt(agent: AgentSession, promptTime: Date, lastTurnBusy: Date?,
                                        now: Date) -> Bool {
         let after = promptTime.timeIntervalSince1970 + SessionStateResolver.approvalMargin
-        func isKeelScript(_ text: String) -> Bool {
-            MigrationRules.isHookCommand(text) || MigrationRules.isStatusLineCommand(text)
-                || MigrationRules.isGuardCommand(text) || text.contains(KeelScripts.askName)
-                || MigrationRules.isSubagentCommand(text)
-        }
+        func isKeelScript(_ text: String) -> Bool { MigrationRules.isKeelScriptCommand(text) }
         for member in agent.members {
             if member.pid == agent.pid || member.isSessionRoot || member.tag == .mcp || member.isZombie { continue }
             if isKeelScript(member.name) || isKeelScript(member.displayName) || isKeelScript(member.shortCommand) { continue }

@@ -40,10 +40,7 @@ struct LibraryGroupHeaderView: View {
                 .foregroundStyle(Tk.text3)
                 .lineLimit(1)
             if !model.isStatic {
-                Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tk.text2)
-                    .frame(width: 12)
+                DisclosureChevron(isOpen: model.isExpanded)
             }
         }
         .padding(.horizontal, Sp.rowH)
@@ -86,10 +83,7 @@ struct LibraryKindHeaderView: View {
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text2)
                     .lineLimit(1)
-                Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tk.text2)
-                    .frame(width: 12)
+                DisclosureChevron(isOpen: model.isExpanded)
                     .padding(.top, 3)
             }
             .padding(.horizontal, Sp.rowH)

@@ -155,7 +155,7 @@ that changes something) and when the Now tab renders. No caching needed.
 
 `BadgeLetterTests` and `CodexFolderChoiceTests` (`CodexFolderChoiceTests.swift`) cover the rules this
 file calls; `ResetDetectorTests` and `CodexResetReadingTests` cover the reset rule, the text and the saved
-copy. The history rules, text and file are covered by `UsageHistoryTests.swift` (see the KeelCore README). The computed properties and the AppModel hooks need a live `AppModel` and are checked by hand.
+copy. The history rules, text and file are covered by `UsageHistoryTests.swift` (see the KeelCore README). `UsageProviderTests` (`Tests/KeelTests/NotificationTargetTests.swift`) cover `UsageProvider`'s headline number and tooltip line. The computed properties and the AppModel hooks need a live `AppModel` and are checked by hand.
 Checks that need a Mac (a real reset, logins and false alarms, how often `auth.json` changes): [Manual tests](../../../docs/MANUAL_TESTS.md#usage-limits-and-resets).
 
 ```
@@ -163,4 +163,5 @@ swift test --filter BadgeLetterTests
 swift test --filter CodexFolderChoiceTests
 swift test --filter ResetDetectorTests
 swift test --filter CodexResetReadingTests
+swift test --filter UsageProviderTests
 ```

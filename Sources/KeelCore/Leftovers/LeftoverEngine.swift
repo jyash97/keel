@@ -234,7 +234,7 @@ public struct LeftoverEngine {
             if case .unusedServer = reason, p.hasTTY, p.ppid > 1 { continue }
 
             // 6. Idle? An unused server counts as idle through its own (connection) clock.
-            let state = idle[key]!
+            guard let state = idle[key] else { continue }   // always set in step 2; never crash on it
             let idleSecs = IdleTracker.idleSeconds(state, now: now)
             let isIdle = IdleTracker.isIdle(state, threshold: idleThreshold, now: now)
             // "Recently orphaned" only makes sense for exited parents; a busy server is just a server.

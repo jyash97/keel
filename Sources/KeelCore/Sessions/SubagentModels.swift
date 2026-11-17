@@ -79,10 +79,13 @@ public enum SubagentParser {
         }
     }
 
+    /// The largest state file that is read (the script writes well under 4 KB).
+    public static let maxFileBytes = 16_384
+
     /// One state file's contents; nil when it is not JSON or has no usable session id, agent id and times.
     /// - now: used only for a start or last time that is missing.
     public static func parse(data: Data, now: Date = Date()) -> SubagentActivity? {
-        guard data.count <= 16_384, let root = ClaudeStatusParser.jsonObject(data) else { return nil }
+        guard data.count <= maxFileBytes, let root = ClaudeStatusParser.jsonObject(data) else { return nil }
         guard let session = root["sid"] as? String, isSafeId(session),
               let agent = root["aid"] as? String, isSafeId(agent) else { return nil }
         func time(_ key: String) -> Date? {

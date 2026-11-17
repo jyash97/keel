@@ -17,7 +17,8 @@
 //   - The same level does not alert again within its cooldown, and staying at a level never repeats.
 //   - After memory went back to Normal for about a minute, a new rise may alert again (still respecting the
 //     cooldown). A dip to Normal that is shorter than that does not count, so a level that flaps around the
-//     edge does not send an alert on every swing.
+//     edge does not send an alert on every swing; only a rise to a level above every alert of that episode
+//     (Elevated, a short dip, then Critical) still alerts.
 import Foundation
 
 /// What to tell the person. The words are in the Keel target (`notifyPressure`).
@@ -50,13 +51,17 @@ public struct PressureAlertState: Equatable {
     public var normalSince: Date?
     /// When each kind of alert was last sent.
     public var lastSent: [PressureAlert: Date]
+    /// The highest level (`Pressure.severity`) alerted since the last calm minute; 0 when none. A rise from a short
+    /// dip to Normal still alerts when it goes above it, so an Elevated alert never hides a later Critical one.
+    public var alertedSeverity: Int
 
     public init(previous: Pressure? = nil, armed: Bool = true, normalSince: Date? = nil,
-                lastSent: [PressureAlert: Date] = [:]) {
+                lastSent: [PressureAlert: Date] = [:], alertedSeverity: Int = 0) {
         self.previous = previous
         self.armed = armed
         self.normalSince = normalSince
         self.lastSent = lastSent
+        self.alertedSeverity = alertedSeverity
     }
 }
 
@@ -77,7 +82,10 @@ public enum PressureAlertRules {
         // Calm clock: how long memory has been Normal without a break.
         if level == .normal {
             if next.normalSince == nil { next.normalSince = now }
-            if let since = next.normalSince, now.timeIntervalSince(since) >= calmSeconds { next.armed = true }
+            if let since = next.normalSince, now.timeIntervalSince(since) >= calmSeconds {
+                next.armed = true
+                next.alertedSeverity = 0
+            }
         } else {
             next.normalSince = nil
         }
@@ -92,7 +100,8 @@ public enum PressureAlertRules {
             if before.severity >= level.severity {
                 rose = false                    // same level or falling: nothing new
             } else if before == .normal {
-                rose = state.armed              // from Normal: only after a calm minute (or at launch)
+                // From Normal: after a calm minute (or at launch), or above everything this episode alerted.
+                rose = state.armed || level.severity > state.alertedSeverity
             } else {
                 rose = true                     // Elevated to Critical
             }
@@ -105,6 +114,7 @@ public enum PressureAlertRules {
         if let last = state.lastSent[alert], now.timeIntervalSince(last) < cooldown { return (next, nil) }
         next.lastSent[alert] = now
         next.armed = false
+        next.alertedSeverity = max(state.alertedSeverity, level.severity)
         return (next, alert)
     }
 }

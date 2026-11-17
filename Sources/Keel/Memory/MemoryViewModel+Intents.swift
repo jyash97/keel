@@ -157,7 +157,7 @@ extension MemoryViewModel {
         let main = usage.mainApps.first(where: { $0.pid == registered })
             ?? usage.mainApps.first(where: { $0.pid == usage.mainAppPid })
         guard let mainTarget = main else {
-            app.showToast("Keel can't find \(name)'s main process.", isError: true)
+            app.showToast("Keel can't find \(name)'s main process. Quit it from its own menu or the Dock.", isError: true)
             return
         }
 

@@ -65,7 +65,7 @@ extension AppModel {
         guard config.answerPromptsInKeel else { return }
         // An id Keel answered stays hidden until its file is gone.
         rt.answered.formIntersection(requests.map { $0.id })
-        let alive = AskRules.live(requests, now: now, pidAlive: { pid in kill(pid, 0) == 0 || errno == EPERM })
+        let alive = AskRules.live(requests, now: now, pidAlive: AppModel.isProcessAlive)
         let open = alive.filter { !rt.answered.contains($0.id) }
         let pending = AskRules.pending(open, sessions: sessions)
 
@@ -184,12 +184,7 @@ extension AppModel {
     }
 
     private func askCodexFolders() -> [String] {
-        codexGuardFolders().filter { askFolderExists($0) }
-    }
-
-    private func askFolderExists(_ path: String) -> Bool {
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+        codexGuardFolders().filter { folderExists($0) }
     }
 
     private func turnOnAsk() {

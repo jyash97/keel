@@ -4,8 +4,8 @@
 //   Accounts   one row per account that opens in place, the Add form, one switch for new terminals
 //              (see Accounts/AccountsSettingsSection.swift)
 //   Alerts and prompts   the notification status (on / off / banners off / not asked, with Open System Settings or
-//              Allow), "Send a test notification", "An agent finishes", "Something stays quiet for a while",
-//              "Answer permission prompts in Keel" and the memory alert choice
+//              Allow; while all is well the same row carries "Send test"), "An agent finishes", "Something stays quiet
+//              for a while", "A subagent may be stuck", "Answer permission prompts in Keel" and the memory alert choice
 //   Pause agents   two rows: "Near a limit" (Off / At 90% / Custom; the custom levels and budgets are under a
 //              "Custom levels and budgets" disclosure) and "When memory is tight" (Off / When very tight / As soon
 //              as it gets tight, and the freeze switch while it is on). Folder details and scope notes are under
@@ -13,7 +13,8 @@
 //   Mac        Open at login, "Let the Mac sleep below" (the Agent Awake battery floor), lid-closed mode
 //   Appearance Theme and what the menu bar shows
 //   Advanced   (closed to start with, and it stays as left) the two usage-limit reset notices and recent resets,
-//              terminal and Dock details, Codex folders, the fast-growth alert, "Offer to stop after quiet for",
+//              terminal and Dock details, Codex folders, Thresholds (the fast-growth alert, "Offer to stop after quiet
+//              for", "Counts as stuck after"),
 //              update checks, usage stats (see Analytics/AnalyticsSettingsSection.swift), "Play introduction".
 //              (The scan folders, "Counts as old after" and the removal mode are on the Cleanup tab.)
 //   then Support Keel (only when the build has its links), the version, Keel's own memory use and Quit.
@@ -101,6 +102,14 @@ struct SettingsView: View {
             .padding(.top, Sp.heading)
     }
 
+    /// "Send test": one banner the way "an agent needs you" does (on the status row, or on its own row).
+    private var testButton: some View {
+        Button("Send test") { vm.sendTestNotification() }
+            .buttonStyle(KeelButtonStyle(kind: .secondary))
+            .disabled(vm.testNotificationBusy)
+            .accessibilityLabel(vm.testNotificationTitle)
+    }
+
     // MARK: - Alerts and prompts
 
     /// What macOS says about Keel's notifications (with "Open System Settings" or "Allow" when something is to be
@@ -114,21 +123,23 @@ struct SettingsView: View {
                 // Grouped only to stay within the ten children a ViewBuilder block takes.
                 Group {
                     if let title = vm.notificationStatusTitle {
-                        SettingRow(title: title, caption: vm.notificationStatusCaption) {
+                        SettingRow(title: title, caption: vm.notificationRowCaption) {
                             if let action = vm.notificationStatusActionTitle {
                                 Button(action) { vm.notificationStatusAction() }
                                     .buttonStyle(KeelButtonStyle(kind: .secondary))
+                            } else {
+                                testButton
                             }
                         }
                         Hairline(inset: Sp.rowH)
                     }
-                    SettingRow(title: vm.testNotificationTitle, caption: vm.testNotificationCaption) {
-                        Button("Send") { vm.sendTestNotification() }
-                            .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            .disabled(vm.testNotificationBusy)
-                            .accessibilityLabel(vm.testNotificationTitle)
+                    // Its own row only while the status is unknown or asks for a fix (then the fix is that row's button).
+                    if !vm.statusRowOffersTest {
+                        SettingRow(title: vm.testNotificationTitle, caption: vm.testNotificationCaption) {
+                            testButton
+                        }
+                        Hairline(inset: Sp.rowH)
                     }
-                    Hairline(inset: Sp.rowH)
                 }
                 SettingRow(title: "An agent finishes",
                            caption: "When Claude Code or Codex ends a turn and waits for you.") {
@@ -141,14 +152,10 @@ struct SettingsView: View {
                 }
                 Hairline(inset: Sp.rowH)
                 // Grouped only to stay within the ten children a ViewBuilder block takes.
+                // (How long a subagent must be silent before it counts as stuck is under Advanced > Thresholds.)
                 Group {
                     SettingRow(title: vm.notifyStuckTitle, caption: vm.notifyStuckCaption) {
                         Switch(isOn: vm.notifyStuckOn, label: vm.notifyStuckTitle, onChange: { vm.setNotifyStuck($0) })
-                    }
-                    Hairline(inset: Sp.rowH)
-                    SettingBlock(title: vm.stuckThresholdTitle, caption: vm.stuckThresholdCaption) {
-                        SegmentedChoice(choices: vm.stuckChoices, style: .inset, fullWidth: true,
-                                        label: vm.stuckThresholdTitle, onSelect: { vm.chooseStuck($0) })
                     }
                     Hairline(inset: Sp.rowH)
                 }
@@ -382,7 +389,7 @@ struct SettingsView: View {
                 Hairline(inset: Sp.rowH)
                 SettingRow(title: "Let the Mac sleep below",
                            caption: "Agent Awake lets your Mac sleep at or below this battery level. A lid-closed run keeps the level it started with.") {
-                    StepperControl(valueText: vm.batteryFloorText,
+                    StepperControl(label: "Let the Mac sleep below", valueText: vm.batteryFloorText,
                                    canDecrease: vm.canDecreaseBatteryFloor, canIncrease: vm.canIncreaseBatteryFloor,
                                    onDecrease: { vm.stepBatteryFloor(-1) },
                                    onIncrease: { vm.stepBatteryFloor(1) })
@@ -416,7 +423,7 @@ struct SettingsView: View {
         if vm.lidModeOn {
             Hairline(inset: Sp.rowH)
             SettingRow(title: "Longest run", caption: "Normal sleep comes back after this long.") {
-                StepperControl(valueText: vm.lidHoursText,
+                StepperControl(label: "Longest run", valueText: vm.lidHoursText,
                                canDecrease: vm.canDecreaseLidHours, canIncrease: vm.canIncreaseLidHours,
                                onDecrease: { vm.stepLidHours(-1) },
                                onIncrease: { vm.stepLidHours(1) })
@@ -502,14 +509,15 @@ struct SettingsView: View {
         }
     }
 
-    /// The fast-growth alert and how long something must stay quiet before Keel offers to stop it. (The memory
-    /// alert level is under Alerts and prompts; the old-worktree age and the removal mode are on the Cleanup tab.)
+    /// When Keel speaks up: the fast-growth alert, how long something must stay quiet before Keel offers to stop it,
+    /// and how long a silent subagent counts as stuck. (The memory alert level is under Alerts and prompts; the
+    /// old-worktree age and the removal mode are on the Cleanup tab.)
     private var memorySection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Memory")
+            SectionHeader(title: "Thresholds")
             RowGroup {
                 SettingRow(title: "Fast-growth alert", caption: vm.leakAlertCaption) {
-                    StepperControl(valueText: vm.leakThresholdText,
+                    StepperControl(label: "Fast-growth alert", valueText: vm.leakThresholdText,
                                    canDecrease: vm.canDecreaseLeakThreshold, canIncrease: vm.canIncreaseLeakThreshold,
                                    onDecrease: { vm.stepLeakThreshold(-1) },
                                    onIncrease: { vm.stepLeakThreshold(1) })
@@ -519,6 +527,11 @@ struct SettingsView: View {
                              caption: "How long something an agent left running stays quiet before Keel offers to stop it.") {
                     SegmentedChoice(choices: vm.idleChoices, style: .inset, fullWidth: true,
                                     label: "Offer to stop after quiet for", onSelect: { vm.chooseIdle($0) })
+                }
+                Hairline(inset: Sp.rowH)
+                SettingBlock(title: vm.stuckThresholdTitle, caption: vm.stuckThresholdCaption) {
+                    SegmentedChoice(choices: vm.stuckChoices, style: .inset, fullWidth: true,
+                                    label: vm.stuckThresholdTitle, onSelect: { vm.chooseStuck($0) })
                 }
             }
         }

@@ -244,13 +244,6 @@ extension AppModel {
     /// The check (the guard hooks) is wanted while the limits switch is on or a memory pause level is chosen.
     var guardWanted: Bool { config.sessionLimits.enabled || config.pauseOnMemory != .off }
 
-    /// The pause that holds this session, for the "Paused by Keel" note on its row.
-    func limitPause(for session: AgentSession) -> LimitPause? {
-        guard !limitPauses.isEmpty else { return nil }
-        return SessionLimitRules.pause(for: session, in: limitPauses, defaultClaudeDir: paths.defaultClaudeDir,
-                                       defaultCodexHome: paths.defaultCodexDir)
-    }
-
     // MARK: - Resume
 
     /// The Resume button. The card goes away at once; the choice is saved and the work queue decides again
@@ -478,7 +471,8 @@ extension AppModel {
                                   defaultExists: folderExists(paths.defaultCodexDir))
     }
 
-    private func folderExists(_ path: String) -> Bool {
+    /// True when `path` is an existing folder (not a file). Also used by Ask/AppModel+Ask.swift.
+    func folderExists(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
     }

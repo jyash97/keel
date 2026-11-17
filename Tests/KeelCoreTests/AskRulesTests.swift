@@ -150,6 +150,27 @@ final class AskRulesTests: XCTestCase {
         XCTAssertEqual(AskRules.pending([none], sessions: []).first?.folder, "Claude Code")
     }
 
+    private func session(pid: Int32, kind: ProcKind = .claudeCode, cwd: String = "/Users/me/api",
+                         conversation: String? = nil, agentPids: [Int32] = []) -> AgentSession {
+        var s = AgentSession(pid: pid, startSec: 100, kind: kind, cwd: cwd, configDir: nil, rootBytes: 0, totalBytes: 0,
+                             cpuPercent: 0, mcpChildren: [], helperCount: 0, helperBytes: 0, agentPids: agentPids)
+        s.conversationId = conversation
+        return s
+    }
+
+    func testTheSessionIsFoundByPidThenConversationThenTheOnlyOneInTheFolder() {
+        let mine = session(pid: 4242), other = session(pid: 7)
+        XCTAssertEqual(AskRules.match(request(), sessions: [other, mine])?.pid, 4242, "by the script's pid")
+        XCTAssertEqual(AskRules.match(request(pids: [55]), sessions: [session(pid: 9, agentPids: [55])])?.pid, 9,
+                       "an agent process inside the tree counts")
+        XCTAssertEqual(AskRules.match(request(pids: [1]), sessions: [other, session(pid: 8, conversation: "s1")])?.pid, 8,
+                       "by conversation id, case ignored")
+        XCTAssertEqual(AskRules.match(request(pids: []), sessions: [session(pid: 8, cwd: "/elsewhere"), other])?.pid, 7,
+                       "the only Claude Code session in the folder")
+        XCTAssertNil(AskRules.match(request(pids: []), sessions: [other, session(pid: 8)]), "two in the folder: no guess")
+        XCTAssertNil(AskRules.match(request(), sessions: [session(pid: 4242, kind: .codex)]), "the agent kind has to fit")
+    }
+
     func testTheAnswerWordsAreTheOnesTheScriptReads() {
         XCTAssertEqual([AskAnswer.allow, .deny, .terminal].map { $0.rawValue }, ["allow", "deny", "terminal"])
         XCTAssertEqual(AskRules.analyticsAnswer(.deny), .deny)

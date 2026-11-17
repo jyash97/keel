@@ -173,7 +173,7 @@ struct ConfirmCard: View {
                 confirmButton
             }
         }
-        .padding(16)
+        .padding(Sp.pad)
         .frame(width: 332)
         .background(Tk.raise)
         .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
@@ -224,7 +224,8 @@ struct ConfirmCard: View {
 }
 
 /// A short message at the bottom of the panel. A plain toast ignores the pointer (clicks go through to what is
-/// under it). An error toast (`isError`, with an `onDismiss`) shows a small x and a click anywhere on it hides it.
+/// under it). An error toast (`isError`, with an `onDismiss`) starts with a small red mark, shows a small x and a
+/// click anywhere on it hides it.
 struct Toast: View {
     let text: String
     var isError = false
@@ -234,6 +235,12 @@ struct Toast: View {
         if isError, let onDismiss = onDismiss {
             Button(action: onDismiss) {
                 HStack(alignment: .top, spacing: 8) {
+                    // The red mark tells an error from a plain message at a glance; the words still say what failed.
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Tk.critFill)
+                        .frame(width: 14, height: 18)
+                        .accessibilityHidden(true)
                     label
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))

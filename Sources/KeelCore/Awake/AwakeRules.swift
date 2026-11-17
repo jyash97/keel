@@ -25,7 +25,6 @@ public enum AwakeRules {
     /// The longest Agent Awake stays on by itself: 4 hours, or the lid-closed hours when that setting
     /// is on and asks for more (see `decide(... maxHours:)`).
     public static let defaultMaxHours = 4
-    public static let maxDuration: TimeInterval = TimeInterval(defaultMaxHours) * 3600
     public static let idleGrace: TimeInterval = 10 * 60
 
     /// The footer line while the switch is off.
@@ -45,8 +44,7 @@ public enum AwakeRules {
     /// The tooltip when Agent Awake is on, lid-closed mode is off and the Mac is a laptop: the footer has no second
     /// line for the lid any more, so the tooltip says it and where to turn lid-closed mode on.
     public static let footerHelpLaptop = footerHelp + " Lid-closed mode (Settings > Mac) keeps agents running with the lid closed."
-    /// The older second footer line and its text button (the button label is still used on the Now tab).
-    public static let lidNote = "Closing the lid still sleeps the Mac"
+    /// The label of the lid-closed mode button on the Now tab.
     public static let lidButton = "Lid-closed mode\u{2026}"
     /// The body of the "Your Mac slept ..." notice (the notification and the card on the Now tab).
     public static let sleepNoticeBody = "Closing the lid sleeps a MacBook even with Agent Awake on. To keep agents running with the lid closed, turn on lid-closed mode, or use clamshell mode: power adapter, external display and keyboard or mouse."

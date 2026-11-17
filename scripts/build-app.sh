@@ -22,7 +22,7 @@ UNIVERSAL=0
 for arg in "$@"; do
   case "$arg" in
     --universal) UNIVERSAL=1 ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$ROOT/scripts/build-app.sh"; exit 0 ;;
     *) echo "error: unknown option $arg" >&2; exit 2 ;;
   esac
 done

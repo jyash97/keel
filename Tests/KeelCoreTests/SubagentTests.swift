@@ -236,6 +236,12 @@ final class SubagentRulesTests: XCTestCase {
         resumed.startSec = UInt64(now.timeIntervalSince1970)
         XCTAssertNil(SubagentRules.owner(of: activity(pids: [999]), in: [resumed]),
                      "a process that started after the subagent (a resumed conversation) does not inherit it")
+        var wrapper = session(pid: 40, kind: .codex)
+        wrapper.agentPids = [41]
+        var native = activity(pids: [41])
+        native.source = "codex"
+        XCTAssertEqual(SubagentRules.owner(of: native, in: [wrapper])?.pid, 40,
+                       "the native codex below an npm wrapper is part of the session")
     }
 
     func testReportsAreGroupedBySessionAndTakeTheParentsState() {
@@ -262,6 +268,24 @@ final class SubagentRulesTests: XCTestCase {
         let reports = SubagentRules.reports(activities: [activity(pids: [77])], sessions: [session(pid: 10)],
                                             thresholdMinutes: 10, lastWake: nil, holdActive: false, now: now)
         XCTAssertTrue(reports.isEmpty)
+    }
+
+    func testRowsInASessionAreOldestFirstThenByAgentId() {
+        var late = activity(started: 5)
+        late.agentId = "a0"
+        var early = activity(started: 50)
+        early.agentId = "z9"
+        var twin = activity(started: 50)
+        twin.agentId = "b1"
+        let reports = SubagentRules.reports(activities: [late, early, twin], sessions: [session(pid: 10)],
+                                            thresholdMinutes: 10, lastWake: nil, holdActive: false, now: now)
+        let ids = reports[SessionActivity.key(pid: 10, startSec: 510)]?.map { $0.activity.agentId }
+        XCTAssertEqual(ids, ["b1", "z9", "a0"])
+    }
+
+    func testAToolRunningBeforeTheParentWentIdleIsStillTimed() {
+        // The parent is idle, but the tool rule still applies; a short tool is working, not held.
+        XCTAssertEqual(status(activity(last: 60, tool: "Read", toolAge: 2), parent: .idle), .working)
     }
 
     // MARK: One notice per episode
@@ -552,6 +576,16 @@ final class SubagentFilesTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: paths.subagentsDir + "/.s.a.json.tmp"))
         XCTAssertFalse(fm.fileExists(atPath: paths.subagentsDir + "/bad.json"))
         XCTAssertTrue(fm.fileExists(atPath: paths.subagentsDir + "/s.a.json"))
+    }
+
+    func testAnOversizedFileIsRefusedAndAnOldOneRemoved() {
+        let filler: String = String(repeating: "x", count: SubagentParser.maxFileBytes)
+        let padded: String = String(json().dropLast()) + #","pad":""# + filler + #""}"#
+        put("big.json", padded, age: 2 * 3600)
+        put("new.json", padded, age: 5)
+        XCTAssertTrue(SubagentFiles(paths: paths).read(now: now, isAlive: { _ in true }).isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: paths.subagentsDir + "/big.json"))
+        XCTAssertTrue(fm.fileExists(atPath: paths.subagentsDir + "/new.json"), "a fresh one may still be in the making")
     }
 
     func testAFreshHalfWrittenFileIsLeftAlone() {

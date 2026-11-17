@@ -193,10 +193,7 @@ struct DisclosureRow: View {
                         .foregroundStyle(Tk.text3)
                         .lineLimit(1)
                 }
-                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tk.text2)
-                    .frame(width: 12)
+                DisclosureChevron(isOpen: expanded)
             }
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, Sp.rowV)
@@ -220,6 +217,21 @@ struct DisclosureRow: View {
                 .foregroundStyle(Tk.warnFill)
                 .frame(width: 8)
         }
+    }
+}
+
+/// The one disclosure chevron every fold uses (DisclosureRow, DetailsDisclosure, the Skills tab's section and group
+/// rows): 10 pt semibold in the second text colour, 12 pt wide so titles beside it line up. It is swapped (down
+/// when closed, up when open), never rotated. Hidden from VoiceOver: the row it sits in says Expanded or Collapsed.
+struct DisclosureChevron: View {
+    let isOpen: Bool
+
+    var body: some View {
+        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(Tk.text2)
+            .frame(width: 12)
+            .accessibilityHidden(true)
     }
 }
 
@@ -281,8 +293,10 @@ struct Switch: View {
     }
 }
 
-/// A "- 7 +" control for whole numbers.
+/// A "- 7 +" control for whole numbers. `label` is the setting it changes ("Counts as old after"): VoiceOver reads
+/// it with the value ("Counts as old after, 14 d") and names the two buttons ("Decrease Counts as old after").
 struct StepperControl: View {
+    var label: String = ""
     let valueText: String
     let canDecrease: Bool
     let canIncrease: Bool
@@ -296,16 +310,23 @@ struct StepperControl: View {
             }
             .buttonStyle(KeelButtonStyle(kind: .secondary))
             .disabled(!canDecrease)
+            .help("Decrease")
+            .accessibilityLabel(Text(label.isEmpty ? "Decrease" : "Decrease \(label)"))
             Text(valueText)
                 .font(Typo.name)
                 .foregroundStyle(Tk.text)
                 .frame(minWidth: 48)
+                .accessibilityLabel(Text(label.isEmpty ? valueText : label))
+                .accessibilityValue(Text(label.isEmpty ? "" : valueText))
             Button(action: onIncrease) {
                 Image(systemName: "plus").font(.system(size: 10, weight: .bold)).frame(width: 12, height: 12)
             }
             .buttonStyle(KeelButtonStyle(kind: .secondary))
             .disabled(!canIncrease)
+            .help("Increase")
+            .accessibilityLabel(Text(label.isEmpty ? "Increase" : "Increase \(label)"))
         }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -332,9 +353,7 @@ struct DetailsDisclosure<Content: View>: View {
                     Text(title)
                         .font(Typo.label)
                         .foregroundStyle(Tk.text2)
-                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Tk.text2)
+                    DisclosureChevron(isOpen: isOpen)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 4)
