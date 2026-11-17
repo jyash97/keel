@@ -74,7 +74,7 @@ export function Story({ v }: { v: SceneVals }) {
                 ></span>
               </span>
               <span
-                className="mono hide-sm"
+                className="hide-sm"
                 style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC1 }}
               >
                 01 · The day
@@ -101,7 +101,7 @@ export function Story({ v }: { v: SceneVals }) {
                 ></span>
               </span>
               <span
-                className="mono hide-sm"
+                className="hide-sm"
                 style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC2 }}
               >
                 02 · The crash
@@ -128,7 +128,7 @@ export function Story({ v }: { v: SceneVals }) {
                 ></span>
               </span>
               <span
-                className="mono hide-sm"
+                className="hide-sm"
                 style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC3 }}
               >
                 03 · Keel
@@ -155,7 +155,7 @@ export function Story({ v }: { v: SceneVals }) {
                 ></span>
               </span>
               <span
-                className="mono hide-sm"
+                className="hide-sm"
                 style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC4 }}
               >
                 04 · After

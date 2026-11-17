@@ -1,5 +1,6 @@
 // FeatureGrid.tsx: everything else Keel does, grouped under the jobs the page is built around. The feature blocks
-// above cover the headline of each; "Set up once" holds skills, settings and the rest. Add an item to a group and it appears.
+// above cover the headline of each, so nothing here repeats them; "Set up once" holds skills, settings and the rest.
+// Add an item to a group and it appears.
 
 type Item = { term: string; text: string };
 
@@ -8,20 +9,16 @@ const groups: { name: string; items: Item[] }[] = [
     name: 'Limits',
     items: [
       {
-        term: 'Daily usage chart',
-        text: 'Fourteen bars of how much of each account’s weekly limit you used each day, today outlined, with a dashed even-pace line. Kept as numbers only, on your Mac.',
-      },
-      {
-        term: 'Pause level and budget',
-        text: '“Pause at 90% · Budget $5 a chat” on every account card, with a menu for each. They apply to all accounts; different levels for 5-hour and week are in Settings.',
-      },
-      {
         term: 'Menu bar',
-        text: 'Your usage limits or memory, at a glance. Grey while all is well; amber or red with a mark when it is not, and the words on hover.',
+        text: 'Your limits or memory at a glance. Grey while all is well; amber or red with a mark when not, and the words on hover.',
       },
       {
         term: 'Accounts',
         text: 'Switch from the pill in the header or with a right-click, and open a terminal as any account. New terminals follow the one you pick.',
+      },
+      {
+        term: 'Separate levels',
+        text: 'Pause the 5-hour and weekly limits at different levels, in Settings › Pause agents.',
       },
       { term: 'Early resets', text: 'When limits are reset ahead of schedule, Keel tells you.' },
     ],
@@ -30,16 +27,12 @@ const groups: { name: string; items: Item[] }[] = [
     name: 'Needs you',
     items: [
       {
-        term: 'Questions notify',
-        text: '“Claude Code in api is asking you a question”, at once, one banner per question. A Codex question reads the same.',
-      },
-      {
-        term: 'Allow or deny',
-        text: 'Optional: when an agent asks to run a command or edit a file, answer from Keel or its notification. Keel never answers for you; without an answer, the agent asks in its terminal.',
+        term: 'Notification check',
+        text: 'Settings › Alerts and prompts says whether macOS allows Keel’s notifications, with a button to send a test.',
       },
       {
         term: 'Finished and quiet',
-        text: 'A note when things have sat quiet and could free 200 MB or more, on by default and at most every 6 hours. A note when an agent finishes its turn is optional.',
+        text: 'An optional note when an agent finishes its turn. A note when things sit quiet and could free 200 MB or more, at most every 6 hours.',
       },
       {
         term: 'Stop a whole session',
@@ -51,24 +44,20 @@ const groups: { name: string; items: Item[] }[] = [
     name: 'Memory',
     items: [
       {
-        term: 'Keeps working when memory is very tight',
-        text: 'Keel puts its own optional work (its disk use, Docker, the Cleanup refresh) behind the memory alert and the agent hold, so those still come first.',
-      },
-      {
         term: 'Memory alerts',
-        text: 'A notification when memory gets tight, with how much the things agents left running use and a button to review them. Choose Off, when very tight or when it gets tight.',
+        text: 'A notification when memory gets tight, with what agents left running and a button to review it. Choose Off, When very tight or When it gets tight.',
       },
       {
         term: 'Protected',
-        text: 'Nothing a live agent uses is offered as a leftover. System processes, terminal multiplexers, supervisors, Docker, databases and the Codex helper while it is in use are kept safe too.',
+        text: 'Nothing a live agent uses is offered as a leftover. System processes, terminal multiplexers, supervisors, Docker, databases and the Codex helper while in use are kept safe too.',
       },
       {
         term: 'Who uses memory',
-        text: 'A bar that breaks memory down by agent and app, so you see who is using it.',
+        text: 'A bar that breaks memory down by agent and app.',
       },
       {
         term: 'Quiet for a while',
-        text: 'Sessions and servers that are still open but have done nothing for a while, each with how long and a stop button.',
+        text: 'Sessions and servers still open but idle for a while, each with how long and a stop button.',
       },
       {
         term: 'Quit apps',
@@ -76,11 +65,7 @@ const groups: { name: string; items: Item[] }[] = [
       },
       {
         term: 'Docker',
-        text: 'Containers and what they use in Docker Desktop, OrbStack and Colima. Stop a container with a confirm; Keel never wakes the engine.',
-      },
-      {
-        term: 'Codex helper',
-        text: 'The background helper Codex keeps is shown with everything it started, and offered as a cleanup only when nothing uses it.',
+        text: 'Containers and what they use in Docker Desktop, OrbStack and Colima. Stop one with a confirm; Keel never starts the engine.',
       },
     ],
   },
@@ -88,16 +73,12 @@ const groups: { name: string; items: Item[] }[] = [
     name: 'Walk away',
     items: [
       {
-        term: 'Lid can close',
-        text: 'With lid-closed mode on, the footer says “Lid can close · starts when an agent works” while it waits, and the run starts when an agent does. “Longest run” is its own cap.',
-      },
-      {
-        term: 'Lid check',
-        text: 'When you open the lid after a lid-closed run, Keel tells you whether the Mac stayed awake and the agents kept working, or why it slept.',
+        term: 'Clamshell hint',
+        text: 'On power with an external display, the footer says the lid can close, no password needed.',
       },
       {
         term: 'Lid-closed safety',
-        text: 'A small startup file brings normal sleep back even if Keel crashes during a lid run.',
+        text: 'A watchdog brings sleep back when the run ends, and a small startup file does it after a crash or power loss.',
       },
     ],
   },
@@ -106,7 +87,7 @@ const groups: { name: string; items: Item[] }[] = [
     items: [
       {
         term: 'Kept safe',
-        text: 'Worktrees with unsaved work sit in a closed “Kept safe” row, each with why, and Show in Finder and Open in Terminal.',
+        text: 'Worktrees with unsaved work sit in a closed “Kept safe” row, each with why, plus Show in Finder and Open in Terminal.',
       },
       {
         term: 'Git’s loose ends',
@@ -118,28 +99,20 @@ const groups: { name: string; items: Item[] }[] = [
     name: 'Set up once',
     items: [
       {
-        term: 'Skills sections',
-        text: 'The Skills tab is one collapsible section per kind, each with a count; long lists show 8 rows with Show all, and security findings sit on the row they are about.',
-      },
-      {
         term: 'Instruction files',
-        text: 'CLAUDE.md, AGENTS.md and GEMINI.md sit side by side and drift apart. Keel shows which agent reads which, and whether they match.',
+        text: 'CLAUDE.md, AGENTS.md and GEMINI.md drift apart. Keel shows which agent reads which, and whether they match.',
       },
       {
         term: 'Two versions',
-        text: 'When two skills share a name but differ, Keel says so and lets you choose which one to use everywhere. Nothing is overwritten.',
+        text: 'When two skills share a name but differ, Keel says so and lets you choose which one to use everywhere.',
       },
       {
         term: 'Add an account',
-        text: 'A new account gets its own folders. Keel copies your commands and instructions over, never sign-ins.',
+        text: 'A new account gets its own folders. Keel can copy your commands and settings over, never sign-ins.',
       },
       {
-        term: 'Editors',
-        text: 'VS Code and Cursor offer a restart so they pick up the change, and Dock apps can follow too.',
-      },
-      {
-        term: 'Simpler Settings',
-        text: 'Five short sections (Accounts, Alerts and prompts, Pause agents, Mac, Appearance) and a closed Advanced for everything else.',
+        term: 'Settings',
+        text: 'Five short sections (Accounts, Alerts and prompts, Pause agents, Mac, Appearance) and a closed Advanced for the rest.',
       },
       {
         term: 'Keyboard',
@@ -147,7 +120,7 @@ const groups: { name: string; items: Item[] }[] = [
       },
       {
         term: 'Light and dark',
-        text: 'Follows your Mac, or pick one. Apart from the short introduction, nothing animates.',
+        text: 'Follows your Mac, or pick one in Settings › Appearance.',
       },
     ],
   },
@@ -162,15 +135,22 @@ export function FeatureGrid() {
       </h2>
       {groups.map((group) => (
         <div key={group.name} style={{ marginTop: '32px' }}>
-          <h3 className="eyebrow" style={{ fontWeight: '400', margin: '0 0 8px' }}>
+          <h3 className="eyebrow" style={{ margin: '0 0 8px' }}>
             {group.name}
           </h3>
-          <dl style={{ margin: '0', display: 'flex', flexWrap: 'wrap', columnGap: '56px' }}>
+          {/* A grid, not a wrapping flex row, so the last item of an odd group keeps its column's width. */}
+          <dl
+            style={{
+              margin: '0',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))',
+              columnGap: '56px',
+            }}
+          >
             {group.items.map((item) => (
               <div
                 key={item.term}
                 style={{
-                  flex: '1 1 420px',
                   minWidth: '0',
                   display: 'flex',
                   flexWrap: 'wrap',

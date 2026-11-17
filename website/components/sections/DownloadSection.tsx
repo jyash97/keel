@@ -9,7 +9,7 @@ export function DownloadSection() {
         id="download"
         style={{ maxWidth: '1200px', margin: '0 auto', padding: '128px 24px 112px', textAlign: 'center' }}
       >
-        <p className="eyebrow">Free</p>
+        <p className="eyebrow">Download</p>
         <h2
           style={{
             margin: '0',
@@ -41,7 +41,7 @@ export function DownloadSection() {
               minWidth: '0',
               textAlign: 'left',
               background: 'var(--raise)',
-              borderRadius: '24px',
+              borderRadius: '14px',
               padding: '32px',
               boxShadow: 'var(--shadowLg)',
               display: 'flex',
@@ -72,7 +72,7 @@ export function DownloadSection() {
             </div>
             <ul className="spec" style={{ margin: '24px 0 0', padding: '0', listStyle: 'none', flex: '1 1 auto' }}>
               <li>Every feature, on all your Macs</li>
-              <li>Updates when they're out, also free</li>
+              <li>Free updates, with a note when one is out</li>
               <li>No account. Usage stats only if you opt in</li>
               <li>Open source (MIT), built on GitHub</li>
             </ul>
@@ -90,7 +90,7 @@ export function DownloadSection() {
               maxWidth: '440px',
               minWidth: '0',
               textAlign: 'left',
-              borderRadius: '24px',
+              borderRadius: '14px',
               padding: '32px',
               boxShadow: 'inset 0 0 0 1px var(--line)',
               display: 'flex',
@@ -152,7 +152,8 @@ export function DownloadSection() {
           </div>
         </div>
         <p style={{ margin: '22px 0 0', fontSize: '14px', color: 'var(--text3)' }}>
-          Not notarized by Apple: the first time, open it from System Settings › Privacy &amp; Security › Open Anyway.
+          If macOS can’t verify Keel the first time, open System Settings › Privacy &amp; Security › Open Anyway. On
+          macOS 13 and 14, right-click Keel and choose Open.
         </p>
       </section>
     </>

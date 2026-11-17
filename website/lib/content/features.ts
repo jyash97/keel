@@ -19,23 +19,23 @@ export const features: Feature[] = [
     id: 'limits',
     label: 'Limits',
     title: 'Stop at 90%, not at 100%.',
-    body: 'Each account on the Now tab shows how much of its limits is left, number first, with a small tick where Keel pauses your agents. Set the line and a budget per conversation right there. Near the line, an agent finishes the step it is on and stops, with the reason in its own terminal.',
+    body: 'Each account gets one card on the Now tab: its 5-hour and weekly limits, number first, with a tick where Keel pauses your agents. Turn pausing on and, near the line, an agent finishes the step it is on and stops, with the reason in its terminal.',
     specs: [
       {
         term: 'Pause and budget',
-        text: '“Pause at 90% · Budget $5 a chat” sits on the card: a percent for the 5-hour and weekly limits, and a budget per conversation (dollars for Claude Code, tokens for Codex). They apply to every account.',
+        text: '“Pause at 90% · Budget $5 a chat” sits on the card. The budget is per conversation: dollars for Claude Code, tokens for Codex. Both apply to every account.',
       },
       {
         term: 'Resume',
-        text: 'A paused account says so, with Resume and when it is back. A conversation over its budget shows the same on its own row. A pause lifts on its own at the reset, and within 10 minutes if Keel is not running.',
+        text: 'A paused account says when it is back, with a Resume button. The pause lifts by itself at the reset, and within 10 minutes if Keel quits.',
       },
       {
         term: 'Daily usage',
-        text: 'Fourteen bars: how much of the weekly limit you used each day. It says “58% of week used · on pace”, or when you would run out at this pace.',
+        text: '14 bars of the weekly limit used each day, and whether you are on pace: “58% of week used · on pace”, or when you would run out.',
       },
       {
         term: 'Needs',
-        text: 'Claude Code needs Show limits and status turned on; Keel offers a Turn on button right on the card.',
+        text: 'Show limits and status, for Claude Code. The card offers Turn on.',
       },
     ],
     mockupLabel:
@@ -45,7 +45,7 @@ export const features: Feature[] = [
     id: 'needsYou',
     label: 'Needs you',
     title: 'Know the moment an agent needs you.',
-    body: 'Every Claude Code and Codex session sits under its account with its title, folder, branch and how full its context is. When one waits for approval or asks you a question, you get a notification, and Jump takes you to that terminal. In Terminal and iTerm2 it opens the exact tab.',
+    body: 'Every Claude Code and Codex session sits under its account, with its folder, branch and how full its context is. When one waits for you or asks a question, you get a notification, and Jump takes you to its terminal: the exact tab in Terminal and iTerm2.',
     specs: [
       {
         term: 'Questions',
@@ -53,25 +53,21 @@ export const features: Feature[] = [
       },
       {
         term: 'Allow or Deny',
-        text: 'Optional: answer a permission prompt from Keel or its notification. Keel never answers for you; with no answer, the agent asks in its terminal.',
+        text: 'Optional: answer a permission prompt from the panel or the notification. Keel never answers for you; with no answer in 2 minutes, the agent asks in its terminal.',
       },
       {
         term: 'Stuck subagents',
-        text: 'A subagent that makes no progress for 10 minutes, or whose command runs past Claude’s own time limit, gets a note and a “may be stuck” line on its session. You choose the wait.',
-      },
-      {
-        term: 'Finished',
-        text: 'Optional: a note when an agent finishes its turn. Off until you turn it on.',
+        text: 'No progress for 10 minutes (you can pick 5, 20 or 30), or a command past Claude’s 10-minute limit, and the session reads “may be stuck”, with one notification. On by default. Codex is checked more roughly.',
       },
     ],
     mockupLabel:
-      "Keel's Now tab: a permission request with Allow and Deny buttons, and two sessions, one asking a question with a Jump button",
+      "Keel's Now tab: a permission request with Allow and Deny buttons, then three sessions: one asking a question with a Jump button, one that needs you, and one whose subagent may be stuck for 14 minutes",
   },
   {
     id: 'memory',
     label: 'Memory',
     title: 'Agents wait when memory runs out.',
-    body: 'Run out of memory and the Mac freezes, or restarts on its own. With this on, Keel holds your working agents before their next step and lets them carry on by themselves when memory frees up. Nothing is killed and nothing needs retyping.',
+    body: 'When memory runs out, the Mac slows to a crawl or freezes. With this on, Keel holds working agents before their next step and lets them carry on by themselves when memory frees up. Nothing is killed and nothing needs retyping.',
     specs: [
       {
         term: 'Your line',
@@ -79,15 +75,15 @@ export const features: Feature[] = [
       },
       {
         term: 'Freeze',
-        text: 'Optional: at Very tight, the builds, tests and servers they started freeze too, and continue where they were. A freeze lasts 90 seconds at a time, and everything continues even if Keel quits or crashes.',
+        text: 'Optional: at Very tight, the builds, tests and servers they started freeze too, 90 seconds at a time, and continue where they stopped, even if Keel quits. The agent itself is never frozen.',
       },
       {
         term: 'Left running',
-        text: 'Dev servers whose agent is gone or that have sat quiet for hours, and installs that got stuck, each with its port and folder. One confirm lists each process before it stops.',
+        text: 'Dev servers, language servers and stuck installs whose agent is gone, with port and folder. One confirm lists each process before anything stops.',
       },
       {
         term: 'Leak alerts',
-        text: 'A note when an agent’s memory grows by 2 GB within about 11 minutes, with the command to pick the conversation up again.',
+        text: 'A note when an agent grows by 2 GB in about 11 minutes, with the command to resume its conversation.',
       },
     ],
     mockupLabel:
@@ -97,11 +93,11 @@ export const features: Feature[] = [
     id: 'awake',
     label: 'Walk away',
     title: 'No more “went to sleep mid-response”.',
-    body: 'Turn on Agent Awake in the panel footer and your Mac stays awake while an agent works. Keel lets go 10 minutes after the work is done, when the Mac gets hot, or at 25% battery. Opt in to lid-closed mode and the agents keep going with the lid shut.',
+    body: 'Turn on Agent Awake in the panel footer and your Mac stays awake while an agent works. Keel lets go after 10 idle minutes, at your battery floor, when the Mac gets hot, or after 4 hours. Opt in to lid-closed mode and agents keep going with the lid shut.',
     specs: [
       {
         term: 'Lid closed',
-        text: 'The footer reads “Lid can close · starts when an agent works” while it waits. macOS asks for your password each time a lid run starts, and normal sleep always comes back, even after a crash.',
+        text: 'macOS asks for your password when a lid run starts. Sleep comes back when the run ends; after a crash, at the next restart or with one button in Keel.',
       },
       {
         term: 'Lid check',
@@ -116,15 +112,15 @@ export const features: Feature[] = [
     id: 'cleanup',
     label: 'Cleanup',
     title: 'Clear the worktrees agents forgot.',
-    body: 'Agents make a git worktree per task and move on. Keel finds the old ones across your code folders, sizes them, and removes them in one step, after checking each is still untouched.',
+    body: 'Agents make a git worktree per task and move on. Keel finds the old ones in your code folders, sizes them, and deletes them in one step, after checking again that nothing is open or unsaved in them.',
     specs: [
       {
         term: 'Always in reach',
-        text: 'Delete for good or Move to Trash, and the main button, sit in a bar pinned to the bottom, so they never scroll out of view behind a long list.',
+        text: 'Delete for good or Move to Trash, and the main button, stay pinned to the bottom while the list scrolls.',
       },
       {
-        term: 'Safe',
-        text: 'Uncommitted or unpushed work is kept safe and never pre-selected. Remove one anyway and Keel keeps its commits on a keel-rescue branch and its changes in a stash.',
+        term: 'Kept safe',
+        text: 'Worktrees with unsaved or unpushed work are never ticked for you. Remove one anyway and Keel stashes its changes first and moves it to the Trash.',
       },
       { term: 'Just deps', text: 'Or keep the worktree and only remove its node_modules, which goes to the Trash.' },
     ],
@@ -134,11 +130,11 @@ export const features: Feature[] = [
     id: 'skills',
     label: 'Skills',
     title: 'One skill, every agent.',
-    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. Keel lists everything your agents can use in one place, one collapsible section per kind, and one switch makes a skill work everywhere.',
+    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. The Skills tab lists everything your agents can use, one collapsible section per kind, and one switch makes a skill work everywhere.',
     specs: [
       {
-        term: 'Sections',
-        text: 'Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins and Instruction files, each with a count. A section with a problem says Needs a look.',
+        term: 'Seven sections',
+        text: 'Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins and Instruction files, each with a count. One with a problem opens itself and says Needs a look.',
       },
       {
         term: 'Use everywhere',
@@ -150,7 +146,7 @@ export const features: Feature[] = [
       },
       {
         term: 'Snapshot',
-        text: 'Save what is installed as names and hashes, then see what changed or went missing, or compare two Macs.',
+        text: 'Save what is installed as a lockfile, then see what changed or went missing, or compare two Macs.',
       },
     ],
     mockupLabel:

@@ -1,23 +1,23 @@
-// SetupSection.tsx: the first launch in three choices, shown just before the download. Static, no script.
+// SetupSection.tsx: the first launch in three screens, shown just before the download. Static, no script.
 const steps: { title: string; text: string }[] = [
   {
     title: 'Pick what you want',
-    text: '“What do you want Keel to do?” Tick any of: don’t run out of usage, know when an agent needs me, keep my Mac fast, free up disk space, keep the Mac awake on long runs.',
+    text: 'Tick what helps: don’t run out of usage, know when an agent needs me, keep my Mac fast, free up disk space, keep the Mac awake on long runs.',
   },
   {
     title: 'See every change first',
-    text: 'One screen lists what Keel will change for the goals you picked. Nothing is touched until you agree.',
+    text: 'One list of what will change, with the exact files under Details. Nothing is touched until you press Turn on.',
   },
   {
     title: 'You’re set',
-    text: 'Keel shows what is now on, with an Open at login switch, and gets out of the way. Everything stays in Settings.',
+    text: 'Each goal says it is on, or why not, with Try again. Skip for now changes nothing, and everything stays in Settings.',
   },
 ];
 
 export function SetupSection() {
   return (
     <section id="setup" style={{ maxWidth: '1200px', margin: '0 auto', padding: '104px 24px 0' }}>
-      <p className="eyebrow">Set up once</p>
+      <p className="eyebrow">First run</p>
       <h2
         style={{
           margin: '0',
@@ -28,7 +28,7 @@ export function SetupSection() {
           maxWidth: '640px',
         }}
       >
-        Set up in three choices.
+        Set up in three screens.
       </h2>
       <ol
         style={{

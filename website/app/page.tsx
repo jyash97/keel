@@ -30,6 +30,7 @@ const softwareApplication = {
     'Usage limits for Claude Code and Codex, across accounts, with a daily usage chart',
     'Pause agents near a usage limit or a budget per conversation, and resume with one click',
     'See which agent needs you or is asking a question, with a notification and a jump to its terminal',
+    'Know when a subagent may be stuck',
     'Allow or deny an agent’s permission prompt from the menu bar (optional)',
     'Pause agents when memory runs out',
     'See and stop the dev servers and tools agents leave running',

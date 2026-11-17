@@ -80,7 +80,7 @@ export const CAPTIONS: readonly Caption[] = [
   {
     from: 0.7,
     to: T.chapters[3],
-    text: 'It clears what nobody uses.',
+    text: 'One confirm clears what nobody uses.',
     aside: 'Claude Code and Codex keep working.',
   },
   {
@@ -98,7 +98,7 @@ export const FIRE_ASIDE = {
 };
 /** On the physics desk, once Keel runs by hand, the fire caption turns into this. */
 export const FIRE_CAPTION_CLEANING = {
-  text: 'Keel clears what nobody uses.',
+  text: 'One confirm clears what nobody uses.',
   aside: 'Claude Code and Codex keep working.',
 };
 

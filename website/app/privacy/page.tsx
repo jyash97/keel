@@ -22,9 +22,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage>
       <main style={{ maxWidth: '980px', margin: '0 auto', padding: '96px 24px 120px' }}>
-        <p className="mono" style={{ margin: '0 0 14px', fontSize: '12px', color: 'var(--text3)' }}>
-          Privacy
-        </p>
+        <p style={{ margin: '0 0 12px', fontSize: '13px', fontWeight: '500', color: 'var(--text3)' }}>Privacy</p>
         <h1
           style={{
             margin: '0',
@@ -94,9 +92,12 @@ export default function PrivacyPage() {
           <div>
             <p>
               Usage numbers from Claude Code's status line and the end of recent Codex session logs. Keel reads the end
-              of a Codex log in memory and keeps only the numbers and, for each line, its event type. The email each
-              account is signed in with, to show who is signed in, saved only as a short hash. Hooks are added to a
-              Claude account's settings only when you turn on Show limits and status, with a backup made first.
+              of a Codex log in memory and keeps only the numbers and, for each line, its event type. To tell when a
+              subagent may be stuck, it notes when a subagent starts and stops, the name of the tool it is in and, for a
+              command, its first 80 characters; for Codex, only when the subagent's log last changed, without opening
+              it. The email each account is signed in with, to show who is signed in, saved only as a short hash. Hooks
+              are added to a Claude account's settings only when you turn on Show limits and status, with a backup made
+              first.
             </p>
             <p className="never">
               <span>Never</span>Keeps or sends your prompts, code or transcripts. Never reads tokens or the Keychain.
@@ -139,11 +140,11 @@ export default function PrivacyPage() {
             <p>
               Only for lid-closed mode, which stays off until you turn it on. macOS asks for your password; one fixed
               command turns sleep off, and a watchdog turns it back on when agents finish, the battery runs low, the Mac
-              gets hot or Keel quits. macOS asks each time a lid run starts.
+              gets hot, the longest run is reached or Keel quits. macOS asks each time a lid run starts.
             </p>
             <p className="never">
-              <span>Never</span>A helper that outlives the run, or seeing your password. A small startup file brings
-              sleep back even after a crash.
+              <span>Never</span>A helper that outlives the run, or seeing your password. After a crash or power loss, a
+              small startup file brings sleep back at the next restart.
             </p>
           </div>
         </section>
@@ -163,6 +164,16 @@ export default function PrivacyPage() {
                 In a Claude folder you have connected, one more hook entry: <span className="mono">PreToolUse</span> for{' '}
                 <span className="mono">AskUserQuestion</span>, added when Keel starts so you hear about questions at
                 once. It saves only the tool's name, never the question, and Keel adds only its own missing entries.
+              </li>
+              <li>
+                With Show limits and status on, five more hook entries so Keel can tell when a subagent may be stuck,
+                and one small file per running subagent in the folder above, deleted when it stops. Never a prompt, an
+                output or transcript text.
+              </li>
+              <li>
+                One hook in each connected Claude folder and in Codex's hooks.json, with a backup, when you turn on
+                Answer permission prompts in Keel. A waiting request stays in a private folder and is deleted once
+                answered.
               </li>
               <li>Codex's hooks.json, when you turn on a pause option.</li>
               <li>

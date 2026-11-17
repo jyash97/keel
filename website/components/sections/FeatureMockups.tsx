@@ -315,7 +315,8 @@ export function LimitsMockup() {
   );
 }
 
-/** The Now tab when agents need you: a permission request to answer, and a session asking a question. */
+/** The Now tab when agents need you: a permission request to answer, a session asking a question, and a session
+ * whose subagent may be stuck (its line in the warning colour, as in the app). */
 export function NeedsYouMockup() {
   return (
     <>
@@ -375,7 +376,8 @@ export function NeedsYouMockup() {
             <span style={statusDot('var(--a-warn)')}></span>
             <div style={{ flex: '1', minWidth: '0' }}>
               <div style={{ fontWeight: '500' }}>
-                Fix login redirect<span style={{ color: 'var(--a-warnText)' }}> · Asking you a question</span>
+                Fix login redirect
+                <span style={{ color: 'var(--a-warnText)', fontWeight: '400' }}> · Asking you a question</span>
               </div>
               <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>orbit · feat/login · 2 h 5 m</div>
             </div>
@@ -392,14 +394,32 @@ export function NeedsYouMockup() {
               borderTop: '1px solid var(--a-line)',
             }}
           >
-            <span style={statusDot('var(--a-good)')}></span>
+            <span style={statusDot('var(--a-warn)')}></span>
             <div style={{ flex: '1', minWidth: '0' }}>
               <div style={{ fontWeight: '500' }}>
-                Retry payments<span style={{ color: 'var(--a-text3)', fontWeight: '400' }}> · Working</span>
+                Retry payments<span style={{ color: 'var(--a-warnText)', fontWeight: '400' }}> · Needs you</span>
               </div>
               <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>api · main · 12 m</div>
             </div>
             <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>21% context</span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 12px',
+              borderTop: '1px solid var(--a-line)',
+            }}
+          >
+            <span style={statusDot('var(--a-good)')}></span>
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ fontWeight: '500' }}>
+                Build search index<span style={{ color: 'var(--a-text3)', fontWeight: '400' }}> · Working</span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--a-warnText)' }}>1 subagent may be stuck · 14 min</div>
+            </div>
+            <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>48% context</span>
           </div>
         </div>
       </div>

@@ -32,9 +32,8 @@ export function Features() {
         Quiet until it matters.
       </h2>
       <p style={{ margin: '20px 0 0', fontSize: '18px', color: 'var(--text2)', maxWidth: '600px' }}>
-        Six jobs, in the order they come up: your limits, who needs you, memory, walking away, cleanup and skills. Keel
-        stays grey while everything is fine. Colour shows up only when it means something, and always with words: green
-        is fine, amber needs a look, red needs action.
+        Six jobs, in the order they come up. Keel stays grey while all is well. Colour appears only when it means
+        something, and always with words: green is fine, amber needs a look, red needs action.
       </p>
       {features.map((f, i) => (
         <FeatureBlock

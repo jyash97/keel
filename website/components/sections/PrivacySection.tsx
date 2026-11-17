@@ -43,27 +43,24 @@ export function PrivacySection() {
               <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
                 <li>Anything stopped or removed shows you the list first, and waits for your confirm</li>
                 <li>Never git --force or git branch -D</li>
-                <li>Hooks are added with a backup of the file first, and Disconnect puts it back</li>
+                <li>Hooks are added with a backup of the file first, and Disconnect takes them out again</li>
               </ul>
             </div>
             <div style={{ flex: '1 1 200px', minWidth: '0' }}>
               <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Reads</p>
               <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
                 <li>Process names, memory and folders, in memory only</li>
-                <li>Usage numbers from Claude Code and Codex</li>
+                <li>Usage numbers from Claude Code’s status line, and the end of Codex’s session log, in memory</li>
                 <li>Which email each account uses, saved only as a hash</li>
               </ul>
             </div>
             <div style={{ flex: '1 1 200px', minWidth: '0' }}>
               <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>
-                Keeps, and never
+                Keeps, and never sends
               </p>
               <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
                 <li>The daily usage file holds numbers only: dates and percents, on your Mac</li>
-                <li>
-                  Never keeps or sends your prompts, code or transcripts, and never touches tokens, passwords or the
-                  Keychain
-                </li>
+                <li>Never keeps or sends your prompts, code or transcripts, and never reads tokens or the Keychain</li>
                 <li>Usage stats are opt-in, and off until you say yes</li>
               </ul>
             </div>

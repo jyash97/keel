@@ -21,9 +21,7 @@ export default function TermsPage() {
   return (
     <LegalPage>
       <main style={{ maxWidth: '980px', margin: '0 auto', padding: '96px 24px 120px' }}>
-        <p className="mono" style={{ margin: '0 0 14px', fontSize: '12px', color: 'var(--text3)' }}>
-          Terms of use
-        </p>
+        <p style={{ margin: '0 0 12px', fontSize: '13px', fontWeight: '500', color: 'var(--text3)' }}>Terms of use</p>
         <h1
           style={{
             margin: '0',
@@ -81,8 +79,9 @@ export default function TermsPage() {
           <h2>Installing</h2>
           <div>
             <p>
-              Keel is not notarized by Apple. The first time you open it, macOS asks you to confirm in System Settings ›
-              Privacy &amp; Security › Open Anyway. You only do this once per Mac.
+              If macOS says it can't verify Keel the first time you open it, confirm in System Settings › Privacy &amp;
+              Security › Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You only do this once per
+              Mac.
             </p>
           </div>
         </section>

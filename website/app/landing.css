@@ -129,38 +129,38 @@
   contain-intrinsic-size: auto 900px;
 }
 #features {
-  contain-intrinsic-size: auto 5490px;
+  contain-intrinsic-size: auto 5290px;
 }
 #feature-grid {
-  contain-intrinsic-size: auto 1340px;
+  contain-intrinsic-size: auto 1060px;
 }
 #privacy {
-  contain-intrinsic-size: auto 500px;
+  contain-intrinsic-size: auto 520px;
 }
 #download {
   contain-intrinsic-size: auto 710px;
 }
 #faq {
-  contain-intrinsic-size: auto 1245px;
+  contain-intrinsic-size: auto 1090px;
 }
 .site-foot {
   contain-intrinsic-size: auto 350px;
 }
 @media (max-width: 760px) {
   #features {
-    contain-intrinsic-size: auto 9410px;
+    contain-intrinsic-size: auto 9170px;
   }
   #feature-grid {
-    contain-intrinsic-size: auto 2740px;
+    contain-intrinsic-size: auto 2040px;
   }
   #privacy {
-    contain-intrinsic-size: auto 930px;
+    contain-intrinsic-size: auto 950px;
   }
   #faq {
-    contain-intrinsic-size: auto 1315px;
+    contain-intrinsic-size: auto 1150px;
   }
   #download {
-    contain-intrinsic-size: auto 1135px;
+    contain-intrinsic-size: auto 1170px;
   }
   .site-foot {
     contain-intrinsic-size: auto 730px;
@@ -207,10 +207,9 @@
   font-variant-numeric: tabular-nums;
 }
 .eyebrow {
-  margin: 0 0 14px;
-  font-family: var(--font-geist-mono), ui-monospace, Menlo, monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text3);
 }
 .btn {
@@ -307,7 +306,7 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 .toplink {
   position: relative;
@@ -315,7 +314,7 @@
   align-items: center;
   height: 34px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--text2);
   font-size: 14px;
   font-weight: 500;
@@ -483,12 +482,10 @@
   line-height: 1.55;
 }
 .foot-h {
-  margin: 0 0 14px;
-  font-family: var(--font-geist-mono), ui-monospace, Menlo, monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text3);
-  font-weight: 400;
 }
 .foot-col a {
   display: block;
@@ -578,7 +575,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 0;
+  padding: 20px 0;
   font-size: 17px;
   font-weight: 600;
 }
@@ -622,7 +619,7 @@
 }
 .stage {
   background: var(--bg2);
-  border-radius: 24px;
+  border-radius: 14px;
   padding: 48px 20px;
   display: flex;
   justify-content: center;
@@ -943,6 +940,9 @@
   .seg,
   .faq .chev {
     transition: none;
+  }
+  .theme-btn svg {
+    animation: none;
   }
   .btn:active {
     transform: none;
