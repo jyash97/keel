@@ -156,3 +156,12 @@ In **Alerts and prompts**, after "Something stays quiet for a while": a switch (
 the hook files are being edited (`askBusy`). On opens the confirm card (`AppModel.requestAnswerPrompts`); off removes Keel's entry.
 While it is on: a hint with **Turn on** when no agent can be reached yet (no Connected Claude Code profile and no Codex
 folder), the one-time Codex `/hooks` hint once a Codex entry exists, and a Details line. See [flow](../../../docs/flows/ask.md).
+
+## Tell me when a subagent may be stuck
+
+In Alerts and prompts, after "Something stays quiet for a while": a switch (`Config.notifyStuck`, default on) and a
+picker "Counts as stuck after" with 5, 10 (default), 20 and 30 min (`Config.stuckAfterMinutes`, snapped to a choice by
+`SubagentRules.nearestThreshold`, also when a hand-edited file says something else). `AppModel.setNotifyStuck` records
+`feature_toggled [notify_stuck]` when the value changes; `setStuckAfterMinutes` records nothing. Off stops the
+notification only: the Now-tab line and the menu bar colour stay. The two rows sit in one `Group` so the `RowGroup`
+stays under ten children. The words are in `SubagentText` (`KeelCore/Sessions`).

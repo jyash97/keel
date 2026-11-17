@@ -5,6 +5,26 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Know when a subagent may be stuck.** When a helper agent that Claude Code (or Codex) started stops making progress,
+  Keel now says so. The Now tab's session row reads "2 subagents working" or, in the warning colour, "1 subagent may
+  be stuck · 14 min" (hover the row for each subagent's type, how long it has run, its last step and the tool it is
+  in), the menu bar icon turns to its warning colour, and one notification, "A subagent may be stuck", names it ("general-purpose
+  in api · no progress for 14 min · running `pnpm test --watch`") and takes you to the session's terminal. It is
+  announced once, and again only if it makes progress and then stalls again. A subagent counts as stuck when no tool is
+  running and it made no progress for 10 minutes (Settings can make that 5, 10, 20 or 30), when a Bash command has run
+  for more than 12 minutes, or when any other tool has run for more than 35 minutes. It is never reported while the
+  session waits for you, while Keel itself holds agents (a limit pause, "Pause agents when memory is tight"), or for
+  time the Mac was asleep or Keel held the agents. Settings > Alerts and prompts has **Tell me when a subagent may
+  be stuck** (on) and **Counts as stuck after**; off stops the notification and keeps the Now-tab line. Connect (and,
+  at launch, every Connected profile) adds five hook entries to `settings.json` (`SubagentStart`, `SubagentStop`, and
+  `PreToolUse`, `PostToolUse` and `PostToolUseFailure` for every tool, all running `keel-subagent.sh` with a 5 second timeout, which leaves within a few milliseconds
+  unless the event belongs to a subagent); Disconnect removes them. A Codex `hooks.json` that Keel already manages gets
+  `SubagentStart` and `SubagentStop` (Codex asks you to trust them with `/hooks`; Codex detection uses the start, the
+  stop and the subagent log's last change only). Keel keeps one small file per running subagent in
+  `~/Library/Application Support/Keel/subagents` (ids, type, folder, times, the tool's name and, for Bash, the first 80
+  characters of the command), deletes it when the subagent stops, and never stores a prompt, an output or transcript text.
+  Usage stats (opt-in) gain the notification kind `subagent_stuck` and the setting `notify_stuck`.
+
 - **Notifications you can check, and that arrive.** Settings > Alerts and prompts now starts with what macOS says about
   Keel's notifications ("Notifications are on", "Notifications are off for Keel" with **Open System Settings**,
   "Notifications are on without banners" when the style is None, or "Not asked yet" with **Allow**), read again when

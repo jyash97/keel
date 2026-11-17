@@ -54,8 +54,12 @@ export const faqItems: { q: string; a: string }[] = [
     a: 'Keel checks every lid-closed run. When you open the lid it says whether your Mac stayed awake and the agents kept working, or when it slept and why, with a link to fix it. The last result is in Settings › Mac.',
   },
   {
+    q: 'How does Keel know a subagent is stuck?',
+    a: 'Claude Code tells Keel when a subagent starts, stops, and starts or finishes each step. Keel also checks when the subagent’s log file last changed, without reading it. No step and no log change for 10 minutes (you can pick 5 to 30), or one command still running past Claude’s 10-minute limit, counts as may be stuck. It never counts while the agent is waiting for you, while Keel itself is holding agents, or while the Mac sleeps. For Codex, Keel only sees subagents start and stop, so it is rougher there.',
+  },
+  {
     q: 'What will Keel notify me about?',
-    a: 'Always: an agent needs you or is asking you a question, memory getting tight, and memory growing fast. For memory you choose in Settings › Alerts and prompts whether to hear at getting tight, only at very tight, or never. Optional: an agent finished (off by default), things quiet for a while (on), limits reset early (on), and new versions.',
+    a: 'Always: an agent needs you or is asking you a question, memory getting tight, and memory growing fast. Settings › Alerts and prompts has a Send a test notification button and says if macOS has notifications off for Keel. For memory you choose in Settings › Alerts and prompts whether to hear at getting tight, only at very tight, or never. Optional: a subagent that may be stuck (on), an agent finished (off by default), things quiet for a while (on), limits reset early (on), and new versions.',
   },
   {
     q: 'Is Keel open source?',

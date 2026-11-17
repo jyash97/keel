@@ -172,7 +172,11 @@ final class MemoryViewModel: ObservableObject {
             let isLeaking = leaking.contains(agent.pid)
             let tone: Tone = isLeaking ? .crit : sizeTone(agent.totalBytes)
             let flag: String? = isLeaking ? "growing fast" : sizeFlag(tone)
-            let fullText = flag == nil ? title + "\n" + subtitle : title + "\n" + (flag ?? "") + " · " + subtitle
+            var fullText = flag == nil ? title + "\n" + subtitle : title + "\n" + (flag ?? "") + " · " + subtitle
+            // The session's subagents (type, running for, last step, current tool), one line each.
+            let subagentLines = SubagentText.detailLines(
+                app.subagentReports(forSessionKey: SessionActivity.key(pid: agent.pid, startSec: agent.startSec)), now: now)
+            if !subagentLines.isEmpty { fullText += "\n" + subagentLines.joined(separator: "\n") }
             var jump: GroupJumpModel?
             if let host = agent.host {
                 jump = GroupJumpModel(help: "Jump to this session in \(host)")

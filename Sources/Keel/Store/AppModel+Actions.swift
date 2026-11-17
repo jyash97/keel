@@ -57,6 +57,7 @@ extension AppModel {
     /// false when another app was brought forward instead.
     ///  - "needs:<pid>:<start>" and "finished:<pid>:<start>": the session's terminal, when that exact
     ///    session (same pid and start time) is still running and its app is found; else the Now tab.
+    ///  - "stuck:<pid>:<start>:<agent id>" (a subagent may be stuck): the parent session's terminal, like "needs:".
     ///  - "leak:<pid>", "pressure-warning" and "pressure-critical": the Memory tab; but while agents are held for
     ///    memory (the "Agents paused" notification reuses the pressure ids) the Now tab, where Resume now is.
     ///  - "limitreset:<provider>:<folder>": the Now tab, where the usage rows are.
@@ -75,9 +76,11 @@ extension AppModel {
             showingSettings = false
             return true
         }
-        if id.hasPrefix("needs:") || id.hasPrefix("finished:") {
+        if id.hasPrefix("needs:") || id.hasPrefix("finished:") || id.hasPrefix(SubagentText.notificationPrefix) {
+            // "needs:<pid>:<start>", "finished:<pid>:<start>" and "stuck:<pid>:<start>:<agent id>" all name the session.
             let parts = id.components(separatedBy: ":")
-            if parts.count == 3, let pid = Int32(parts[1]), let start = UInt64(parts[2]),
+            let isStuck = id.hasPrefix(SubagentText.notificationPrefix)
+            if parts.count == (isStuck ? 4 : 3), let pid = Int32(parts[1]), let start = UInt64(parts[2]),
                sessions.contains(where: { $0.pid == pid && $0.startSec == start }),
                platform.activateTerminal(forPid: pid) {
                 trackSessionJumped(pid: pid)

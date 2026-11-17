@@ -109,6 +109,7 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
     `memory_pause_lifted [reason, duration]`. A high share of `reason=manual` with a short `duration` means the level is too
     sensitive; many `reason=cap` means memory does not recover (holding does not free what agents already use). Watch
     `feature_toggled [memory_pause, on=false]` after a pause (annoyance signal).
+14d. **Stuck subagents** (14 days): `feature_toggled [notify_stuck]`, `notification_shown [kind=subagent_stuck]` → `notification_clicked [kind=subagent_stuck]`. A low click share means the alerts are noise (the threshold or the rules are too eager); `feature_toggled [notify_stuck, on=false]` right after a notification says the same.
 14b. **Freezing commands in use** (7 days): `feature_toggled [freeze_commands, on=true]` → `commands_frozen [count]` →
     `commands_thawed [reason, duration]`. Many `reason=cap` means memory does not recover within 90 s (freezing alone does not
     free memory); `reason=manual` with a short `duration` means freezing is unwelcome. Watch `feature_toggled [freeze_commands, on=false]`.

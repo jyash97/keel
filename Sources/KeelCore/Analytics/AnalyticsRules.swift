@@ -315,6 +315,7 @@ public enum AnalyticsRules {
         if id == "account-switch" { return .accountSwitch }
         if id.hasPrefix("limitpause:") { return .sessionPaused }
         if id.hasPrefix(AskRules.notificationPrefix) { return .ask }
+        if id.hasPrefix(SubagentText.notificationPrefix) { return .subagentStuck }
         return nil
     }
 

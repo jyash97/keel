@@ -219,6 +219,8 @@ struct TickResult {
     /// "Also freeze running commands": how many are frozen after this tick and what just changed (see
     /// SessionLimits/AppModel+Freeze.swift).
     var freeze = FreezeTick()
+    /// The running subagents per session key, judged this tick (Sessions/AppModel+Subagents.swift).
+    var subagents: [String: [SubagentReport]] = [:]
 }
 
 /// Things only the operating system layer can do. The App layer implements this; view models

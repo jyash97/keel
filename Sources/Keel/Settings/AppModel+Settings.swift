@@ -65,6 +65,18 @@ extension AppModel {
         if changed { trackFeature(.notifyFinished, on: on, source: .settings) }
     }
 
+    /// "Tell me when a subagent may be stuck": the notification only. The Now-tab line and the menu bar stay.
+    func setNotifyStuck(_ on: Bool) {
+        let changed = config.notifyStuck != on
+        updateConfig { $0.notifyStuck = on }
+        if changed { trackFeature(.notifyStuck, on: on, source: .settings) }
+    }
+
+    /// "after N min of no progress": 5, 10, 20 or 30 (anything else snaps to the nearest).
+    func setStuckAfterMinutes(_ minutes: Int) {
+        updateConfig { $0.stuckAfterMinutes = SubagentRules.nearestThreshold(minutes) }
+    }
+
     func setMenuBarMode(_ mode: MenuBarMode) {
         updateConfig { $0.menuBarMode = mode }
         updateMenuBar(now: Date())

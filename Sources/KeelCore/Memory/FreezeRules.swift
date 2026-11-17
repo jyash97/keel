@@ -87,7 +87,7 @@ public enum FreezeRules {
 
     /// The script names that are Keel's own (the old Tend names too).
     static let keelScriptNames: [String] = [
-        KeelScripts.statusLineName, KeelScripts.hookName, KeelScripts.guardName,
+        KeelScripts.statusLineName, KeelScripts.hookName, KeelScripts.guardName, KeelScripts.subagentName,
         KeelScripts.legacyStatusLineName, KeelScripts.legacyHookName, KeelScripts.legacyGuardName
     ]
 

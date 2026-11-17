@@ -61,7 +61,7 @@ final class NotificationIdsTests: XCTestCase {
 final class NotificationUrgencyTests: XCTestCase {
 
     func testWhatNeedsThePersonNowIsTimeSensitive() {
-        for id in ["needs:12:345", "needs:12:345#e99", "ask:0f3a", "stuck:12:345", "test:17", "pressure-critical",
+        for id in ["needs:12:345", "needs:12:345#e99", "ask:0f3a", "stuck:12:345", "stuck:12:345:ab12", "stuck:12:345:ab12#e3", "test:17", "pressure-critical",
                    "pressure-critical#e4"] {
             XCTAssertEqual(NotificationUrgency.forId(id), .timeSensitive, id)
         }

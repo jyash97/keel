@@ -56,6 +56,10 @@ export const features: Feature[] = [
         text: 'Optional: answer a permission prompt from Keel or its notification. Keel never answers for you; with no answer, the agent asks in its terminal.',
       },
       {
+        term: 'Stuck subagents',
+        text: 'A subagent that makes no progress for 10 minutes, or whose command runs past Claude’s own time limit, gets a note and a “may be stuck” line on its session. You choose the wait.',
+      },
+      {
         term: 'Finished',
         text: 'Optional: a note when an agent finishes its turn. Off until you turn it on.',
       },

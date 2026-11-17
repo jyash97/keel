@@ -140,6 +140,18 @@ struct SettingsView: View {
                     Switch(isOn: vm.notifyIdleOn, label: "Something stays quiet for a while", onChange: { vm.setNotifyIdle($0) })
                 }
                 Hairline(inset: Sp.rowH)
+                // Grouped only to stay within the ten children a ViewBuilder block takes.
+                Group {
+                    SettingRow(title: vm.notifyStuckTitle, caption: vm.notifyStuckCaption) {
+                        Switch(isOn: vm.notifyStuckOn, label: vm.notifyStuckTitle, onChange: { vm.setNotifyStuck($0) })
+                    }
+                    Hairline(inset: Sp.rowH)
+                    SettingBlock(title: vm.stuckThresholdTitle, caption: vm.stuckThresholdCaption) {
+                        SegmentedChoice(choices: vm.stuckChoices, style: .inset, fullWidth: true,
+                                        label: vm.stuckThresholdTitle, onSelect: { vm.chooseStuck($0) })
+                    }
+                    Hairline(inset: Sp.rowH)
+                }
                 SettingRow(title: vm.answerPromptsTitle, caption: vm.answerPromptsCaption) {
                     Switch(isOn: vm.answerPromptsOn, label: vm.answerPromptsTitle, onChange: { vm.setAnswerPrompts($0) })
                         .disabled(vm.answerPromptsBusy)

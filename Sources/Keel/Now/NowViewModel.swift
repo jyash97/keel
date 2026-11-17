@@ -34,6 +34,12 @@ struct SessionRowModel: Identifiable {
     var amountTone: Tone = .neutral
     /// The id of the pause that holds THIS conversation because it reached its budget (Resume lifts it); nil otherwise.
     var budgetPauseId: String?
+    /// "2 subagents working" or "1 subagent may be stuck \u{00B7} 14 min"; nil when the session has no subagent.
+    var subagentLine: String? = nil
+    /// True when one of them may be stuck: the line is drawn in the warning tone (and says so in words).
+    var subagentStuck = false
+    /// One line per subagent (type, running for, last step, current tool): the row's tooltip and VoiceOver text.
+    var subagentDetails: [String] = []
 }
 
 /// One of the two meter lines of an account card: "41%" "5-hour" [bar with a tick] "resets 2:00 pm".
@@ -445,7 +451,11 @@ final class NowViewModel: ObservableObject {
         if let provider = Self.limitProvider(for: session.kind), let conversation = session.conversationId, !conversation.isEmpty {
             budgetPause = app.limitPauses.first { $0.target == .conversation(provider, conversation) }?.id
         }
-        let help = session.host.map { "Running in \($0). Bring its terminal to the front" } ?? "Bring its terminal to the front"
+        var help = session.host.map { "Running in \($0). Bring its terminal to the front" } ?? "Bring its terminal to the front"
+        // Subagents of this session (see Sessions/AppModel+Subagents.swift): one line on the row, one per subagent in the tooltip.
+        let reports = app.subagentReports(forSessionKey: SessionActivity.key(pid: session.pid, startSec: session.startSec))
+        let subagentDetails = SubagentText.detailLines(reports, now: now)
+        if !subagentDetails.isEmpty { help += "\n" + subagentDetails.joined(separator: "\n") }
         return SessionRowModel(
             id: session.pid, pid: session.pid,
             name: Self.shortName(SessionLabelRules.titleLine(name: details?.title, folder: session.folderName)),
@@ -455,7 +465,10 @@ final class NowViewModel: ObservableObject {
             contextFraction: session.contextPercent.map { min(max($0 / 100, 0), 1) },
             contextTone: Tone.forPercent(session.contextPercent ?? 0),
             amountText: amount?.text, amountFraction: amount?.fraction, amountTone: amount?.tone ?? .neutral,
-            budgetPauseId: budgetPause)
+            budgetPauseId: budgetPause,
+            subagentLine: SubagentText.rowLine(reports),
+            subagentStuck: reports.contains { $0.status.isStuck },
+            subagentDetails: subagentDetails)
     }
 
     /// How long a session has been idle: the time of the hook event that said so, else the quiet clock the

@@ -39,10 +39,17 @@ extension AppModel {
         if memory.total > 0 && (memory.pressure != .normal || state.mode == .memory) {
             lines.insert("\(memory.pressure.sentence) · \(headerDetailText)", at: 0)
         }
+        if SubagentRules.anyStuck(subagents) {
+            let count = subagents.values.reduce(0) { $0 + $1.filter { $0.status.isStuck }.count }
+            lines.insert(count == 1 ? "1 subagent may be stuck" : "\(count) subagents may be stuck", at: 0)
+        }
         state.tooltip = lines.joined(separator: "\n")
         if memory.pressure == .critical || !leakAlerts.isEmpty {
             state.attention = .critical
-        } else if memory.pressure == .warning || sessions.contains(where: { $0.status.isNeedsYou }) {
+        } else if memory.pressure == .warning || sessions.contains(where: { $0.status.isNeedsYou })
+                    || SubagentRules.anyStuck(subagents) {
+            // A subagent that may be stuck is a warning too (the Now tab names it; the switch for the notification
+            // does not hide it).
             state.attention = .warning
         }
         if menuBar != state { menuBar = state }

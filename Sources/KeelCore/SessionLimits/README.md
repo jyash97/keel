@@ -238,3 +238,12 @@ swift test --filter CodexTokenUsageTests
 is an effect that makes a folder match that list (like reconciling a list against the DOM: write what is
 new, delete what is gone). The guard file is a lease, a record with an expiry that has to be renewed, so
 nothing needs a cleanup effect to be safe. `ResumeState` is persisted reducer state.
+
+## Subagent entries in Codex's hooks.json
+
+`CodexHooksEditor.isManagedByKeel` (the file has Keel's guard or ask entry) and `reconcilingSubagent` keep the two
+subagent entries (`SubagentStart`, `SubagentStop`, `keel-subagent.sh codex <Event>`, `statusMessage` "Keel") in step with
+the guard and the ask entry: `CodexHooksFile.addGuard`, `addAsk`, `removeGuard` and `removeAsk` all end with it, and
+`syncSubagent(codexHome:)` (called for every Codex home at launch from `migrateIntegrationsThenRefreshScripts`) catches up
+a file an older Keel made. A file Keel does not manage is never given the entries. Codex asks you to trust changed
+hooks with `/hooks`. Codex detection of a stuck subagent is start, stop and the log's last change only.

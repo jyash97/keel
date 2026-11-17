@@ -18,6 +18,7 @@
 //   AppModel+LidCheck.swift  the lid check: did the Mac stay awake while the lid was closed?
 //   AppModel+Codex.swift     what a Codex session is doing, from its rollout log
 //   AppModel+Details.swift   session name (terminal tab title), git branch, model
+//   AppModel+Subagents.swift  subagents that may be stuck: the rules, the Now-tab line, the notification
 //   AppModel+Docker.swift    Docker readings and stopping a container
 //   AppModel+Header.swift    strings for the panel header
 //   AppModel+Settings.swift  Settings intents
@@ -62,6 +63,11 @@ final class AppModel: ObservableObject {
     /// "Pause agents when memory is tight": non-nil while Keel holds the working agents (see
     /// SessionLimits/AppModel+MemoryPause.swift). The Now tab shows it with a Resume now button.
     @Published var memoryPause: MemoryPauseStatus? = nil
+    /// The running subagents of each session (key `SessionActivity.key`), with their verdicts. Empty when none
+    /// (see Sessions/AppModel+Subagents.swift). Main thread.
+    @Published var subagents: [String: [SubagentReport]] = [:]
+    /// Which stuck episodes were announced already (one notification each). Main thread only.
+    var subagentEpisodes = SubagentEpisodes()
     /// When the last "Agents paused" notification went out (main queue), so a hold that comes and goes does not
     /// send one every minute. See `notifyMemoryPause`.
     var lastMemoryPauseNotice: Date?
@@ -282,6 +288,8 @@ final class AppModel: ObservableObject {
     /// table. workQueue only.
     let freezer: ProcessFreezer
     let freezeReader = FreezeSnapshotReader()
+    /// The state files of running subagents (read on the work queue).
+    let subagentFiles: SubagentFiles
     let sessionLimitStore = SessionLimitStore()
     /// The public addresses from Info.plist (update file, Sponsors, Buy Me a Coffee) and the update
     /// check's saved values. The network call runs on `updateQueue`.
@@ -358,6 +366,9 @@ final class AppModel: ObservableObject {
     // MARK: - Work-queue private state (touch only on workQueue)
 
     var workConfig: Config
+    /// When the Mac last woke, or the last tick while Keel held agents (time asleep or held never counts as a
+    /// subagent's silence). workQueue only.
+    var workLastWake: Date?
     private var leakDetector = LeakDetector()
     private var codexCache: CodexUsageReading?
     private var lastCodexRead = Date.distantPast
@@ -578,6 +589,7 @@ final class AppModel: ObservableObject {
         self.guardFiles = GuardFiles(paths: paths)
         self.codexHooks = CodexHooksFile(paths: paths)
         self.freezer = ProcessFreezer(paths: paths)
+        self.subagentFiles = SubagentFiles(paths: paths)
         let build = BuildConfig.from(info: Bundle.main.infoDictionary)
         self.buildConfig = build
         // Usage stats: only a build with a key and an https host gets a client at all.
@@ -876,6 +888,10 @@ final class AppModel: ObservableObject {
         let memoryPauseTick = evaluateMemoryPause(pressure: memorySample.pressure, config: cfg, now: now)
         // Frozen commands: only while that hold is active and the pressure is Critical (reads the step above).
         let freezeTick = evaluateFreeze(pressure: memorySample.pressure, sessions: sessions, config: cfg, now: now)
+        // Subagents that may be stuck (Sessions/AppModel+Subagents.swift). Not judged while Keel itself holds agents.
+        let subagentReports = evaluateSubagents(
+            sessions: sessions, config: cfg,
+            holdActive: memoryPauseTick.status != nil || freezeTick.frozenCount > 0 || !limitPauses.isEmpty, now: now)
         // Session name and branch: only while the panel is open (see AppModel+Details.swift).
         updateSessionDetails(sessions: sessions, now: now)
 
@@ -908,7 +924,7 @@ final class AppModel: ObservableObject {
                                 selfMemory: selfMemory, selfStorage: selfStorage, idle: idleItems,
                                 threadOwners: workThreadOwners, codexReading: codexCache,
                                 claudeLoginTags: claudeLoginTags, limitPauses: limitPauses,
-                                memoryPause: memoryPauseTick, freeze: freezeTick)
+                                memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
         DispatchQueue.main.async { [weak self] in self?.apply(result) }
 
         // Docker, on its own queue so a slow `docker` never delays the numbers above. Only does
@@ -946,6 +962,7 @@ final class AppModel: ObservableObject {
         // `sessions` above, nothing below), so they go out before any other work of this tick on a slow Mac.
         let pauseNotified = applyMemoryPause(r.memoryPause)
         applyFreeze(r.freeze)
+        applySubagents(r.subagents)
         // The memory notification, from the polled level the screen shows (not from the kernel's event). Left out
         // only when the "Agents paused" notification really went out in this tick: it replaces it (same id).
         checkPressureAlert(level: r.memory.pressure, now: r.now, pauseJustStarted: pauseNotified)

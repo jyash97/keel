@@ -154,3 +154,12 @@ With **Answer permission prompts in Keel** on, `askSection` is the first block o
 terminal**, **Deny** and **Allow** (the one primary button; no key is bound to it). The intents call `AppModel.answerAsk`
 and `answerAskInTerminal`. A session that needs you and has a request in the block says "Waiting for your answer, above."
 Flow: [Answering permission prompts](../../../docs/flows/ask.md).
+
+## Subagents on a session row
+
+`SessionRowModel` has `subagentLine`, `subagentStuck` and `subagentDetails`, filled in `NowViewModel.row(for:)` from
+`AppModel.subagentReports(forSessionKey:)` and `SubagentText` (nothing is computed in the view). `SessionRowView` draws the
+line under the subtitle ("2 subagents working", or "1 subagent may be stuck · 14 min" in the warning colour: the words
+carry the meaning, colour only adds to it), puts one line per subagent (type, running for, last step N min ago, current
+tool) in the jump button's tooltip and reads them with the row's accessibility text. A session without subagents is
+unchanged. The Memory tab's session group tooltip lists the same lines. See [the flow](../../../docs/flows/subagent-stuck.md).

@@ -131,3 +131,5 @@ settings." or macOS's error.
 | A Focus is on | Held back unless the Focus allows Keel (time-sensitive needs an entitlement Keel's builds do not have, see above). |
 | Never asked yet (skipped the setup's goal) | The first notification asks macOS; that banner is added after Allow, not before. |
 | "Answer permission prompts in Keel" is switched off while a request waits | The request's banner is taken away. The "needs you" held for that prompt is kept and goes out on the next tick (`sendNotifications` treats it as released while the setting is off). |
+
+A subagent that makes no progress is a different case: see [subagent-stuck.md](subagent-stuck.md). A session that waits for you is never reported as having a stuck subagent.

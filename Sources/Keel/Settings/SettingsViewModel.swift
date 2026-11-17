@@ -245,6 +245,21 @@ final class SettingsViewModel: ObservableObject {
     func setNotifyIdle(_ on: Bool) { app.setNotifyIdle(on) }
     func setNotifyFinished(_ on: Bool) { app.setNotifyFinished(on) }
 
+    // "Tell me when a subagent may be stuck" (on) and how long a silent subagent may be quiet first (Alerts and prompts).
+    var notifyStuckTitle: String { SubagentText.settingTitle }
+    var notifyStuckCaption: String { SubagentText.settingCaption }
+    var stuckThresholdTitle: String { SubagentText.thresholdTitle }
+    var stuckThresholdCaption: String { SubagentText.thresholdCaption }
+    var notifyStuckOn: Bool { app.config.notifyStuck }
+    func setNotifyStuck(_ on: Bool) { app.setNotifyStuck(on) }
+    var stuckChoices: [ChoiceModel] {
+        SubagentRules.thresholdChoices.map {
+            ChoiceModel(id: String($0), title: SubagentText.thresholdLabel($0),
+                        isSelected: app.config.stuckAfterMinutes == $0)
+        }
+    }
+    func chooseStuck(_ id: String) { if let m = Int(id) { app.setStuckAfterMinutes(m) } }
+
     // "Answer permission prompts in Keel" (Alerts and prompts). The switch asks first (the confirm card), then adds Keel's entry
     // to the files of Claude Code and Codex; off takes it out again.
     var answerPromptsTitle: String { AskText.settingTitle }

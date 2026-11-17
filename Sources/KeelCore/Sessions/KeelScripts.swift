@@ -10,8 +10,13 @@
 //   - keel-ask.sh for the PermissionRequest hook of Claude Code AND Codex (v0.14.0, "Answer permission
 //     prompts in Keel"): it hands the request to Keel through a small file and waits a short while for
 //     Keel's answer (allow, deny or "ask me in the terminal"). It is written only when that setting is on
+//   - keel-subagent.sh for SubagentStart, SubagentStop, PreToolUse, PostToolUse and PostToolUseFailure of Claude
+//     Code, and SubagentStart and SubagentStop of Codex ("Tell me when a subagent may be stuck"): one small state file
+//     per running subagent in Keel's own subagents folder. It is written on every Connect and refreshed on an
+//     update like the hook script
 // The first two only copy that JSON into small files that Keel reads. The guard only READS files. The ask
-// script writes only inside Keel's own ask folder. None of them talks to the network.
+// script writes only inside Keel's own ask folder, and the subagent script only inside the subagents folder.
+// None of them talks to the network.
 // Raw string literals (#"""..."""#) are used so backslashes in the scripts are not interpreted by Swift.
 import Foundation
 
@@ -21,6 +26,7 @@ public enum KeelScripts {
     public static let hookName = "keel-hook.sh"
     public static let guardName = "keel-guard.sh"
     public static let askName = "keel-ask.sh"
+    public static let subagentName = "keel-subagent.sh"
 
     /// The names these scripts had before v0.9.0 (when Keel was called Tend). Old settings.json and
     /// hooks.json entries still point at them until the one-time migration rewrites the entries (see
@@ -46,6 +52,7 @@ public enum KeelScripts {
         case hookName: return hook
         case guardName: return guardScript
         case askName: return askScript
+        case subagentName: return subagentScript
         default: return nil
         }
     }
@@ -358,5 +365,141 @@ while :; do
   alive || exit 0                          # Keel quit or crashed: the agent asks in its terminal
   sleep 0.5 2>/dev/null || sleep 1
 done
+"""#
+
+    /// The subagent script ("Tell me when a subagent may be stuck"). Claude Code runs it for `SubagentStart`,
+    /// `SubagentStop`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` (every tool), Codex for `SubagentStart`
+    /// and `SubagentStop` only (its tool events carry no subagent). The hook JSON is on stdin, the agent (`claude` or
+    /// `codex`) and the event name are the arguments.
+    ///   - A tool event whose JSON has no `"agent_id"` (every tool call of the main session) exits at once, after
+    ///     one `case` on the raw text: a few milliseconds, nothing else done.
+    ///   - `SubagentStart` writes `subagents/<session id>.<agent id>.json`; `PreToolUse`, `PostToolUse` and
+    ///     `PostToolUseFailure` (a tool that failed: it ends the tool in flight like `PostToolUse`) only
+    ///     update a file that exists (so a late event cannot bring a finished subagent back); `SubagentStop`
+    ///     deletes it.
+    ///   - The file is one line: agent (`src`), session id, agent id and type, folder, the path of the subagent's
+    ///     own log (never read for its text; Keel looks at when it last changed), the process ids, when it
+    ///     started, when its last event came, and the tool in flight (name, `tool_use_id`, start time and, for
+    ///     Bash, the first 80 characters of the command: one line, plain ASCII, no quotes or backslashes). Never a
+    ///     prompt, a tool's output or the model's reply. See `SubagentParser` for the format.
+    /// It prints nothing and always exits 0. Its hook entries have a 5 second timeout (`SubagentHookEditor`).
+    public static let subagentScript = #"""
+#!/bin/sh
+# Keel subagent: records what each Claude Code (or Codex) subagent is doing, so Keel can tell when one may be stuck.
+# Usage: keel-subagent.sh <claude|codex> <SubagentStart|SubagentStop|PreToolUse|PostToolUse|PostToolUseFailure>
+# (hook JSON on stdin)
+# Writes ONE small file per running subagent into Keel's own subagents folder and deletes it on SubagentStop.
+# Saves only: the session id, the subagent's id and type, the folder, where its log file is (a path, never read
+# for its text), the process ids, times, and the name of the tool it is in (for Bash the first 80 characters of the
+# command, on one line, plain ASCII). Never a prompt, a tool's output, the model's reply or any transcript text.
+# Prints nothing and always exits 0. A tool event with no "agent_id" (every tool call of the main session) exits at
+# once, before any other work.
+src="$1"
+event="$2"
+case "$src" in claude|codex) ;; *) exit 0 ;; esac
+case "$event" in
+  SubagentStart|SubagentStop) ;;
+  PreToolUse|PostToolUse|PostToolUseFailure) [ "$src" = "claude" ] || exit 0 ;;
+  *) exit 0 ;;
+esac
+input=$(cat)
+# The fast path: only a subagent's events carry "agent_id" (a quote after the name cannot appear inside a JSON string).
+case "$input" in *'"agent_id"'*) ;; *) exit 0 ;; esac
+umask 077
+dir="$HOME/Library/Application Support/Keel/subagents"
+# First match only, like keel-hook.sh, so text inside a tool's input can never be mistaken for the field.
+field() {
+  printf '%s' "$input" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//'
+}
+# A value that goes into the file as text: no quote, backslash or control character, so the file stays valid JSON.
+clean() { tr -d '"\\' | tr -d '\000-\037\177'; }
+sid=$(field session_id | tr -cd 'A-Za-z0-9_-' | cut -c 1-64)
+aid=$(field agent_id | tr -cd 'A-Za-z0-9_-' | cut -c 1-64)
+[ -n "$sid" ] && [ -n "$aid" ] || exit 0
+file="$dir/$sid.$aid.json"
+if [ "$event" = "SubagentStop" ]; then rm -f "$file"; exit 0; fi
+now=$(date +%s)
+prev=""
+if [ "$event" != "SubagentStart" ]; then
+  # A tool event only updates a subagent that was announced by SubagentStart: it never creates a file, so a late
+  # event after SubagentStop cannot bring a finished subagent back.
+  [ -f "$file" ] || exit 0
+  prev=$(head -c 4000 "$file" 2>/dev/null)
+fi
+pnum() { printf '%s' "$prev" | grep -o "\"$1\":[0-9]*" | head -n 1 | tr -cd '0-9'; }
+pstr() { printf '%s' "$prev" | grep -o "\"$1\":\"[^\"]*\"" | head -n 1 | sed 's/^[^:]*:"//; s/"$//'; }
+atype=$(field agent_type | tr -cd 'A-Za-z0-9_.:-' | cut -c 1-60)
+[ -n "$atype" ] || atype=$(pstr type)
+cwd=$(field cwd | clean)
+[ -n "$cwd" ] || cwd=$(pstr cwd)
+[ "${#cwd}" -le 1000 ] || cwd=""
+tfile=""
+pids=""
+started="$now"
+tool=""
+tid=""
+since=0
+cmd=""
+if [ "$event" = "SubagentStart" ]; then
+  # Where the subagent's own log lives. Keel only looks at when that file last changed.
+  tfile=$(field agent_transcript_path | clean)
+  if [ -z "$tfile" ] && [ "$src" = "claude" ]; then
+    tp=$(field transcript_path | clean)
+    # The log is "<session>/subagents/agent-<agent id>.jsonl" (an id that already starts with "agent-" keeps it once).
+    case "$aid" in agent-*) log="$aid" ;; *) log="agent-$aid" ;; esac
+    case "$tp" in *.jsonl) tfile="${tp%.jsonl}/subagents/$log.jsonl" ;; esac
+  fi
+  [ "${#tfile}" -le 1000 ] || tfile=""
+  # The parent (or grandparent, when the agent runs the hook through a shell) is the agent process.
+  gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
+  pid="${PPID:-0}"
+  gpid="${gp:-0}"
+else
+  tfile=$(pstr tfile)
+  pid=$(pnum pid)
+  gpid=$(pnum gpid)
+  started=$(pnum started)
+  tool=$(pstr tool)
+  tid=$(pstr tid)
+  since=$(pnum since)
+  cmd=$(pstr cmd)
+fi
+for n in pid gpid started since; do
+  eval "v=\$$n"
+  case "$v" in ''|*[!0-9]*) v=0 ;; esac
+  [ "${#v}" -le 12 ] || v=0
+  eval "$n=\$v"
+done
+[ "$started" -gt 0 ] || started="$now"
+if [ "$event" = "PreToolUse" ]; then
+  tool=$(field tool_name | tr -cd 'A-Za-z0-9_.-' | cut -c 1-80)
+  tid=$(field tool_use_id | tr -cd 'A-Za-z0-9_-' | cut -c 1-64)
+  since="$now"
+  cmd=""
+  if [ "$tool" = "Bash" ] && [ "${#input}" -le 200000 ]; then
+    # The command's first 80 characters: escapes turned into spaces, quotes and backslashes dropped, ASCII only.
+    cmd=$(printf '%s' "$input" | grep -oE '"command"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' | head -n 1 \
+      | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\[nrt]/ /g; s/\\u[0-9a-fA-F]\{4\}/ /g' \
+      | tr -d '"\\' | LC_ALL=C tr -cd '\040-\176' | tr -s ' ' | sed 's/^ //' | cut -c 1-80)
+  fi
+elif [ "$event" = "PostToolUse" ] || [ "$event" = "PostToolUseFailure" ]; then
+  # The tool that finished is the one in flight (or the file knows of none): nothing is in flight now. A different
+  # tool's end (two ran at once) leaves the newer one in flight.
+  done_id=$(field tool_use_id | tr -cd 'A-Za-z0-9_-' | cut -c 1-64)
+  if [ -z "$tid" ] || [ -z "$done_id" ] || [ "$done_id" = "$tid" ]; then
+    tool=""
+    tid=""
+    since=0
+    cmd=""
+  fi
+fi
+mkdir -p "$dir" 2>/dev/null || exit 0
+tmp="$dir/.$sid.$aid.$$"
+printf '{"v":1,"src":"%s","sid":"%s","aid":"%s","type":"%s","cwd":"%s","tfile":"%s","pid":%s,"gpid":%s,"started":%s,"last":%s,"tool":"%s","tid":"%s","since":%s,"cmd":"%s"}\n' \
+  "$src" "$sid" "$aid" "$atype" "$cwd" "$tfile" "$pid" "$gpid" "$started" "$now" "$tool" "$tid" "$since" "$cmd" \
+  > "$tmp" && mv -f "$tmp" "$file"
+rm -f "$tmp" 2>/dev/null
+exit 0
 """#
 }

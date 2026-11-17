@@ -81,6 +81,9 @@ extension AppModel {
             // matcher AskUserQuestion, came with a later version). Only Keel's own missing entries are added.
             // A file Keel cannot read stays as it is (Connect shows the problem when it is pressed).
             for dir in claudeDirs { _ = try? integration.refreshHooks(profileDir: dir) }
+            // Codex folders Keel already manages (guard or ask entry) get the two subagent entries too. A folder
+            // or file that Keel does not manage is never created or changed.
+            for home in homes { _ = try? codex.syncSubagent(codexHome: home) }
         }
     }
 

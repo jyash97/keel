@@ -198,6 +198,11 @@ public enum MigrationRules {
         command.contains("keel-guard") || containsWord(command, "tend-guard")
     }
 
+    /// A hook command that runs Keel's subagent script (it has no old name).
+    public static func isSubagentCommand(_ command: String) -> Bool {
+        command.contains("keel-subagent")
+    }
+
     /// The old script a command runs, e.g. "tend-hook.sh". The name must stand as a file name
     /// (after a "/"), so a foreign file that merely contains it is left alone.
     public static func legacyScriptName(in command: String) -> String? {

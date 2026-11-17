@@ -135,6 +135,7 @@ extension AppModel {
     func macDidWake() {
         // The lid check first: it may finish a closed period and fail it, which explains the sleep better.
         lidCheckDidWake()
+        noteWakeForSubagents(at: Date())
         let snapshot = sleepSnapshot
         sleepSnapshot = nil
         guard let before = snapshot,

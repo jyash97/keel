@@ -139,6 +139,11 @@ public struct Config: Equatable, Codable {
     /// Codex waits a short while for an Allow or Deny from Keel (the panel or a notification) before the agent asks in
     /// its terminal as usual (see Ask/). Off by default; older files have no value and get false.
     public var answerPromptsInKeel: Bool
+    /// "Tell me when a subagent may be stuck": a notification when a helper agent has made no progress for a while
+    /// (see Sessions/SubagentRules). On by default; older files have no value and get on. Off keeps the Now-tab line.
+    public var notifyStuck: Bool
+    /// "after N min of no progress": 5, 10 (default), 20 or 30. Any other value snaps to the nearest choice.
+    public var stuckAfterMinutes: Int
 
     public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .deleteNow,
                 leakThresholdGB: Int = 2,
@@ -155,7 +160,10 @@ public struct Config: Equatable, Codable {
                 checkForUpdates: Bool = true, onboardingDone: Bool = false,
                 openAtLogin: Bool = false, loginItemPath: String? = nil, loginItemStamp: String? = nil,
                 analyticsConsent: Bool? = nil, pauseOnMemory: MemoryPauseSetting = .off,
-                freezeCommandsOnMemory: Bool = false, answerPromptsInKeel: Bool = false) {
+                freezeCommandsOnMemory: Bool = false, answerPromptsInKeel: Bool = false,
+                notifyStuck: Bool = true, stuckAfterMinutes: Int = SubagentRules.defaultThresholdMinutes) {
+        self.notifyStuck = notifyStuck
+        self.stuckAfterMinutes = SubagentRules.nearestThreshold(stuckAfterMinutes)
         self.answerPromptsInKeel = answerPromptsInKeel
         self.freezeCommandsOnMemory = freezeCommandsOnMemory
         self.pauseOnMemory = pauseOnMemory
@@ -204,6 +212,7 @@ public struct Config: Equatable, Codable {
         case pauseOnMemory
         case freezeCommandsOnMemory
         case answerPromptsInKeel
+        case notifyStuck, stuckAfterMinutes
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -233,6 +242,10 @@ public struct Config: Equatable, Codable {
         // The two notification switches: missing or wrong-typed values mean the defaults.
         notifyIdle = (try? c.decodeIfPresent(Bool.self, forKey: .notifyIdle)) ?? d.notifyIdle
         notifyFinished = (try? c.decodeIfPresent(Bool.self, forKey: .notifyFinished)) ?? d.notifyFinished
+        // Stuck subagents: missing or wrong-typed values mean on and 10 minutes; any other number snaps to a choice.
+        notifyStuck = (try? c.decodeIfPresent(Bool.self, forKey: .notifyStuck)) ?? d.notifyStuck
+        let stuckMinutes = (try? c.decodeIfPresent(Int.self, forKey: .stuckAfterMinutes)) ?? d.stuckAfterMinutes
+        stuckAfterMinutes = SubagentRules.nearestThreshold(stuckMinutes)
         // Accounts: a broken entry is dropped on its own, a repeated id keeps the first one, and a
         // value of the wrong type means "no accounts" (the migration then builds them again).
         let rawAccounts = (try? c.decodeIfPresent([LossyAccount].self, forKey: .accounts)) ?? []

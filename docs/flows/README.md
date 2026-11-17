@@ -11,6 +11,7 @@ themselves. Read [ARCHITECTURE.md](../ARCHITECTURE.md) first, then the flow, the
 | [idle.md](idle.md) | "Quiet for a while" and its batched notification | [Leftovers](../../Sources/KeelCore/Leftovers/README.md), [Memory screen](../../Sources/Keel/Memory/README.md) |
 | [docker.md](docker.md) | The Docker section, read only | [Docker](../../Sources/KeelCore/Docker/README.md) |
 | [needs-you.md](needs-you.md) | Claude Code hooks and Codex to "Needs you", questions ("is asking you a question") and one banner per event | [Sessions](../../Sources/KeelCore/Sessions/README.md), [Ask (rules)](../../Sources/KeelCore/Ask/README.md) |
+| [subagent-stuck.md](subagent-stuck.md) | "A subagent may be stuck": the subagent hook script, its state files, the three stuck rules, the Now-tab line and one notification per episode | [Sessions](../../Sources/KeelCore/Sessions/README.md), [Sessions (app)](../../Sources/Keel/Sessions/README.md) |
 | [codex-needs-you.md](codex-needs-you.md) | Codex rollout log to "Needs you" and "Finished" | [Codex](../../Sources/KeelCore/Codex/README.md), [Sessions](../../Sources/KeelCore/Sessions/README.md) |
 | [session-details.md](session-details.md) | Session name, branch and model | [Sessions](../../Sources/Keel/Sessions/README.md) |
 | [cleanup.md](cleanup.md) | Cleanup: scan, then delete (or Trash) old worktrees with an instant list update | [Workspace](../../Sources/KeelCore/Workspace/README.md), [Workspace screen](../../Sources/Keel/Workspace/README.md) |

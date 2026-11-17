@@ -589,6 +589,13 @@ private struct SessionRowView: View {
                             // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
                             .lineLimit(model.dot == .needsYou ? 3 : 2)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let line = model.subagentLine {
+                            // Words as well as colour: "may be stuck" is in the text itself.
+                            Text(line)
+                                .font(Typo.meta)
+                                .foregroundStyle(model.subagentStuck ? Tk.warnText : Tk.text3)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -620,6 +627,8 @@ private struct SessionRowView: View {
     /// What VoiceOver reads for the jump button: name, state word, what it asked for, amount, context.
     private var accessibilityText: String {
         var parts = [model.name, model.statusWord, model.subtitle]
+        if let line = model.subagentLine { parts.append(line) }
+        parts.append(contentsOf: model.subagentDetails)
         if let amount = model.amountText { parts.append(amount) }
         if let context = model.contextText { parts.append(context) }
         if model.budgetPauseId != nil { parts.append("Paused for its budget") }

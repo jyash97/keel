@@ -136,6 +136,7 @@ public enum SessionAssembler {
         func isKeelScript(_ text: String) -> Bool {
             MigrationRules.isHookCommand(text) || MigrationRules.isStatusLineCommand(text)
                 || MigrationRules.isGuardCommand(text) || text.contains(KeelScripts.askName)
+                || MigrationRules.isSubagentCommand(text)
         }
         for member in agent.members {
             if member.pid == agent.pid || member.isSessionRoot || member.tag == .mcp || member.isZombie { continue }

@@ -127,3 +127,8 @@ on quit, failure and back-off, the stored values) and `BuildConfigTests` (the ke
 `track(name: string, props: any)`). `AnalyticsClient` is a tiny analytics SDK with a reducer-like state
 (`off`, `holding`, `sending`) and an injected `fetch`. `AnalyticsRules` are pure selectors: the clock is a
 parameter. `AnalyticsStore` is a `persist` adapter over UserDefaults.
+
+## Stuck subagents
+
+`AnalyticsNotification.subagentStuck` (`subagent_stuck`, from ids starting `stuck:`) and `AnalyticsFeature.notifyStuck`
+(`notify_stuck`). No other new event, and no subagent name, folder, command or time is ever sent.

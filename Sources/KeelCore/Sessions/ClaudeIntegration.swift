@@ -102,7 +102,9 @@ public final class ClaudeIntegration {
             try? fm.removeItem(atPath: origFile)
         }
 
-        let updated = ClaudeSettingsEditor.connect(settings: settings, binDir: paths.binDir)
+        // Keel's hooks, and the subagent entries next to them ("Tell me when a subagent may be stuck").
+        let updated = SubagentHookEditor.add(doc: ClaudeSettingsEditor.connect(settings: settings, binDir: paths.binDir),
+                                             binDir: paths.binDir, tool: AskAgent.claude.rawValue)
         // Already connected with identical content: leave the file untouched.
         if fm.fileExists(atPath: url.path), NSDictionary(dictionary: updated).isEqual(to: settings) { return }
         try writeSettings(updated, to: url)
@@ -136,7 +138,8 @@ public final class ClaudeIntegration {
     }
 
     /// Brings a Connected profile's hook entries up to date after an app update, without a new Connect: adds
-    /// the entries a newer Keel listens to (the `PreToolUse` entry for Claude's questions). Rules, as for the
+    /// the entries a newer Keel listens to (the `PreToolUse` entry for Claude's questions, the subagent entries
+    /// of `SubagentHookEditor`). Rules, as for the
     /// Tend migration: only a profile that is Connected and whose `keel-hook.sh` is installed; Keel's own
     /// missing groups only; no new backup (the existing one still means "before Keel"); a file Keel cannot
     /// read, or whose hooks have a shape it does not know, is left alone. Returns true when the file changed.
@@ -148,8 +151,14 @@ public final class ClaudeIntegration {
         let url = settingsURL(profileDir: profileDir)
         guard fm.fileExists(atPath: url.path) else { return false }
         let settings = try readSettings(at: url)
-        let updated = ClaudeSettingsEditor.addingMissingHooks(settings: settings, binDir: paths.binDir)
+        var updated = ClaudeSettingsEditor.addingMissingHooks(settings: settings, binDir: paths.binDir)
+        // The subagent entries: only for a Connected profile whose hooks have a shape Keel knows.
+        if ClaudeSettingsEditor.isConnected(updated), ClaudeSettingsEditor.unexpectedShape(updated) == nil {
+            updated = SubagentHookEditor.add(doc: updated, binDir: paths.binDir, tool: AskAgent.claude.rawValue)
+        }
         if NSDictionary(dictionary: updated).isEqual(to: settings) { return false }
+        // The entries run this script: it has to be there before they are.
+        try SubagentFiles.installScript(paths: paths)
         try writeSettings(updated, to: url)
         return true
     }
@@ -382,6 +391,11 @@ public final class ClaudeIntegration {
             try? paths.ensureSupportDirs()
             try? AskFolder.installScript(paths: paths)
         }
+        // The subagent script follows an update too (and is never created here: Connect and Codex's hooks.json do that).
+        if fm.fileExists(atPath: paths.subagentScript) {
+            try? paths.ensureSupportDirs()
+            try? SubagentFiles.installScript(paths: paths)
+        }
         let hasHook = fm.fileExists(atPath: paths.binDir + "/" + KeelScripts.hookName)
         let hasGuard = fm.fileExists(atPath: paths.guardScript)
         guard hasHook || hasGuard else { return }
@@ -423,10 +437,12 @@ public final class ClaudeIntegration {
     }
 
     /// Writes Keel's scripts (0o755). The guard script (Session limits) is written only when asked: it
-    /// belongs to a feature that is off until the user turns it on, so Connect alone never adds it.
+    /// belongs to a feature that is off until the user turns it on, so Connect alone never adds it. The subagent
+    /// script always goes with the other two: Connect adds its entries.
     private func writeScripts(includeGuard: Bool = false) throws {
         var scripts = [(KeelScripts.statusLineName, KeelScripts.statusLine),
-                       (KeelScripts.hookName, KeelScripts.hook)]
+                       (KeelScripts.hookName, KeelScripts.hook),
+                       (KeelScripts.subagentName, KeelScripts.subagentScript)]
         if includeGuard { scripts.append((KeelScripts.guardName, KeelScripts.guardScript)) }
         for (name, body) in scripts { try writeScript(name, body) }
     }

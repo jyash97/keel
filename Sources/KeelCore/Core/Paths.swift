@@ -50,6 +50,12 @@ public struct Paths {
     public var askHeartbeatFile: String { askDir + "/.alive" }
     /// The ask hook script Claude Code and Codex run (installed next to the other scripts).
     public var askScript: String { binDir + "/" + KeelScripts.askName }
+    /// "Tell me when a subagent may be stuck": one small state file per running subagent (`<session id>.<agent id>.json`),
+    /// written by `keel-subagent.sh` and deleted when the subagent stops (see SubagentFiles). Folder names, ids, times
+    /// and the name of the tool in flight; never a prompt, an output or transcript text.
+    public var subagentsDir: String { supportDir + "/subagents" }
+    /// The subagent hook script Claude Code (and Codex, for the start and stop events) runs.
+    public var subagentScript: String { binDir + "/" + KeelScripts.subagentName }
     /// The Library feature's own folder (see Sources/KeelCore/Library/README.md).
     public var libraryDir: String { supportDir + "/library" }
     /// The saved lockfile (the baseline that "changed / new / missing" is measured against).
@@ -107,7 +113,7 @@ public struct Paths {
     public func ensureSupportDirs() throws {
         let fm = FileManager.default
         // 0o700: only you can read Keel's folders (other accounts on this Mac cannot).
-        for dir in [supportDir, binDir, statusDir, eventsDir, origStatusLineDir, libraryDir] {
+        for dir in [supportDir, binDir, statusDir, eventsDir, origStatusLineDir, libraryDir, subagentsDir] {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                    attributes: [.posixPermissions: 0o700])
             try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)

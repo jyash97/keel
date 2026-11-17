@@ -120,6 +120,32 @@ public enum CodexHooksEditor {
         ClaudeSettingsEditor.migrateLegacy(settings: doc, binDir: binDir)
     }
 
+    /// True when Keel manages this file: some entry runs Keel's guard or Keel's ask script. Only then do the
+    /// subagent entries (SubagentStart, SubagentStop) belong in it; they go when the last of those goes.
+    public static func isManagedByKeel(_ doc: [String: Any]) -> Bool {
+        guard let hooks = doc["hooks"] as? [String: Any] else { return false }
+        for value in hooks.values {
+            for group in (value as? [[String: Any]]) ?? [] {
+                for entry in (group["hooks"] as? [[String: Any]]) ?? [] {
+                    guard let command = entry["command"] as? String else { continue }
+                    if MigrationRules.isGuardCommand(command) || command.contains(KeelScripts.askName) { return true }
+                }
+            }
+        }
+        return false
+    }
+
+    /// A copy of `doc` where Keel's subagent entries follow the rest of Keel's: added (Codex's two events) while the
+    /// guard or the ask entry is there, taken out when neither is. The same document comes back when the subagent
+    /// events hold a shape Keel does not know (they are left alone and the guard still works), or when nothing changes.
+    public static func reconcilingSubagent(_ doc: [String: Any], binDir: String) -> [String: Any] {
+        guard SubagentHookEditor.unexpectedShape(doc, tool: "codex") == nil else { return doc }
+        if isManagedByKeel(doc) {
+            return SubagentHookEditor.add(doc: doc, binDir: binDir, tool: "codex")
+        }
+        return SubagentHookEditor.remove(doc: doc)
+    }
+
     /// True when nothing is left in the document: Keel made the file and only its own entries were in it.
     public static func isEmpty(_ doc: [String: Any]) -> Bool {
         doc.isEmpty

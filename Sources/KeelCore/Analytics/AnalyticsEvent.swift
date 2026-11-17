@@ -98,6 +98,7 @@ public enum AnalyticsNotification: String {
     case sessionPaused = "session_paused"
     case memoryPaused = "memory_paused"
     case ask
+    case subagentStuck = "subagent_stuck"
 }
 
 /// The settings that `feature_toggled` can name.
@@ -108,6 +109,7 @@ public enum AnalyticsFeature: String {
     case memoryPause = "memory_pause"
     case freezeCommands = "freeze_commands"
     case answerPrompts = "answer_prompts"
+    case notifyStuck = "notify_stuck"
 }
 
 // MARK: - The event names

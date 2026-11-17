@@ -242,6 +242,27 @@ Needs a real Claude Code and a real Codex. Settings > Alerts and prompts > **Ans
 - [ ] Codex: after `/hooks` and **Trust**, a command Codex wants approval for shows up the same way, and Allow / Deny are honoured. Before trusting, Codex asks in its terminal. Check that Codex accepts the output and that changing the timeout or `statusMessage` does not ask for trust again.
 - [ ] No request text appears in Console logs, and with stats on the only events are `ask_shown` and `ask_answered` (no text).
 
+## A subagent may be stuck
+
+Needs a real Claude Code (Connected profile). Settings > Alerts and prompts > **Tell me when a subagent may be stuck** (on) and **Counts as stuck after**.
+
+- [ ] Connect a profile: its `settings.json` gains `SubagentStart`, `SubagentStop`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` (the last three with matcher `*`) entries that run `"<Keel>/bin/keel-subagent.sh" claude <Event>` with `"timeout": 5`; `keel-subagent.sh` is in Keel's `bin` folder. `/hooks` in Claude Code lists them without a settings error. Disconnect removes all five and leaves your own hooks. Library's hooks list shows them as Keel's own.
+- [ ] Ordinary work is unchanged: a long session with no subagent leaves `subagents/` empty and feels as fast as before (a tool call adds a few milliseconds).
+- [ ] Make a subagent hang: ask Claude Code to "start a general-purpose subagent that runs `sleep 900` in Bash and waits for it". While it runs, the session row on Now says "1 subagent working". After 12 minutes the row says "1 subagent may be stuck · 12 min" in the warning colour, the menu bar icon turns to its warning colour, and one notification "A subagent may be stuck" arrives with the type, the folder and the command (`sleep 900`). Clicking it brings that session's terminal forward.
+- [ ] Hang it with a tool that never answers (an MCP tool that sleeps forever, or a server you paused with Ctrl-Z): it is reported after 35 minutes, with the tool's name in the notification.
+- [ ] The silent case: interrupt nothing, but make the subagent wait on a model reply that never comes (for example block the network briefly) with no tool running; after the chosen threshold (try 5 min) it is reported once. Choosing 30 min stops the report at 10 min.
+- [ ] No repeat: the same stuck subagent does not notify again every minute. After it makes progress (the sleep ends, a new tool starts) and then stalls again, it is announced again.
+- [ ] Not while you are needed: while the session shows "Needs you" (a permission prompt on the subagent's tool) the row never says "may be stuck". The same during **Pause agents when memory is tight** and under a usage-limit pause.
+- [ ] Sleep: start a `sleep 600` subagent, close the lid for 15 minutes, open it: no "may be stuck" right after the wake.
+- [ ] Turn the switch off: no notification, but the row line and the menu bar colour still show. Turn it on while one is stuck: it is announced at once.
+- [ ] A failing tool: a subagent whose Bash command exits 1 (`false`) shows no tool in flight afterwards (the file's `tool` is empty).
+- [ ] Esc while a subagent runs: check whether `SubagentStop` comes (the file goes). If it does not, the row may say "may be stuck" once after the threshold (KNOWN_LIMITS); note what happened.
+- [ ] Check the subagent log path: the file's `tfile` names a file that exists (`<session>/subagents/agent-<id>.jsonl`); if not, rule (a) only sees hook events.
+- [ ] Stop the subagent (Esc, or let it end): its line goes, and `~/Library/Application Support/Keel/subagents` is empty. Quit the session's terminal with a subagent running: the file is gone within a tick or two.
+- [ ] `grep -r` the `subagents` folder while a Bash subagent runs: only the fields listed in PRIVACY.md, the command cut to 80 characters, no prompt text.
+- [ ] Codex: with Session limits or permission prompts on, `hooks.json` has `SubagentStart` and `SubagentStop` entries with `statusMessage` "Keel"; after `/hooks` and Trust, a Codex subagent that stops responding is reported after the threshold. Turning both Codex features off removes the two entries.
+- [ ] Console (subsystem `app.keel.mac`, category `notifications`) shows the notification as delivered, with the time-sensitive level.
+
 ## Pause agents when memory is tight
 
 README: [Session limits (engine)](../Sources/KeelCore/SessionLimits/README.md), [Session limits (screen)](../Sources/Keel/SessionLimits/README.md),

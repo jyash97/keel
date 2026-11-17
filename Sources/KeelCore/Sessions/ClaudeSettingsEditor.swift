@@ -82,6 +82,8 @@ public enum ClaudeSettingsEditor {
                 if (value as? [[String: Any]]) == nil { return "\"hooks\" > \"\(event)\" is not a list of objects" }
             }
         }
+        // The subagent entries (SubagentStart, SubagentStop and the three tool events) are added with Connect too.
+        if let reason = SubagentHookEditor.unexpectedShape(settings) { return reason }
         if let line = settings["statusLine"], !(line is NSNull), (line as? [String: Any]) == nil {
             return "\"statusLine\" is not an object"
         }
@@ -91,7 +93,9 @@ public enum ClaudeSettingsEditor {
     // MARK: - Connect
 
     /// Returns a copy of `settings` with Keel's status line and hooks added.
-    /// Everything else (other keys, other hooks) is left untouched. Safe to call twice.
+    /// Everything else (other keys, other hooks) is left untouched. Safe to call twice. The subagent entries
+    /// (`SubagentHookEditor`) are not part of it: `ClaudeIntegration` adds them next to it, so Connect, the launch
+    /// refresh and Disconnect treat them as one set.
     public static func connect(settings original: [String: Any], binDir: String) -> [String: Any] {
         // Entries from before v0.9.0 move to the new script names first, so none is doubled.
         let settings = migrateLegacy(settings: original, binDir: binDir)
@@ -147,10 +151,12 @@ public enum ClaudeSettingsEditor {
     public static func disconnect(settings: [String: Any], originalStatusLine: String?) -> [String: Any] {
         var out = settings
 
-        // Hooks: remove only entries whose command mentions keel-hook, keel-guard or keel-ask (or the names
-        // they had before v0.9.0).
+        // Hooks: remove only entries whose command mentions keel-hook, keel-guard, keel-ask or keel-subagent (or
+        // the names they had before v0.9.0).
         if let hooks = settings["hooks"] as? [String: Any] {
-            let kept = removingHooks(from: hooks, where: { isKeelHook($0) || isGuardHook($0) || AskHookEditor.isAskEntry($0) })
+            let kept = removingHooks(from: hooks, where: {
+                isKeelHook($0) || isGuardHook($0) || AskHookEditor.isAskEntry($0) || SubagentHookEditor.isEntry($0)
+            })
             if kept.isEmpty {
                 out.removeValue(forKey: "hooks")
             } else {

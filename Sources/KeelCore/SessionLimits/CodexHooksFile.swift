@@ -56,8 +56,10 @@ public final class CodexHooksFile {
             throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
         }
         try guardFiles.installScript()
+        try SubagentFiles.installScript(paths: paths)
 
-        let updated = CodexHooksEditor.addGuard(doc: doc, binDir: paths.binDir, allowWait: allowWait)
+        let updated = CodexHooksEditor.reconcilingSubagent(
+            CodexHooksEditor.addGuard(doc: doc, binDir: paths.binDir, allowWait: allowWait), binDir: paths.binDir)
         if fm.fileExists(atPath: url.path), NSDictionary(dictionary: updated).isEqual(to: doc) { return }
         if fm.fileExists(atPath: url.path) {
             let backup = BackupFiles.path(forFile: url.path)
@@ -89,7 +91,7 @@ public final class CodexHooksFile {
                   MigrationRules.mentionsGuard(String(decoding: data, as: UTF8.self)) else { return }
             throw error
         }
-        let updated = CodexHooksEditor.removeGuard(doc: doc)
+        let updated = CodexHooksEditor.reconcilingSubagent(CodexHooksEditor.removeGuard(doc: doc), binDir: paths.binDir)
         if NSDictionary(dictionary: updated).isEqual(to: doc) { return }
         if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
             try? fm.removeItem(at: url)
@@ -123,8 +125,10 @@ public final class CodexHooksFile {
             throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
         }
         try AskFolder.installScript(paths: paths)
+        try SubagentFiles.installScript(paths: paths)
 
-        let updated = AskHookEditor.add(doc: doc, binDir: paths.binDir, tool: AskAgent.codex.rawValue)
+        let updated = CodexHooksEditor.reconcilingSubagent(
+            AskHookEditor.add(doc: doc, binDir: paths.binDir, tool: AskAgent.codex.rawValue), binDir: paths.binDir)
         if fm.fileExists(atPath: url.path), NSDictionary(dictionary: updated).isEqual(to: doc) { return }
         if fm.fileExists(atPath: url.path) {
             let backup = BackupFiles.path(forFile: url.path)
@@ -155,13 +159,46 @@ public final class CodexHooksFile {
                   String(decoding: data, as: UTF8.self).contains("keel-ask") else { return }
             throw error
         }
-        let updated = AskHookEditor.remove(doc: doc)
+        let updated = CodexHooksEditor.reconcilingSubagent(AskHookEditor.remove(doc: doc), binDir: paths.binDir)
         if NSDictionary(dictionary: updated).isEqual(to: doc) { return }
         if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
             try? fm.removeItem(at: url)
         } else {
             try write(updated, to: url)
         }
+    }
+
+    // MARK: - Subagent entries ("Tell me when a subagent may be stuck")
+
+    /// True when the folder's hooks.json has Keel's two subagent entries (SubagentStart, SubagentStop) for this Keel.
+    public func hasSubagent(codexHome: String) -> Bool {
+        guard let doc = try? read(at: hooksURL(codexHome: codexHome)) else { return false }
+        return SubagentHookEditor.hasCurrent(doc, binDir: paths.binDir, tool: "codex")
+    }
+
+    /// Brings the folder's subagent entries in step with Keel's other entries (the launch refresh, for a file Keel
+    /// already manages from before this feature): added when the file has Keel's guard or ask entry, taken out when it
+    /// has neither. A folder or file that is not there, or that Keel does not manage, is never created or changed. No
+    /// new backup is made (like `ClaudeIntegration.refreshHooks`): the file already has Keel's entries, so an existing
+    /// backup still means "before Keel", and a file without one is a file Keel made, which must stay deletable when
+    /// the guard and the ask entry go. Returns true when the file changed. Codex runs the new hooks only after the
+    /// user trusts them with `/hooks`; Keel cannot see whether that happened.
+    @discardableResult
+    public func syncSubagent(codexHome: String) throws -> Bool {
+        Self.editLock.lock()
+        defer { Self.editLock.unlock() }
+        let url = hooksURL(codexHome: codexHome)
+        guard fm.fileExists(atPath: url.path) else { return false }
+        let doc = try read(at: url)
+        let updated = CodexHooksEditor.reconcilingSubagent(doc, binDir: paths.binDir)
+        if NSDictionary(dictionary: updated).isEqual(to: doc) { return false }
+        if SubagentHookEditor.hasAny(updated) { try SubagentFiles.installScript(paths: paths) }
+        if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
+            try? fm.removeItem(at: url)
+        } else {
+            try write(updated, to: url)
+        }
+        return true
     }
 
     // MARK: - From Tend (before v0.9.0)
