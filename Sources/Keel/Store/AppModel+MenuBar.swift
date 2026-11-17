@@ -1,0 +1,105 @@
+// AppModel+MenuBar.swift
+// Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the usage badges, the
+// tooltip and the attention colour) and the memory pressure notification. The notification is decided from
+// the polled level the screen shows (`checkPressureAlert`, once per tick, by KeelCore's PressureAlertRules);
+// the kernel's pressure event only asks for an extra tick. `pressureSource` and `pressureAlert` are declared
+// in AppModel.swift (an extension cannot add stored properties).
+import Foundation
+import KeelCore
+
+extension AppModel {
+
+    func updateMenuBar(now: Date) {
+        var state = MenuBarState()
+        state.mode = config.menuBarMode
+        state.pressure = memory.pressure
+        state.memoryFraction = memory.total > 0 ? min(1, Double(memory.used) / Double(memory.total)) : 0
+        // Every tool / account with known limits, each with its own badge (see UsageProviders).
+        let providers = usageProviders
+        // At most two in the menu bar (a wide item can be hidden by the notch); "+N" says there are
+        // more, and the tooltip and the Now tab list all of them.
+        let shown = providers.prefix(2)
+        state.usages = shown.map { p in
+            let percent = p.headlinePercent(now: now)
+            return MenuBarUsage(badge: p.badge, percent: percent, tone: Tone.forPercent(Double(percent)))
+        }
+        state.moreCount = providers.count - shown.count
+        // A usage row that was reset early in the last 24 hours says so, in words, after its numbers.
+        var lines = providers.map { provider -> String in
+            let summary = provider.summary(now: now)
+            guard let note = limitResetNote(for: provider, now: now) else { return summary }
+            return summary + " · " + note
+        }
+        if providers.isEmpty && state.mode == .limits { lines = ["Keel: no AI limits yet"] }
+        // With several accounts the tooltip also names the active one (colour is not needed for it).
+        if config.accounts.count > 1, let active = config.activeAccount {
+            lines.insert("Account: \(active.label)", at: 0)
+        }
+        // Pressure is also written as a word, because the icon alone only changes colour.
+        if memory.total > 0 && (memory.pressure != .normal || state.mode == .memory) {
+            lines.insert("\(memory.pressure.sentence) · \(headerDetailText)", at: 0)
+        }
+        state.tooltip = lines.joined(separator: "\n")
+        if memory.pressure == .critical || !leakAlerts.isEmpty {
+            state.attention = .critical
+        } else if memory.pressure == .warning || sessions.contains(where: { $0.status.isNeedsYou }) {
+            state.attention = .warning
+        }
+        if menuBar != state { menuBar = state }
+    }
+
+    // MARK: - Memory pressure events
+
+    /// The kernel tells us when pressure changes, so the screen and the alerts catch up without waiting for
+    /// the next tick. It never sends a notification itself: the event is not reliable (it does not arrive for a
+    /// level that was already there at launch, and may not be delivered at all), and a second source of alerts
+    /// would double them. The alert comes from the polled level, see `checkPressureAlert`.
+    func installMemoryPressureSource() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            self.refreshSoon()
+        }
+        pressureSource = source
+        source.resume()
+    }
+
+    /// Called from `apply` on every tick with the polled level (the one the screen shows). PressureAlertRules
+    /// decides whether it is a new rise worth an alert ("Warn me at" included). The alert is always sent, so a
+    /// short spike is never missed. When a memory hold begins about 10 seconds later, its "Agents paused"
+    /// notification reuses the same id and replaces this one (see `notifyMemoryPause`), so the person ends
+    /// up with one notification, not two.
+    /// - pauseJustStarted: a memory hold began in this same tick; its notification already says it.
+    func checkPressureAlert(level: Pressure, now: Date, pauseJustStarted: Bool = false) {
+        let result = PressureAlertRules.step(state: pressureAlert, level: level, warnAt: config.warnAt, now: now)
+        pressureAlert = result.state
+        guard let alert = result.alert, !pauseJustStarted else { return }
+        notifyPressure(alert)
+    }
+
+    /// Memory pressure notification. When leftovers exist the body says how much they could free and a
+    /// "Review leftovers" action opens the panel; nothing is ever stopped from the notification itself.
+    /// The ids are per level ("pressure-warning", "pressure-critical") so a getting-tight banner never
+    /// replaces or hides a very-tight one. The rule has already applied the cooldown, so the Notifier gets 0.
+    private func notifyPressure(_ alert: PressureAlert) {
+        let critical = alert == .veryTight
+        let id = AppModel.pressureNotificationId(critical: critical)
+        let title = critical ? "Memory is very tight" : "Memory is getting tight"
+        let freeable = report.staleLeftoverBytes
+        if freeable > 0 {
+            platform.notifyLeftovers(id: id, title: title,
+                                     body: "Agents left things running that use \(Fmt.bytes(freeable)). Review them in Keel.", cooldown: 0)
+        } else {
+            let body = critical
+                ? "Your Mac is short on memory. Open Keel to see what is using it."
+                : "Open Keel to see which agents and apps use the most."
+            platform.notify(id: id, title: title, body: body, cooldown: 0)
+        }
+    }
+
+    /// The notification id for a memory level. The memory hold's notification uses it too, so it replaces the
+    /// alert for the same level instead of adding a second banner.
+    static func pressureNotificationId(critical: Bool) -> String {
+        critical ? "pressure-critical" : "pressure-warning"
+    }
+}

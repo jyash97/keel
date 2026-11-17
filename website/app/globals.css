@@ -1,0 +1,93 @@
+/* globals.css: what every page shares: the colour tokens, the page background, focus rings and the few
+   utilities. Each page brings its own styles on top (landing.css, legal.css).
+
+   Theme: <html data-theme="dark|light"> is set before first paint by the inline script from lib/theme.ts and
+   kept by the scene. Dark is the default (no attribute, no script), light overrides it. Landing-only tokens
+   (the illustrations, the app mock-ups, the water) are in landing.css, in the same two blocks. */
+
+:root {
+  --bg: #111214;
+  --bg2: #16171a;
+  --raise: #1c1d21;
+  --raise2: #26282d;
+  --chip: #232529;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.14);
+  --text: #edeef0;
+  --text2: #a3a6ae;
+  --text3: #878b95;
+  --good: #3fd47a;
+  --warn: #f5b53d;
+  --crit: #ff6b5e;
+  --btn: #edeef0;
+  --btnText: #111214;
+  --btnHover: #ffffff;
+  --glass: rgba(38, 40, 45, 0.8);
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadowLg: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.35), 0 30px 80px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #fbfbfa;
+  --bg2: #f3f3f0;
+  --raise: #ffffff;
+  --raise2: #ecece8;
+  --chip: #ffffff;
+  --line: rgba(0, 0, 0, 0.08);
+  --line2: rgba(0, 0, 0, 0.14);
+  --text: #16171a;
+  --text2: #4f535c;
+  --text3: #676b74;
+  --good: #187a41;
+  --warn: #8f5a0a;
+  --crit: #c43328;
+  --btn: #16171a;
+  --btnText: #ffffff;
+  --btnHover: #2a2c31;
+  --glass: rgba(255, 255, 255, 0.84);
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 30px rgba(0, 0, 0, 0.07);
+  --shadowLg: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.06), 0 30px 80px rgba(0, 0, 0, 0.14);
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+:where(.keel) a {
+  color: inherit;
+}
+.mono {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* One focus ring for every link, button and FAQ question. */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* Hidden visually, still read by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

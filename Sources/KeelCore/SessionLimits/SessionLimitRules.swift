@@ -1,0 +1,237 @@
+// SessionLimitRules.swift
+// Layer: KeelCore / SessionLimits / rules (pure: values in, values out; the clock is a parameter).
+// The decision engine of Session limits. Given the settings, what Keel knows about each account's
+// usage windows and each conversation, and what the user has already resumed, it answers one question:
+// "which targets should be paused right now?"
+//
+// The rules (each one has a test):
+//   - A window pauses its account when it is at or over its threshold (the rounded percent, as shown)
+//     and has not ended yet (`resetsAt` missing or in the future). A window that already reset is
+//     ignored: the stored percentage is stale then.
+//   - When both windows are over, there is ONE pause for the account, worded for the weekly one.
+//   - A conversation pauses when it reaches its budget (US dollars for Claude Code, blended tokens
+//     for Codex). Only that conversation is paused.
+//   - Resume: the user presses Resume on a pause. Every window that held it is then "resumed until its
+//     reset time". A new window (a different reset time) pauses again. When the reset time was not
+//     known, the resume holds until usage falls clearly below the threshold (10 points under it).
+//     A resumed conversation is never budget-paused again.
+//   - Nothing is paused when the feature is off.
+//
+// Not here: reading files, writing guard files, notifications, the buttons. Those are in the services
+// and in the Keel target.
+import Foundation
+
+public enum SessionLimitRules {
+
+    /// How far a window's reset time may move between two reads and still be "the same window". It is
+    /// the same margin the reset detector uses.
+    public static let sameWindowMargin: TimeInterval = ResetDetector.margin
+
+    /// With no known reset time, a resume holds until usage is this many points under the threshold.
+    public static let rearmPoints = 10
+
+    /// The length of each window, used as a hard bound for numbers that carry no reset time.
+    static let fiveHourLength: TimeInterval = 5 * 3600
+    static let weeklyLength: TimeInterval = 7 * 86_400
+
+    /// - limits: one entry per account folder whose usage is known (Claude profiles, the Codex folder).
+    /// - conversations: every live conversation with a known amount (also those under budget).
+    /// - Returns: the active pauses, sorted by target id (Claude profiles, Codex folders, then conversations).
+    public static func evaluate(settings: SessionLimitSettings, limits: [AccountLimitInput],
+                                conversations: [ConversationInput], resumes: ResumeState, now: Date,
+                                timeZone: TimeZone = .current) -> [LimitPause] {
+        guard settings.enabled else { return [] }
+        var pauses: [LimitPause] = []
+        var seen = Set<String>()
+        for input in limits {
+            guard let pause = windowPause(input, settings: settings, resumes: resumes, now: now, timeZone: timeZone),
+                  seen.insert(pause.id).inserted else { continue }
+            pauses.append(pause)
+        }
+        for conversation in conversations {
+            guard let pause = budgetPause(conversation, settings: settings, resumes: resumes),
+                  seen.insert(pause.id).inserted else { continue }
+            pauses.append(pause)
+        }
+        return pauses.sorted { $0.id < $1.id }
+    }
+
+    // MARK: - Windows
+
+    private static func windowPause(_ input: AccountLimitInput, settings: SessionLimitSettings,
+                                    resumes: ResumeState, now: Date, timeZone: TimeZone) -> LimitPause? {
+        let target: PauseTarget = input.provider == .claude ? .claudeProfile(input.folder) : .codexHome(input.folder)
+        var tripped: [TrippedWindow] = []
+        let checks: [(LimitWindowKind, LimitWindow?, Int)] = [
+            (.fiveHour, input.fiveHour, settings.fiveHourPercent),
+            (.weekly, input.weekly, settings.weeklyPercent),
+        ]
+        for (kind, found, threshold) in checks {
+            guard threshold > 0, let window = found, !window.hasReset(now: now) else { continue }
+            // No reset time and numbers older than the window itself: it has reset since (a paused agent
+            // sends nothing, so nothing refreshed the numbers). Ignore it rather than pause for ever.
+            if window.resetsAt == nil, let seen = input.asOf,
+               now.timeIntervalSince(seen) >= (kind == .fiveHour ? fiveHourLength : weeklyLength) { continue }
+            guard window.usedPercent.isFinite, window.usedPercent.rounded() >= Double(threshold) else { continue }
+            let resume = resumes.windows[ResumeState.windowKey(target, kind)]
+            if isResumed(resume, window: window, threshold: threshold, now: now) { continue }
+            tripped.append(TrippedWindow(kind: kind, usedPercent: window.usedPercent, threshold: threshold,
+                                         resetsAt: window.resetsAt))
+        }
+        // The weekly window is the longer one, so it speaks when both are over.
+        guard let headline = tripped.last else { return nil }
+
+        // The pause lifts when the LAST of its windows resets; one without a reset time makes it unknown.
+        var lifts: Date?
+        if !tripped.contains(where: { $0.resetsAt == nil }) {
+            lifts = tripped.compactMap { $0.resetsAt }.max()
+        }
+        let kind: LimitPauseKind = headline.kind == .weekly ? .weekly : .fiveHour
+        let reason = GuardFileRules.sanitizedReason(
+            SessionLimitText.windowReason(provider: input.provider, label: input.label, kind: headline.kind,
+                                          usedPercent: headline.usedPercent, resetsAt: lifts, now: now,
+                                          timeZone: timeZone))
+        let detail = SessionLimitText.windowDetail(kind: headline.kind, usedPercent: headline.usedPercent,
+                                                   resetsAt: lifts, now: now, asOf: input.asOf, timeZone: timeZone)
+        // The reset time is bucketed to 15 minutes in the key: Codex sometimes reports only "resets in N
+        // seconds", so the same window can come back a few seconds apart and must not announce again.
+        // A non-finite or absurd time would trap in Int(...): such a reset counts as "open".
+        let resetKey = lifts.flatMap { date -> String? in
+            let bucket = (date.timeIntervalSince1970 / 900).rounded()
+            return bucket.isFinite && abs(bucket) < 1e12 ? String(Int(bucket) * 900) : nil
+        } ?? "open"
+        return LimitPause(target: target, provider: input.provider, kind: kind, value: headline.usedPercent,
+                          threshold: Double(headline.threshold), resetsAt: lifts, tripped: tripped,
+                          title: SessionLimitText.rowTitle(input.provider, label: input.label),
+                          detail: detail, reason: reason,
+                          notifyKey: "\(target.id)|\(headline.kind.rawValue)|\(resetKey)")
+    }
+
+    /// True when `resume` still covers this window.
+    static func isResumed(_ resume: WindowResume?, window: LimitWindow, threshold: Int, now: Date) -> Bool {
+        guard let resume = resume else { return false }
+        if let until = resume.until {
+            if now >= until { return false }
+            // The window is still the one that was resumed while its reset time is (about) the same.
+            // No reset time any more: the resume stands until `until`.
+            guard let current = window.resetsAt else { return true }
+            return abs(current.timeIntervalSince(until)) <= sameWindowMargin
+        }
+        // The reset time was unknown: resumed until usage falls clearly below the threshold.
+        return window.usedPercent >= Double(threshold - rearmPoints)
+    }
+
+    // MARK: - Budgets
+
+    private static func budgetPause(_ conversation: ConversationInput, settings: SessionLimitSettings,
+                                    resumes: ResumeState) -> LimitPause? {
+        let budget = conversation.provider == .claude ? settings.claudeBudgetUSD : settings.codexBudgetTokens
+        guard budget > 0, conversation.amount.isFinite, conversation.amount >= Double(budget) else { return nil }
+        let target = PauseTarget.conversation(conversation.provider, conversation.sessionId)
+        // No usable file name (an id with no safe characters): it could never be paused, so do not say it is.
+        guard GuardFileRules.fileName(for: target) != nil else { return nil }
+        if resumes.sessions[target.id] != nil { return nil }
+        let reason = GuardFileRules.sanitizedReason(
+            SessionLimitText.budgetReason(provider: conversation.provider, amount: conversation.amount, budget: budget))
+        return LimitPause(target: target, provider: conversation.provider, kind: .budget,
+                          value: conversation.amount, threshold: Double(budget), resetsAt: nil, tripped: [],
+                          title: SessionLimitText.rowTitle(conversation.provider, label: conversation.label),
+                          detail: SessionLimitText.budgetDetail(provider: conversation.provider,
+                                                                amount: conversation.amount, budget: budget),
+                          reason: reason, notifyKey: target.id)
+    }
+
+    // MARK: - Keeping the resume state small
+
+    /// Drops resumes that no longer matter, and notes which resumed conversations are still running.
+    /// Call it with the same inputs as `evaluate`, and keep the result.
+    ///   - A window resume ends with its window (its reset time has passed). One without a reset time
+    ///     ends when usage is clearly below the threshold, or after 8 days at the latest.
+    ///   - A resumed conversation is remembered while it runs, and for 24 hours after Keel last saw it
+    ///     (its "last seen" time is refreshed at most once an hour).
+    public static func pruned(_ resumes: ResumeState, settings: SessionLimitSettings, limits: [AccountLimitInput],
+                              conversations: [ConversationInput], now: Date) -> ResumeState {
+        var next = ResumeState()
+        for (key, resume) in resumes.windows {
+            if let until = resume.until {
+                if now < until { next.windows[key] = resume }
+                continue
+            }
+            if now.timeIntervalSince(resume.at) > 8 * 86_400 { continue }
+            if let window = currentWindow(forKey: key, limits: limits) {
+                let limit = threshold(forKey: key, settings: settings)
+                if window.hasReset(now: now) || (limit > 0 && window.usedPercent < Double(limit - rearmPoints)) { continue }
+            }
+            next.windows[key] = resume
+        }
+        let running = Set(conversations.map { PauseTarget.conversation($0.provider, $0.sessionId).id })
+        for (key, lastSeen) in resumes.sessions {
+            if running.contains(key) {
+                // Refreshed at most hourly, so a running conversation does not change the saved state every tick.
+                next.sessions[key] = now.timeIntervalSince(lastSeen) > 3600 ? now : lastSeen
+            } else if now.timeIntervalSince(lastSeen) <= 24 * 3600 {
+                next.sessions[key] = lastSeen
+            }
+        }
+        return next
+    }
+
+    /// The window a resume key ("claude:/Users/me/.claude|weekly") refers to, if its account is known.
+    private static func currentWindow(forKey key: String, limits: [AccountLimitInput]) -> LimitWindow? {
+        guard let kind = windowKind(inKey: key) else { return nil }
+        for input in limits {
+            let target: PauseTarget = input.provider == .claude ? .claudeProfile(input.folder) : .codexHome(input.folder)
+            if ResumeState.windowKey(target, kind) == key {
+                return kind == .fiveHour ? input.fiveHour : input.weekly
+            }
+        }
+        return nil
+    }
+
+    private static func threshold(forKey key: String, settings: SessionLimitSettings) -> Int {
+        switch windowKind(inKey: key) {
+        case .fiveHour?: return settings.fiveHourPercent
+        case .weekly?: return settings.weeklyPercent
+        case nil: return 0
+        }
+    }
+
+    private static func windowKind(inKey key: String) -> LimitWindowKind? {
+        guard let bar = key.lastIndex(of: "|") else { return nil }
+        return LimitWindowKind(rawValue: String(key[key.index(after: bar)...]))
+    }
+}
+
+// MARK: - Which session is paused?
+
+extension SessionLimitRules {
+
+    /// The targets that would pause this session: its profile folder (Claude Code) or CODEX_HOME
+    /// (Codex), and its conversation when Keel knows which one it is. Empty for other kinds of process.
+    /// - defaultClaudeDir / defaultCodexHome: used when the session has no folder of its own.
+    public static func targets(for session: AgentSession, defaultClaudeDir: String,
+                               defaultCodexHome: String) -> [PauseTarget] {
+        var result: [PauseTarget] = []
+        switch session.kind {
+        case .claudeCode:
+            let dir = (session.configDir ?? "").isEmpty ? defaultClaudeDir : (session.configDir ?? defaultClaudeDir)
+            result.append(.claudeProfile(GuardFileRules.withoutTrailingSlashes(dir)))
+            if let id = session.conversationId, !id.isEmpty { result.append(.conversation(.claude, id)) }
+        case .codex:
+            let home = (session.codexHome ?? "").isEmpty ? defaultCodexHome : (session.codexHome ?? defaultCodexHome)
+            result.append(.codexHome(GuardFileRules.withoutTrailingSlashes(home)))
+            if let id = session.conversationId, !id.isEmpty { result.append(.conversation(.codex, id)) }
+        default:
+            break
+        }
+        return result
+    }
+
+    /// The pause that holds this session, if any (the Now tab says "Paused by Keel" on its row).
+    public static func pause(for session: AgentSession, in pauses: [LimitPause], defaultClaudeDir: String,
+                             defaultCodexHome: String) -> LimitPause? {
+        let wanted = targets(for: session, defaultClaudeDir: defaultClaudeDir, defaultCodexHome: defaultCodexHome)
+        if wanted.isEmpty { return nil }
+        return pauses.first { wanted.contains($0.target) }
+    }
+}

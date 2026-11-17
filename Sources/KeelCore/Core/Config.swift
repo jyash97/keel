@@ -1,0 +1,323 @@
+// Config.swift
+// Layer: KeelCore / Core / models.
+// User settings persisted as JSON by ConfigStore. The decoder is tolerant: every field is
+// optional in the file, so older or hand-edited files never fail to load.
+import Foundation
+
+/// What the menu bar icon draws.
+public enum MenuBarMode: String, Codable, Equatable {
+    /// Two rings: weekly and 5-hour AI usage limits.
+    case limits
+    /// Three stacked blocks that fill as memory is used.
+    case memory
+}
+
+/// Which memory level triggers the notification: `off` (none), `critical` ("When very tight") or
+/// `elevated` ("When it gets tight"). Files written before `off` existed hold only the last two, which
+/// still decode; an unknown value falls back to the default in `Config.init(from:)`.
+public enum WarnLevel: String, Codable, Equatable {
+    case off
+    case elevated
+    case critical
+}
+
+/// Which look the panel uses. Match system is the default (follows macOS light / dark).
+/// This only styles Keel's own windows; the menu bar icon always follows the menu bar.
+public enum AppearanceMode: String, Codable, Equatable, CaseIterable {
+    case dark
+    case light
+    /// Follow the macOS light / dark setting.
+    case system
+}
+
+/// Decodes one entry of `accounts`, or nil when that entry is unusable, so one bad entry in a
+/// hand-edited config.json does not cost the user the others.
+private struct LossyAccount: Decodable {
+    let value: Account?
+
+    init(from decoder: Decoder) throws {
+        value = try? Account(from: decoder)
+    }
+}
+
+public struct Config: Equatable, Codable {
+    /// Allowed idle thresholds in minutes: 30 min, 1 hour (default), 2 hours.
+    public static let idleChoices = [30, 60, 120]
+
+    /// nil means "use the default folders that exist".
+    public var scanRoots: [String]?
+    public var staleDays: Int
+    /// What happens to the folder of an old worktree that is removed (Settings > Advanced): deleted right
+    /// away (default) or moved to the Trash. Older files have no value and get the default.
+    public var worktreeRemoval: WorktreeRemovalMode
+    public var leakThresholdGB: Int
+    public var awakeBatteryFloor: Int
+    /// Profile dir -> custom label.
+    public var profileLabels: [String: String]
+    /// Profile dir -> colour index 0...2.
+    public var profileColors: [String: Int]
+    /// How long a process must be idle (and abandoned) before it counts as a leftover.
+    public var idleMinutes: Int
+    public var menuBarMode: MenuBarMode
+    public var warnAt: WarnLevel
+    /// Match system (default), Dark or Light. Older config files have no value and get Match system.
+    public var appearance: AppearanceMode
+    /// "Tell me about idle processes": one notification when things have sat idle for a while and
+    /// hold memory. On by default; older files have no value and get the default.
+    public var notifyIdle: Bool
+    /// "Tell me when an agent finishes": a notification when a Claude Code or Codex turn ends.
+    /// Off by default.
+    public var notifyFinished: Bool
+    /// "Tell me when usage limits reset early": a notification when Codex or Claude usage falls back
+    /// before its window was due (see Usage/ResetDetector). On by default.
+    public var notifyLimitReset: Bool
+    /// "Also tell me about scheduled resets": the same notification for a window that ended on time.
+    /// Off by default; it only applies while `notifyLimitReset` is on.
+    public var notifyScheduledReset: Bool
+    /// The accounts (a Claude folder plus its Codex folder, a name and a colour). Empty until the
+    /// first launch of v0.4.0 builds them from the Claude profiles it finds (see AccountRules.migrate).
+    public var accounts: [Account]
+    /// Which account new terminals use. nil or an unknown id means the default account.
+    public var activeAccountId: String?
+    /// "Apps opened from the Dock follow the switch": the switch also runs `launchctl setenv`.
+    /// Off by default.
+    public var appsFollowSwitch: Bool
+    /// Which terminal app "Open terminal" uses. Automatic = Terminal unless iTerm2 hosts more sessions.
+    public var terminalChoice: TerminalChoice
+    /// "Keep running with the lid closed (asks for your password)". Off by default. It can only be
+    /// true once `lidModeWarned` is true: a hand-edited file cannot switch it on without the card.
+    public var lidModeEnabled: Bool
+    /// True once the user accepted the warning card for lid-closed mode.
+    public var lidModeWarned: Bool
+    /// The longest a lid-closed run lasts: 1 through 8 hours, 4 by default.
+    public var lidModeHours: Int
+    /// True from the moment Keel asks for the password to start a lid-closed run until a read of
+    /// `pmset -g` has shown normal sleep back (or the run was refused). If Keel finds sleep still off
+    /// while this is true, a run did not end normally and the warning is firm. Saved to disk so a
+    /// crash or a restart does not forget it.
+    public var lidRunOpen: Bool
+    /// Ids of the accounts whose name the user has confirmed ("Name your current setup": Save name or
+    /// Keep). An account whose label is still the one Keel chose and whose id is not here gets the card.
+    /// Ids only: no email, no folder. Older files have no value and get an empty list.
+    public var confirmedAccountNames: [String]
+    /// True once the one-time upgrade to 0.5.3 has marked as named the non-default accounts whose folder
+    /// has a saved profile name (see AccountRules.seededConfirmedNames). Older files get false.
+    public var confirmedNamesSeeded: Bool
+    /// Session limits (v0.7.0): pause an agent near a usage limit or a per-conversation budget. Off by
+    /// default; older files have no value and get the defaults (see SessionLimits/SessionLimitSettings).
+    public var sessionLimits: SessionLimitSettings
+    /// "Check for updates" (v0.8.0): once a day Keel asks one small file whether a newer version exists.
+    /// On by default; off means no request at all. Older files have no value and get the default.
+    public var checkForUpdates: Bool
+    /// True once the first-launch introduction was finished or skipped (v0.9.0). Older files have no
+    /// value and get false, so people upgrading from Tend see it once too. "Show the introduction
+    /// again" in Settings sets it back to false.
+    public var onboardingDone: Bool
+    /// "Open at login" as the user last chose it (v0.9.1). Kept apart from what macOS says, so Keel can
+    /// put the login item right at launch when the system lost it. Older files get false.
+    public var openAtLogin: Bool
+    /// The app path (`Bundle.main.bundleURL.path`) at the last good login item registration. When it differs
+    /// from the running path, the app was moved or replaced and Keel registers again. nil: none recorded.
+    public var loginItemPath: String?
+    /// The build of the app at that registration (`LoginItemRules.buildStamp`: version, executable date and
+    /// size). A rebuilt or replaced app at the same path gets a new ad-hoc signature, and macOS may keep
+    /// saying "enabled" for a record that no longer opens it; a different stamp makes Keel register once
+    /// more. nil: none recorded (older files).
+    public var loginItemStamp: String?
+    /// Anonymous usage stats (see Analytics/): nil = never asked, false = declined, true = opted in. Nothing is
+    /// ever queued or sent unless it is true, and nothing is even kept for sending once it is false. Older
+    /// files have no value and get nil.
+    public var analyticsConsent: Bool?
+    /// "Pause agents when memory is tight": hold working agents while the memory pressure is at the chosen
+    /// level (see SessionLimits/MemoryPauseRules). Off by default; older files have no value and get off.
+    public var pauseOnMemory: MemoryPauseSetting
+    /// "Also freeze running commands" (under the memory pause choice): while a memory hold is active and the
+    /// pressure is Very tight, the commands the working agents started are frozen (SIGSTOP) and continued when
+    /// memory recovers (see Memory/FreezeRules). Off by default; older files have no value and get false.
+    public var freezeCommandsOnMemory: Bool
+    /// "Answer permission prompts in Keel" (Settings > Notifications): while on, a permission request of Claude Code or
+    /// Codex waits a short while for an Allow or Deny from Keel (the panel or a notification) before the agent asks in
+    /// its terminal as usual (see Ask/). Off by default; older files have no value and get false.
+    public var answerPromptsInKeel: Bool
+
+    public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .deleteNow,
+                leakThresholdGB: Int = 2,
+                awakeBatteryFloor: Int = 25, profileLabels: [String: String] = [:],
+                profileColors: [String: Int] = [:], idleMinutes: Int = 60,
+                menuBarMode: MenuBarMode = .limits, warnAt: WarnLevel = .elevated,
+                appearance: AppearanceMode = .system, notifyIdle: Bool = true,
+                notifyFinished: Bool = false, accounts: [Account] = [], activeAccountId: String? = nil,
+                appsFollowSwitch: Bool = false, terminalChoice: TerminalChoice = .automatic,
+                lidModeEnabled: Bool = false, lidModeWarned: Bool = false, lidModeHours: Int = 4,
+                lidRunOpen: Bool = false, notifyLimitReset: Bool = true,
+                notifyScheduledReset: Bool = false, confirmedAccountNames: [String] = [],
+                confirmedNamesSeeded: Bool = false, sessionLimits: SessionLimitSettings = SessionLimitSettings(),
+                checkForUpdates: Bool = true, onboardingDone: Bool = false,
+                openAtLogin: Bool = false, loginItemPath: String? = nil, loginItemStamp: String? = nil,
+                analyticsConsent: Bool? = nil, pauseOnMemory: MemoryPauseSetting = .off,
+                freezeCommandsOnMemory: Bool = false, answerPromptsInKeel: Bool = false) {
+        self.answerPromptsInKeel = answerPromptsInKeel
+        self.freezeCommandsOnMemory = freezeCommandsOnMemory
+        self.pauseOnMemory = pauseOnMemory
+        self.analyticsConsent = analyticsConsent
+        self.openAtLogin = openAtLogin
+        self.loginItemPath = loginItemPath
+        self.loginItemStamp = loginItemStamp
+        self.onboardingDone = onboardingDone
+        self.checkForUpdates = checkForUpdates
+        self.sessionLimits = sessionLimits
+        self.confirmedAccountNames = confirmedAccountNames
+        self.confirmedNamesSeeded = confirmedNamesSeeded
+        self.notifyLimitReset = notifyLimitReset
+        self.notifyScheduledReset = notifyScheduledReset
+        self.lidRunOpen = lidRunOpen
+        self.lidModeWarned = lidModeWarned
+        self.lidModeEnabled = lidModeEnabled && lidModeWarned
+        self.lidModeHours = LidModeRules.clampHours(lidModeHours)
+        self.accounts = accounts
+        self.activeAccountId = activeAccountId
+        self.appsFollowSwitch = appsFollowSwitch
+        self.terminalChoice = terminalChoice
+        self.notifyIdle = notifyIdle
+        self.notifyFinished = notifyFinished
+        self.idleMinutes = Config.nearestIdleChoice(idleMinutes)
+        self.menuBarMode = menuBarMode
+        self.warnAt = warnAt
+        self.appearance = appearance
+        self.scanRoots = scanRoots
+        self.staleDays = staleDays
+        self.worktreeRemoval = worktreeRemoval
+        self.leakThresholdGB = leakThresholdGB
+        self.awakeBatteryFloor = awakeBatteryFloor
+        self.profileLabels = profileLabels
+        self.profileColors = profileColors
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case scanRoots, staleDays, worktreeRemoval, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
+        case idleMinutes, menuBarMode, warnAt, appearance, notifyIdle, notifyFinished
+        case accounts, activeAccountId, appsFollowSwitch, terminalChoice
+        case lidModeEnabled, lidModeWarned, lidModeHours, lidRunOpen
+        case notifyLimitReset, notifyScheduledReset, confirmedAccountNames, confirmedNamesSeeded
+        case sessionLimits, checkForUpdates, onboardingDone, openAtLogin, loginItemPath, loginItemStamp
+        case analyticsConsent
+        case pauseOnMemory
+        case freezeCommandsOnMemory
+        case answerPromptsInKeel
+    }
+
+    /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Config()
+        // A value of the wrong type falls back to its default on its own; it never makes the
+        // whole file unreadable (which would reset every other setting and the accounts).
+        scanRoots = try? c.decodeIfPresent([String].self, forKey: .scanRoots)
+        let days = (try? c.decodeIfPresent(Int.self, forKey: .staleDays)) ?? d.staleDays
+        let leak = (try? c.decodeIfPresent(Int.self, forKey: .leakThresholdGB)) ?? d.leakThresholdGB
+        let floor = (try? c.decodeIfPresent(Int.self, forKey: .awakeBatteryFloor)) ?? d.awakeBatteryFloor
+        staleDays = min(max(days, 1), 60)
+        // Missing (old files) or unknown means "delete right away".
+        worktreeRemoval = (try? c.decodeIfPresent(WorktreeRemovalMode.self, forKey: .worktreeRemoval)) ?? d.worktreeRemoval
+        leakThresholdGB = min(max(leak, 1), 8)
+        awakeBatteryFloor = min(max(floor, 10), 80)
+        profileLabels = (try? c.decodeIfPresent([String: String].self, forKey: .profileLabels)) ?? [:]
+        profileColors = (try? c.decodeIfPresent([String: Int].self, forKey: .profileColors)) ?? [:]
+        let idle = (try? c.decodeIfPresent(Int.self, forKey: .idleMinutes)) ?? d.idleMinutes
+        idleMinutes = Config.nearestIdleChoice(idle)
+        // Unknown strings fall back to the defaults instead of failing the whole file.
+        menuBarMode = (try? c.decodeIfPresent(MenuBarMode.self, forKey: .menuBarMode)) ?? d.menuBarMode
+        warnAt = (try? c.decodeIfPresent(WarnLevel.self, forKey: .warnAt)) ?? d.warnAt
+        // Missing (old files) or unknown values mean Match system.
+        appearance = (try? c.decodeIfPresent(AppearanceMode.self, forKey: .appearance)) ?? d.appearance
+        // The two notification switches: missing or wrong-typed values mean the defaults.
+        notifyIdle = (try? c.decodeIfPresent(Bool.self, forKey: .notifyIdle)) ?? d.notifyIdle
+        notifyFinished = (try? c.decodeIfPresent(Bool.self, forKey: .notifyFinished)) ?? d.notifyFinished
+        // Accounts: a broken entry is dropped on its own, a repeated id keeps the first one, and a
+        // value of the wrong type means "no accounts" (the migration then builds them again).
+        let rawAccounts = (try? c.decodeIfPresent([LossyAccount].self, forKey: .accounts)) ?? []
+        var seenIds = Set<String>()
+        var list: [Account] = []
+        for item in rawAccounts {
+            guard let account = item.value, seenIds.insert(account.id).inserted else { continue }
+            list.append(account)
+        }
+        accounts = list
+        let activeId: String? = try? c.decodeIfPresent(String.self, forKey: .activeAccountId)
+        activeAccountId = activeId
+        appsFollowSwitch = (try? c.decodeIfPresent(Bool.self, forKey: .appsFollowSwitch)) ?? d.appsFollowSwitch
+        terminalChoice = (try? c.decodeIfPresent(TerminalChoice.self, forKey: .terminalChoice)) ?? d.terminalChoice
+        // Lid-closed mode: off unless the warning card was accepted; hours clamped to 1 through 8.
+        let warned = (try? c.decodeIfPresent(Bool.self, forKey: .lidModeWarned)) ?? d.lidModeWarned
+        let lidOn = (try? c.decodeIfPresent(Bool.self, forKey: .lidModeEnabled)) ?? d.lidModeEnabled
+        let lidHours = (try? c.decodeIfPresent(Int.self, forKey: .lidModeHours)) ?? d.lidModeHours
+        lidModeWarned = warned
+        lidModeEnabled = lidOn && warned
+        lidModeHours = LidModeRules.clampHours(lidHours)
+        lidRunOpen = (try? c.decodeIfPresent(Bool.self, forKey: .lidRunOpen)) ?? d.lidRunOpen
+        // Limit-reset notifications: missing or wrong-typed values mean the defaults (early on, scheduled off).
+        notifyLimitReset = (try? c.decodeIfPresent(Bool.self, forKey: .notifyLimitReset)) ?? d.notifyLimitReset
+        notifyScheduledReset = (try? c.decodeIfPresent(Bool.self, forKey: .notifyScheduledReset)) ?? d.notifyScheduledReset
+        // Confirmed account names: a missing or wrong-typed value means none; empty and repeated ids are dropped.
+        let rawConfirmed = (try? c.decodeIfPresent([String].self, forKey: .confirmedAccountNames)) ?? []
+        var confirmedSeen = Set<String>()
+        var confirmedList: [String] = []
+        for id in rawConfirmed {
+            if id.isEmpty || confirmedSeen.contains(id) { continue }
+            confirmedSeen.insert(id)
+            confirmedList.append(id)
+        }
+        confirmedAccountNames = confirmedList
+        // The one-time upgrade seed: a missing or wrong-typed value means it has not run yet.
+        confirmedNamesSeeded = (try? c.decodeIfPresent(Bool.self, forKey: .confirmedNamesSeeded)) ?? false
+        // Session limits: a missing or unreadable block means the defaults (off).
+        sessionLimits = (try? c.decodeIfPresent(SessionLimitSettings.self, forKey: .sessionLimits)) ?? d.sessionLimits
+        // Update check: missing or wrong-typed means on (the default).
+        checkForUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkForUpdates)) ?? d.checkForUpdates
+        // First-launch introduction: missing or wrong-typed means it has not been shown yet.
+        onboardingDone = (try? c.decodeIfPresent(Bool.self, forKey: .onboardingDone)) ?? d.onboardingDone
+        // Open at login: missing or wrong-typed means off and no recorded path.
+        openAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .openAtLogin)) ?? d.openAtLogin
+        let loginPath: String? = try? c.decodeIfPresent(String.self, forKey: .loginItemPath)
+        loginItemPath = loginPath
+        let loginStamp: String? = try? c.decodeIfPresent(String.self, forKey: .loginItemStamp)
+        loginItemStamp = loginStamp
+        // Usage stats: missing or wrong-typed means "never asked" (nil), which sends nothing.
+        let consent: Bool? = try? c.decodeIfPresent(Bool.self, forKey: .analyticsConsent)
+        analyticsConsent = consent
+        // Pause agents when memory is tight: missing, wrong-typed or unknown means off.
+        pauseOnMemory = (try? c.decodeIfPresent(MemoryPauseSetting.self, forKey: .pauseOnMemory)) ?? d.pauseOnMemory
+        // Also freeze running commands: missing or wrong-typed means off.
+        freezeCommandsOnMemory = (try? c.decodeIfPresent(Bool.self, forKey: .freezeCommandsOnMemory)) ?? d.freezeCommandsOnMemory
+        // Answer permission prompts in Keel: missing or wrong-typed means off.
+        answerPromptsInKeel = (try? c.decodeIfPresent(Bool.self, forKey: .answerPromptsInKeel)) ?? d.answerPromptsInKeel
+    }
+
+    /// Snaps any number to the closest allowed idle threshold (30, 60 or 120 minutes).
+    public static func nearestIdleChoice(_ minutes: Int) -> Int {
+        idleChoices.min(by: { abs($0 - minutes) < abs($1 - minutes) }) ?? 60
+    }
+
+    public var idleThresholdSeconds: TimeInterval { TimeInterval(idleMinutes * 60) }
+
+    /// Folders that are scanned by default if they exist. Never Documents/Desktop/Downloads,
+    /// because reading those triggers macOS privacy prompts.
+    public static let defaultRootNames = ["code", "Code", "dev", "Developer", "projects", "Projects",
+                                          "src", "work", "repos", "github", "git"]
+
+    public static func defaultScanRoots(home: String, fileManager: FileManager = .default) -> [String] {
+        var result: [String] = []
+        for name in defaultRootNames {
+            let path = home + "/" + name
+            var isDir: ObjCBool = false
+            // On case-insensitive disks "code" and "Code" are the same folder; skip duplicates.
+            if fileManager.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue,
+               !result.contains(where: { $0.lowercased() == path.lowercased() }) {
+                result.append(path)
+            }
+        }
+        return result
+    }
+
+    public var leakThresholdBytes: UInt64 { UInt64(leakThresholdGB) * 1_073_741_824 }
+}

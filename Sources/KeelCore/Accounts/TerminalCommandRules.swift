@@ -1,0 +1,82 @@
+// TerminalCommandRules.swift
+// Layer: KeelCore / Accounts (pure rules).
+// "Open terminal as <account>": Keel opens a new window in Terminal or iTerm2 and TYPES one line into
+// the new shell. That line exports CLAUDE_CONFIG_DIR and CODEX_HOME for the chosen account (no shell
+// file is touched), then clears the screen, or runs one command (`codex login`).
+//
+// Why typed and not a wrapper like `exec env ... $SHELL -l`: a new login shell reads ~/.zshrc again,
+// and with the shell hook connected that would put the ACTIVE account back. A line typed after the
+// shell has started wins over the hook, so "open a terminal as Personal" stays Personal while Work is
+// active.
+//
+// Which words a shell understands differs, so the line is built per shell: sh / zsh / bash use
+// `export` and `unset`, fish uses `set -gx` and `set -e`.
+//
+// Limit: the line is typed once, into the FIRST shell of that window. Anything that starts a new
+// shell inside it (tmux, a nested `zsh`, `exec zsh`) reads your shell file again and, with the shell
+// hook connected, goes back to the ACTIVE account. The window itself is a window, not a tab.
+//
+// The AppleScript that types the line lives in the App layer (TerminalLauncher); this file only
+// decides the text and which app to use.
+import Foundation
+
+public enum TerminalCommandRules {
+
+    /// The line to type into a new shell for `account`.
+    /// - extra: a command to run after the variables are set (for example "codex login"); nil clears the screen.
+    public static func setupCommand(account: Account, home: String, shell: ShellKind, extra: String?) -> String {
+        let env = AccountRules.environment(for: account, home: home)
+        var parts: [String] = []
+        switch shell {
+        case .fish:
+            if let dir = env.claudeConfigDir {
+                parts.append("set -gx CLAUDE_CONFIG_DIR " + ShellHookRules.fishQuote(dir))
+            } else {
+                parts.append("set -e CLAUDE_CONFIG_DIR")
+            }
+            if let codex = env.codexHome {
+                parts.append("set -gx CODEX_HOME " + ShellHookRules.fishQuote(codex))
+            } else {
+                parts.append("set -e CODEX_HOME")
+            }
+            parts.append("set -gx KEEL_ACCOUNT " + ShellHookRules.fishQuote(env.label))
+            parts.append("set -gx \(MigrationRules.legacyAccountVariable) " + ShellHookRules.fishQuote(env.label))
+        case .zsh, .bash, .other:
+            if let dir = env.claudeConfigDir {
+                parts.append("export CLAUDE_CONFIG_DIR=" + ShellHookRules.quote(dir))
+            } else {
+                parts.append("unset CLAUDE_CONFIG_DIR")
+            }
+            if let codex = env.codexHome {
+                parts.append("export CODEX_HOME=" + ShellHookRules.quote(codex))
+            } else {
+                parts.append("unset CODEX_HOME")
+            }
+            parts.append("export KEEL_ACCOUNT=" + ShellHookRules.quote(env.label))
+            parts.append("export \(MigrationRules.legacyAccountVariable)=" + ShellHookRules.quote(env.label))
+        }
+        if let command = extra, !command.isEmpty {
+            parts.append(command)
+        } else {
+            parts.append("clear")
+        }
+        return parts.joined(separator: "; ")
+    }
+
+    /// Which terminal app opens. An explicit choice wins (iTerm2 falls back to Terminal when it is
+    /// not installed). Automatic uses iTerm2 only when more of the running sessions are hosted by
+    /// iTerm2 than by Terminal; a tie, or no sessions, means Terminal.
+    public static func resolveApp(choice: TerminalChoice, hosts: [String], iterm2Installed: Bool) -> TerminalApp {
+        switch choice {
+        case .terminal:
+            return .terminal
+        case .iterm2:
+            return iterm2Installed ? .iterm2 : .terminal
+        case .automatic:
+            guard iterm2Installed else { return .terminal }
+            let iterm = hosts.filter { $0 == "iTerm2" }.count
+            let terminal = hosts.filter { $0 == "Terminal" }.count
+            return iterm > terminal ? .iterm2 : .terminal
+        }
+    }
+}

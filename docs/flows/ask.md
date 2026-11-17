@@ -1,0 +1,73 @@
+# Flow: answering permission prompts in Keel
+
+"Answer permission prompts in Keel" (Settings > Notifications, off by default) lets you Allow or Deny what Claude Code
+or Codex asks to run, from the Now tab or from a notification. This file follows one request from the agent to the
+answer. Rules: [KeelCore/Ask](../../Sources/KeelCore/Ask/README.md). App side: [Keel/Ask](../../Sources/Keel/Ask/README.md).
+
+## Turning it on
+
+```
+Settings switch -> AppModel.requestAnswerPrompts(on: true)
+   no Connected Claude Code profile and no Codex folder -> toast "Turn on Show limits and status ... first"
+   else confirm card (every file, backups, the Codex /hooks step) -> turnOnAsk
+turnOnAsk (main)   config.answerPromptsInKeel = true; feature_toggled(answer_prompts)
+                   askQueue: active = true, first heartbeat, watcher on Keel/ask
+                   reconcileAsk -> actionQueue: install keel-ask.sh, then per Connected profile
+                   ClaudeIntegration.addAsk (settings.json) and per Codex folder CodexHooksFile.addAsk (hooks.json)
+```
+
+The entry is the same for both agents (only the tool word and Codex's `statusMessage` differ):
+
+```json
+{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command",
+  "command":"\"<Application Support>/Keel/bin/keel-ask.sh\" claude PermissionRequest","timeout":150}]}]}}
+```
+
+Codex adds `"statusMessage":"Keel"` and runs it only after you trust it with `/hooks`. The timeout is the script's wait
+(120 s) plus 30. No `matcher`, so it runs for every permission prompt. The edit keeps every other hook, saves
+`.keel-backup` once and writes nothing when the entry is already current. Turning it off removes only entries that run
+`keel-ask.sh`, deletes the `ask` folder and the heartbeat.
+
+## One request
+
+```
+agent wants permission -> PermissionRequest hook -> keel-ask.sh <claude|codex> PermissionRequest
+  1. reads stdin once. Does nothing (prints nothing, exit 0) when KEEL_ASK_OFF=1, when Keel has no fresh heartbeat
+     (Keel/ask/.alive: unix seconds + Keel's pid, younger than 45 s, and the pid exists), or for AskUserQuestion.
+  2. writes Keel/ask/<id>.json (temp file, then rename): time, tool, the script's parent pids, cap, the hook's JSON.
+  3. polls every 0.5 s for <id>.answer, for 120 s at most, and while the heartbeat stays fresh.
+Keel (askQueue)     DispatchSource on the folder (and the heartbeat on every tick) -> AskFolder.readRequests
+                    -> main: applyAsk
+applyAsk (main)     AskRules.live (younger than cap + 5 s, a pid still exists) -> AskRules.pending (session by pid,
+                    then conversation id, then the only session in that folder) -> askRequests (Now tab)
+                    new ones: notification "<agent> in <folder> wants to run" + ask_shown;
+                    gone ones: banner removed + ask_answered(timeout or terminal)
+                    the session's plain "needs you" banner is not sent while a request is waiting
+```
+
+## The answer
+
+```
+Allow / Deny / Answer in terminal (Now tab)  or  Allow / Deny on the notification (AppDelegate -> answerAsk)
+answerAsk (main)    row and banner go at once; ask_answered(answer, where, seconds range)
+                    Allow is refused unless Keel is showing that request, and from a banner unless the whole
+                    command is in the banner (at most 120 characters, one line)
+askQueue            write <id>.answer (0600, temp + rename, only inside Keel/ask), then delete <id>.json
+keel-ask.sh         allow -> prints {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}
+                    deny  -> same with {"behavior":"deny","message":"Denied in Keel."}
+                    terminal, anything else, or no answer by the cap -> prints nothing; exit 0
+                    a trap deletes its own files on every exit
+```
+
+"Answer in terminal" writes `terminal` and then uses the same Jump as a session row. An empty output with exit 0 is how
+the agent shows its own permission dialog.
+
+## What can go wrong
+
+| What | What happens |
+| --- | --- |
+| Keel is not running, or quits | No fresh heartbeat: the script prints nothing at once (or within 45 s if Keel stops while it waits). The agent asks in its terminal. |
+| Nobody answers | After the cap (2 minutes) the script prints nothing: the terminal asks. Keel drops the request after cap + 5 s. |
+| The answer file cannot be written | A toast says so; the script times out into the terminal. |
+| The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
+| A command is long or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, where the whole command (up to 300 characters) is shown. |

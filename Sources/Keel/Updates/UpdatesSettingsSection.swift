@@ -1,0 +1,53 @@
+// UpdatesSettingsSection.swift
+// Layer: UI / Updates. Two small pieces of Settings, both pure rendering of UpdatesViewModel:
+//   UpdateBanner      "Keel X is out" with Download (opens the browser). It sits at the very top of Settings
+//                     and draws nothing at all when no newer version was found.
+//   UpdateCheckSection  the "Check for updates" switch, inside Settings > Advanced.
+// Nothing animates; the button is a KeelButtonStyle button.
+import SwiftUI
+
+struct UpdateBanner: View {
+    @ObservedObject var vm: UpdatesViewModel
+
+    var body: some View {
+        if let headline = vm.updateHeadline {
+            RowGroup {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(headline)
+                            .font(Typo.name)
+                            .foregroundStyle(Tk.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let notes = vm.updateNotes {
+                            Text(notes)
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text3)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Button("Download") { vm.downloadUpdate() }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Sp.rowH)
+            }
+        }
+    }
+}
+
+struct UpdateCheckSection: View {
+    @ObservedObject var vm: UpdatesViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Updates")
+            RowGroup {
+                SettingRow(title: "Check for updates", caption: vm.checkForUpdatesCaption) {
+                    Switch(isOn: vm.checkForUpdatesOn, label: "Check for updates", onChange: { vm.setCheckForUpdates($0) })
+                }
+            }
+        }
+    }
+}

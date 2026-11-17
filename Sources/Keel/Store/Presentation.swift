@@ -1,0 +1,390 @@
+// Presentation.swift
+// Layer: Features (view models). Small shared types that views render.
+// These are plain values: no UI framework imports, so they are easy to read and test. (ConfirmRequest.listDetails
+// only calls the static ConfirmCard.folded helper; nothing here draws.)
+import Foundation
+import KeelCore
+
+/// The four main tabs of the panel.
+enum PanelTab: String, CaseIterable, Identifiable {
+    case now
+    case memory
+    case workspace
+    case library
+
+    var id: String { rawValue }
+
+    /// The tab as usage stats name it.
+    var analyticsTab: AnalyticsTab {
+        switch self {
+        case .now: return .now
+        case .memory: return .memory
+        case .workspace: return .workspace
+        case .library: return .library
+        }
+    }
+
+    /// The word on the tab bar. Only this changes with the wording: the case names, raw values and the
+    /// analytics ids stay "now", "memory", "workspace" and "library".
+    var title: String {
+        switch self {
+        case .now: return "Now"
+        case .memory: return "Memory"
+        case .workspace: return "Cleanup"
+        case .library: return "Skills"
+        }
+    }
+
+    /// One plain line under the top of the tab, always visible. nil for a tab that draws its own summary.
+    var subtitle: String? {
+        switch self {
+        case .now: return "What your agents are doing and how much of your limits is left."
+        case .memory: return "What is using your Mac's memory, and what agents left running."
+        case .workspace: return "Old copies of your projects that agents made (git worktrees), and the space they use."
+        case .library: return nil
+        }
+    }
+}
+
+/// How strongly a number should be highlighted. Views map this to colours.
+enum Tone: Equatable {
+    case neutral
+    case good
+    case warn
+    case crit
+
+    /// Neutral under 70 %, warning from 70 %, critical from 90 %.
+    static func forPercent(_ percent: Double) -> Tone {
+        if percent >= 90 { return .crit }
+        if percent >= 70 { return .warn }
+        return .neutral
+    }
+}
+
+/// One segment of a segmented choice ("30 min | 1 hour | 2 hours"), rendered by SegmentedChoice.
+struct ChoiceModel: Identifiable {
+    var id: String
+    var title: String
+    var isSelected: Bool
+    /// Tooltip for the segment (the tab bar shows its keyboard shortcut here). nil: none.
+    var help: String? = nil
+}
+
+/// A question the user must answer before anything destructive happens.
+struct ConfirmRequest {
+    var title: String
+    var message: String
+    /// Bullet list of exactly what will happen / to what.
+    var details: [String]
+    var confirmLabel: String
+    var onConfirm: () -> Void
+    /// Draws the confirm button in the "crit" colour (removing protected work, stopping processes).
+    var isDestructive: Bool = false
+    /// Usage stats (opt-in): the event sent when this card is shown, and the one sent when it is cancelled.
+    /// Both nil for a card that is not part of a funnel. `AppModel.requestConfirm` / `cancelConfirm` send them.
+    var shownEvent: AnalyticsEvent? = nil
+    var cancelEvent: AnalyticsEvent? = nil
+}
+
+extension ConfirmRequest {
+    /// A list of this many lines or fewer is shown open under the card's one sentence, so the user sees
+    /// exactly what will happen before confirming.
+    static let openListLimit = 5
+
+    /// The `details` of a confirm card that lists things (processes, worktrees): open when there are
+    /// `openListLimit` or fewer, behind a closed "Details" fold when there are more (the count and the
+    /// amount are already in the question). `extra` lines (the technical ones: what Keel really runs)
+    /// always come last, inside the same list or fold.
+    static func listDetails(_ lines: [String], extra: [String] = []) -> [String] {
+        let all = lines + extra
+        return lines.count <= openListLimit ? all : ConfirmCard.folded(all)
+    }
+}
+
+/// The card that stays visible after a stop: "2 didn't stop. Force quit?"
+struct SurvivorCard: Equatable {
+    var title: String
+    /// "name · PID 123" lines, so the user sees exactly what Force quit will signal.
+    var lines: [String]
+    var buttonLabel: String
+    var targets: [StopTarget]
+    /// The word on the button that closes the card ("Dismiss"; "Leave it" for an app that did not quit).
+    var dismissLabel: String = "Dismiss"
+    /// Set when the card is about an app that did not quit after being asked: its button then asks to
+    /// confirm and force quits the app's main process, instead of signalling `targets`.
+    var quitApp: AppQuitRequest? = nil
+    /// Usage stats: the kind of stop that left these survivors, so a force quit is counted the same way.
+    var analyticsScope: AnalyticsStopScope = .process
+}
+
+/// Which running app a Quit is about. The App layer finds it by the pid of its main process, which the
+/// Memory tab picks using the bundle identifier (never by "the first process that came with that bundle path").
+struct AppQuitTarget: Equatable {
+    /// The app's .app folder ("/Applications/1Password.app").
+    var bundlePath: String
+    /// Its CFBundleIdentifier, nil when it could not be read.
+    var bundleId: String?
+    /// The pid of its main process, nil when the scan did not see one.
+    var mainPid: Int32?
+}
+
+/// What happened when Keel asked an app to quit, or force quit it.
+enum AppSignalResult: Equatable {
+    /// The request went out.
+    case sent
+    /// No running app matched.
+    case notFound
+    /// The app was found, but macOS did not deliver the request.
+    case refused
+}
+
+/// A Quit that was asked for and what is needed to check it and, if it did not work, to force it.
+struct AppQuitRequest: Equatable {
+    /// "1Password".
+    var name: String
+    var target: AppQuitTarget
+    /// The main process as a stop target: its pid, start time and name are re-checked before Force quit.
+    var main: StopTarget?
+    /// What the whole app holds now ("freed 117 MB" when it quits).
+    var bytes: UInt64
+    /// Every listed process of the app (members and hidden targets), to say what quitting really freed.
+    var members: [StopTarget] = []
+    /// Terminal / iTerm2: the force quit confirm repeats the warning and the sessions.
+    var isTerminal: Bool = false
+    var sessionLines: [String] = []
+}
+
+/// Whether the menu bar icon should show a dot.
+enum Attention: Equatable {
+    case none
+    case warning
+    case critical
+}
+
+/// Everything the menu bar item needs to draw itself.
+/// One tool / account in the menu bar: its badge and the tighter of its two limits.
+struct MenuBarUsage: Equatable {
+    var badge: AgentBadge
+    var percent: Int
+    /// neutral below 70 %, warn from 70 %, crit from 90 % (the number is also always shown).
+    var tone: Tone
+}
+
+struct MenuBarState: Equatable {
+    /// The first tools / accounts with known limits, in UsageProvider order (at most 2, so the
+    /// item stays narrow; see `moreCount`).
+    var usages: [MenuBarUsage] = []
+    /// How many more providers exist than are drawn ("+1"). The tooltip lists all of them.
+    var moreCount: Int = 0
+    /// "Claude Code · Work: 5 h 86%, week 40%" lines for the tooltip.
+    var tooltip: String = ""
+    var attention: Attention = .none
+    /// "AI limits" (rings) or "Memory" (three blocks).
+    var mode: MenuBarMode = .limits
+    /// Fraction of RAM in use, for the memory icon.
+    var memoryFraction: Double = 0
+    var pressure: Pressure = .normal
+}
+
+/// Everything one background sampling pass produced, handed to the main thread in one piece.
+struct TickResult {
+    var now: Date
+    var memory: MemorySnapshot
+    var report: ProcessReport
+    var sessions: [AgentSession]
+    var leaks: [LeakAlert]
+    var claudeLimits: [ProfileLimits]
+    var codexLimits: ProfileLimits?
+    var profiles: [ClaudeProfile]
+    var power: PowerState
+    /// Keel's own memory footprint.
+    var selfMemory: UInt64
+    /// Keel's own disk use; nil on ticks where it was not re-measured (once a minute).
+    var selfStorage: SelfStorage?
+    /// The "Idle for a while" list for this tick.
+    var idle: [IdleItem]
+    /// The session behind each Codex conversation (lowercased thread id -> session key).
+    var threadOwners: [String: String] = [:]
+    /// What Codex's latest rate-limit line said, with its plan, limit id and window lengths (the
+    /// detail that silent reset detection compares). `codexLimits` is `codexReading?.limits`.
+    var codexReading: CodexUsageReading? = nil
+    /// The login tag of each Claude profile folder (a hash of the account email), for the profiles whose
+    /// numbers could make a reset event this tick. Keyed by `ProfileLimits.profileDir`.
+    var claudeLoginTags: [String: String] = [:]
+    /// Session limits: the pauses that hold after this tick (empty when the feature is off).
+    var limitPauses: [LimitPause] = []
+    /// "Pause agents when memory is tight": whether agents are held after this tick, and what just changed
+    /// (see SessionLimits/AppModel+MemoryPause.swift).
+    var memoryPause = MemoryPauseTick()
+    /// "Also freeze running commands": how many are frozen after this tick and what just changed (see
+    /// SessionLimits/AppModel+Freeze.swift).
+    var freeze = FreezeTick()
+}
+
+/// Things only the operating system layer can do. The App layer implements this; view models
+/// call it without knowing about AppKit. All methods are called on the main thread.
+protocol PlatformActions: AnyObject {
+    /// Shows a folder picker and returns the chosen path (nil if cancelled).
+    func chooseFolder(completion: @escaping (String?) -> Void)
+    func revealInFinder(path: String)
+    /// Shows a Save dialog (Library > Export…) and returns the chosen file (nil if cancelled).
+    func chooseSaveLocation(suggestedName: String, completion: @escaping (URL?) -> Void)
+    /// Shows an Open dialog for one file with one of these extensions ("json") and returns it
+    /// (nil if cancelled).
+    func chooseFile(allowedExtensions: [String], completion: @escaping (URL?) -> Void)
+    /// Brings the app that hosts the process (Terminal, iTerm, Cursor ...) to the front.
+    func activateTerminal(forPid pid: Int32) -> Bool
+    /// Opens a new window in Terminal or iTerm2 (`launch.app`), types `launch.command` into its shell
+    /// (it sets CLAUDE_CONFIG_DIR and CODEX_HOME for one account) and names the tab `launch.title`.
+    func openTerminal(_ launch: TerminalLaunch)
+    /// True when iTerm2 is installed (decides whether "Automatic" and "iTerm2" may use it).
+    func isITerm2Installed() -> Bool
+    /// The code editors from `EditorApp.known` that are running now (VS Code, Cursor, Windsurf ...).
+    func runningEditors() -> [EditorApp]
+    /// Quits an editor the polite way (like Cmd-Q: it may ask about unsaved files) and opens it again
+    /// once it has quit. `completion(true)` when it reopened; false when it did not quit within a
+    /// minute or could not be found. Called back on the main thread.
+    func restartEditor(_ editor: EditorApp, completion: @escaping (Bool) -> Void)
+    /// Puts plain text on the clipboard (Settings → Accounts, "Copy line").
+    func copyToClipboard(_ text: String)
+    /// Opens an https address in the default browser (Download for a new version, and the Support Keel
+    /// links). The model only passes addresses it checked to be https.
+    func openURL(_ url: URL)
+    /// The title of every tab of Terminal ("Terminal") or iTerm2 ("iTerm2"), as a map from the tab's
+    /// terminal device ("/dev/ttys003") to its raw title. nil when it was not asked or not answered:
+    /// the app is not running, or Keel has not yet been allowed to control it by a Jump (this call
+    /// never brings up the macOS Automation prompt). EXCEPTION to the main-thread rule above: it is
+    /// called from the work queue, and `completion` runs on a background queue. Titles are for the
+    /// panel only: never save them or put them in a notification.
+    func terminalTabTitles(host: String, completion: @escaping ([String: TerminalTab]?) -> Void)
+    func requestNotificationPermission()
+    /// True when notifications are switched off for Keel in System Settings. The completion runs
+    /// on the main thread.
+    func notificationsDenied(completion: @escaping (Bool) -> Void)
+    func notify(id: String, title: String, body: String, cooldown: TimeInterval)
+    /// Like `notify`, with a "Review leftovers" action button. Choosing it opens the panel.
+    func notifyLeftovers(id: String, title: String, body: String, cooldown: TimeInterval)
+    /// Like `notify`, with a "Review" action button that opens the panel on the Memory tab at the
+    /// "Idle for a while" section. Nothing is stopped from the notification itself.
+    func notifyIdle(id: String, title: String, body: String, cooldown: TimeInterval)
+    /// Like `notify`, with a "Review" action button that opens the panel on the Now tab, where the
+    /// "your Mac slept" card is.
+    func notifySleep(id: String, title: String, body: String, cooldown: TimeInterval)
+    /// Like `notify`, with a "Resume" action button (limit-pause ids "limitpause:<target>"). Choosing it lifts that
+    /// pause without opening the panel; the app layer calls back `AppModel.resumeLimitPause(id:)`.
+    func notifyLimitPause(id: String, title: String, body: String, cooldown: TimeInterval)
+    /// A permission request an agent made ("Answer permission prompts in Keel", ids "ask:<request id>"). With `canAllow`
+    /// the banner has Allow and Deny buttons; without it (the text is too long to read in a banner) only Deny, and
+    /// a click on the body opens the panel. The buttons call back `AppModel.answerAsk(id:answer:place:)` without
+    /// opening the panel.
+    func notifyAsk(id: String, title: String, body: String, canAllow: Bool)
+    /// Takes a delivered or waiting notification away (a permission request that was answered elsewhere).
+    func removeNotification(id: String)
+    /// Asks VoiceOver to read `text` (toasts). Does nothing while VoiceOver is off.
+    func announce(_ text: String)
+    /// True when at least one screen that is not the Mac's built-in display is online.
+    func hasExternalDisplay() -> Bool
+    /// Starts telling the app when the Mac is about to sleep and when it has woken. Both closures run
+    /// on the main thread. Calling it again replaces the earlier watch.
+    func startSleepWatch(onWillSleep: @escaping () -> Void, onDidWake: @escaping () -> Void)
+    /// Removes the sleep and wake observers. Safe to call more than once.
+    func stopSleepWatch()
+    /// Opens a folder in Terminal.app (no Automation permission needed). False if Terminal is missing.
+    func openFolderInTerminal(path: String) -> Bool
+    /// The bundle identifier in the Info.plist of the app at this path, nil when it cannot be read.
+    func bundleIdentifier(atPath path: String) -> String?
+    /// The pid macOS lists for the app (same bundle id, same .app folder, or the only instance), nil when none.
+    func runningAppPid(bundleId: String?, bundlePath: String) -> Int32?
+    /// Asks the running app to quit the normal way, like Cmd-Q (it may ask to save, or hide instead).
+    /// `.notFound` when no running app has the pid of `target.mainPid`; `.refused` when macOS did not deliver the request.
+    func askToQuit(_ target: AppQuitTarget) -> AppSignalResult
+    /// True while the main process Keel asked is still running (not any other instance of the app).
+    func isRunning(_ target: AppQuitTarget) -> Bool
+    /// Ends the app at once (forceTerminate), only the exact main process Keel checked.
+    func forceQuit(_ target: AppQuitTarget) -> AppSignalResult
+    /// The old Tend app (bundle id app.tend.mac, before v0.9.0): the copies that are running (never Keel
+    /// itself) and the .app folders macOS knows for that id that still exist.
+    func legacyAppInstances() -> (running: [MigrationRules.LegacyAppInstance], installed: [String])
+    /// Tells the app when a copy of the old Tend app starts (true) or quits (false). Runs on the main
+    /// thread. Calling it again replaces the earlier watch.
+    func startLegacyAppWatch(_ handler: @escaping (_ running: Bool) -> Void)
+    /// Removes that watch. Safe to call more than once.
+    func stopLegacyAppWatch()
+    /// What Open at login is doing now, read from the system (and the fallback launch agent file).
+    var loginItemStatus: LoginItemStatus { get }
+    /// Turns Open at login on or off and reads the real state back. The login item calls only talk to
+    /// ServiceManagement and a small file, so (EXCEPTION to the main-thread rule above) the app calls
+    /// this and `healLoginItem` from the action queue; the answer is used on the main thread.
+    func setLoginItem(enabled: Bool) -> LoginItemResult
+    /// At launch: when the user wanted Open at login and the system record is lost or points at another
+    /// copy or an older build of the app (`storedStamp`), registers again. Returns nil when nothing needed
+    /// doing. Same queue rule as above.
+    func healLoginItem(wantsOpenAtLogin: Bool, storedPath: String?, storedStamp: String?) -> LoginItemResult?
+    /// The running build (CFBundleVersion, executable date and size), stored with the path after a good
+    /// registration. One file stat; may be called from the action queue too.
+    var loginItemBuildStamp: String? { get }
+    /// Opens System Settings > General > Login Items (where a login item waiting for approval is allowed).
+    func openLoginItemsSettings()
+    /// Opens a folder in a Finder window (the Applications folder).
+    func openFolder(path: String)
+    func quit()
+    /// Closes the panel because another app is coming forward (Jump, Finder, Terminal).
+    func closePanel()
+    /// Runs one shell command as root after the macOS admin password prompt (`prompt` is the line under
+    /// it). Only lid-closed mode uses this, with the constant commands built by `LidModeCommand`. The
+    /// command runs in a child `osascript` process with a clean environment, so nothing blocks the main
+    /// thread; `completion` is called once, on the main thread. There is no time limit: the user is typing
+    /// a password. Only one admin command runs at a time (a second answers `.busy`).
+    func runAdminShell(_ command: String, prompt: String, completion: @escaping (Result<Void, AdminError>) -> Void)
+    /// Closes the password prompt that `runAdminShell` opened (the child process is ended), if any. The
+    /// completion of that call then answers `.cancelled`. Safe to call when nothing is open.
+    func cancelAdminShell()
+}
+
+/// Why an admin command did not run to the end.
+enum AdminError: Error, Equatable {
+    /// The user closed the password prompt (AppleScript error -128), or Keel closed it.
+    case cancelled
+    /// The command did not start because another admin prompt is open, or because the script found a
+    /// lid-closed watchdog already running (it exits with status 5 and changes nothing).
+    case busy
+    /// Anything else: the AppleScript error number and a short fixed message (never the command itself).
+    case failed(code: Int, message: String)
+}
+
+/// Whether Keel opens at login. `needsApproval` means macOS wants the user to allow it in
+/// System Settings > General > Login Items. `launchAgent` means macOS did not accept the login item and
+/// the fallback file in ~/Library/LaunchAgents does the job.
+enum LoginItemStatus: Equatable {
+    case enabled
+    case off
+    case needsApproval
+    case launchAgent
+
+    /// True when Keel will open at the next login (the switch shows on).
+    var isOn: Bool { self == .enabled || self == .launchAgent }
+}
+
+/// The state after a login item change or repair, and the sentence to show when something went wrong.
+struct LoginItemResult: Equatable {
+    var status: LoginItemStatus
+    var error: String?
+}
+
+/// A flag that background work can check to see whether it should stop early.
+final class CancelToken {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+}

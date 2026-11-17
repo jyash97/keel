@@ -1,0 +1,35 @@
+# Ask (Keel side): answer permission prompts in Keel
+
+The app glue for the rules in [`Sources/KeelCore/Ask/`](../../KeelCore/Ask/README.md) (read that and
+[the flow](../../../docs/flows/ask.md) first). The "Waiting for you" block is in `Sources/Keel/Now/` and the switch in
+`Sources/Keel/Settings/`; both only render values.
+
+Written for a senior React/TypeScript developer who is new to Swift.
+
+## Files
+
+| File | What it holds |
+| --- | --- |
+| `AskRuntime.swift` | The folder service, its serial queue (`app.keel.ask`), the `DispatchSource` that watches the folder (and is re-made when the folder is replaced), and the main-thread state: the requests on screen (`known`), the ids Keel answered (`answered`), the folders the hook was added to (`installed`, saved as `askInstalled.v1`). |
+| `AppModel+Ask.swift` | `startAsk` / `askTick` / `shutdownAsk`, `applyAsk`, `answerAsk`, `answerAskInTerminal`, the switch (`requestAnswerPrompts`, its card, `turnOnAsk`, `turnOffAsk`) and keeping the hook entries in step with the accounts (`reconcileAsk`, like the guard's). |
+
+Stored properties (`askRequests`, `askBusy`, `askRuntime`) are in `Store/AppModel.swift`; `apply` calls `askTick`, `start()` calls
+`startAsk()`, `shutdown()` calls `shutdownAsk()`.
+
+## Threading
+
+`askRequests`, `askBusy` and the runtime's main-thread fields: main. The folder is read and written on `askRuntime.queue`;
+settings files on `actionQueue`. `answerAsk` is the only writer of an answer and only a button or a notification action
+calls it. It hides the row and the banner at once, then writes `<id>.answer` and deletes the request file; a failed write shows a
+toast and the agent asks in its terminal. Allow is refused for a request Keel is not showing, and from a notification when
+the command did not fit in it.
+
+## Notifications
+
+Categories `KEEL_ASK` (Allow, Deny) and `KEEL_ASK_REVIEW` (Deny only) are in `App/Notifier.swift`; the actions come back through
+`PlatformServices.onAnswerAsk` and `AppDelegate` to `answerAsk(place: .notification)`. Allow has `authenticationRequired`. No action
+brings Keel to the foreground. A click on the banner opens the Now tab (`ask:<id>`).
+
+## Tests
+
+The rules are tested in KeelCore (see its README). By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#answer-permission-prompts-in-keel).

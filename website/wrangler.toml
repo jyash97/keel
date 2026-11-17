@@ -1,0 +1,5 @@
+# Cloudflare Pages project for the Keel website (static files from `next build` in out/).
+# Deploy by hand with `npm run deploy` (after `npx wrangler login`), or let the GitHub workflow do it.
+name = "keel"
+pages_build_output_dir = "out"
+compatibility_date = "2025-01-01"

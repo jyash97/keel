@@ -1,0 +1,125 @@
+// Indicators.swift
+// Layer: UI / DesignSystem. Small read-only shapes that show a value: status dots, thin bars,
+// the two usage rings and the little label pills. Everything is drawn with SwiftUI shapes (no
+// image files), has a fixed size and never animates.
+//
+// Colour rule (from the spec): rings and bars are neutral until 70 % (amber) and 90 % (red), and a
+// colour never appears alone; screens always put a word or number next to it. The view models decide
+// the `Tone`; these views only map a tone to a colour.
+import AppKit
+import SwiftUI
+
+/// A filled dot (8 pt by default): session state, profile colour, memory pressure.
+struct StatusDot: View {
+    let color: Color
+    var size: CGFloat = 8
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+    }
+}
+
+/// A hollow dot: an idle session. Hollow (not just grey) so it differs from the filled ones by shape.
+struct HollowDot: View {
+    var size: CGFloat = 8
+
+    var body: some View {
+        Circle()
+            .strokeBorder(Tk.text3, lineWidth: 1.5)
+            .frame(width: size, height: size)
+    }
+}
+
+/// A thin fixed-width bar (4 pt high). Colour is neutral unless the tone says otherwise.
+struct MiniBar: View {
+    let fraction: Double
+    var tone: Tone = .neutral
+    var width: CGFloat = 56
+    /// Overrides the tone colour (a quieter neutral in the Memory group rows, for example).
+    var color: Color? = nil
+
+    var body: some View {
+        let clamped = CGFloat(min(max(fraction, 0), 1))
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(Tk.track)
+                .frame(width: width, height: 4)
+            Capsule()
+                .fill(color ?? Tk.fill(tone))
+                .frame(width: max(clamped * width, clamped > 0 ? 3 : 0), height: 4)
+        }
+        .frame(width: width, height: 4)
+    }
+}
+
+/// Two concentric rings: outer = weekly usage, inner = 5-hour usage. Proportions follow the spec's
+/// 48-unit drawing: line 4, outer circle 40 across, inner circle 26 across, so the gap is even.
+struct UsageRings: View {
+    let outer: Double
+    let inner: Double
+    var outerTone: Tone = .neutral
+    var innerTone: Tone = .neutral
+    var size: CGFloat = 44
+
+    var body: some View {
+        let line = size * 4 / 48
+        ZStack {
+            RingArc(fraction: outer, tone: outerTone, line: line)
+                .frame(width: size * 40 / 48, height: size * 40 / 48)
+            RingArc(fraction: inner, tone: innerTone, line: line)
+                .frame(width: size * 26 / 48, height: size * 26 / 48)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct RingArc: View {
+    let fraction: Double
+    let tone: Tone
+    let line: CGFloat
+
+    var body: some View {
+        let clamped = CGFloat(min(max(fraction, 0), 1))
+        ZStack {
+            Circle()
+                .stroke(Tk.track, lineWidth: line)
+            Circle()
+                .trim(from: 0, to: clamped)
+                .stroke(Tk.fill(tone), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))   // start at 12 o'clock (a fixed rotation, not an animation)
+        }
+    }
+}
+
+/// A small label capsule such as "Connected" or "Leftover". The word carries the meaning; the tint
+/// only backs it up.
+struct Pill: View {
+    let text: String
+    var tone: Tone = .neutral
+
+    var body: some View {
+        Text(text)
+            .font(Typo.caption)
+            .foregroundStyle(tone == .neutral ? Tk.text2 : Tk.textColor(tone))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Tk.soft(tone)))
+    }
+}
+
+/// The monogram that marks whose usage a number is: a filled square for Claude Code, an outlined
+/// square for Codex, with a letter (see Usage/UsageProviders). Matches the menu bar drawing.
+struct AgentBadgeView: View {
+    let badge: AgentBadge
+
+    var body: some View {
+        // Drawn by the same code as the menu bar (glyph outline, centred on its ink), then tinted.
+        Image(nsImage: MenuBarIcon.badgeImage(badge, side: 16))
+            .renderingMode(.template)
+            .foregroundStyle(Tk.text)
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+    }
+}

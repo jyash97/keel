@@ -1,0 +1,132 @@
+# Keel
+
+[![CI](https://github.com/jyash97/keel/actions/workflows/ci.yml/badge.svg)](https://github.com/jyash97/keel/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black.svg)
+
+A quiet macOS menu bar app that keeps your Mac healthy while Claude Code and Codex work.
+
+Keel watches memory and the processes agents leave behind, shows your Claude Code and Codex usage limits,
+finds stale git worktrees, keeps the Mac awake during long agent runs, and can pause an agent before it hits a
+limit. It is native Swift (SwiftUI + AppKit) with no third-party dependencies, no web views, no account and no
+telemetry. It aims to idle under 30 MB of memory at close to 0% CPU.
+
+Keel is free and open source under the [MIT license](LICENSE).
+
+## Features
+
+- **Now** - usage limits for each Claude Code profile and for Codex, every agent session (needs you, working,
+  idle) with a **Jump** button to its terminal tab, and cleanup suggestions.
+- **Memory** - memory pressure, agents with their MCP servers, leak alerts, Docker containers, and
+  **leftovers**: dev servers, test workers and language servers that are idle *and* abandoned by the agent or
+  terminal that started them. Nothing is ever stopped without a confirm card.
+- **Cleanup** - finds git worktrees in your code folders and marks old ones. Removing an old worktree that
+  passed Keel's safety re-checks (nothing open in it, no unsaved changes, no unpushed commits) deletes its
+  folder for good, right away (you can choose the Trash in Settings > Advanced); `node_modules` and
+  worktrees with unsaved work always go to the Trash. Never `--force`, never `git branch -D`.
+- **Skills** - every skill, MCP server, plugin, command and instruction file across Claude Code, Codex, Gemini
+  CLI and Cursor, with a security check, an exportable lockfile, and a **Use everywhere** switch that shares a
+  skill with every agent and account as links.
+- **Accounts** - switch between Claude Code / Codex profiles; new terminals follow the switch.
+- **Agent Awake** - keeps the Mac from idle-sleeping while agents work, with battery, heat and time limits.
+  Optional lid-closed mode (asks for your password, restores sleep through a watchdog).
+- **Pause agents near a limit** (session limits) - opt-in hooks that pause an agent before its next step near a
+  5-hour or weekly limit, or a per-conversation budget.
+- **Answer permission prompts in Keel** - opt-in: allow or deny what an agent asks to run from the Now tab or a
+  notification. Keel never allows anything itself; unanswered prompts are asked in the terminal as usual.
+- **Pause agents when memory is tight** - opt-in: while memory is Very tight (or Getting tight), working agents wait
+  before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops agents
+  starting new work; it does not free memory they already use. An opt-in extra freezes the commands they started while memory is Very tight.
+
+## Install
+
+1. Download `Keel-<version>.dmg` from the [latest release](https://github.com/jyash97/keel/releases/latest).
+2. Open it and drag **Keel** to **Applications**, then open Keel from there.
+3. If macOS says it cannot verify the app, open **System Settings > Privacy & Security** and press
+   **Open Anyway** (macOS 15+), or right-click Keel and choose **Open** (macOS 13-14). This is needed once.
+
+Requires macOS 13 (Ventura) or later, on Apple silicon or Intel. The [user guide](docs/USER_GUIDE.md) covers first
+run, permissions, uninstalling and troubleshooting.
+
+## Privacy
+
+Keel runs entirely on your Mac. It makes two kinds of network request. One is an optional once-a-day check of
+a small `version.json` file (turn it off in **Settings > Advanced > Check for updates**); it sends no identifier, not even the app
+version. The other exists only if you turn it on: **Share anonymous usage stats** (off by default, in
+**Settings > Advanced > Usage stats** or on the last introduction step) sends a short list of anonymous events about which
+features are used, with a random id you can delete by switching it off, and never a name, path, prompt or code.
+A build made without a PostHog key has neither the switch nor the code path. The exact events are listed in
+**Settings > Advanced > Usage stats > What's sent** and in [docs/PRIVACY.md](docs/PRIVACY.md). It never reads your transcripts, tokens or the Keychain, and never changes a file of yours without a confirm
+card that lists exactly what will change, with a backup first. The full list of what Keel reads and writes is in
+[docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Build from source
+
+Requirements: macOS 13+, and Xcode 15+ (or the Command Line Tools with Swift 5.9+; `swift test` needs full
+Xcode because XCTest ships with it).
+
+```sh
+git clone https://github.com/jyash97/keel.git
+cd keel
+./scripts/run-dev.sh        # build build/Keel.app and open it
+```
+
+Other commands:
+
+```sh
+swift build                 # debug build of the bare executable (no notifications or login item)
+swift test                  # unit tests (KeelCore and the app's builders)
+./scripts/build-app.sh      # release build, wrapped as build/Keel.app (ad-hoc signed)
+./scripts/make-dmg.sh       # build/Keel.app -> dist/Keel-<version>.dmg (+ .sha256)
+```
+
+Optional build settings live in `.env` (copy `.env.example`): the update-check address and the two Support
+links. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_IDENTITY` (a Developer ID) and
+`NOTARY_PROFILE` set, the app and disk image are signed with the hardened runtime and notarized.
+
+## Releasing
+
+Minor releases roughly every two weeks, patches whenever a fix is ready, optional betas before risky ones.
+Shipping is one click: **Actions > Prepare release > Run workflow** picks the next version, moves the
+`[Unreleased]` notes in [CHANGELOG.md](CHANGELOG.md) under it, tags it, builds and notarizes (when set up) a
+universal `Keel-<version>.dmg`, publishes the GitHub release, and updates [`version.json`](version.json) so
+installed copies say a new version is out. The whole cycle, betas, hotfixes and rollback are in
+[docs/RELEASING.md](docs/RELEASING.md).
+
+## Project layout
+
+```
+Sources/KeelCore/   the engine: all logic, no UI frameworks, unit tested
+Sources/Keel/       the app: AppKit glue, view models and SwiftUI views
+Tests/KeelCoreTests XCTest tests for KeelCore (rules, files, real git worktrees)
+Tests/KeelTests     XCTest tests for the app's pure builders and helpers
+scripts/            build-app, make-dmg, run-dev, bump-version
+docs/               architecture, flows, decisions, manual tests, user guide, privacy
+website/            the website (Next.js, static, Cloudflare Pages)
+```
+
+Both targets are organised one folder per feature (Sessions, Memory, Workspace, Library, Awake, ...), and every
+feature folder has a `README.md` explaining what it does, why, and its files in reading order. Start with
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (the "Start here" path, the folder tables and a glossary that
+matches screen words to code words); [docs/flows](docs/flows/README.md) shows how each feature works step by step,
+[docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md) lists the checks that need a real Mac, and design decisions are
+recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Website
+
+The site (landing page, privacy, terms) lives in [`website/`](website/README.md): Next.js exported as static
+files and deployed to Cloudflare Pages by [`.github/workflows/website.yml`](.github/workflows/website.yml).
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security
+issues privately as described in [SECURITY.md](SECURITY.md).
+
+## Support
+
+Keel is free. If it saves you time, you can support it on
+[GitHub Sponsors](https://github.com/sponsors/jyash97) or [Buy Me a Coffee](https://buymeacoffee.com/jyash97).
+
+## License
+
+[MIT](LICENSE)

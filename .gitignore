@@ -1,0 +1,18 @@
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+
+# Build output
+build/
+dist/
+*.dmg
+
+# Local config (copy .env.example)
+.env
+
+# macOS
+.DS_Store

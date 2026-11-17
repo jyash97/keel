@@ -1,0 +1,494 @@
+# Changelog
+
+All notable changes to Keel. Versions follow [Semantic Versioning](https://semver.org).
+Keel was called Tend before v0.9.0.
+
+## [Unreleased]
+
+- **Answer permission prompts in Keel.** Opt-in (Settings > Notifications): when Claude Code or Codex asks permission to run a
+  command or edit a file, Keel shows it under "Waiting for you" on the Now tab and in a notification, and you choose Allow, Deny
+  or Answer in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the
+  agent asks in its terminal as usual. A long command can only be allowed in the panel, where all of it is shown. Requests stay
+  in a private folder until answered, then they are deleted; nothing is sent anywhere.
+
+- **A lid check after every lid-closed period.** When you open the lid after a run that mattered, Keel says whether your Mac
+  really stayed awake: a "Lid check" card on the Now tab (Passed, Didn't hold with the reason and a link to the setting, or
+  Couldn't tell), the last result under "Keep running with the lid closed" in Settings, and a notification only when the Mac slept.
+  It reads the lid state, sleep and wake and lid-closed mode's own state locally; nothing leaves your Mac.
+
+- **Fewer places to look, fewer words to learn.** One tap turns on **Show limits and status** wherever a hint mentions it,
+  every "...in Settings" pointer is a button that opens the right section, Cleanup holds its own folders, age and removal choice
+  (**Add a folder...**, **Folders and age**), and the Memory alert is a plain **Off / When very tight / When it gets tight** choice.
+- **One vocabulary.** Memory is "getting tight" or "very tight"; worktrees are "old"; processes are "quiet"; a Claude folder is an
+  "account"; MCP servers are "connected tools"; the Codex background service is the "Codex helper". Agent Awake shows the lid-closed
+  state with a button for it, a memory-tight row can offer to pause agents, and Keel's own memory and disk use moved to the Settings footer.
+- **Skills wording.** "Global" reads "Used everywhere", "Held back" reads "Not shared", and the "Other add-ons" parent is gone.
+
+- **Keel works with the keyboard and VoiceOver.** Esc steps back one layer at a time (card, dropdown, Settings, panel),
+  Command-, opens Settings and Command-1 to 4 pick a tab (the tab tooltips show them), Return confirms and Esc cancels a
+  confirm card, switches, choices and cards are named and announced by VoiceOver, the menu bar icon says its limits and memory
+  state, toasts are read aloud (a failure stays 12 seconds and a click dismisses it), the limit-pause notification has a Resume
+  button, the introduction takes 5 seconds a step with Back and Next, waits while the pointer is over it, and several greys and reds
+  are darker for contrast. On the Now tab what is paused comes first and the questions Keel asks come below the sessions, one at a time.
+- **The memory notification shows again.** "Memory is getting tight" and "Memory is very tight" now come from the
+  same memory pressure the header and the menu bar show, so you get them when memory is already Elevated at launch
+  and when a warning came first; a very-tight alert is no longer hidden by an earlier getting-tight one.
+- **Pause agents when memory is tight.** A new choice under Settings > Limits (Off, Very tight, Getting tight): while
+  memory is that tight, working Claude Code and Codex agents wait before their next step and carry on by themselves
+  when memory frees up. **Resume now** lets them go at once. It stops agents starting new work; it does not free
+  memory they already use. Only memory pauses resume by themselves; a pause near a limit still waits for Resume.
+  When a pause begins, "Agents paused" replaces the memory alert, so you get one notification, not two.
+  An opt-in **Also freeze running commands** goes further at Very tight: the builds, tests and servers your agents started
+  freeze (90 seconds at most at a time) and carry on where they stopped when memory recovers, Resume now or quit; the agent itself is never frozen.
+- **Cleanup deletes old worktrees right away and the list updates at once.** Removing old worktrees now deletes
+  them for good after the same safety re-checks (Settings > Advanced > Removed worktrees can switch back to the
+  Trash), the rows leave the list and ticks clear the moment you confirm with a quiet "Removing N worktrees…"
+  line (also while a scan is running: the removal then starts when it ends), and no full rescan follows. `node_modules` and kept-safe worktrees still go to the Trash.
+- **Keel is simpler to use.** A short tour that shows everything, plain words on every screen, Settings in five
+  sections, and a Skills tab that explains itself. Open source, with less memory and opt-in usage stats.
+- **Now, Memory and Cleanup read in plain words.** The Workspace tab is now **Cleanup** and Library is **Skills**.
+  Each tab has a one-line subtitle, Memory says "Left running by agents" and "Quiet for a while", reasons read
+  like "Its agent has closed" or "Merged and untouched for 14 days", the amount comes first on every row and
+  button, empty sections are left out, stop and trash confirm cards are one sentence with a Details list, the
+  header says "Memory is fine / getting tight / very tight", and the Agent Awake footer is one short line.
+- **The introduction has the website's water.** The calm blue water and the little coral boat from Keel's
+  website rock gently along the bottom of every step (still with Reduce motion).
+- **A shorter, fuller introduction.** The first-launch tour is now six steps of 3 seconds (about 18 s): Meet
+  Keel, your limits (with your real 5-hour usage and pause line), "needs you" and Jump, clean-up, Agent Awake /
+  accounts / skills in one line each, and You're set (the usage stats switch is still there, off by default).
+  Same motion as before; Skip and Reduce motion work as they did. The last step keeps a way to connect
+  Claude Code: **Show my Claude limits** with **Turn on** (it asks first, like Settings), or "Limits are on
+  for <account>" once it is on.
+- **Settings, accounts and limits are simpler.** Settings is five short sections (Accounts, Notifications,
+  Limits, Mac, Appearance) and one closed **Advanced** fold that keeps every other setting (scan folders,
+  thresholds, the shell line, Dock follow, Codex folders, update checks, usage stats, recent resets, the
+  introduction). Plain words on the main screen; file names and commands only under **Details** or in
+  Advanced. The "Keel X is out" line stays at the top.
+- **Accounts:** one row per account that opens in place (rename, colours, **Show limits and status**, Open
+  terminal, Sign in to Codex, Remove). Add account is a name and one checkbox, "Copy my commands and
+  settings from ...", then a **Next: sign in** card. One switch, **New terminals use the selected account**.
+  Confirm cards are one sentence with the files under **Details**. The theme button left the panel header;
+  Theme is in Settings > Appearance.
+- **Limits:** "Pause agents near a limit" is **Off / At 90% / Custom** (At 90% sets 5-hour and weekly to 90 and
+  both budgets off; saved values are unchanged, so nothing to migrate). A single status line replaces the
+  per-profile list. The Now tab says "Usage limits", "41% of 5-hour · 58% of week", "resets 2:00 pm" and shows
+  **Paused near a limit** with "Claude · Work: 5-hour at 91%, back at 2:00 pm".
+- **The Skills tab explains itself.** The Library tab is now **Skills**, with one line saying what a skill is and a
+  short **How skills work** box (open the first time, collapsible after). Each skill has one switch, **Use
+  everywhere**, and a plain **Works in** line ("Claude Code (Work), Codex"); a skill with a problem says **Needs a
+  fix** with **Fix**, and **Needs attention** at the top lists problems and security findings in one sentence
+  each. **Use all mine everywhere…** opens the same pick-and-confirm card, and **Keep every account up to date**
+  replaces "Keep them in sync". Toasts read "Now available everywhere: 3 skills." and "No longer shared:
+  test-writer."; MCP servers, plugins, commands, hooks and instruction files moved into a closed **Other add-ons**.
+  Every action and confirm card is still there (technical ones under **Details**).
+- **Skills tab: what each old control became.** The header "Skills & tools" and its counts line became "Skills"
+  with a one-line subtitle (the "Use everywhere is on for 12 of 23 skills." line replaces the counts). "Make
+  global" / "Share" is the **Use everywhere** switch turned on; "Remove from global" / "Stop sharing" is the
+  switch turned off. "Keep them in sync" is **Keep every account up to date**, and "Share all my skills…" is **Use
+  all mine everywhere…**. "Held back" is **Check first**. A broken link, two versions or a skill not in every Claude
+  account show **Needs a fix** with **Fix**; "Needs a look" is **Needs attention** with **Show me**. The list by
+  tool is **Skill files by tool**, and the lists of MCP servers, plugins, commands, hooks and instruction files
+  are inside the closed **Other add-ons**.
+- **Less memory.** Screens are built only when you open them, an unchanged refresh no longer redraws the panel,
+  the Library's data is dropped when the panel closes (the saved scan reloads from disk), freed memory is handed
+  back to macOS on close, the update check no longer keeps a network session alive, finished git processes are
+  no longer held for their whole timeout, and `~/.claude.json` is no longer read whole on every panel open.
+- **Optional anonymous usage stats** (off by default, and absent from a build without a PostHog key). A switch
+  on the last introduction step (above Start), a one-time **Help improve Keel?** card on the Now tab, and
+  **Settings > Advanced > Usage stats** with **What's sent**, a list of every event generated from the app's own list.
+  On: a random id (deleted when you turn it off) and a short list of events to PostHog (`POST /batch/`), with
+  counts as ranges and never a name, path, prompt, code or error text. Until you decide, events wait in memory
+  only and are dropped if you say no or quit; if you turn stats on, events from the current run so far are
+  included. See `docs/PRIVACY.md`. Builds set `KEEL_POSTHOG_KEY` and `KEEL_POSTHOG_HOST` (https; default
+  `https://us.i.posthog.com`) in `.env`, `scripts/build-app.sh` and `release.yml`.
+- Safety: a worktree that contains another worktree or repo is never removed; a stale worktree is
+  re-checked for unpushed commits right before it is removed; folder names ending in a space are kept exactly; a
+  workspace cache from an older build assumes the cautious git answers until the rescan; `git stash` before a
+  protected removal gets 5 minutes instead of 20 seconds.
+- Robustness: a broken number in a Claude or Codex status ("nan", "inf", a far-off reset time) is ignored
+  instead of crashing; edits of `settings.json` and `hooks.json` never run two at once; the Library skips
+  named pipes, caps nesting in Codex `config.toml`, gives up on slow `git log` owners after 20 seconds, and
+  Export… writes through a symlinked lockfile instead of replacing the link.
+
+### For contributors
+
+- **A release cycle.** Minor releases about every two weeks, patches as fixes land, optional betas. One
+  click in GitHub Actions (Prepare release) versions, tags, builds and publishes; betas are pre-releases that
+  never show as an update. See `docs/RELEASING.md`.
+- **The website is in the repository** (`website/`): Next.js, exported as static files and deployed to Cloudflare
+  Pages by `.github/workflows/website.yml`. Releases also upload `Keel.dmg`, so
+  `releases/latest/download/Keel.dmg` always downloads the newest version.
+- Open-source release: MIT license, `scripts/make-dmg.sh` for a downloadable disk image, a single `VERSION` file, GitHub Actions for CI and releases, and `version.json` served from the repository for update notices.
+- The Swift modules are now `Keel` and `KeelCore` (were `Tend` and `TendCore`).
+
+## [0.10.0]
+
+**Keel is free.** No price, no trial, no license keys, no account. Every feature works, always. If Keel saves
+you time, you can support it, and that is entirely up to you.
+
+- **Nothing waits for anything.** Stop and Force quit, Move to Trash, global skills sync, Library export, Agent
+  Awake, lid-closed mode and Session limits all work from the first launch. The trial, the license key, the
+  license card on the Now tab, the trial line in the panel footer and the two trial notifications are gone.
+- **Support Keel.** Settings has a small **Support Keel** section: "Keel is free. If it saves you time, you can
+  support it." with two buttons, **GitHub Sponsors** and **Buy Me a Coffee**, which open your browser. Their
+  addresses come from `KEEL_SPONSOR_URL` and `KEEL_COFFEE_URL` in `.env` (see `.env.example`; replace them with
+  your own handles). A button is hidden when its address is empty or not https, and the section is hidden when
+  both are.
+- **No more payment calls.** Keel no longer talks to Dodo Payments, and the Mac's license file is gone. The only
+  network call left is the once-a-day version-file GET, which you can switch off in Settings > Updates.
+- **Cleanup of the old state.** The first launch removes what the trial and the license key left behind: the
+  `licenseTrialStart.v1` and `licenseNoticesSent.v1` preferences and `license.json` in
+  `~/Library/Application Support/Keel`. Config files from older versions load unchanged.
+- **`keel://` links** (and the old `tend://` ones) just open the panel. `keel://activate?key=...` was only for
+  licenses.
+- The intro's last step now says "Keel is free. Every feature is on, with no account." The decision and its
+  reasons are in [docs/DECISIONS.md](docs/DECISIONS.md), "Free (v0.10.0)". The seat-counter Worker is gone,
+  and the payments document is gone.
+
+## [0.9.1]
+
+**Open at login now survives a restart.** Reports said Keel did not start after a restart even with Open at login on.
+The code showed three ways that could happen, each is fixed below, and there is a fallback for when macOS refuses:
+
+- **A translocated copy.** A downloaded app that is opened straight from Downloads runs from a temporary, read-only
+  copy (macOS calls it App Translocation, the path contains `/AppTranslocation/`). A login item made from that copy
+  points at a path that is gone after a restart. Keel now notices, refuses to make the login item from it, and Settings
+  says so under Open at login: "Keel is running from a temporary location, so it can't open at login. Move Keel to
+  your Applications folder, then open it from there." with **Show in Finder** and **Open Applications** buttons. Keel
+  never moves itself. A copy that is in a normal folder but not in Applications gets a softer note.
+- **A switch that said more than macOS did.** After turning it on, Keel reads the status back from macOS and the
+  switch shows that. If macOS waits for your approval, Settings says "Allow Keel in System Settings > Login Items"
+  with an **Open Login Items** button. Keel never goes around a "no" in System Settings.
+- **A record that went stale.** Keel now remembers that you want Open at login (`openAtLogin` and `loginItemPath` in
+  `config.json`). At every launch, if you wanted it and macOS has lost it, Keel registers again; if it is on but was
+  made for another copy of the app (you moved it, or installed a new build, whose ad-hoc signature is different),
+  Keel registers it again for the copy that is running. A copy that had it on in v0.9.0 is repaired once. Nothing is
+  done for a translocated copy, and nothing at all when you switched it off in System Settings.
+- **A fallback, only when macOS refuses.** If macOS does not take the login item, Keel writes
+  `~/Library/LaunchAgents/app.keel.mac.login.plist` (runs `/usr/bin/open -a <Keel.app>` at login, `RunAtLoad`,
+  Aqua sessions only) and Settings says so in one line. Turning Open at login off removes the file, and so does a
+  login item that macOS accepts later.
+
+Also: the Tend app's login item belongs to the old app id, so it never carried over (see v0.9.0).
+
+## [0.9.0]
+
+Keel was called Tend before v0.9.0. The app, its icon and everything it writes now carry the new name.
+
+- **The new name, and your settings came with it.** The first launch moves `~/Library/Application Support/Tend`
+  to `Keel`, copies your preferences (limit history, update notices, Session limits state), points
+  the Claude Code and Codex hooks at the new `keel-*.sh` scripts, and shows one quiet line, "Tend is now Keel.
+  Your settings came with it.". Nothing is lost: no new backup is made (your original
+  `.tend-backup` is still the original), and your shell startup file is **not** touched at launch. The old
+  shell block keeps working; to switch to the Keel block, press **Disconnect** and then **Connect** under
+  Terminals and editors. A link `Tend` -> `Keel` stays in `Application Support` for good, so every old path
+  keeps resolving. The old scripts stay as three-line forwarders until a week after they were last used, so
+  a Claude Code session that was already open keeps working. If the folder could not be renamed, Keel copies
+  it and says so in Settings; if both folders exist, Keel changes nothing and says why. **If the old Tend app is
+  still installed or running**, Keel offers once to quit it and move it to the Trash: while both are open
+  they undo each other's settings, so Keel leaves your settings files alone until Tend has quit. Things
+  macOS or Codex decide for themselves: **Codex asks to trust the changed hook again** (the toast says
+  "run /hooks once", and so does this line), and **Open at login and notifications are asked again**, because
+  they belong to the new app id `app.keel.mac`. `tend://` links open Keel once the old app is gone.
+  **Going back to Tend 0.8:** press Disconnect for Claude Code, Session limits and Terminals and editors in
+  Keel first, quit Keel, then open Tend; otherwise Tend would find settings that point at Keel's scripts.
+- **Links:** the `keel://` scheme opens the panel; the old `tend://` links still work. (Until v0.9.1,
+  `keel://activate?key=...` opened Settings > License; see v0.10.0.) The environment variables `KEEL_GUARD_OFF` and `KEEL_UPDATE_URL` replace `TEND_GUARD_OFF` and
+  `TEND_UPDATE_URL`; the old names still work. Terminals started by Keel export `KEEL_ACCOUNT` and
+  `TEND_ACCOUNT` (both) for the account in use.
+- **An app icon.** `build-app.sh` makes `AppIcon.icns` from `Resources/AppIcon.iconset` (it needs `iconutil`,
+  which ships with macOS; without it the build warns and the app has the generic icon).
+- **The Keel mark in the menu bar** when no limit is known yet (the badges and percentages are unchanged),
+  and in the panel header.
+- **Crisp badges.** The "C" and "X" of the Claude Code and Codex badges are drawn as strokes, centred, in the
+  menu bar and in the panel.
+- **A first-launch introduction.** The first time you open the panel (it opens by itself once), four short
+  steps explain what Keel does, using your real numbers: it advances by itself every few seconds, the bar at
+  the top jumps between steps, **Skip** closes it, and **Start** on the last step does too. With
+  **Reduce motion** on, nothing moves by itself and a **Next** button goes on. **Settings > Show the
+  introduction again** brings it back. It is the only animation in Keel (docs/DECISIONS.md).
+
+## [0.8.0]
+
+- **A "new version" notice.** If the build has an update address, Keel fetches one small JSON file at most once a
+  day and, when it names a newer version your Mac can run, shows "Keel 0.8.1 is out" in Settings (with a
+  **Download** button that opens the browser), "Update available" in the panel footer, and one notification per
+  version. **Settings > Updates > Check for updates** (on by default) turns it off completely, and then Keel makes
+  no request. Keel never downloads or installs anything itself.
+- **Privacy.** The privacy table below lists exactly what is sent.
+- Config files from older versions load unchanged.
+- (v0.8.0 also added a 14-day trial and a $15 license. Both were removed in v0.10.0, when Keel became free.)
+
+## [0.7.0]
+
+- **Session limits: pause an agent before it runs into a limit (opt-in).** Settings > Session limits > "Pause agents near a limit", off by default. When it is on, Keel stops Claude Code and Codex **before their next step** (the agent finishes the step it is on, then stops and says why) when:
+  - the **5-hour** limit reaches 80, 85, 90 or 95 % (or off), and the same for the **weekly** limit;
+  - one **conversation** reaches a budget: Claude Code 2, 5, 10, 20 or 50 dollars, Codex 1, 2, 5 or 10 million tokens (each can be off).
+  A "Paused by Keel" block at the top of the Now tab lists every pause ("Claude Code · Work: 5-hour limit 91% · lifts 14:00") with a **Resume** button, a notification says the same words once per pause, and the paused agent's row says "Paused by Keel". Resume removes the pause, but the agent had already ended its turn, so send it a message (for example "continue") to go on. A window you resumed stays resumed until it resets, and a conversation you resumed is never budget-paused again. A pause is only made for a folder whose settings file really has the guard (Settings lists each one); a Codex notification says "Keel asked Codex to stop", because Keel cannot see whether you trusted the Codex hook.
+- **Which numbers decide, and why.** The two limit percentages are the ones Keel already shows (Claude Code's status line, Codex's session log). For a conversation, Claude Code's budget is `cost.total_cost_usd` from its status line: Claude Code's own running estimate for the conversation at list price (it weighs cached input and output the way pricing does, and `/clear` starts a new session and a new total). The status line's context-window token counts are the *current* context, not a running total, so they are not used. Codex's budget is the conversation's cumulative tokens from the `token_count` line of its session log: new input (input minus cached input) plus output, which is what Codex itself shows as tokens used. Keel still never reads Claude Code transcripts.
+- **How it stops an agent.** A small script, `keel-guard.sh`, runs as a `PreToolUse` and `UserPromptSubmit` hook in both tools. It looks for a tiny file Keel writes in `~/Library/Application Support/Keel/guard/` and, if one names the agent and has not expired, tells the agent to stop and why. Claude Code is stopped with `continue: false`; Codex does not support that on tool calls, so it gets a "deny" with "Do not retry. Stop now and tell the user.", and a prompt is blocked with a reason. The script is plain `sh`, has no network code, never writes anything, and does nothing when there is no file.
+- **Turning it on asks first.** A card lists every file that will be edited: `settings.json` of each **connected** Claude Code profile (two hooks added, the rest kept; a profile that is not connected supplies no limits or cost, so it is not watched until you Connect it) and `hooks.json` of each Codex folder (created if missing, or merged), with `.keel-backup` copies kept. Turning the switch off takes the hooks out again and deletes the guard files.
+- **Codex needs one more step.** Codex runs a hook only after you trust it. After Keel adds the guard, run `/hooks` in Codex once and trust Keel's guard. Keel cannot see whether you did, and Settings says so next to each Codex folder.
+- **A pause never outlives Keel.** Each guard file carries an expiry: the window's reset time or 10 minutes from now, whichever is sooner. Keel renews it while the pause holds. Keel deletes every guard file when it starts and when it quits, so if Keel is not running a pause lifts within 10 minutes. Starting an agent with `KEEL_GUARD_OFF=1` in its environment skips the guard for that run.
+- **Known limits.** While an agent is paused it sends nothing, so its numbers do not change: if your limit was reset early or you changed plan, press Resume. Numbers with no reset time that are older than their window (5 hours, 7 days) are ignored, and the card says "as of 11:20" when they are over an hour old. Keel does not check which login the numbers belong to, so a `/login` to another account in the same folder shows the old account's numbers until the next reply. Guard files are named from the folder path in a way that cannot clash, but a very long folder path (about 120 characters or more) can exceed the 255-byte file-name limit: the pause is then shown but cannot be enforced. The older status-line files that Keel has always used still name folders with `/` and space both written as `_`, so two profile folders such as `/a_b` and `/a/b` share one status file (this was already so before v0.7.0).
+- Also fixed in v0.7.0: Disconnect (and the guard removal) no longer drops a `hooks` event list of yours that it never touched, and removing the guard from a settings file that never had it changes nothing.
+- Config files from older versions load unchanged; the new settings default to off.
+
+## [0.6.0]
+
+- **Global skills.** A skill can now be global: it gets one link in `~/.agents/skills` (which Codex reads by itself) and Keel links it into every Claude account (`<account>/skills/<name>`). In the Library tab, a "Global skills" section lists what is shared, what could be, and what needs a decision (two different skills with one name, a skill that is also in a Codex home and would load twice, a broken link). Buttons: Make global, Use this one, Remove from global. Project skills stay where they are and are linked, never moved. Nothing is written to AGENTS.md or CLAUDE.md.
+- **Make all skills global.** One button opens a card that lists every link it would make; skills with a conflict or a block are unchecked with the reason. One toast says what happened ("Made 9 skills global and linked them into 2 Claude accounts. Skipped 1 (two different 'deploy' skills)."). You see every link before it is made.
+- **Keep agents in sync.** A switch: with it on, a new global skill is linked into every Claude account on the next scan, and Add account links them into the new account right away. Keel never overwrites a real file or folder, and removes only links it made and that still point where it recorded (`~/Library/Application Support/Keel/skill-links.json`).
+- **Add account no longer copies skills.** The Skills row is gone from "Copy from"; the card says "Global skills (12) are linked into the new account automatically." (or how to turn them on).
+
+## [0.5.3]
+
+- **Keel asks you to name a setup it found.** An account called "Default" (or named after its folder) now shows a "Name your current setup" card at the top of the Now tab, and a "Name it" link in Settings > Accounts. It lists what Keel found (Claude Code and Codex, one line each), offers name chips (Work, Personal, your organisation from the sign-in email's domain, the current name) and a text field. Save name, Keep "Default" or Later (hides it until the next launch). Only the label changes: the id, your folders and your logins stay as they are, and the email is never saved. "Found on this Mac" > Add opens the same card first.
+- **Add account explains itself and can copy your setup.** The card now lists what will happen (two empty folders, one sign-in inside the new account, each account keeps its own history, how switching works, sign-ins stay where they are). Add account can copy skills, commands, instructions and (opt-in) settings from the current account; one-time copy; sign-ins, history and MCP never copied; linked folders are copied as real files; a copied settings.json leaves out keys and Keel's own hooks.
+- The account list's dropdown has a short line on how switching works, worded from your real settings.
+
+## [0.5.2]
+
+- **Keel notices usage-limit resets that nobody announced.** OpenAI has been resetting Codex limits early without warning. Keel now compares the numbers it already reads (Codex's session logs, Claude Code's status line) with the last ones it saw for each account and window, and when usage falls by 10 points or more before the window was due, and the window really restarted, it sends a notification: "Codex limits were reset early" ("Codex (Work) ..." with a second account, "Claude ..." for a Claude profile), with a line per window such as "Weekly: 72% → 0%. It was due Thu 09:00. Still 72% at 13:05, 0% by 16:40." If both windows reset in the same look, one notification lists both. Clicking it opens the panel on the Now tab.
+- **Honest about timing.** Keel notices a reset the next time Codex or Claude reports usage (a Codex session gets a reply; a Claude Code status line refreshes). That is why it says what it read and when ("Still 72% at 13:05, 0% by 16:40") and never an exact time. A reset while Keel was closed is still caught, because the last numbers per account and window are saved (a few numbers and strings in Keel's preferences; no prompts, no log text).
+- **No new network, no new process, no sign-in.** You chose this on 2026-10-23: detection uses only numbers Keel already reads. To tell a login switch from a reset it also uses a login tag: a short hash of the Claude account email (Keel already reads that file), or the time `auth.json` was last changed for Codex (a `stat`, never its contents).
+- **Where you see it.** For 24 hours after an early reset, the account's row on the Now tab says "Reset early · today 16:40" in green (the words follow the numbers in the menu bar tooltip too). Settings > Usage has "Tell me when usage limits reset early" (on), "Also tell me about scheduled resets" (off), and the last five resets ("Codex · Weekly · reset early · Oct 23 16:40 · 72% → 0%") with a Clear button.
+- **Built to avoid false alarms.** Another account (a different folder), a different `plan_type` or `limit_id`, a different window length, another login in the same folder (Claude: a short hash of the account email; Codex: auth.json's modification time, never its contents), leftover numbers from an idle session or a forked log, older data, or a drop that is just a smaller number never counts, and one account and window can only report once every 30 minutes. Two profiles on one login give one notification. See `Sources/KeelCore/Usage/README.md`.
+- Codex's usage time is now the time of the log line that held the numbers (when it has one), not the file's last write.
+
+## [0.5.1]
+
+- **The Codex background service explains what it is running.** In the Memory tab, the "Codex background service" row used to be a pile of "Process" rows and a red "over 4 GB". Now:
+  - The second line says who shares it ("Shared by 1 Codex session · 1 open thread") and a third line says where the memory is: "Service 321 MB · 3 dev servers 9.6 GB (idle 3 h) · 2 MCP servers 70 MB". The red tone and "over 4 GB" are only for the service's own memory. When the commands it started hold the memory, the bar stays neutral and the line says "mostly dev servers".
+  - Every command the service started is one row, with everything it started inside it: "Dev server · :3241", its folder (with `~`), "3.3 GB · 3 processes", and "Started by Codex in dunder · Fix login" (or "Started by Codex · thread 019abcde…" when Keel cannot tell which session). The port comes from the listening sockets of the processes below the service. Keel reads only `CODEX_THREAD_ID` and `CODEX_TOOL_CALL_ID` of the root command to say who started it.
+  - Rows say what they are: Dev server, Package install (`npm install`, `pnpm install`, `yarn`, `bun install`, `pip install`, `uv add`/`sync`), Test runner, MCP server, Language server, Build daemon, Script.
+  - A command whose processes all used no CPU for your idle threshold, and that no browser tab is connected to, says "idle 3 h", and now counts under "Idle for a while" and in the Now tab Memory line. The idle time survives a relaunch of Keel when the process used under a second of CPU in between. A package install that did nothing for over 30 minutes, with no change in its network connections, says "Possibly stuck: no CPU or network for 4 h". (Keel cannot read network traffic; it compares the number of open connections.)
+  - A stop icon on each command, and a text button "Stop 3 idle dev servers · 9.6 GB" (or "Stop 1 stuck install · 96 MB") under the header. Both open a card that lists every command (kind, port, folder, size, idle time, who started it). Keel asks each one to quit (SIGTERM) after checking it is still the same process, and offers Force quit for survivors. The button covers only idle dev servers and installs that look stuck, and only commands that a Codex task started (Keel sees `CODEX_TOOL_CALL_ID` on them). The service itself, its MCP servers and other helpers it started on its own, a command that a running Codex task is using, and a command with a protected process inside are never in the bulk list, and the list is checked again when you confirm.
+- **Quit that checks.** The power icon on an app picks the app's main process (using its bundle identifier), asks exactly that process to quit, and looks again after 5 seconds: "1Password quit · freed 117 MB" (the memory of what really ended), or a card "1Password is still running. It may keep running in the menu bar, or be waiting for you to save something." with "Force quit 1Password · 117 MB" (asks to confirm, re-checks it is the same app) and "Leave it". If no running app matches, the toast says "Couldn't find 1Password's main app to quit."; if macOS did not take the request, it says so and the card follows. The card goes away by itself when the app quits. Force quit of Terminal or iTerm2 repeats the warning about the sessions. Quit is no longer offered for the Dock, Finder, WindowServer, loginwindow, SystemUIServer, Control Center, anything under /System, XPC services, or a group that has no main app (like MTLCompilerService). Quitting Terminal or iTerm2 says "Sessions running in it will end." and lists the sessions hosted there.
+
+## [0.5.0]
+
+- **Lid-closed mode for Agent Awake (opt-in).** A Settings switch, off by default, with a warning card the first time. It asks for your password when a run starts, keeps the Mac on with the lid closed while agents work, and a root watchdog restores normal sleep (deadline, 8 hours, battery floor, heat, Keel quitting, request withdrawn). Longest run 1 to 8 hours (4 by default; Agent Awake's own limit follows when it is larger, and a run never outlasts it). A "Restore normal sleep now" button in Settings, and a card for sleep left switched off. See [Agent Awake](docs/USER_GUIDE.md#agent-awake).
+- **A boot-time restore file, your choice on 2026-10-22.** `pmset -a disablesleep 1` survives a restart, so a crash, a power loss or a `kill -9` could leave a Mac unable to sleep, even on low battery or when hot. During a run, the same password prompt writes `/Library/LaunchDaemons/app.keel.lid-restore.plist` (fixed text, root:wheel, 0644, written atomically into a root-only folder). It runs `pmset -a disablesleep 0` at the next startup. A normal end of the run removes it once sleep reads back on. To remove it by hand: `sudo rm /Library/LaunchDaemons/app.keel.lid-restore.plist`. This replaces the earlier "nothing is installed" promise for this one file.
+- **A louder warning for an unfinished run.** Keel remembers (`lidRunOpen` in its config) that a run was started until it sees sleep back on. If sleep is still off at the next launch, it sends a notification and shows a card without a "Not now" button. Sleep turned off by someone else gets a quieter card.
+- **Fixes from the review of the first version** (all in lid-closed mode):
+  - The root shell and the process that shows the prompt now start with a clean environment; the prompt runs in a child `osascript` so the panel never freezes, with no timeout, and closes when the setting or Agent Awake is turned off or Keel quits.
+  - Intel: a "Thermal Warning Level = 0" no longer ends the run. Apple silicon: the watchdog also reads the system thermal pressure (`notifyutil`), so heat is seen on every Mac.
+  - Sleep is read back after it is switched off (a failed write is exit 6, not a silent success). A second start while a watchdog runs waits instead of showing a wrong end time; an ending watchdog no longer deletes a newer one's pid file.
+  - TERM is handled at once (it used to wait up to 20 seconds). The watchdog writes a heartbeat; Keel judges it by that and acts only on two misses in a row, instead of a single `ps`. A time-zone change no longer ends the run.
+  - A run ends on the time limit even when Agent Awake's own limit comes first, and stops at (not below) the battery floor, like Agent Awake. Prompts come back only after agents have been idle for 10 minutes; two cancels in a row, or a failed start, hold them until the setting is toggled.
+  - After a normal end with the lid closed, and no external display with power, the Mac is put to sleep, as macOS would have done at lid close.
+  - Sleep turned off by someone else is no longer called a Keel leftover for people who never used this mode. The warning card, the notice after a wake and the docs now say what the mode does, including that the Apple menu cannot sleep the Mac while it runs.
+- New admin-rights path, narrow on purpose: the only things ever run as root are the constant watchdog script (with validated values) and the constant restore command (`/usr/bin/pmset -a disablesleep 0; /bin/rm -f /Library/LaunchDaemons/app.keel.lid-restore.plist`).
+
+## [0.4.1]
+
+- **Agent Awake is honest about the lid.** The footer says that closing the lid still sleeps the Mac, adds a hint when clamshell mode would keep it running, and a "Your Mac slept" notice (notification and a card on the Now tab) explains what happened after a wake. No new permission, and no change to any sleep setting. See [Agent Awake](docs/USER_GUIDE.md#agent-awake).
+
+A round of fixes, mostly about trust: what Keel removes, what it keeps, and what it shows.
+
+- **"Prune records" removes only what you confirmed.** Before, it asked git to prune every deleted worktree in the repo, so records you never saw could go with it. Now each record is removed on its own, and only when its folder is really gone. A worktree on a drive that is not plugged in says "drive not connected" and is left alone. If a detached worktree holds commits that are in no branch, Keel saves them to a `keel-rescue/...` branch first. The result says how many were removed and what was left.
+- **Workspace actions wait for a scan.** Moving worktrees to the Trash, moving `node_modules`, and removing protected worktrees are off while a scan runs, so the list you confirm is the list that was read.
+- **A settings backup is never lost.** Connect makes the new backup first and keeps the old one if that fails; if the backup cannot be made, nothing is changed. If your `settings.json` has hooks in a shape Keel does not expect, Connect stops and says so instead of dropping them.
+- **A broken `config.json` is kept, not overwritten.** If Keel cannot read it, it keeps the file as `config.json.bad` next to it, starts with the defaults, and tells you once. One wrong value no longer throws away the rest of your settings.
+- **Secrets in MCP addresses are hidden.** A key inside the path of an MCP server's URL (`https://.../s/<key>/mcp`, `.../sse/<token>`) and anything after a `#` is masked in the Library, the saved scan and the exported lockfile. A server's address can look "changed" once against a lockfile you saved before: save it again.
+- **"Needs you" is more truthful for Claude Code.** After you approve a permission prompt, the session reads Working again once the command starts (Claude Code sends nothing when you approve), and Agent Awake stays on for it. A turn with no sign of work for 5 minutes falls back to what the CPU says, so pressing Esc no longer leaves "Working" for a quarter of an hour.
+- **Codex.** The Codex limits row follows the Codex you are actually running and says "Codex · <account>" when it is not the active account's. A Codex installed with Homebrew's cask is recognised. A long turn no longer flickers between Working and Idle, and a Codex call that has waited over 10 minutes no longer holds the Mac awake by itself. The Library lists every account's Codex folder even when Codex is not running.
+- **Badge letters stay put.** Switching accounts no longer swaps the letters of two accounts with the same initial.
+- **Clicking a notification does something.** A "needs you" or "finished" banner takes you to that session's terminal; a memory alert opens the Memory tab; anything else opens the panel. Closing the panel by clicking another app's menu bar item gives focus back to the app you were using.
+- **Open terminal as** no longer opens two Terminal windows when Terminal was not running, and says so when your shell is one Keel does not support.
+- **Disconnect shows the files.** The card under Terminals and editors names each file that loses Keel's block and each file that will be deleted. Wording now says what is true: when an account has no Codex folder, Codex uses `~/.codex`.
+- **Smaller things.** Stopping a Codex background-service helper no longer suggests a Quit that does not exist, and stopping a Codex session says a running turn may finish in the background service. "Connect Claude Code..." no longer reads as a requirement for Codex-only users. Groups you opened on the Memory tab forget themselves when they leave the list. Git commands that run too long are now stopped for good, so one stuck command cannot freeze a background queue. Reading each account's Claude login is spread out (once a minute at most while nothing changed on your side).
+
+## [0.4.0]
+
+- **Accounts.** Keel now knows your Claude Code accounts (each with its own folder such as `~/.claude-work`) and the Codex folder that goes with each (`~/.codex-work`). The header shows a pill with the account new terminals use. Press it to switch, to open a terminal for another account, or to open Settings > Accounts. The menu bar icon's right-click menu has an **Account** submenu and **Open terminal as**. Colour is always paired with the account's name.
+- **How switching works.** Switching changes which account *new* terminals use. Keel writes the active account to two small files (`active-account.sh` and `active-account.fish` in `~/Library/Application Support/Keel`, private to you, 0600). A terminal picks them up through one line in your shell file, which you add yourself with **Connect** (Settings > Accounts > Terminals and editors) or by copying the line shown there. The line is in a block between two marker comments, a backup of the file is made first (next to the file the shell reads, for example `~/.zshrc.keel-backup`), and **Disconnect** removes exactly that block. For bash the block goes into the login file bash really reads (the first that exists of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, plus `~/.bashrc` where it exists); Keel never creates a `~/.bash_profile` that would hide your `~/.profile`. zsh with `ZDOTDIR` set is not edited (zsh would not read `~/.zshrc`): Keel tells you to add the line to the `.zshrc` in that folder. `/bin/sh` and other shells get the line to add yourself. Terminals that are already open keep the account they started with; that cannot be changed from outside. If Keel cannot write the files for a switch, it puts the previous account back and says which account new terminals use.
+- **Open terminal as.** Opens a new Terminal or iTerm2 window for the account you choose, with `CLAUDE_CONFIG_DIR` and `CODEX_HOME` set in that window only, without touching your shell files or the active account. Pick Terminal or iTerm2 in Settings. Anything that starts a new shell inside that window (tmux, a nested `zsh`) reads your shell file again and goes back to the active account once the hook is connected.
+- **VS Code, Cursor and other editors.** Switch on **Apps opened from the Dock follow the switch** and Keel sets the two variables for apps launched after the switch (`launchctl setenv`; macOS forgets them at reboot and Keel sets them again at launch). After a switch made in the panel, a card offers **Restart VS Code** (or Cursor, Windsurf ...) for the editors that are running, when the Dock setting is on or new terminals follow the switch (an editor started by macOS runs your login shell, which reads the hook); nothing is restarted until you press it, and macOS asks about unsaved files as usual. A switch from the menu bar's right-click menu has no panel to show a card, so Keel sends a notification instead (with the account's name only) that names the editors keeping their account. With the Dock setting on and the hook not connected, Terminal and iTerm2 are apps too: a terminal app that was already running keeps its account.
+- **Codex goes with Claude.** Each account has a Codex folder (or none). The first launch pairs `~/.claude` with `~/.codex` and `~/.claude-x` with `~/.codex-x` when that folder exists. You can change the choice per account, and **Log in to Codex** opens a terminal for that account with `codex login`.
+- **Add and remove.** **Add account** creates `~/.claude-<name>` and `~/.codex-<name>` after a confirm card that lists both. Then log in once: Open terminal, run `claude`, then `/login`. **Remove** only removes the account from Keel's list; it says so on the card and never deletes a folder, a login or a file. Folders that look like Claude profiles but are not in the list appear under **Found on this Mac**.
+- **Which login is it?** The dropdown and Settings show the email of the login in each account's folder ("No Claude login found" when there is none) and whether Codex is logged in. If two accounts show the same email, Keel says so: on some Claude Code versions macOS keeps a single login for all profile folders, so log in again in each account's own terminal.
+- **Now tab.** With two or more accounts, a small dot (with the account's name in the row's text, also on a "Needs you" row) shows which account each session belongs to.
+- No automatic switching by folder, by design.
+
+## [0.3.0]
+
+- **A Library tab.** A fourth tab lists every skill, MCP server, plugin, command, sub-agent and hook for Claude Code (every profile), Codex, Gemini CLI and Cursor, grouped by tool and profile. It also shows whether `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` agree with each other (globally and in each repo Keel already knows), and up to 8 plain suggestions ("nodesc has no description"). Keel only reads: it never installs, edits or deletes anything in an agent folder.
+- **Needs a look.** A static security scan reads the text of skills, commands, sub-agents, plugins, hooks and MCP launch commands and flags things such as `curl ... | bash`, reads of `~/.ssh` keys, `sudo`, `rm -rf ~`, unrestricted `Bash` in `allowed-tools`, hidden Unicode characters and "ignore previous instructions". It weighs a line by where it sits: a script that runs it is Critical, a command in a code block that the agent is told to run is a Warning, the same words in the prose of a skill or in a README are not flagged. Hooks that run on every tool call, `npx -y` without a pinned version and included scripts are Notes, shown only in the item's tooltip. Each finding shows its level as a word (Note, Warning, Critical), the file and the line. Nothing is run.
+- **A lockfile.** **Save lockfile** keeps a baseline (`keel-lock.json`, names, `~` paths and SHA-256 hashes) and the tab then shows what is the same, changed, new or missing. **Export…** writes the same file where you choose (a dotfiles repo, another Mac) and **Compare…** checks the Mac against a lockfile you pick.
+- **Quieter on ordinary setups.** Normal things are left alone: `rm -rf node_modules` and `/tmp/build`, `| python3 -m json.tool`, `.ssh/config`, a skill that says "never run sudo", Persian text with ZWNJ, emoji with ZWJ, and the scripts of a skill such as `pdf` (which now only says "Includes 1 script"). Python virtual environments and tool caches inside a skill (`.venv`, `.tox`, `.mypy_cache` ...) are skipped, so they no longer hide the real files.
+- **Your profile name does not matter to the lockfile.** Items are matched by the profile's folder (`.claude-work`), not by the label you gave it, so renaming "Work" to "Job" no longer turns everything into one missing and one new item, and two Macs that name a profile differently still match. Lockfiles saved by an earlier build still match by label.
+- **Every repo Keel knows is read**, including repos that have no extra worktrees. Instruction files appear only where they can be compared: repos with a single instruction file are folded into one quiet line ("12 repos with one instruction file"), the "Instructions drift" hints are limited to three, and the global `AGENTS.md` is shown as read by Codex only. Two `CLAUDE.md` files for the same tool are no longer reported as drift against each other.
+- **Plugins come from Claude Code's own list** (`plugins/installed_plugins.json`), so removed or outdated versions and marketplace listings are not shown as installed, a plugin installed for one project says so, a plugin installed outside the plugins folder is listed by name and version without opening it, and the skills, commands, agents, hooks and MCP servers a plugin names in its `plugin.json` are found too.
+- **Steadier names.** Two hooks on the same event and matcher are named after their command (`PreToolUse · Bash · a1b2c3`), so a name no longer depends on the order in `settings.json`. Two items with the same name get the name of their folder, not "(2)".
+- **A lighter, steadier look at `~/.claude.json`.** The file is not read again while it has not changed, it is read without mapping it into memory, only the MCP part is picked out of it, and while it cannot be read (for example while Claude Code is saving it) Keel keeps showing the servers from the last read ("~/.claude.json could not be read just now, so its MCP servers are from the last read.") instead of marking them all missing.
+- **More secrets stay hidden.** Header values given on a command line (`-H "X-Api-Key: ..."`, `--header`), `name:value` arguments such as `session:...`, more kinds of API keys and long pasted tokens are masked in the command lines Keel shows and saves.
+- **More config files understood.** Gemini and Cursor files with comments, Gemini's `httpUrl` servers, and Codex servers that name their token variable (`bearer_token_env_var`, `env_vars`, `env_http_headers`) or are written with dotted keys (`mcp_servers.github.command = "npx"`). A config file that is there but cannot be read now says so, in a calm note.
+- **Small fixes.** A SKILL.md that is a link pointing outside its skill is not read; a named pipe called SKILL.md can no longer stall a scan; "Project ~/code/app" shows the whole path so two repos with the same name stay apart; the Export button waits until there is something to export; the tab says "Reading your agent folders" while it loads; the status words in rows never wrap. The first time you update, a few items can show "Changed" against a lockfile saved by an older build (the masking and skipped folders are wider now): Save lockfile again to clear them.
+- **The tab bar is a little tighter** so four tabs fit.
+- **Idle for a while.** A new section on the Memory tab, after Leftovers, lists things that are *not* leftovers (their parent is still running) but have done nothing for your idle time (30 min, 1 hour or 2 hours; the same setting as Leftovers) and hold 200 MB or more: an agent session that is idle (its whole tree's CPU is quiet and, with Connect, its status is Idle since then), a dev server nobody has talked to (a dev server left running in a terminal tab you still have open belongs here, not under Leftovers), a language server, a build daemon, an MCP server, a node or Python script, headless Chrome or a test runner. Sessions inside tmux, screen or zellij are left alone. Each row has a stop icon with the usual confirm card; a session's card says how to pick it up again (`claude --continue`, `codex resume`). Rows keep a fixed order (kind, then name), never size. The Now tab gets a **Memory** block with one line ("3 idle for over 1 h · 2.4 GB", Docker containers included) that opens the section.
+- **A quiet note about it.** When something new has been idle that long, Keel sends one notification for all of it ("2 processes idle for over an hour are using 1.8 GB") with a **Review** button. Each process is announced once, and at most one such notice comes every 6 hours. Turn it off with **Tell me about idle processes** in Settings (on by default). Nothing is ever stopped for you.
+- **Codex asks, Keel tells you.** For Codex, Keel now reads the *types* of the newest events in the session's rollout log (`$CODEX_HOME/sessions/.../rollout-*.jsonl`) to see when Codex is waiting for you to approve a command or a change: the row says **Needs you · Waiting for approval to run a command** (or "to apply changes") and one notification is sent per question. Only calls that can ask for approval count (shell and exec commands, `write_stdin`, `apply_patch`). A question the model asks you (`request_user_input`, `request_permissions`) says **Needs you · Waiting for your answer**. Codex's own waiting tools (`wait_agent`, `spawn_agent`, `update_plan`, `view_image`, `sleep` ...) never ask, so they stay **Working**, however long they take. A call to an MCP tool is Working for 30 seconds and then says **Waiting on <tool> · may need approval**, still Working, with no notification, because Codex does not write whether an MCP tool asked; a web search never counts. A turn that ends (`task_complete`) or is interrupted clears any waiting call, and **Finished · your turn** appears only after `task_complete`. How it works: Codex writes each tool call to the log before it is approved and never writes the approval request itself (Codex source: `codex-rs/core/src/stream_events_utils.rs` and `codex-rs/rollout/src/policy.rs`), so Keel infers a wait from a call that has no result yet, with no command process started for it. Keel keeps five short fields per line (event type, payload type, call id, tool name, time); prompts, command arguments and outputs are dropped the moment a line is parsed and never stored or shown. Only the last 64 KB of the file is read, and only when it changed.
+- **A terminal Codex shares a background service, and Keel knows.** A plain `codex` in a terminal starts a shared background service (`codex app-server --listen unix://`) that runs every conversation, holds the rollout files open and starts the commands. It is the first session's child at first and goes on running when that session closes. Keel now treats it as one **Codex background service**, never as part of a session:
+  - **Stopping a session never stops it.** "Stop this session" lists the session's own processes only. The service, its helpers and the commands it started for any session are not in the list.
+  - **It is never offered as a leftover while anything uses it.** It counts as in use while a Codex session runs, the Codex app (or ChatGPT, VS Code, Cursor and other editors that host Codex) runs, its parent is a live process, it holds a conversation open (Codex keeps one loaded for up to 30 minutes after its terminal closed), or it was started with `--remote-control`. Only after none of that has been true for the idle threshold, and it is idle, does it appear as a leftover: "No Codex session, app or editor is using it". Its row says "Codex background service in use" while it is in use. Its updater (`codex app-server daemon pid-update-loop`) goes with it, and the short `daemon start|stop|version` commands are not listed.
+  - **It has its own row under AI apps** (or joins the Codex app when that app started it), so it cannot be hidden by the "five biggest other apps" rule.
+  - **Sessions that use it still get "Needs you".** Keel asks the service which conversations it holds open, pairs each with its terminal session (the same folder and start time, `codex resume <id>`, or the conversation the session already had) and asks whether the command of a waiting call is running by the two ids Codex puts in the environment of every command it starts (`CODEX_THREAD_ID`, `CODEX_TOOL_CALL_ID`). When the pairing is only a guess, or the command cannot be told, the row stays **Working** (after 30 seconds: "Running a command or waiting for approval") with no notification. Keel never guesses "Needs you". `codex resume`, `codex fork`, `/new` and several sessions in one folder are handled; two sessions in one folder where one starts `/new` stay in that calm state until the old conversation is released.
+- **Tell me when an agent finishes** (Settings, off by default). One notification when a Claude Code or Codex session's turn ends (a Claude `Stop` hook, or Codex's `task_complete`) and the session is idle, once per turn and at most one per session every 2 minutes. A turn that began and ended between two refreshes counts too.
+- **The Codex background service is not a session.** The Codex desktop app, the Codex IDE extension and a terminal `codex` start `codex app-server` (usually with launchd as its parent after the first terminal closes, running for days). Keel used to list it as a Codex session. It is now its own kind, **Codex background service** (the name changed from "Codex app server"): it never has a status, never "needs you" and never appears under AI agents. It is listed with the **Codex** app (as a helper) when the Codex app runs above it, otherwise on its own row under AI apps, "Codex background service". `codex mcp-server` is an MCP server ("Codex MCP server"); `codex mcp list` and the other `codex mcp` commands are not.
+- **A name for each session.** The first line of a session is now its name when it has one: the title of its terminal tab (the topic Claude Code or Codex gives it), otherwise the folder. The second line gains the git branch and, for Claude Code, the model: "dunder · Claude Code · Default · Opus 4.1 · iTerm2 · feat/login · 2 h". The Memory tab shows it in the AI agents rows, the Now tab in its session rows. Long lines are cut with an ellipsis; the tooltip shows the whole text. Tab titles are read from Terminal and iTerm2 only (one AppleScript for all tabs, at most every 15 seconds, only while the panel is open, never from the background refresh and never before a Jump or Open terminal has already been allowed to control that app in this run, so this can never bring up the macOS Automation prompt). A title is cleaned first: spinner symbols in front are dropped, a title that only says `zsh`, `claude`, the folder or iTerm2's profile name ("Default (codex)") is not a name, a version number in brackets at the end ("Fix login (2.0.14)") is dropped, and it is cut at 60 characters. In Terminal the title of the selected tab is its window's title; other tabs show the folder. A closed Terminal or iTerm2 is never started by this read, and when a read fails the names already shown stay for 60 seconds. Titles stay in memory, are gone when the panel closes and are never saved or put in a notification. The branch comes from `.git/HEAD` (also for worktrees), with no git process.
+- **Jump from the Memory tab.** Each AI agent row has a Jump icon before its stop icon ("Jump to this session in iTerm2"). It does the same as the Jump on the Now tab. A session whose app is unknown has no icon.
+- Not in this version: installing or copying skills between profiles, a full export and import bundle, an MCP context-size estimate, a config history timeline.
+
+## [0.2.9]
+
+- **Codex limits came back.** While a new Codex session was running, its log had no limits line yet, and Keel only looked at the newest log, so the Codex row disappeared. Keel now tries the most recent Codex logs newest first (last 7 days, at most 12 files) until one has limits, and keeps the last known numbers ("as of …") instead of blanking the row.
+
+## [0.2.8]
+
+- **Keel remembers your workspace scan.** The last list of worktrees and their sizes is saved to `~/Library/Application Support/Keel/workspace-cache.json` (owner-only). After a relaunch or an update it shows at once ("Scanned 2 h ago") and refreshes itself in the background a few seconds later; only git runs again, sizes are re-measured only for worktrees that moved to another commit. Your scan folders were already kept in `config.json`.
+- **The panel no longer closes on its own.** It closes on: the menu bar icon, Esc, a clear click in another app (not in the first 0.4 s, not within 12 pt of the panel's edge), switching Spaces, and actions that bring another app forward (Jump, Show in Finder, Open in Terminal). Moving the pointer over another app never closes it. Losing focus no longer closes it either (macOS sometimes moves focus away from menu bar apps by itself).
+- **Focus hand-back is gentler.** Closing the panel re-activates the app you were using instead of hiding Keel.
+
+## [0.2.7]
+
+A review-and-fix release. Plain-language summary of everything that changed.
+
+**Sessions and notifications**
+- A session that only asks "anything else?" now shows as **Idle**, not **Needs you**. Keel reads the type of Claude's notification (`notification_type`) to tell a real question from a prompt that is just waiting. A "needs you" notification is sent once per event, with no cooldown that could hide a second one.
+- A session no longer stays "Working" for hours after a prompt: a working event older than 15 minutes falls back to what the CPU says (since v0.4.1: 5 minutes). Idle sessions are judged by the agent's own work, not by a stray helper process.
+- Every session row is one big Jump button (the whole row, not only the pill), and a long "needs you" message is cut at a word, not in the middle. "Needs you" notifications are sent per session, once per event.
+- Memory-leak notifications now say how fast the agent grew and what to do about it ("It grew by 1.2 GB in about 10 minutes. ..."), with advice that fits what grew (an MCP server, or the agent itself).
+
+**The panel**
+- Clicking another app, pressing Esc or clicking the menu bar icon closes the panel reliably, and focus goes back to the app you came from. Esc first cancels a pending confirm card.
+- Jump no longer freezes the panel while macOS decides about the Automation prompt (it runs in the background now), and times out after 5 seconds instead of hanging.
+- The panel remembers what you ticked and expanded while it is open and closed again.
+- Edit shortcuts work in text fields (copy, paste, select all, undo) even though Keel has no menu bar of its own.
+
+**Memory tab**
+- Groups no longer re-order themselves while you read them; the five "other apps" are chosen on the first draw and kept.
+- "Stop this session" / "Stop all" stop everything in the group, not only the 50 biggest processes the list shows (the confirm card lists all of them).
+- Memory counted under "AI agents" no longer includes leftovers twice; processes that exited with their agent are still counted in their app.
+- Zombies show up only after they have been there for a few seconds. A dev server that deliberately runs in a terminal tab you still have open was marked "open in a terminal" and left out of "Clean up all". (Since v0.3.0 such a server is no longer a leftover at all: it is listed under Idle for a while, and the mark is gone.)
+- Real app names are shown (a native Claude Code install shows as "claude", not "2.0.14"). Command lines are masked more strictly: a long prompt given to an agent on the command line is never shown or stored.
+- System apps and Keel itself can no longer be quit from the list.
+- Rows and text no longer overlap when names are long.
+
+**Workspace and git**
+- "Clean up" buttons name the action and the amount: "Move 3 node_modules to Trash · 1.2 GB", "Prune 2 records". While sizes are still being measured, the confirm cards say "measuring" instead of a partial number, and the big number reads "Measuring sizes...".
+- Sizes are no longer measured again after every action. Rescan measures again.
+- A worktree that git could not inspect (timeout, error) is treated as protected, not as clean.
+- Branches: `git branch -d` still refuses anything unmerged, and now also never deletes the repo's default branch. The confirm card lists each branch that will be deleted.
+- Removing a protected worktree whose HEAD is detached first saves the commit on a rescue branch named `keel-rescue/...`, so it can always be found again.
+- A worktree whose repo defines git filters of its own (in the repo's `.git/config` or a per-worktree config) is shown as protected ("could not inspect") and is never inspected or removed by Keel. Filters from **your own** git config count as yours: git-lfs set up in `~/.gitconfig`, in a file it includes, or in `~/.config/git/config` no longer blocks anything. Git is also told not to run signature checks while scanning (`log.showSignature=false`).
+
+**Claude profiles, Connect and files**
+- Connect now keeps the file's permissions, refreshes the backup (`settings.json.keel-backup`) at every Connect so it always means "before the last Connect", and Disconnect removes a `settings.json` that Keel itself created and that is now empty.
+- The scripts quote the profile path properly, so a folder with a quote or backslash in its name no longer breaks the status line, and half-written `\u` escapes at the end of a cut message are removed.
+- Limits show in a steady order (by the profile's place in the list, not by whichever updated last). A broken byte in Claude's output no longer hides the limits. The newest limits are remembered for each account even after a day, shown as the last known values.
+- Folders such as `~/.claude-squad` (other tools) are not listed as Claude profiles unless they look like one or are in use.
+- Event files from an older Keel are deleted at launch only when they hold the old, larger payload; current ones are kept, so a relaunch no longer forgets a session that needs you. Leftover temporary files are tidied.
+- Files Keel creates are private (0600), including the config file and the original-status-line file, except the two scripts (0755, so Claude Code can run them). `~/.claude/settings.json` keeps the permissions it already had.
+- Codex limits follow the folder of the Codex you are actually running (the active account's Codex folder when a session runs there, else the first running folder in sorted order, else the active account's) and read the most recent logs (the 7 latest day folders, at most 12 files, newest first until one has limits), so a resumed session is not missed.
+
+**Menu bar and Settings**
+- With three or more accounts the menu bar shows the first two plus "+N". The tooltip lists all of them. The order is stable (by profile order), and so are the letters.
+- Memory mode shows a small amber dot at Elevated and a red "!" at Critical, and the tooltip starts with the memory pressure line. In the normal state the icon is plain white or black.
+- **Open at login** says "Needs your approval in System Settings > Login Items" when macOS is waiting for you. If notifications are switched off for Keel, Settings says so in a line under General.
+- A profile label is saved when you click away from the field or close the panel.
+- The Connect card says the backup is the file as it is right now, and that keys will be re-ordered alphabetically.
+- "Tightest limit" hints name the account when you have several.
+
+**Docker (new)**
+- A **Docker** section on the Memory tab, only when Docker is running on this Mac. See the details below.
+- Keel never starts or wakes Docker, OrbStack or Colima. It talks to Docker only when a container VM is already running and the engine's socket is open.
+- The **Docker VM** row now includes the memory of Apple Virtualization VMs (Docker Desktop on Apple silicon, Colima with `vz`, OrbStack), where it used to show only a few tens of MB.
+- A slow `docker` no longer holds up the memory numbers (it has its own queue), and one failed `docker stats` no longer resets the "Idle" clocks.
+- "Orphaned" no longer appears because a drive is unplugged or a folder is protected by macOS; Keel does not look inside those folders at all.
+- Rows from an old reading ("as of 4 min ago") have their stop icons switched off until a fresh reading arrives.
+
+**Second review round**
+- **Git filters and submodules.** Filters in your own git config (including files it includes, such as `~/.gitconfig.local`, and `~/.config/git/config`) are trusted; only filters in the repo's own `.git/config` or a worktree's config block Keel. This fixes git-lfs users seeing every worktree as "could not inspect". The check now runs inside each worktree, so a per-worktree config is covered too.
+- `git status` never looks inside submodules, and git is told not to recurse into them, so no git process starts in a submodule. A worktree with checked-out submodules is shown as protected ("could not inspect (has submodules)") and Keel does not remove it; this also fixes protected removal always being skipped for dirty submodules.
+- If a protected worktree is skipped after Keel saved a detached HEAD to a rescue branch, the message names the branch, so the commits are easy to find.
+- **Sessions.** While Claude is in the middle of a turn, a single long tool (a long build or test run) no longer makes the session look **Idle** after 30 minutes, and Agent Awake no longer lets go early.
+- **VoiceOver** reads a whole session row (name, state, what it asked, context), not just "Jump to ...".
+- **Memory tab.** "Stop all" on a leftover group no longer includes servers that are open in a terminal tab. (Since v0.3.0 those servers are listed under Idle for a while, not as leftovers.) Leftover group bars are scaled to the biggest group. The colours and order of the apps in the by-owner bar and legend stay steady while the panel is open.
+- The first **Jump** or **Open terminal** waits up to two minutes for you to answer macOS's Automation prompt, instead of giving up after 5 seconds.
+- Go, Rust and Java processes are no longer called "MCP server" just because a folder or user name in their arguments contains "mcp". A real `java -jar something-mcp.jar` still is one.
+- The README no longer says every file Keel writes is 0600: the two scripts are 0755.
+
+**More languages for leftovers**
+- Go, Rust and Java/Kotlin dev tools are now recognised as candidates (list below).
+
+## [0.2.6]
+
+- **The panel no longer closes the moment it opens** when another app (Chrome, a full-screen app) is in front. Keel now closes the panel itself: on a click in another app, on Esc, or on the menu bar icon. Keel activates before showing the panel, so the first click and the keyboard go to the panel.
+
+## [0.2.5]
+
+- **Every agent in the menu bar.** Instead of one number, the menu bar shows a badge and a percentage per tool and account, e.g. `[C] 86%  [X] 12%`. A **filled** square is Claude Code, an **outlined** square is Codex. With two or more Claude accounts the letter is the profile's initial (`[W]` Work, `[P]` Personal). The number is the tighter of that account's 5-hour and weekly windows; hover the menu bar item for both. Numbers turn amber at 70 % and red at 90 %. The Now tab's usage rows use the same badges in the same order. Badges are plain monograms, not company logos.
+
+## [0.2.4]
+
+- **Jump finds the right window.** It walks past the root-owned `/usr/bin/login` that Terminal and iTerm put between the app and your shell (that is what broke it), falls back to the app id macOS puts in the environment (`__CFBundleIdentifier`), and in Terminal and iTerm2 selects the exact tab by its terminal device (`/dev/ttys003`). The first time, macOS asks whether Keel may control Terminal / iTerm2; if you decline, Jump still brings the app to the front.
+- **Theme button in the header** (half circle / sun / moon): one click steps Match system → Light → Dark. **Match system is now the default**; a saved choice is kept.
+- **Memory tab:** a stop icon on every process row and group header (power icon quits an app); no checkboxes; more spacing.
+
+## [0.2.2] (privacy and safety)
+
+- The Claude hook script now saves only five fields per session: session id, folder, event name, Claude's short "needs you" message and its type (`notification_type`, letters only). Before, it saved the whole hook payload, which can include your prompt and tool output. Event files that still hold an old payload are deleted at launch (current ones are kept).
+- Keel's folder is private to your account (folders 0700, files 0600, including the config file; the two scripts are 0755).
+- Quit is easy to find: right-click (or Control-click) the menu bar icon for Open Keel, Settings… and Quit Keel, and Cmd-Q works while the panel is open. Quit Keel is still at the bottom of Settings too.
+- Git runs with the repo-configured programs git would run while scanning switched off (`core.fsmonitor=false`, `core.hooksPath=/dev/null`, `log.showSignature=false`), and repos that define their own git filters are skipped (shown as protected, "could not inspect"). Since v0.2.7: filters are trusted only when they come from your own global or system git config (including files those include); filters in a repo's own `.git/config` or per-worktree config make Keel skip `status` and `stash` there. `git status` never looks inside submodules (`--ignore-submodules=all`); a worktree with checked-out submodules is shown as protected and is not removed by Keel.
+
+## [0.2.1]
+
+**Dark mode, and the look of the design spec.** Settings has a new **Appearance** section with three choices: **Match system** (the default since v0.2.4), **Light** and **Dark** (the approved graphite look). It applies right away, with no animation. The setting is saved in `config.json` (`"appearance": "dark" | "light" | "system"`); a config file without a value follows macOS. The menu bar icon is not affected: it keeps following the menu bar itself.
+
+The panel was restyled to match the design canvas (the vertical panel variant): a header with the memory state and a Settings button, a full-width tab switcher, headings over flat raised row groups with no borders, 12 pt second lines, rings and bars that stay neutral until 70 % (amber) and 90 % (red), session rows with a state word next to the dot ("api · Needs you"), Cleanup rows with icon tiles and the amount that can be freed, a flat Memory overview whose by-owner bar keeps its owner colours (indigo / blue / violet / teal apps, orange AI agents, grey for the rest, striped red leftovers, matching the dot on each group row) while group bars stay neutral until a size passes 2 GB / 4 GB, one big number on the Workspace tab, buttons that name the action and the amount, a red button label that reads on both themes, and a flat Agent Awake footer. All v0.2 features are still there. The code for these parts moved from one `Components.swift` into `Layout`, `Indicators`, `Controls` and `Feedback` files (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+## [0.2.0]
+
+**Leftovers (modelled on Strays).** The Memory tab starts with a **Leftovers** section: processes that are **idle AND abandoned** (never just one of them), grouped by what started them ("Claude Code · dunder", "Cursor", "Terminal" ...).
+
+- *Idle*: the process's total CPU time has not changed for the idle threshold. Setting: 30 min, **1 hour** (default) or 2 hours. A process Keel sees for the first time starts its idle clock at first sight, unless it is older than the threshold and has used under 1 second of CPU (then it counts as idle since start).
+- *Abandoned* (any one): **Agent exited** (Keel saw it under Claude Code / Codex / Gemini / opencode and that agent is gone), **Terminal closed** (adopted by launchd and it had a controlling terminal), **Parent exited** (adopted by launchd), or **No connections on :3000** (a dev server that listens but has had no client for the idle threshold; read through libproc only, every 4th scan). Since v0.3.0 a dev server whose parent is a live process on a terminal (a tab you still have open) is not abandoned: it is listed under Idle for a while instead. The Codex background service has one other reason, **No Codex session, app or editor is using it**, offered only after it has been unused for the idle threshold and is idle.
+- *Candidates* are only dev tools: node / npm / npx / pnpm / yarn / bun / deno / tsx / ts-node, python / uv, jest / vitest / mocha workers, tsc, esbuild, vite, next, webpack, turbo, headless Chrome / Chromium / chromedriver, MCP servers and headless agent runs (`claude -p`, `codex exec`). Since v0.2.7 also **Go** (`go run` binaries from Go's build cache, `air`, `dlv` as "Debugger", `gopls` as "Language server"), **Rust** (`cargo run` / `cargo watch`, binaries under `target/debug` or `target/release`, `rust-analyzer` as "Language server") and **Java / Kotlin** (Gradle and Kotlin compile daemons as "Build daemon", Spring Boot, Maven (plexus classworlds) and Quarkus dev as "Dev server", `jdtls` as "Language server"). A language server is a leftover only when its editor is gone and it is idle. A build daemon's reason line says that stopping it only makes the next build start a little slower. Java and Kotlin processes are looked at only after Keel has read their arguments, and a Java app inside a `.app` bundle (for example IntelliJ's own JVM) is never a candidate. Each shows a kind ("Dev server", "Jest worker" ...).
+- *Guards* (shown as protected, never stale, never offered for stopping): running under tmux / screen / zellij; managed by pm2, nodemon, supervisord, foreman, overmind or launchd; Docker; well-known services (postgres, redis, mysqld, mongod, nginx, httpd, ollama, memcached, elasticsearch); macOS system processes; Keel itself; pid 0 and 1. A process whose live parent is still busy (over 1% CPU in the last 2 minutes) is never counted as abandoned. Keel only lists your own processes.
+- *Zombies* are listed with "Zombie · waiting for zsh to clean it up", 0 MB, and can never be stopped.
+- A reason line says why, e.g. "Agent exited · idle 1h 36m", "Terminal closed · idle 1d", "No connections on :3000 · idle 3h 8m". Abandoned processes that are not idle yet are counted in a note ("2 recently orphaned · not idle yet"); they are not part of "Clean up all" but can be stopped one by one.
+
+**Process details everywhere.** Every group (AI agent sessions, AI apps, other apps, leftover origins) expands with a chevron. A row shows a stop icon (at the end of the first line), name, tag (MCP server / Helper / Leftover / Zombie / Protected / Main app), memory, CPU, uptime, "PID 48213 · parent node (48100)" and the short command line (full text in the tooltip). Protected and zombie rows show a lock and the reason. At most 50 processes per group are kept; the rest is "and N more".
+
+**Stopping, step by step.** Press the stop icon on a process row (one process), or the icon at the end of a group header (the whole session, all leftovers from that origin, or the power icon to quit an app). Read the confirm card (name, PID, memory, reason), confirm. Keel re-checks pid + start time + owner + name immediately before signalling and sends **SIGTERM only**. After 3 seconds it checks who is still alive: a toast says "Stopped 5 · freed 1.2 GB", and a card stays visible with **Force quit N** for the survivors (SIGKILL, re-verified again). Zombies, protected processes, Keel and pid 1 or lower are never offered. Stopping the root of an agent session says "This ends the Claude Code session in dunder. You can resume it later with `claude --continue`." **Clean up all** stops every idle, abandoned, non-zombie leftover the same way. An app group's power icon quits the app (graceful `NSRunningApplication.terminate()`; the app may ask to save); a helper process of an app can be stopped on its own too, with a warning that quitting the app is safer.
+
+**By-owner memory bar.** The Memory tab bar shows who uses memory: the 4 largest apps, AI agents, Leftovers (striped red) and everything else, with a legend. App / Wired / Compressed / Cached / Swap are one small caption line. Pressure is green (Normal), amber (Elevated) or red (Critical) and tints the header dot and the pressure word. A group's size turns amber from 2 GB and red from 4 GB.
+
+**Notification action.** When memory pressure reaches your "Warn me at" level and leftovers exist, the notification says "2.4 GB of leftovers can be freed" and has a **Review leftovers** button that opens the panel on the Memory tab at Leftovers. Nothing is stopped from a notification.
+
+**Workspace fixes.**
+- Protected worktree reasons are specific and never cut off: "3 uncommitted files", "1 commit not pushed", "locked". Each row shows size and last activity: "dunder · 3 uncommitted files · 2.1 GB · edited 3 d ago". Reasons wrap to two lines everywhere.
+- Protected worktrees sit behind a collapsed row ("5 protected worktrees · never offered for deletion"), with **Show in Finder** and **Open in Terminal** (a plain "open with Terminal", no Automation permission).
+- **Removing protected worktrees (opt-in).** Tick protected rows (never pre-selected, never part of "Select all") and press the separate red **Remove N protected · X GB** button. The confirm card lists what is at stake per worktree. Before anything is removed: uncommitted and untracked files are saved with `git stash push --include-untracked -m "Keel rescue: <branch> <date>"` (the stash lives in the repo: `git stash list`); locked worktrees are unlocked first; if either step fails that worktree is skipped (and re-locked), and unsaved work is never deleted. Files that git ignores (`.env`, local databases) are **not** in the stash: they go to the Trash together with the folder, where you can still get them back until the Trash is emptied. The **branch is never deleted**, so unpushed commits stay in the repo; a worktree on a detached HEAD gets a rescue branch named `keel-rescue/...` first, so its commit cannot be lost. Worktrees with a process inside stay unticked ("In use by node"). The folder then goes to the Trash. Result: "Removed 3 protected worktrees. 2 had changes saved to git stash. Empty the Trash to free X GB."
+- "Prune records" now says "Folders already deleted. Only cleans git's bookkeeping; no files are touched."
+
+**Docker (v0.2.7).** When Docker (Docker Desktop, OrbStack, Colima or a plain engine) is running on this Mac, the Memory tab gets a **Docker** section after "Other apps". The first row is the virtual machine: "Docker VM · 4.1 GB", the memory of the VM processes Keel already sees. Then one row per running container: name, image, memory, CPU, how long it has been up, and its compose project (or "Standalone"). Two words can appear next to a name: **Idle** (CPU under 1 % in every reading for your idle threshold; Keel takes a reading only while you look at the tab, so this means "quiet whenever Keel looked") and **Orphaned** (its compose folder no longer exists on disk). A stop icon on a row opens a card that names the container, its image and its memory: "Keel runs docker stop <name>. The container is stopped, not removed; docker start <name> brings it back." Containers are never part of "Clean up all" and there is no stop-all. Keel finds the `docker` program in `/usr/local/bin`, `/opt/homebrew/bin`, `~/.docker/bin`, Docker Desktop's app folder or `~/.orbstack/bin`. It reads Docker only while the panel is open on the Memory tab (at most every 30 s, 4 s timeout, at most 50 containers), keeps the last result, and shows no Docker section at all when Docker is not running, is not installed or points at a remote engine. Keel only reads a Docker engine that is already running; it never starts Docker, OrbStack or Colima. The Docker VM row also counts the Apple Virtualization VM service (`com.apple.Virtualization.VirtualMachine`) while Docker Desktop, Colima, OrbStack or vfkit is running. "Orphaned" is shown only when a compose folder is certainly gone (the folder is missing but its parent exists); Keel never looks inside Documents, Desktop, Downloads, iCloud Drive or `/Volumes`, so an unplugged drive or a privacy prompt cannot make a container look abandoned.
+
+**Settings.** *Idle threshold* (30 min / 1 hour / 2 hours), *Menu bar shows* (AI limits rings, or Memory: three blocks that fill as memory is used, amber at Elevated, red at Critical, plain otherwise), *Warn me at* (Elevated by default, or Critical). *Tell me about idle processes* (on by default: one batched notification for things idle past the idle threshold) and *Tell me when an agent finishes* (off by default).
+
+**Sampling.** 2 s while the panel is open; when it is closed, 5 s under Elevated or Critical pressure and 15 s when memory is Normal.
+
+**Steadier sessions.** Session rows keep a fixed order (oldest first) and show the host app and running time ("Claude Code · Default · iTerm2 · 2 h 5 m"). Without hooks, a session stays "working" until its CPU has been quiet for 60 seconds, so it no longer flickers between working and idle. Hook and status-line events carry the pid of the Claude process, so two sessions in the same folder are kept apart (Keel refreshes its installed scripts at launch). A "Keel" line under Agent Awake, at the bottom of the panel on every tab, shows Keel's own memory and disk use.
+
+**UI fixes.** Every button's whole visible shape is clickable (tabs, gear, rows, checkboxes, switch, segmented choices). There are **no animations** (v0.9.0 adds one exception, the first-launch introduction): state changes are instant and a pressed button only changes its background colour. The panel is driven by a `PanelViewModel`, so no view touches `AppModel`. Deprecated AppKit/SwiftUI calls from the first build were replaced (`activate()` on macOS 14+, `foregroundStyle`).
+
+## [0.1.0]
+
+- **Now tab**: usage limits for Claude Code (per profile) and Codex, agent sessions (needs you / working / idle) with a Jump button, and cleanup suggestions.
+- **Memory tab**: system memory and pressure, AI agents with their MCP servers, leak alerts when an agent grows fast, AI apps and other big apps, and (when Docker is running on this Mac) a Docker section with the VM and your containers (v0.2 adds leftovers and the by-owner bar, see below).
+- **Workspace tab**: scans your code folders for git worktrees, marks stale ones, shows how much space they use, and moves them (or only their `node_modules`) to the Trash after you confirm.
+- **Agent Awake** (footer): keeps the Mac from sleeping while agents are working. Pauses itself on low battery, heat, or after 4 hours. It does not stop the lid from sleeping a MacBook: see [Agent Awake](docs/USER_GUIDE.md#agent-awake).
+- **Settings**: appearance (Match system / Light / Dark; also the theme button in the header), Accounts (name, colour, Claude and Codex folders, Connect / Disconnect of the Claude hooks, Open terminal, new terminals follow the switch), scan folders, thresholds, open at login.

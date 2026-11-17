@@ -1,0 +1,160 @@
+// AppModel+Settings.swift
+// Layer: Features. Intent methods used by the Settings screen: appearance, scan folders, thresholds,
+// "Show limits and status" (the Connect / Disconnect of the Claude hooks), the Support Keel links. (Open at login is in AppModel+LoginItem.swift; accounts,
+// terminals and profile names live in Accounts/AppModel+Accounts.swift.)
+import Foundation
+import Combine
+import KeelCore
+
+extension AppModel {
+
+    // MARK: - Scan folders
+
+    func addScanFolder() {
+        platform.chooseFolder { [weak self] path in
+            guard let self = self, let path = path else { return }
+            self.updateConfig { config in
+                var roots = config.scanRoots ?? Config.defaultScanRoots(home: self.paths.home)
+                if !roots.contains(path) { roots.append(path) }
+                config.scanRoots = roots
+            }
+        }
+    }
+
+    func removeScanFolder(_ path: String) {
+        updateConfig { config in
+            var roots = config.scanRoots ?? Config.defaultScanRoots(home: self.paths.home)
+            roots.removeAll { $0 == path }
+            config.scanRoots = roots
+        }
+    }
+
+    // MARK: - Thresholds
+
+    func setStaleDays(_ days: Int) {
+        updateConfig { $0.staleDays = min(max(days, 1), 60) }
+    }
+
+    /// "Removed worktrees": delete right away, or move to the Trash.
+    func setWorktreeRemoval(_ mode: WorktreeRemovalMode) {
+        updateConfig { $0.worktreeRemoval = mode }
+    }
+
+    func setLeakThresholdGB(_ gigabytes: Int) {
+        updateConfig { $0.leakThresholdGB = min(max(gigabytes, 1), 8) }
+    }
+
+    func setAwakeBatteryFloor(_ percent: Int) {
+        updateConfig { $0.awakeBatteryFloor = min(max(percent, 10), 80) }
+    }
+
+    /// Idle threshold for leftovers: 30, 60 or 120 minutes.
+    func setIdleMinutes(_ minutes: Int) {
+        updateConfig { $0.idleMinutes = Config.nearestIdleChoice(minutes) }
+    }
+
+    /// "Processes sit idle": the batched idle notification.
+    func setNotifyIdle(_ on: Bool) {
+        updateConfig { $0.notifyIdle = on }
+    }
+
+    /// "An agent finishes": a notification when a Claude Code or Codex turn ends.
+    func setNotifyFinished(_ on: Bool) {
+        let changed = config.notifyFinished != on
+        updateConfig { $0.notifyFinished = on }
+        if changed { trackFeature(.notifyFinished, on: on, source: .settings) }
+    }
+
+    func setMenuBarMode(_ mode: MenuBarMode) {
+        updateConfig { $0.menuBarMode = mode }
+        updateMenuBar(now: Date())
+    }
+
+    func setWarnAt(_ level: WarnLevel) {
+        updateConfig { $0.warnAt = level }
+    }
+
+    /// Dark, Light or Match system. The App layer (StatusItemController) watches `config` and
+    /// applies it to the popover straight away; nothing else has to happen here.
+    func setAppearance(_ mode: AppearanceMode) {
+        updateConfig { $0.appearance = mode }
+    }
+
+    // MARK: - Claude hooks per profile ("Show limits and status")
+    // Names, colours and the terminal for a profile now belong to its account (Accounts/AppModel+Accounts.swift).
+
+    /// Edits the profile's settings.json (after the confirm card). Errors are shown in Settings.
+    /// With Session limits on, the guard hooks go in as well (Connect is what makes a profile watchable).
+    func connectProfile(_ profile: ClaudeProfile) {
+        settingsError = nil
+        let withGuard = guardWanted
+        let allowWait = config.pauseOnMemory != .off
+        actionQueue.async { [weak self] in
+            guard let self = self else { return }
+            do {
+                try self.claude.connect(profileDir: profile.dir)
+                if withGuard { try self.claude.addGuard(profileDir: profile.dir, allowWait: allowWait) }
+                DispatchQueue.main.async {
+                    if withGuard {
+                        // Remembered, so turning Session limits off (or removing the account) can clean it.
+                        self.guardInstalled.insert(PauseTarget.claudeProfile(GuardFileRules.withoutTrailingSlashes(profile.dir)).id)
+                        self.sessionLimitStore.saveGuarded(self.guardInstalled)
+                    }
+                    self.showToast("Showing limits and status for \(profile.label). Limits appear after Claude's next reply.")
+                    self.track(.accountConnected(.claude))
+                    self.markProfilesDirty()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.settingsError = error.localizedDescription
+                    self.track(.accountConnectFailed(.claude, code: .writeFailed))
+                    self.trackError(.connect, .writeFailed)
+                }
+            }
+        }
+    }
+
+    func disconnectProfile(_ profile: ClaudeProfile) {
+        settingsError = nil
+        actionQueue.async { [weak self] in
+            guard let self = self else { return }
+            do {
+                try self.claude.disconnect(profileDir: profile.dir)
+                DispatchQueue.main.async {
+                    self.showToast("Stopped showing limits for \(profile.label). Your settings were restored.")
+                    self.track(.accountDisconnected(.claude))
+                    self.markProfilesDirty()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.settingsError = error.localizedDescription
+                    self.trackError(.connect, .writeFailed)
+                }
+            }
+        }
+    }
+
+    // MARK: - Notification permission and the system status
+
+    /// Asks the system once and stores the answer (main thread). Called at launch, when the panel
+    /// opens and after the switch is used, so Settings only reads the stored value.
+    func refreshSystemStatus() {
+        let status = platform.loginItemStatus
+        if loginItemStatus != status { loginItemStatus = status }
+        platform.notificationsDenied { [weak self] denied in
+            guard let self = self, self.notificationsDenied != denied else { return }
+            self.notificationsDenied = denied
+        }
+    }
+
+    // MARK: - Support Keel
+
+    /// "GitHub Sponsors" and "Buy Me a Coffee": opens the page in the browser and closes the panel (the
+    /// address came from Info.plist and is https only; the buttons are hidden without one).
+    func openSupportPage(_ url: URL?, link: AnalyticsSupportLink) {
+        guard let url = url else { return }
+        track(.supportClicked(link: link))
+        platform.openURL(url)
+        platform.closePanel()
+    }
+}

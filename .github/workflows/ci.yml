@@ -1,0 +1,61 @@
+# Builds and tests every push and pull request on a real Mac.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Check the scripts
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+          if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/*.sh; fi
+
+      # The app was called Tend before v0.9.0. A name that starts with Tend/tend (TendButtonStyle,
+      # tendVersion ...) must not come back, except in the Migration files (they read the old on-disk
+      # names) and on a line that says why with the words "old name" in a comment.
+      - name: No new Tend names
+        run: |
+          hits="$(grep -rnwE --include='*.swift' --exclude-dir=Migration --exclude='AppModel+Migration.swift' \
+                    '(Tend|tend)[A-Z][A-Za-z0-9_]*' Sources Tests | grep -v 'old name' || true)"
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "error: names starting with Tend/tend. Use Keel, or add the comment 'old name, kept so files from Tend still load' on a line that must read an old name." >&2
+            exit 1
+          fi
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test
+
+      - name: Build the app and the disk image
+        run: ./scripts/make-dmg.sh
+
+      - name: Keep the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: Keel-dmg
+          path: dist/*
+          retention-days: 7

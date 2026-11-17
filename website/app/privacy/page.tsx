@@ -1,0 +1,184 @@
+// The privacy page (from the design's Privacy.dc.html).
+import type { Metadata } from 'next';
+import { LegalPage } from '@/components/legal/LegalPage';
+import { analyticsEvents, analyticsFacts } from '@/lib/content/analytics-events';
+import { site } from '@/lib/site';
+
+export const metadata: Metadata = {
+  title: 'Privacy',
+  description: 'Everything Keel can touch, what it keeps, and what it never does.',
+  alternates: { canonical: '/privacy/' },
+  openGraph: {
+    type: 'website',
+    url: '/privacy/',
+    siteName: 'Keel',
+    title: 'Privacy · Keel',
+    description: 'Everything Keel can touch, what it keeps, and what it never does.',
+    images: [site.ogImage],
+  },
+};
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage>
+      <main style={{ maxWidth: '980px', margin: '0 auto', padding: '96px 24px 120px' }}>
+        <p className="mono" style={{ margin: '0 0 14px', fontSize: '12px', color: 'var(--text3)' }}>
+          Privacy
+        </p>
+        <h1
+          style={{
+            margin: '0',
+            maxWidth: '720px',
+            fontSize: '52px',
+            lineHeight: '1.04',
+            fontWeight: '600',
+            letterSpacing: '-0.035em',
+          }}
+        >
+          Everything Keel can touch.
+        </h1>
+        <p style={{ margin: '22px 0 64px', maxWidth: '640px', fontSize: '18px', color: 'var(--text2)' }}>
+          Keel watches a lot so it can help: your processes, your agent folders, your worktrees. Here is all of it, what
+          it keeps, and what it never does.
+        </p>
+        <section className="row">
+          <h2>Network</h2>
+          <div>
+            <p>
+              Checking for updates, which downloads a public list of versions and sends nothing about you. You can turn
+              it off in Settings.
+            </p>
+            <p>
+              Anonymous usage stats, only if you opt in. Keel asks once, and they stay off until you say yes. They say
+              which features are used (for example "an old-worktree scan found 2 to 5 old worktrees" or "Agent Awake was
+              turned on"). Every event carries the same few facts and no others: Keel's version, the macOS version (like
+              15.1), the chip (arm64 or x86_64), a random id made when you opt in, a random id for each run, how long
+              ago you installed Keel (a range) and how many accounts you have (a range). They go to PostHog, an
+              analytics service, with location lookup switched off. Turning them off in Settings deletes the id and
+              anything not yet sent. If you turn them on, what happened earlier in the same run is included.
+            </p>
+            <details>
+              <summary>The full list of what can be sent</summary>
+              <p>{analyticsFacts}</p>
+              <ul>
+                {analyticsEvents.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </details>
+            <p className="never">
+              <span>Never</span>Names, paths, prompts, code, emails, tokens, error messages, exact counts, crash uploads
+              or an account. Nothing at all without your yes.
+            </p>
+          </div>
+        </section>
+        <section className="row">
+          <h2>Your processes</h2>
+          <div>
+            <p>
+              Name, memory, CPU, folder and command line, held in memory only, plus a few named environment variables
+              such as <span className="mono">CLAUDE_CONFIG_DIR</span> and <span className="mono">CODEX_HOME</span>. It
+              also lists Docker containers (Docker Desktop, OrbStack and Colima, only if the engine is already running,
+              and Keel never starts it) and, once you have allowed Keel to control Terminal or iTerm2 for Jump, the
+              titles of their tabs, to match them to sessions. Titles stay in memory and are dropped when the panel
+              closes. Nothing stops until you confirm a card that lists each process; a polite stop comes first and
+              force quit is a separate button.
+            </p>
+            <p className="never">
+              <span>Never</span>Other users' processes, system processes, or Keel itself.
+            </p>
+          </div>
+        </section>
+        <section className="row">
+          <h2>Claude Code and Codex</h2>
+          <div>
+            <p>
+              Usage numbers from Claude Code's status line and the end of recent Codex session logs. Keel reads the end
+              of a Codex log in memory and keeps only the numbers and, for each line, its event type. The email each
+              account is signed in with, to show who is signed in, saved only as a short hash. Hooks are added to a
+              Claude account's settings only when you turn on Show limits and status, with a backup made first.
+            </p>
+            <p className="never">
+              <span>Never</span>Keeps or sends your prompts, code or transcripts. Never reads tokens or the Keychain.
+            </p>
+          </div>
+        </section>
+        <section className="row">
+          <h2>Worktrees and skills</h2>
+          <div>
+            <p>
+              Keel looks for worktrees in your code folders, never in Documents, Desktop or Downloads unless you add
+              them. It reads the skills, commands, hooks, connected tools and instruction files of Claude Code, Codex,
+              Gemini CLI and Cursor. Of a connected tool it keeps only the names of environment variables, never their
+              values, and command lines are saved with tokens masked.
+            </p>
+            <p>
+              Old worktrees you confirm are deleted for good, after Keel checks again that nothing is open in them and
+              nothing is unsaved; a setting sends them to the Trash instead. node_modules folders and worktrees with
+              unsaved work you choose to remove go to the Trash. Shared skills are links Keel records and only ever
+              removes itself. When a merged worktree is deleted, its merged branch is deleted too, with{' '}
+              <span className="mono">git branch -d</span>, which refuses anything unmerged. Never the main or default
+              branch.
+            </p>
+            <p className="never">
+              <span>Never</span>
+              <span className="mono" style={{ color: 'var(--text)', fontSize: '14px', margin: '0' }}>
+                git branch -D
+              </span>
+              ,{' '}
+              <span className="mono" style={{ color: 'var(--text)', fontSize: '14px', margin: '0' }}>
+                --force
+              </span>
+              , deleting a branch with unmerged work, or moving a skill out of its project.
+            </p>
+          </div>
+        </section>
+        <section className="row">
+          <h2>Admin rights</h2>
+          <div>
+            <p>
+              Only for lid-closed mode, which stays off until you turn it on. macOS asks for your password; one fixed
+              command turns sleep off, and a watchdog turns it back on when agents finish, the battery runs low, the Mac
+              gets hot or Keel quits. macOS asks each time a lid run starts.
+            </p>
+            <p className="never">
+              <span>Never</span>A helper that outlives the run, or seeing your password. A small startup file brings
+              sleep back even after a crash.
+            </p>
+          </div>
+        </section>
+        <section className="row" style={{ borderBottom: '1px solid var(--line)' }}>
+          <h2>What Keel writes</h2>
+          <div>
+            <p>
+              Its settings and small status files in <span className="mono">~/Library/Application Support/Keel</span>,
+              readable only by you. Beyond that, only what you switch on:
+            </p>
+            <ul>
+              <li>
+                Hooks and a status line in the Claude folders you connect, with a{' '}
+                <span className="mono">.keel-backup</span> of the file first.
+              </li>
+              <li>Codex's hooks.json, when you turn on a pause option.</li>
+              <li>One marked block in your shell startup file, with a backup, when you connect terminals.</li>
+              <li>Links for skills you use everywhere.</li>
+              <li>New account folders, when you add an account.</li>
+              <li>A LaunchAgents file for Open at login, only if macOS refuses the normal login item.</li>
+              <li>
+                During a lid-closed run, a temporary file in <span className="mono">/Library/LaunchDaemons</span> that
+                restores sleep at startup. A normal end removes it.
+              </li>
+            </ul>
+            <p>
+              To uninstall: turn off the pause options, turn off Show limits and status for each account, and turn off
+              New terminals use the selected account. Then quit Keel, delete the app and the folder above.
+            </p>
+          </div>
+        </section>
+        <p style={{ margin: '40px 0 0', fontSize: '14px', color: 'var(--text3)' }}>
+          See also: <a href="/terms/">Terms</a>
+        </p>
+      </main>
+    </LegalPage>
+  );
+}

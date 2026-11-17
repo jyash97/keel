@@ -1,0 +1,229 @@
+// PanelView.swift
+// Layer: UI / Panel. The root view inside the popover (380 x 600 pt):
+// header (name, account pill, memory state in plain words, Settings button), the tab bar, scrollable content, the
+// Agent Awake footer (Keel's own memory use moved to the Settings footer), plus the confirm card, the Add account card, survivor card, account dropdown, editor restart card and
+// toast overlays. It only renders PanelViewModel state and forwards taps to its intent methods. The panel's colours come from the tokens, so it
+// follows the Appearance setting (the App layer sets the popover's appearance).
+// There are no animations in the panel: state changes are instant. (The one exception is the first-launch
+// introduction, Sources/Keel/Onboarding, which replaces the tabs until it is finished or skipped.)
+import SwiftUI
+
+struct PanelView: View {
+    @ObservedObject var vm: PanelViewModel
+
+    var body: some View {
+        ZStack {
+            if vm.showsOnboarding {
+                // The first time Keel opens: the introduction instead of the tabs. The overlays below
+                // still apply (the Connect button's confirm card, a toast).
+                OnboardingView(vm: vm.onboarding)
+            } else {
+                tabsAndFooter
+            }
+            overlays
+        }
+        .frame(width: Sp.panelWidth, height: Sp.panelHeight)
+        .background(Tk.bg)
+    }
+
+    /// The normal panel: header, tabs, content and the footer lines.
+    private var tabsAndFooter: some View {
+        VStack(spacing: 0) {
+            header
+            TabBar(choices: vm.tabChoices, onSelect: { vm.selectTab(id: $0) })
+            content
+            Hairline()
+            AwakeFooter(isOn: vm.awakeOn, isHolding: vm.awakeHolding, line: vm.awakeLine,
+                        subline: vm.awakeSubline, lidNote: vm.awakeLidNote, lidButton: vm.awakeLidButton,
+                        onChange: { vm.setAwake($0) }, onLidMode: { vm.openLidSettings() })
+            // One quiet line, only when a newer version is out.
+            if let text = vm.updates.updateFooter {
+                UpdateFooterStrip(text: text, onDetails: { vm.updates.openSettingsForUpdate() })
+            }
+        }
+    }
+
+    // MARK: - Pieces
+
+    /// "Keel" on the left; memory state and the Settings button on the right (spec: 12 / 12 / 10 / 12 padding).
+    private var header: some View {
+        HStack(spacing: 4) {
+            // The Keel mark (15 pt) before the name.
+            KeelMark()
+                .fill(Tk.text)
+                .frame(width: 15, height: 15)
+                .padding(.leading, 4)
+                .accessibilityHidden(true)
+            Text("Keel")
+                .font(Typo.title)
+                .foregroundStyle(Tk.text)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.leading, 2)
+            // The account new terminals use. Its name is cut with "..." before the memory words are.
+            if let pill = vm.accounts.pill {
+                AccountPill(model: pill, isOpen: vm.accounts.dropdownOpen,
+                            onTap: { vm.accounts.toggleDropdown() })
+                    .padding(.leading, 4)
+                    .layoutPriority(1)
+            }
+            Spacer(minLength: 4)
+            // The dot takes the memory pressure colour: green, amber, red. The words stay.
+            HStack(spacing: 6) {
+                StatusDot(color: Tk.fill(vm.headerStatusTone), size: 7)
+                Text(vm.headerStatusText)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .fixedSize(horizontal: true, vertical: false)
+            settingsButton
+        }
+        .frame(height: 30)
+        .padding(.top, 12)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    }
+
+    private var settingsButton: some View {
+        headerIconButton(systemName: "slider.horizontal.3", help: "Settings", isOn: vm.showingSettings) {
+            vm.toggleSettings()
+        }
+    }
+
+    /// A 30 x 30 square icon button for the header (Settings; the theme lives in Settings > Appearance).
+    private func headerIconButton(systemName: String, help: String, isOn: Bool,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 14))
+                .foregroundStyle(isOn ? Tk.text : Tk.text2)
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: Rad.button, style: .continuous)
+                        .fill(isOn ? Tk.raise2 : Color.clear)
+                )
+                // Hit area rule: the whole 30 x 30 square is clickable, not just the icon.
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private var content: some View {
+        // No scroll bar: keeps the content width fixed at exactly 380 - 2 * padding.
+        // ScrollViewReader lets a notification action (or the Now tab) jump to a Memory section.
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                screen
+                    .padding(EdgeInsets(top: 4, leading: Sp.pad, bottom: Sp.pad, trailing: Sp.pad))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // Runs when the panel appears and whenever the flag changes (no onChange: its
+            // single-parameter form is deprecated on macOS 14). With the macOS 14 SDK this closure
+            // is not main-actor isolated, so hop to the main actor before touching the proxy and
+            // the view model (it changes @Published state).
+            .task(id: vm.pendingScrollTarget) {
+                await MainActor.run { scrollIfNeeded(proxy) }
+            }
+        }
+    }
+
+    private func scrollIfNeeded(_ proxy: ScrollViewProxy) {
+        guard let target = vm.pendingScrollTarget else { return }
+        proxy.scrollTo(target, anchor: .top)   // no withAnimation: the jump is instant
+        vm.didScroll()
+    }
+
+    @ViewBuilder
+    private var screen: some View {
+        if vm.showingSettings {
+            SettingsView(vm: vm.settings, accounts: vm.accounts, updates: vm.updates, analytics: vm.analytics)
+        } else {
+            switch vm.selectedTab {
+            case .now: NowView(vm: vm.now)
+            case .memory: MemoryView(vm: vm.memory)
+            case .workspace: WorkspaceView(vm: vm.workspace)
+            case .library: LibraryView(vm: vm.library)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var overlays: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            if let card = vm.survivorCard {
+                SurvivorCardView(title: card.title, lines: card.lines, buttonLabel: card.buttonLabel,
+                                 dismissLabel: card.dismissLabel,
+                                 onForceQuit: { vm.forceQuit() }, onDismiss: { vm.dismissSurvivors() })
+            }
+            if vm.lidLeftoverVisible {
+                LidLeftoverCard(message: vm.lidLeftoverMessage, buttonLabel: vm.lidLeftoverButton,
+                                isBusy: vm.lidRestoreBusy, canDismiss: vm.lidLeftoverCanDismiss,
+                                onRestore: { vm.restoreLeftoverSleep() },
+                                onDismiss: { vm.dismissLidLeftover() })
+            }
+            if let editors = vm.accounts.editorRestart {
+                EditorRestartCard(model: editors,
+                                  onRestart: { vm.accounts.restartEditor($0) },
+                                  onDismiss: { vm.accounts.dismissEditorRestart() })
+            }
+            if let text = vm.toastText {
+                // An error toast can be clicked away (and stays 12 s); a plain one lets clicks through.
+                Toast(text: text, isError: vm.toastIsError, onDismiss: { vm.dismissToast() })
+            }
+        }
+        .padding(.bottom, 64)
+        if vm.accounts.dropdownOpen {
+            AccountDropdown(rows: vm.accounts.dropdownRows,
+                            switching: vm.accounts.switchingHelp,
+                            onSelect: { vm.accounts.switchTo($0) },
+                            onTerminal: { vm.accounts.openTerminal($0) },
+                            onManage: { vm.accounts.manageAccounts() },
+                            onTurnOnTerminals: { vm.turnOnNewTerminals() },
+                            onClose: { vm.accounts.closeDropdown() })
+        }
+        if let card = vm.accounts.addCard {
+            AddAccountCard(model: card,
+                           onToggle: { vm.accounts.toggleAddCopy($0) },
+                           onCancel: { vm.accounts.cancelAddAccount() },
+                           onConfirm: { vm.accounts.confirmAddAccount() })
+                .accessibilityAddTraits(.isModal)
+        }
+        if let card = vm.libraryCompareCard {
+            LibraryCompareCard(model: card, onClose: { vm.closeLibraryCompare() })
+                .accessibilityAddTraits(.isModal)
+        }
+        if let card = vm.globalSkillsCard {
+            GlobalSkillsCard(model: card,
+                             onToggle: { vm.library.toggleGlobalDraft($0) },
+                             onCancel: { vm.library.cancelGlobalDraft() },
+                             onConfirm: { vm.library.confirmGlobalDraft() })
+                .accessibilityAddTraits(.isModal)
+        }
+        if let request = vm.confirm {
+            ConfirmCard(title: request.title,
+                        message: request.message,
+                        details: request.details,
+                        confirmLabel: request.confirmLabel,
+                        isDestructive: request.isDestructive,
+                        onCancel: { vm.cancelConfirm() },
+                        onConfirm: { vm.acceptConfirm() })
+        }
+    }
+}
+
+/// The Now | Memory | Cleanup | Skills tabs (cases now, memory, workspace, library): one full-width segmented control (a pill track, 26 pt segments).
+private struct TabBar: View {
+    let choices: [ChoiceModel]
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        SegmentedChoice(choices: choices, style: .bar, fullWidth: true, label: "Tabs", onSelect: onSelect)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
+    }
+}

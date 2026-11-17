@@ -1,0 +1,72 @@
+// AccountDiscovery.swift
+// Layer: KeelCore / Accounts (service: looks at folders, creates two empty ones).
+// The disk side of the account rules in AccountRules:
+//   - `migrate`: first run, Claude profiles → accounts (the pairing rule asks this file whether
+//     ~/.codex-<x> exists);
+//   - `codexFolders`: the Codex folders the user can pick when changing an account's pairing;
+//   - `createFolders`: "Add account", after the confirm card. It creates the two EMPTY folders
+//     `~/.claude-<slug>` and `~/.codex-<slug>` (mode 0700, because logins end up in them). It never
+//     deletes or changes a folder, and it refuses any path that is not a dot-folder in your home.
+import Foundation
+
+public struct AccountDiscovery {
+    private let paths: Paths
+
+    public init(paths: Paths = .standard) {
+        self.paths = paths
+    }
+
+    // MARK: - Looking
+
+    public func folderExists(_ path: String) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    /// Accounts for the Claude profiles found on this Mac (first run only).
+    public func migrate(profiles: [ClaudeProfile]) -> [Account] {
+        AccountRules.migrate(profiles: profiles, home: paths.home, codexFolderExists: { self.folderExists($0) })
+    }
+
+    /// Files and folders Codex creates in its home. A `~/.codex-*` folder without any of them
+    /// probably belongs to another tool and is not offered.
+    private static let codexMarkers = ["auth.json", "config.toml", "sessions", "history.jsonl", "AGENTS.md"]
+
+    /// ~/.codex (when it exists) and every ~/.codex-* folder that looks like a Codex home, sorted.
+    public func codexFolders() -> [String] {
+        var result: [String] = []
+        if folderExists(paths.defaultCodexDir) { result.append(paths.defaultCodexDir) }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.home)) ?? []
+        for name in names.sorted() where name.hasPrefix(".codex-") {
+            let path = paths.home + "/" + name
+            guard folderExists(path) else { continue }
+            let looksRight = AccountDiscovery.codexMarkers.contains { marker in
+                FileManager.default.fileExists(atPath: path + "/" + marker)
+            }
+            if looksRight { result.append(path) }
+        }
+        return result
+    }
+
+    // MARK: - Creating (after the confirm card)
+
+    /// Creates the folders the proposal says are new. Existing folders are never touched.
+    public func createFolders(for proposal: AccountProposal) throws {
+        var toCreate: [String] = []
+        if proposal.createClaudeDir { toCreate.append(proposal.claudeDir) }
+        if proposal.createCodexHome { toCreate.append(proposal.codexHome) }
+        let fm = FileManager.default
+        for path in toCreate {
+            // Defence in depth: only a dot-folder directly inside the home folder.
+            guard path.hasPrefix(paths.home + "/."), !path.dropFirst(paths.home.count + 1).contains("/") else {
+                throw AccountError.foldersFailed("\(path) is not a hidden folder in your home folder")
+            }
+            do {
+                try fm.createDirectory(atPath: path, withIntermediateDirectories: false,
+                                       attributes: [.posixPermissions: 0o700])
+            } catch {
+                throw AccountError.foldersFailed(error.localizedDescription)
+            }
+        }
+    }
+}

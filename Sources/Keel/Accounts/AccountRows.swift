@@ -1,0 +1,210 @@
+// AccountRows.swift
+// Layer: Features (display models). Plain values the Accounts views draw: no KeelCore, no AppKit, no
+// logic. AccountsViewModel turns the real state (accounts, logins, the shell hook) into these, and
+// the SwiftUI views only render them. In React terms they are the props of the components.
+import Foundation
+
+/// The header pill next to "Keel": the active account's colour dot and name.
+struct AccountPillModel: Equatable {
+    var label: String
+    var colorIndex: Int
+}
+
+/// One row of the dropdown under the pill.
+struct AccountRowModel: Identifiable, Equatable {
+    var id: String
+    var label: String
+    var colorIndex: Int
+    /// The account new terminals use now. It gets the word "Current" next to its name.
+    var isCurrent: Bool
+    /// "Claude signed in · Codex signed in", "Claude not signed in".
+    var statusLine: String
+}
+
+/// One choice in the list of Codex folders an account can use (Settings > Advanced).
+struct CodexChoiceModel: Identifiable, Equatable {
+    /// The folder path; empty for "None".
+    var id: String
+    var title: String
+    var isSelected: Bool
+}
+
+/// One account in Settings > Accounts: a single row that opens in place.
+struct AccountSettingsRowModel: Identifiable, Equatable {
+    var id: String
+    var label: String
+    var colorIndex: Int
+    var isCurrent: Bool
+    /// "Claude signed in · Codex signed in" / "Claude not signed in".
+    var statusLine: String
+    /// This is the one row that is open (only one is at a time).
+    var isExpanded: Bool
+    /// "Signed in as me@work.com · Acme", or nil when Keel found no Claude login.
+    var signedInLine: String?
+    /// True when Claude has no login here: the open row says how to sign in.
+    var claudeNeedsSignIn: Bool
+    /// "Show limits and status" is on: Keel's Claude hooks are connected for this account's folder.
+    var hooksConnected: Bool
+    /// "Sign in to Codex" is offered: the account has a Codex folder and Codex is not signed in.
+    var showsCodexSignIn: Bool
+    var canRemove: Bool
+}
+
+/// One account's Codex folder, in Settings > Advanced.
+struct AccountCodexFolderModel: Identifiable, Equatable {
+    var id: String
+    var label: String
+    /// "~/.codex-work", or "Not paired".
+    var path: String
+    var choices: [CodexChoiceModel]
+}
+
+/// A Claude folder Keel found on this Mac that no account uses yet.
+struct FoundProfileModel: Identifiable, Equatable {
+    /// The folder path (shown only as a tooltip).
+    var id: String
+    var label: String
+    /// Keel's Claude hooks are connected in this folder, so Settings offers "Stop showing limits" without
+    /// adding the folder as an account first.
+    var hooksConnected: Bool
+    /// The naming card, while "Add" has it open for this folder (nil otherwise).
+    var nameCard: NameSetupCardModel?
+}
+
+/// The "Name your current setup" card: one sentence, the name chips and the text the field starts with.
+/// The wording is decided in SetupNaming; the view only draws it.
+struct NameSetupCardModel: Equatable {
+    /// The account id, or the folder of a found profile.
+    var key: String
+    var title: String
+    /// One sentence.
+    var explanation: String
+    /// "Work", "Personal", the organisation from the email, the current name. At most four.
+    var chips: [String]
+    /// What the field starts with: the organisation chip when there is one (a found folder: its automatic label).
+    var prefill: String
+    /// "Save".
+    var saveLabel: String
+    /// "Later" for an account, "Cancel" for a found folder.
+    var dismissLabel: String
+}
+
+/// One checkbox of the "Copy from <account>" list (inside the card's Details).
+struct AddAccountCopyRowModel: Identifiable, Equatable {
+    /// The row's raw value (AccountCopyRow).
+    var id: String
+    /// "Commands and agents · 4".
+    var title: String
+    /// A quiet line under the title (the Settings row carries a warning), or nil.
+    var note: String?
+    var isOn: Bool
+}
+
+/// How switching works, in words that match the user's real settings: one short sentence and the
+/// detail lines. The Add account card and the account dropdown both use it.
+struct SwitchingHelpModel: Equatable {
+    var summary: String
+    var detail: [String]
+    /// True while new terminals do not follow the switch: the account dropdown then offers a "Turn on" button
+    /// (it opens the same confirm card as the switch in Settings > Accounts).
+    var offersTurnOn = false
+}
+
+/// The card that explains Add account before anything is created: one sentence and one checkbox, with the
+/// exact lists folded under "Details".
+struct AddAccountCardModel: Equatable {
+    /// The id the card's one checkbox sends through `onToggle` (a copy row sends its own id).
+    static let allRowsId = "all"
+    /// `Add "Personal"?`
+    var title: String
+    /// One sentence: what is made.
+    var sentence: String
+    /// "Copy my commands and instructions from Work"; nil when the current account holds nothing to copy.
+    var copyLabel: String?
+    /// Every row below is ticked.
+    var copyAllOn: Bool
+    /// Some, not all, of them are ticked (the checkbox shows a dash).
+    var copyMixed: Bool
+    // Inside "Details":
+    /// The numbered list: what happens (the switching step is the short one).
+    var steps: [String]
+    var switching: SwitchingHelpModel
+    /// "Copy from Work", or nil when there is nothing to copy.
+    var copyHeading: String?
+    var copyRows: [AddAccountCopyRowModel]
+    /// "A one-time copy; later changes stay in each account." (nil without copy rows)
+    var copyOnceNote: String?
+    /// "Never copied: sign-ins, history, MCP servers."
+    var neverCopied: String
+    /// The file names behind it.
+    var neverCopiedDetail: String
+    /// What happens to skills: "Global skills (12) are linked into the new account automatically." or
+    /// "Turn on Keep every account up to date in Skills to add shared skills to new accounts." (nil until read).
+    var globalSkillsLine: String?
+    var confirmLabel: String
+    var isBusy: Bool
+}
+
+/// The card with the next steps after an account was added: sign in, and the "Show limits and status" switch.
+struct NewAccountCardModel: Equatable {
+    var accountId: String
+    var label: String
+    var hasCodex: Bool
+    /// "Show limits and status" is already on for it.
+    var hooksConnected: Bool
+}
+
+/// "New terminals use the selected account": its state, the note, and the exact line for Advanced.
+struct ShellHookModel: Equatable {
+    var shellName: String
+    /// The switch shows on: Keel's block is in the shell file, or the user added the line by hand.
+    var isOn: Bool
+    /// Keel's own block is in a file (so Keel can take it out again).
+    var isConnected: Bool
+    /// "Connected" / "Connected for another shell" / "Connected (line added by hand)" / "Not connected" /
+    /// "Needs a look" (Advanced shows it).
+    var statusWord: String
+    var statusTone: Tone
+    /// The exact line the switch adds (and the line to add by hand).
+    var line: String
+    /// "~/.zshrc"
+    var files: [String]
+    /// A calm sentence when the switch cannot be used (an unknown shell, a damaged block) or needs a look.
+    var note: String?
+    var canToggle: Bool
+}
+
+/// Everything the Accounts part of Settings draws.
+struct AccountsSettingsModel {
+    var rows: [AccountSettingsRowModel]
+    /// "Found 2 more Claude setups on this Mac"; nil when there are none.
+    var foundTitle: String?
+    var foundExpanded: Bool
+    var found: [FoundProfileModel]
+    var newAccount: NewAccountCardModel?
+    /// One sentence per group of accounts that share a Claude login.
+    var sharedLoginWarnings: [String]
+    var hook: ShellHookModel
+    var appsFollowSwitch: Bool
+    /// The words under "Apps opened from the Dock follow the switch" (Advanced).
+    var appsFollowCaption: String
+    var terminalChoices: [ChoiceModel]
+    /// Each account's Codex folder (Advanced).
+    var codexFolders: [AccountCodexFolderModel]
+    /// `Adding "Personal"…` while an account is being made; nil otherwise. The Add form shows it in
+    /// place of its caption and waits.
+    var addingCaption: String?
+}
+
+/// One "Restart Cursor" button.
+struct EditorButtonModel: Identifiable, Equatable {
+    /// The app's bundle id.
+    var id: String
+    var name: String
+}
+
+/// The card after a switch: "VS Code and Cursor keep their account until restarted".
+struct EditorRestartModel: Equatable {
+    var text: String
+    var editors: [EditorButtonModel]
+}

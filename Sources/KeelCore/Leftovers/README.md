@@ -1,0 +1,185 @@
+# Leftovers and quiet processes (KeelCore side)
+
+This folder decides two lists on the Memory tab. **Left running by agents** is called *leftovers* in code: a
+process that did nothing for a while *and* lost its owner, so it is safe to offer for stopping. **Quiet for a
+while** is called *idle* in code (`IdleReportRules`): a process or an agent session that did nothing for a
+while but still has a live owner, so it is only reported. It has no UI. The
+rows are built in `Sources/Keel/Memory/` (read that README for the screen). The process list it
+works on comes from `Sources/KeelCore/Memory/` (`ProcessScanner` calls `LeftoverEngine` on every
+scan).
+
+**Flow:** how the data moves, step by step: [leftovers](../../../docs/flows/leftovers.md), [Quiet for a while](../../../docs/flows/idle.md).
+
+Written for a senior React/TypeScript developer who is new to Swift. No file here imports SwiftUI
+or AppKit.
+
+## What, why, how
+
+**What the user sees.** On the Memory tab:
+
+- **Left running by agents** (leftovers in code): groups by origin ("Claude Code · dunder",
+  "Cursor", "Terminal"), each with rows such as "Dev server :3000", "Headless Chrome", "Connected tool",
+  "Build daemon", "Finished". Every row says why in plain words ("Its agent has closed · quiet for 1h 36m").
+  A stop icon per row and per group, and a "Stop N processes · X" button for the old ones. A calm note when
+  something is "left running recently" and not quiet yet.
+- **Quiet for a while** (idle in code): sessions and processes (dev servers, language servers, build daemons, MCP
+  servers, scripts, headless Chrome, test runners) that did nothing for the idle threshold (30 min,
+  1 h or 2 h in Settings) and hold at least 200 MB. One stop icon each, no "stop all".
+- One batched macOS notification for the second list (Settings > Notifications > "Processes sit idle", on by default).
+
+**Why.** Agents leave things behind: a dev server after the terminal closed, an MCP server whose
+session ended, a headless Chrome from a test. They hold gigabytes and nobody remembers them.
+
+Decisions from `docs/DECISIONS.md` that live here:
+
+- *A leftover is idle AND abandoned.* Idle = the process's CPU time did not change for the threshold
+  (`IdleTracker`). Abandoned = its agent, terminal or parent is gone (`AbandonRules`). One without
+  the other is never a leftover. A guarded process (tmux, supervisors, Docker, known services,
+  macOS, Keel) is never offered (`LeftoverGuards`).
+- *"Quiet for a while" reports long-idle processes even when their parent is alive* (the user's
+  request) at 200 MB or more; nothing is stopped automatically (`IdleReportRules`).
+- *Go, Rust and Java/Kotlin added*; build daemons are labelled "Build daemon"; language servers only
+  once their editor is gone (`LeftoverClassifier`).
+- *Stable row order*: leftovers are sorted by `(start time, pid)`, groups alphabetically, the idle
+  list by kind, name, pid. Never by size or idle time, because those change every refresh.
+- *The Codex service is never a leftover while a Codex session, app, editor or open thread uses
+  it* (details below).
+- *Command lines are redacted* before they are kept (done in the Memory folder, before this code
+  sees them).
+
+**How (process list to rows).**
+
+```
+ProcessScanner.scan()                       libproc, every tick
+   per candidate process: leftoverKind     (LeftoverClassifier.kind: "Dev server", "Build daemon", ...)
+   every 4th scan, candidate servers:      SocketInspector.inspect(pid)
+        PROC_PIDLISTFDS -> proc_pidfdinfo(PROC_PIDFDSOCKETINFO) -> listen port, # ESTABLISHED
+        |
+        v
+LeftoverEngine.update(procs, sockets, idleThreshold, ownPid, now, codexServiceThreads)
+   1. remember origin (OriginResolver.fromChain) and agent link while the parents are alive
+   2. IdleTracker.update          CPU nanos changed? -> clock restarts
+   3. ServerActivity.update       last time a client was ESTABLISHED
+   4. LeftoverGuards.reason       any guard -> skip
+   5. AbandonRules.decide         agent exited > terminal closed > parent exited > unused server
+   6. idle long enough?           -> Leftover (reason text), else "recently orphaned" or skipped
+   7. findQuiet                   live parent, quiet tree, no client -> QuietProcess
+        |                         (ProcessReport.leftovers / .quiet)
+        v
+AppModel.tick (workQueue)
+   IdleReportRules.updateQuietClocks -> IdleReportRules.items  ->  TickResult.idle
+        v   main
+AppModel.idleItems -> MemoryViewModel (+Rows, +Idle) -> MemoryView
+IdleReportRules.notice -> one notification (category KEEL_IDLE, "Review")
+```
+
+In React terms: `LeftoverEngine` is a reducer with a bit of state kept between scans (a `useRef`
+map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicate functions, and
+`IdleReportRules` is a selector plus the notification de-duplication logic.
+
+## Files in reading order
+
+| File | What it is |
+| --- | --- |
+| `LeftoverModels.swift` | `ProcKey` (pid + start time, the identity of a process), `MemberTag` (the pill on a row), `ProcMember` (one row of an expanded group), `Leftover`, `StopTarget` (the identity record a stop is built from: pid, start time, name, footprint, protection). |
+| `IdleModels.swift` | `IdleKind` (Session, Dev server, Language server, Build daemon, MCP server, Script, Headless Chrome, Test runner, in display order), `QuietProcess`, `IdleItem`, `IdleSummary`, `IdleNotice`. |
+| `LeftoverClassifier.swift` | Which processes can ever be a leftover and their kind label. JS and Python dev tools, Headless Chrome, test runners, MCP servers, plus Go (`go run`, air, dlv, gopls), Rust (`cargo run` / `watch`, target/debug binaries, rust-analyzer) and JVM (Gradle / Kotlin daemons, Spring Boot, Maven, Quarkus, jdtls). `needsArgs` decides whose arguments are read; `canBeServer`; `needsSocketCheck` (servers and package installs); `memberWord` (the word on a row: "Dev server", "Package install", "Test runner", "Script" ...); package-install and dev-script recognition; `reasonNote` (a build daemon note says stopping only slows the next build). |
+| `LeftoverGuards.swift` | The first matching guard wins: Keel itself, macOS (pid <= 1, system paths), a Codex service in use, tmux / screen / zellij ancestors, supervisors (pm2, nodemon, supervisord, foreman, overmind, forever), Docker, known services (postgres, redis, mysql, mongod, nginx, ollama ...), launchd-managed. Also used for the lock icon on any row in an expanded group. |
+| `OriginResolver.swift` | Who started it: from the live parent chain ("Claude Code · folder", else the nearest .app), or from the environment hints read once (`CLAUDECODE`, `TERM_PROGRAM`, `__CFBundleIdentifier`, `VSCODE_PID`) when a process is first seen already orphaned. The Codex service is a boundary. |
+| `IdleTracker.swift` | `IdleState` and `IdleTracker` (CPU time unchanged = idle; a process older than the threshold with under 1 s of CPU counts as idle since its start; `wasBusyRecently` for the busy-parent check, 2 minutes), plus `SocketSnapshot`, `ServerActivity` (last ESTABLISHED) and `SocketMath` (ports are stored in network byte order). |
+| `SocketInspector.swift` | The libproc socket check: `proc_pidinfo(PROC_PIDLISTFDS)` for the descriptors (at most 2048), `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` for each socket, TCP LISTEN port and ESTABLISHED count. No `lsof`. |
+| `AbandonRules.swift` | `AbandonReason` and `AbandonRules.decide` (agent exited > terminal closed > parent exited > unused server; a busy live parent means "not abandoned"); `LeftoverReason` (the reason line, `1h 36m`, the zombie sentence). |
+| `LeftoverEngine.swift` | `LeftoverEngine.update` (above), `ProcessChain.ancestors` (up to 32 hops, loop safe), the Codex service logic, zombie listing after 5 s, `findQuiet`, and the clocks and ports for what runs below a Codex service (`serviceActivity`, `listenPorts`). |
+| `IdleReportRules.swift` | Pure: the quiet clock per session, the list (kind, name, pid order), the Now tab summary and line, the batched notification, and the notified-ids bookkeeping (each item once, a 6 hour pause, ids remembered 7 days). |
+
+## Details worth knowing
+
+- **Zombies** (status `SZOMB`) are listed only after they have been around for 5 seconds
+  (`zombieMinSeconds`), because short-lived processes pass through that state for an instant and
+  listing them made the section flicker. They have no memory and no stop action.
+- **An unused server whose parent is a live process on a terminal** (a tab you still have open) is
+  *not* a leftover. It is a quiet candidate and shows up in "Quiet for a while" instead.
+- **The Codex helper (shown as "Codex helper"; the process is `codex app-server`)** (`codex app-server`, shared by every terminal Codex): its parent
+  is launchd or the first session by design, so the normal rules do not apply. It is *in use* when
+  it takes remote clients (`--remote-control`), a Codex session runs, a host app runs (Codex,
+  ChatGPT, Cursor, VS Code, Windsurf and variants), its parent is a live process other than launchd,
+  or it holds an open conversation (`codexServiceThreads`). An in-use service and its updater are
+  guarded. Only after nothing used it for the whole idle threshold is it abandoned
+  (`AbandonReason.codexServiceUnused`). Origin and agent walks stop at the service, so what it started
+  has no "agent exited".
+- **Idle for a session** needs the quiet clock (work CPU under 1 %, older helpers under 10 %
+  together) and, with Connect, the hook's Idle status since the threshold. Sessions in tmux, screen
+  or zellij are never listed. A leftover inside a session's tree is subtracted so each process is in
+  one section only.
+- **What the Codex service started** is not judged by the engine's leftover rules (a process below a
+  Codex server is skipped before the abandon rules, unless the server belongs to the Codex desktop app),
+  but it is clocked: every process below a Codex server gets an activity clock in `serviceActivity` (CPU of
+  1% or more resets it; a trickle below that does not; so does a client connected to one of its own
+  listening ports: `SocketSnapshot.inbound`, an ESTABLISHED socket on a LISTEN port, from the same socket
+  loop, while outbound connections do not count) and, when sockets were looked at, a connection-count
+  clock; the listening ports go to `listenPorts`. `ReportBuilder` turns them into command trees (see the
+  Codex README), and idle trees reach "Quiet for a while" through `CommandTreeRules.quietProcesses`.
+  The clocks survive a Keel relaunch: `activityRecords()` is saved once a minute and `restoreActivity` gives
+  it back at the first scan, where a saved `lastActive` is kept only if the process's CPU time grew by
+  under 1 s (`IdleTracker.negligibleCpuNanos`) since the save.
+- **Package installs** (`npm install`, `pnpm install`, `yarn`, `bun install`, `pip install`, `uv add|sync`) are
+  the kind "Package install" (an `IdleKind.script`); a dev script (`npm run dev`, `pnpm dev`, `yarn start`,
+  `bun run dev` ...) is a "Dev server". Package managers run as `node`, so the command line decides.
+  `pip install` under a framework Python (`.../Python.framework/.../Python.app/Contents/MacOS/Python`) is
+  recognised too. Known limit: such a process is grouped under a "Python" app group (the bundle name wins
+  in `ReportBuilder.groupName`), so under the Codex service it still does not join a command tree.
+- **Nested candidates** fold into the outer row; a quiet process carries its tree's memory and at
+  most 50 stop targets.
+
+## Permissions, safety and privacy
+
+- Reads only what libproc gives for your own processes: pid, parent, start, CPU time, open sockets.
+  Environment is read once, six keys only (Memory folder). No network traffic is looked at, only the
+  state of sockets.
+- Nothing is stopped here. The lists feed confirm cards; the stop itself is `StopPlan` and
+  `ProcessStopper` (Memory folder): an identity re-check right before each signal, SIGTERM first, then a
+  separate Force quit button for what is still running 3 seconds later.
+- The idle notification carries counts and memory, never names or paths. The ids saved to
+  `UserDefaults` are `proc:<pid>:<start>` and `session:<pid>:<start>`.
+
+## Performance and memory
+
+- Per candidate process a few small structs (`IdleState`, `ServerState`, an origin string, an agent
+  link). All are pruned for dead `(pid, start)` keys on every `update` (`trackedCount` is what the
+  tests check).
+- Sockets are inspected on every 4th scan, only for candidate servers; results from other scans are
+  not passed on, so "last seen a client" is never refreshed by stale data.
+- `findQuiet` walks at most 400 descendants per candidate.
+
+## Limits and next steps
+
+- A process you started on purpose with `nohup` that sits idle will look abandoned. The confirm card
+  lists everything first.
+- A tool that wakes every few seconds for a little CPU is never idle (any change of CPU time resets
+  the clock).
+- Idle tracking starts when Keel first sees a process (unless it is older than the threshold with
+  under 1 s of CPU), so a freshly launched Keel needs up to one threshold to flag old
+  busy-then-quiet processes. The quiet clocks restart on launch (a Stop hook seeds sessions).
+- Checks that need a Mac (a browser tab counts as a client, a Gradle daemon is a build daemon): [Manual tests](../../../docs/MANUAL_TESTS.md#memory-tab).
+
+## Tests
+
+`LeftoverRulesTests.swift` (`LeftoverClassifierTests`, `LeftoverGuardsTests`, `LeftoverGuardsSystemPathTests`,
+`IdleTrackerTests`, `AbandonRulesTests`, `LeftoverReasonTests`, `OriginResolverTests`,
+`LeftoverEngineTests`, `ConfigLeftoverTests`), `LanguageLeftoverTests.swift`
+(`LanguageClassifierTests`, `LanguageLeftoverEngineTests`), `IdleReportTests.swift`
+(`QuietCandidateTests`, `IdleReportRulesTests`, `IdleSettingsTests`), and the service cases in
+`CodexAppServerTests.swift` (`CodexAppServerLeftoverTests`).
+
+```
+swift test --filter LeftoverEngineTests
+swift test --filter LeftoverGuardsTests
+swift test --filter AbandonRulesTests
+swift test --filter IdleReportRulesTests
+swift test --filter QuietCandidateTests
+swift test --filter LanguageLeftoverEngineTests
+swift test --filter CodexAppServerLeftoverTests
+```
+
+`SocketInspector` calls libproc on live processes and has no unit test; `ServerActivity` is
+covered by `IdleTrackerTests`; `SocketMath` has no test of its own.

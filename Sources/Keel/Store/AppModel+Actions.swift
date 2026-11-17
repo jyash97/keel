@@ -1,0 +1,116 @@
+// AppModel+Actions.swift
+// Layer: Features. Cross-screen actions: the confirm step, jumping to a terminal.
+// (Stopping processes lives in AppModel+Stop.swift.) Anything destructive is only reachable through `requestConfirm`.
+import Foundation
+import KeelCore
+
+extension AppModel {
+
+    // MARK: - Confirm step
+
+    /// Shows the confirm card. Nothing happens until the user presses the confirm button.
+    /// There is one slot. While a card is open a different request is refused and the open card stays, so a
+    /// question the person is reading is never swapped for another. A request with the same title as the open
+    /// card replaces it (the same question shown again, with fresh details) and is not counted as shown twice.
+    /// Accepting or cancelling empties the slot BEFORE the action runs, so a confirm may open a second one
+    /// from its own `onConfirm`. Returns whether the card is now the one on screen.
+    @discardableResult
+    func requestConfirm(_ request: ConfirmRequest) -> Bool {
+        if let open = confirm {
+            guard open.title == request.title else {
+                NSLog("Keel: ignored the confirm \"\(request.title)\" because \"\(open.title)\" is open")
+                return false
+            }
+            confirm = request
+            return true
+        }
+        confirm = request
+        if let event = request.shownEvent { track(event) }
+        return true
+    }
+
+    func acceptConfirm() {
+        guard let request = confirm else { return }
+        confirm = nil
+        request.onConfirm()
+    }
+
+    func cancelConfirm() {
+        if let event = confirm?.cancelEvent { track(event) }
+        confirm = nil
+    }
+
+    // MARK: - Terminals and Finder
+
+    /// Brings the terminal / editor that hosts a session to the front.
+    func jumpToSession(pid: Int32) {
+        if platform.activateTerminal(forPid: pid) {
+            trackSessionJumped(pid: pid)
+            platform.closePanel()
+        } else {
+            // The panel stays open so the explanation can be read.
+            showToast("Couldn't find the app running this session. If it runs inside tmux, open that terminal yourself.", isError: true)
+        }
+    }
+
+    /// A click on the body of a banner (see Notifier). Returns true when the panel should be shown,
+    /// false when another app was brought forward instead.
+    ///  - "needs:<pid>:<start>" and "finished:<pid>:<start>": the session's terminal, when that exact
+    ///    session (same pid and start time) is still running and its app is found; else the Now tab.
+    ///  - "leak:<pid>", "pressure-warning" and "pressure-critical": the Memory tab; but while agents are held for
+    ///    memory (the "Agents paused" notification reuses the pressure ids) the Now tab, where Resume now is.
+    ///  - "limitreset:<provider>:<folder>": the Now tab, where the usage rows are.
+    ///  - "limitpause:<target>": the Now tab, where the "Paused by Keel" block and its Resume button are.
+    ///  - "ask:<id>": the Now tab, where the permission request waits for an answer.
+    ///  - "update:<version>": Settings, where the update line is.
+    ///  - anything else: the panel as it is.
+    func openFromNotification(id: String) -> Bool {
+        if id.hasPrefix("update:") {
+            showingSettings = true
+            return true
+        }
+        if id.hasPrefix(AskRules.notificationPrefix) {
+            // "ask:<id>": the Now tab, where the request and its Allow / Deny are.
+            selectedTab = .now
+            showingSettings = false
+            return true
+        }
+        if id.hasPrefix("needs:") || id.hasPrefix("finished:") {
+            let parts = id.components(separatedBy: ":")
+            if parts.count == 3, let pid = Int32(parts[1]), let start = UInt64(parts[2]),
+               sessions.contains(where: { $0.pid == pid && $0.startSec == start }),
+               platform.activateTerminal(forPid: pid) {
+                trackSessionJumped(pid: pid)
+                platform.closePanel()
+                return false
+            }
+            selectedTab = .now
+            showingSettings = false
+            return true
+        }
+        if id.hasPrefix("pressure") && memoryPause != nil {
+            selectedTab = .now
+            showingSettings = false
+            return true
+        }
+        if id.hasPrefix("leak:") || id.hasPrefix("pressure") {
+            reviewMemory()
+            return true
+        }
+        if id.hasPrefix("limitreset:") || id.hasPrefix("limitpause:") {
+            selectedTab = .now
+            showingSettings = false
+            return true
+        }
+        return true
+    }
+
+    func revealInFinder(_ path: String) {
+        platform.revealInFinder(path: path)
+        platform.closePanel()
+    }
+
+    func quitApp() {
+        platform.quit()
+    }
+}

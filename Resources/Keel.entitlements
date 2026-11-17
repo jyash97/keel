@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Used only when the app is signed with a Developer ID (SIGN_IDENTITY in scripts/build-app.sh), which turns
+  on the hardened runtime. Keel is not sandboxed.
+    automation.apple-events: Jump and Open terminal script Terminal and iTerm2, and lid-closed mode runs
+                             its admin prompt through osascript. Without it the hardened runtime blocks them.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>

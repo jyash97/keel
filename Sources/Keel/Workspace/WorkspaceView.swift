@@ -1,0 +1,417 @@
+// WorkspaceView.swift
+// Layer: UI / Workspace. The "Workspace" tab (named Cleanup on the tab bar): finds old git worktrees
+// (copies of a project that agents made) and offers to delete them (or move them to the Trash, a setting).
+// Pure rendering from WorkspaceViewModel; every destructive button only asks the view model to show the confirm card.
+// Look (from the design spec): a plain one-line subtitle, one big number ("4.2 GB in 6 old worktrees"),
+// a raised list of branches with checkboxes, then buttons that name the action and the amount. Worktrees
+// Keel keeps ("Kept safe: 3 — they have unsaved work") are marked with a lock and stay behind a collapsed row.
+// Under the summary a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
+// a worktree counts as old (the one home of both). The removal mode, "Delete for good | Move to Trash", is a
+// segmented choice right above the main button; deleting for good draws that button in the destructive colour.
+import SwiftUI
+
+struct WorkspaceView: View {
+    @ObservedObject var vm: WorkspaceViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Sp.heading) {
+            TabSubtitle(text: vm.tabSubtitle)
+            VStack(alignment: .leading, spacing: Sp.section) {
+                switch vm.phase {
+                case .noFolders:
+                    noFolders
+                case .neverScanned:
+                    neverScanned
+                case .scanning:
+                    scanning
+                case .scanned:
+                    scanned
+                }
+            }
+        }
+    }
+
+    // MARK: - Empty and in-progress states
+
+    private var noFolders: some View {
+        RowGroup {
+            VStack(alignment: .leading, spacing: 0) {
+                EmptyNote(icon: "folder.badge.plus", title: "No folders chosen yet",
+                          subtitle: vm.noFoldersSubtitle)
+                Button(vm.addFolderLabel) { vm.addFolder() }
+                    .buttonStyle(KeelButtonStyle(kind: .primary))
+                    .padding(.leading, 38)
+                    .padding(.bottom, Sp.rowH)
+            }
+        }
+    }
+
+    private var neverScanned: some View {
+        VStack(alignment: .leading, spacing: Sp.section) {
+            RowGroup {
+                VStack(alignment: .leading, spacing: 0) {
+                    EmptyNote(icon: "square.stack.3d.up", title: "Find old copies of your projects",
+                              subtitle: "Keel looks for worktrees you no longer use. Looking only reads; nothing is changed.")
+                    Button("Find old copies") { vm.scan() }
+                        .buttonStyle(KeelButtonStyle(kind: .primary))
+                        .padding(.leading, 38)
+                        .padding(.bottom, Sp.rowH)
+                }
+            }
+            foldersAndAge
+        }
+    }
+
+    // MARK: - Folders and age
+
+    /// A closed disclosure: the folders Keel looks in (add, remove) and the days after which a worktree counts as
+    /// old. Nothing in it is built while it is closed.
+    private var foldersAndAge: some View {
+        DetailsDisclosure(title: vm.foldersTitle) {
+            RowGroup {
+                ForEach(vm.folderRows) { row in
+                    HStack {
+                        Text(row.display)
+                            .font(Typo.mono)
+                            .foregroundStyle(Tk.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        Button("Remove") { vm.removeFolder(row.id) }
+                            .buttonStyle(KeelButtonStyle(kind: .ghost))
+                    }
+                    .padding(.horizontal, Sp.rowH)
+                    .padding(.vertical, 4)
+                    Hairline(inset: Sp.rowH)
+                }
+                HStack {
+                    Button(vm.addFolderLabel) { vm.addFolder() }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    Spacer()
+                }
+                .padding(Sp.rowH)
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.staleDaysTitle, caption: vm.staleDaysCaption) {
+                    StepperControl(valueText: vm.staleDaysText,
+                                   canDecrease: vm.canDecreaseStaleDays, canIncrease: vm.canIncreaseStaleDays,
+                                   onDecrease: { vm.stepStaleDays(-1) },
+                                   onIncrease: { vm.stepStaleDays(1) })
+                }
+            }
+        }
+    }
+
+    private var scanning: some View {
+        RowGroup {
+            EmptyNote(icon: "magnifyingglass", title: "Looking…",
+                      subtitle: "Going through your project folders. This can take a minute.")
+        }
+    }
+
+    // MARK: - Results
+
+    private var scanned: some View {
+        VStack(alignment: .leading, spacing: Sp.section) {
+            summary
+            foldersAndAge
+            // One quiet line while an action runs in the background; the list above is already updated.
+            if let note = vm.actionNote {
+                Text(note)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+            }
+            staleSection
+            if vm.prunableCount > 0 { pruneRow }
+            protectedSection
+        }
+    }
+
+    /// "4.2 GB in 6 old worktrees" (28 pt number, 15 pt words) with the scan facts underneath. When nothing
+    /// is old it says "Nothing to clean up" and why.
+    private var summary: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                if vm.hasStale {
+                    bigLine
+                } else {
+                    Text(vm.nothingToCleanText)
+                        .font(Typo.title)
+                        .foregroundStyle(Tk.text)
+                    Text(vm.nothingToCleanReason)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(vm.subtitle)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(vm.scanButtonLabel) { vm.scan() }
+                .buttonStyle(KeelButtonStyle(kind: .secondary))
+                .disabled(vm.isScanning || vm.isBusy)
+        }
+    }
+
+    /// "4.2 GB in 6 old worktrees", or just "Measuring sizes…" (smaller) while the sizes are coming in.
+    private var bigLine: Text {
+        guard let suffix = vm.bigSuffix else {
+            return Text(vm.bigNumber).font(Typo.title).foregroundColor(Tk.text2)
+        }
+        return Text(vm.bigNumber).font(Typo.big).foregroundColor(Tk.text)
+            + Text(suffix).font(Typo.title).foregroundColor(Tk.text2)
+    }
+
+    /// The list of old worktrees and its buttons. Nothing is drawn when there are none: the summary above
+    /// already says "Nothing to clean up".
+    @ViewBuilder
+    private var staleSection: some View {
+        let rows = vm.staleRows
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Old worktrees")
+                // Space, not hairlines, separates these rows (spec: hairlines last). The first row is the
+                // "Select all" box: ticked when all are, a dash when some are; a click ticks all, or clears
+                // all when everything is already ticked.
+                RowGroup(verticalPad: 4) {
+                    SelectAllRow(isOn: vm.allSelected, isMixed: vm.someSelected,
+                                 detail: vm.selectionCountText, onToggle: { vm.toggleAll() })
+                    Hairline()
+                        .padding(.horizontal, Sp.rowH)
+                    ForEach(rows) { row in
+                        StaleRowView(model: row, onToggle: { vm.toggle(row.id) })
+                    }
+                }
+                actionButtons
+                    .padding(.top, 12)
+            }
+        }
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: 8) {
+            // The choice sits right above the button it changes.
+            SegmentedChoice(choices: vm.removalChoices, style: .inset, fullWidth: true, label: "Old worktrees",
+                            onSelect: { vm.chooseRemoval($0) })
+                .disabled(vm.removalChoiceLocked)
+            Button(vm.trashButtonLabel) { vm.requestTrash() }
+                .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary, fullWidth: true))
+                .disabled(!vm.canTrash)
+            Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
+                .buttonStyle(KeelButtonStyle(kind: .secondary, fullWidth: true))
+                .disabled(!vm.canTrashNodeModules)
+            Text(vm.nodeModulesCaption)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineSpacing(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+            Text(vm.removalFootnote)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineSpacing(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 2)
+        }
+    }
+
+    private var pruneRow: some View {
+        RowGroup {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(vm.prunableTitle)
+                        .font(Typo.name)
+                        .foregroundStyle(Tk.text)
+                    Text(vm.pruneExplanation)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text3)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button(vm.pruneButtonLabel) { vm.requestPrune() }
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .disabled(vm.isBusy)
+            }
+            .padding(Sp.rowH)
+        }
+    }
+
+    @ViewBuilder
+    private var protectedSection: some View {
+        let rows = vm.protectedRows
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                RowGroup {
+                    DisclosureRow(title: vm.protectedDisclosureTitle, expanded: vm.protectedExpanded,
+                                  leading: .icon("lock")) {
+                        vm.toggleProtectedExpanded()
+                    }
+                    // Only build the rows when open, to keep the view tree small.
+                    if vm.protectedExpanded {
+                        Hairline()
+                        DividedList(items: rows, inset: Sp.rowH) { row in
+                            ProtectedRowView(model: row,
+                                             onToggle: { vm.toggleProtected(row.id) },
+                                             onReveal: { vm.reveal(path: row.path) },
+                                             onTerminal: { vm.openInTerminal(path: row.path) })
+                        }
+                    }
+                }
+                // Separate from the normal Trash button, never pre-selected, never part of "Select all".
+                if vm.hasProtectedSelection {
+                    Button(vm.removeProtectedLabel) { vm.requestRemoveProtected() }
+                        .buttonStyle(KeelButtonStyle(kind: .destructive, fullWidth: true))
+                        .disabled(!vm.canRemoveProtected)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Rows
+
+/// "[x] Select all              9 of 12 selected". The whole row is the click target.
+private struct SelectAllRow: View {
+    let isOn: Bool
+    let isMixed: Bool
+    let detail: String
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 12) {
+                Checkbox(isOn: isOn, isMixed: isMixed)
+                Text("Select all")
+                    .font(Typo.name)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(detail)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, Sp.rowH)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(isOn ? "Clear all" : "Select all"))
+    }
+}
+
+/// An old worktree: checkbox, branch (monospaced), "repo · why" and the size at the end.
+private struct StaleRowView: View {
+    let model: WorktreeRowModel
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 12) {
+                Checkbox(isOn: model.isSelected)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.title)
+                        .font(Typo.mono)
+                        .foregroundStyle(Tk.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(model.subtitle)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Text(model.sizeText)
+                    .font(Typo.label)
+                    .foregroundStyle(Tk.text)
+            }
+            .padding(.horizontal, Sp.rowH)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A kept-safe worktree (unsaved changes, unpushed commits, locked or in use). A lock marks it;
+/// it can only be removed through the explicit opt-in tick, and never when something runs inside.
+private struct ProtectedRowView: View {
+    let model: ProtectedRowModel
+    let onToggle: () -> Void
+    let onReveal: () -> Void
+    let onTerminal: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            summary
+            HStack(spacing: 4) {
+                Button("Show in Finder", action: onReveal)
+                    .buttonStyle(KeelButtonStyle(kind: .ghost))
+                Button("Open in Terminal", action: onTerminal)
+                    .buttonStyle(KeelButtonStyle(kind: .ghost))
+            }
+            .padding(.leading, 26)
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.vertical, Sp.rowV)
+        .background(model.isSelected ? Tk.raise2 : Color.clear)
+    }
+
+    /// Checkbox (or lock when something runs inside), name and the reason line.
+    @ViewBuilder
+    private var summary: some View {
+        if model.isSelectable {
+            Button(action: onToggle) { summaryContent }
+                .buttonStyle(.plain)
+        } else {
+            summaryContent
+        }
+    }
+
+    private var summaryContent: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if model.isSelectable {
+                Checkbox(isOn: model.isSelected)
+            } else {
+                Image(systemName: "lock")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Tk.warnFill)
+                    .frame(width: 16, height: 16)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.title)
+                    .font(Typo.mono)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                // The reason may wrap to two lines so it is never cut off.
+                Text(model.reason)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !model.meta.isEmpty {
+                    Text(model.meta)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                if let blocked = model.blockedText {
+                    Text(blocked)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.warnText)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Hit area rule: the whole row line toggles the checkbox.
+        .contentShape(Rectangle())
+    }
+}

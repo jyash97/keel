@@ -1,0 +1,158 @@
+// AccountDropdown.swift
+// Layer: UI (SwiftUI overlay). The list that opens under the header pill. It floats over the panel
+// like the confirm card (a card with a border and one shadow), but it is not a popover: it lives
+// inside the panel, so Esc and a click outside close it. It appears and disappears instantly.
+//
+// One row per account: colour dot, name, "Current" on the active one and one plain status line ("Claude
+// signed in · Codex signed in"). Clicking the row switches. The terminal icon at the end opens a new
+// terminal as that account WITHOUT switching. The row is one button and the icon another (never nested).
+// The footer opens Settings, where the accounts are.
+import SwiftUI
+import KeelCore
+
+struct AccountDropdown: View {
+    let rows: [AccountRowModel]
+    /// How switching works: its summary is the quiet line under the list, its detail the help text.
+    let switching: SwitchingHelpModel
+    let onSelect: (String) -> Void
+    let onTerminal: (String) -> Void
+    let onManage: () -> Void
+    /// "Turn on" under the summary while new terminals do not follow the switch.
+    let onTurnOnTerminals: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // A click anywhere else closes the list (clear, so the panel is not dimmed for a quick switch).
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { onClose() }
+            card
+                .padding(.leading, 12)
+                .padding(.top, 46)
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            list
+            Hairline()
+            switchingLine
+            Hairline()
+            manageButton
+        }
+        .frame(width: 340)
+        .background(Tk.raise)
+        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
+        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+    }
+
+    /// Up to five accounts are drawn in full; more scroll inside a fixed-height box.
+    private var list: some View {
+        Group {
+            if rows.count <= 5 {
+                rowList
+            } else {
+                ScrollView(.vertical, showsIndicators: false) { rowList }
+                    .frame(height: 300)
+            }
+        }
+    }
+
+    private var rowList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { Hairline(inset: Sp.rowH) }
+                AccountDropdownRow(model: row,
+                                   onSelect: { onSelect(row.id) },
+                                   onTerminal: { onTerminal(row.id) })
+            }
+        }
+    }
+
+    /// The same words as the "How switching works" part of the Add account card (one function builds both).
+    private var switchingLine: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(switching.summary)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if switching.offersTurnOn {
+                TextButton(title: AccountText.turnOn, action: onTurnOnTerminals)
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(switching.detail.joined(separator: "\n"))
+    }
+
+    private var manageButton: some View {
+        Button(action: onManage) {
+            HStack {
+                Text("Manage accounts\u{2026}")
+                    .font(Typo.label)
+                    .foregroundStyle(Tk.text2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Sp.rowH)
+            .frame(height: 36)
+            // Hit area rule: the whole footer row.
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct AccountDropdownRow: View {
+    let model: AccountRowModel
+    let onSelect: () -> Void
+    let onTerminal: () -> Void
+    @State private var hovering = false
+
+    init(model: AccountRowModel, onSelect: @escaping () -> Void, onTerminal: @escaping () -> Void) {
+        self.model = model
+        self.onSelect = onSelect
+        self.onTerminal = onTerminal
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: onSelect) {
+                HStack(alignment: .top, spacing: 10) {
+                    StatusDot(color: Tk.profileColor(model.colorIndex), size: 8)
+                        .padding(.top, 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(model.label)
+                                .font(Typo.name)
+                                .foregroundStyle(Tk.text)
+                                .lineLimit(1)
+                            if model.isCurrent { Pill(text: "Current") }
+                        }
+                        Text(model.statusLine)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, Sp.rowH)
+                .padding(.vertical, Sp.rowV)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Hit area rule: the whole row, including the empty space.
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.isCurrent ? "\(model.label), current account" : "Switch to \(model.label)")
+            IconButton(systemName: "terminal", help: "Open a new terminal window as \(model.label)",
+                       isDestructive: false, action: onTerminal)
+                .padding(.trailing, 6)
+        }
+        .background(hovering ? Tk.raise2 : Color.clear)
+        .onHover { hovering = $0 }
+    }
+}

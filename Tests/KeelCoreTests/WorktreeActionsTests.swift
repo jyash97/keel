@@ -1,0 +1,762 @@
+// WorktreeActionsTests.swift
+// The destructive "clean up stale worktrees" actions, run for real: real git repos and worktrees in a temp
+// folder, and the real Trash (FileManager.trashItem). A test that needs the Trash skips when it is not
+// available. Each skip rule is checked on its own: the worktree must stay on disk, with git's record.
+// Moved folders end up in the user's Trash, where `trashItem` puts them; they are small and named wt-*.
+// The delete-for-good path (`removeWorktrees(mode: .deleteNow)`: rename, drop the record, `rm -rf`) needs no Trash
+// and is tested in WorktreeDeleteNowTests and DeletingFoldersTests below.
+import XCTest
+@testable import KeelCore
+
+final class WorktreeActionsTests: XCTestCase {
+    private var fx: GitFixture!
+    private let actions = WorktreeActions()
+
+    override func setUpWithError() throws {
+        fx = try GitFixture()
+    }
+
+    override func tearDown() {
+        fx?.cleanUp()
+    }
+
+    private func requireTrash() throws {
+        try XCTSkipIf(TrashProbe.failure != nil, "The Trash is not available here: \(TrashProbe.failure ?? "")")
+    }
+
+    // MARK: - The happy path
+
+    func testStaleMergedWorktreeGoesToTheTrashAndItsRecordAndBranchAreRemoved() throws {
+        try requireTrash()
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-merged")
+        let other = fx.addWorktree(repo, name: "wt-other")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-merged")
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.skipped, [])
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.trashedPaths, [path])
+        XCTAssertEqual(outcome.branchesDeleted, 1)
+        XCTAssertFalse(fx.exists(path), "the folder is in the Trash")
+        XCTAssertFalse(fx.listedPaths(repo).contains(path), "git's record of exactly that folder is gone")
+        XCTAssertFalse(fx.branchExists(repo, "wt-merged"), "a merged branch is deleted with git branch -d")
+        XCTAssertTrue(fx.listedPaths(repo).contains(other), "a worktree that was not listed is untouched")
+        XCTAssertTrue(fx.exists(other))
+        XCTAssertTrue(fx.branchExists(repo, "main"))
+    }
+
+    func testTheDefaultBranchSurvivesWhenAWorktreeSitsOnIt() throws {
+        try requireTrash()
+        let repo = try fx.makeRepo()
+        // The main checkout moves off `main`, so a linked worktree can have it checked out.
+        XCTAssertTrue(fx.git(repo, ["checkout", "-q", "-b", "dev"]).ok)
+        let path = fx.root.appendingPathComponent("wt-main").path
+        XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", path, "main"]).ok)
+        let wt = fx.scanned(path, repo: repo, branch: "main")   // on `main`, so it counts as merged
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.skipped, [])
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.branchesDeleted, 0)
+        XCTAssertFalse(fx.exists(path))
+        XCTAssertTrue(fx.branchExists(repo, "main"), "the default branch is never deleted")
+    }
+
+    // MARK: - Re-checks right before deleting
+
+    func testWorktreeWithUncommittedChangesIsSkipped() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-dirty")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-dirty")   // the scan saw it clean
+        try fx.write("new\n", to: path + "/new.txt")
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-dirty: changed since the scan"])
+        XCTAssertEqual(outcome.branchesDeleted, 0)
+        XCTAssertTrue(fx.exists(path + "/new.txt"))
+        XCTAssertTrue(fx.listedPaths(repo).contains(path))
+        XCTAssertTrue(fx.branchExists(repo, "wt-dirty"))
+    }
+
+    func testAnEditedTrackedFileIsAlsoChangedSinceTheScan() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-edited")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-edited")
+        try fx.write("edited\n", to: path + "/a.txt")
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.skipped, ["wt-edited: changed since the scan"])
+        XCTAssertTrue(fx.exists(path))
+    }
+
+    func testWorktreeWhoseHeadMovedSinceTheScanIsSkipped() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-moved")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-moved")   // HEAD as the scan saw it
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "new work"]).ok)
+        XCTAssertNotEqual(fx.head(path), wt.head)
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-moved: changed since the scan"])
+        XCTAssertTrue(fx.exists(path))
+        XCTAssertTrue(fx.listedPaths(repo).contains(path))
+    }
+
+    func testCommitsThatExistOnlyInTheWorktreeAreNeverTrashed() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-ahead")
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "only here"]).ok)
+        // Scanned after the commit, but not merged anywhere: no remote has these commits.
+        let wt = fx.scanned(path, repo: repo, branch: "wt-ahead", merged: false)
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-ahead: changed since the scan"])
+        XCTAssertTrue(fx.exists(path))
+        XCTAssertTrue(fx.branchExists(repo, "wt-ahead"))
+    }
+
+    // MARK: - Nesting
+
+    func testWorktreeWithAnotherWorktreeInsideIsSkipped() throws {
+        let repo = try fx.makeRepo()
+        let outer = fx.addWorktree(repo, name: "wt-outer")
+        let inner = outer + "/inner"
+        XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", "-b", "inner", inner]).ok)
+        // Without this the inner folder would show up as untracked and the "changed" rule would fire first.
+        try fx.exclude(repo, "inner/")
+        let wt = fx.scanned(outer, repo: repo, branch: "wt-outer")
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-outer: another worktree or repo is inside it"])
+        XCTAssertTrue(fx.exists(outer))
+        XCTAssertTrue(fx.exists(inner), "the inner worktree would have gone to the Trash with it")
+        XCTAssertTrue(fx.listedPaths(repo).contains(inner))
+    }
+
+    func testAPathFromTheScanInsideTheWorktreeAlsoStopsIt() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-holder")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-holder")
+
+        let outcome = actions.trashWorktrees([wt], knownPaths: [path + "/vendor/some-repo"])
+
+        XCTAssertEqual(outcome.skipped, ["wt-holder: another worktree or repo is inside it"])
+        XCTAssertTrue(fx.exists(path))
+    }
+
+    func testAKnownPathNextToTheWorktreeDoesNotStopIt() throws {
+        try requireTrash()
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-solo")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-solo")
+
+        // "wt-solo-2" starts with the same letters but is not inside "wt-solo".
+        let outcome = actions.trashWorktrees([wt], knownPaths: [path + "-2", repo])
+
+        XCTAssertEqual(outcome.skipped, [])
+        XCTAssertEqual(outcome.trashed, 1)
+    }
+
+    // MARK: - Never act on anything else
+
+    func testTheMainCheckoutIsNeverTrashed() throws {
+        let repo = try fx.makeRepo()
+        let wt = fx.scanned(repo, repo: repo, branch: "main")
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["repo: protected"])
+        XCTAssertTrue(fx.exists(repo + "/a.txt"))
+    }
+
+    func testAWorktreeThatIsNotStaleOrIsProtectedIsLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let fresh = fx.addWorktree(repo, name: "wt-fresh")
+        let guarded = fx.addWorktree(repo, name: "wt-guarded")
+        let notStale = fx.scanned(fresh, repo: repo, branch: "wt-fresh", stale: false)
+        let protected = fx.scanned(guarded, repo: repo, branch: "wt-guarded", protection: "1 commit not pushed")
+
+        let outcome = actions.trashWorktrees([notStale, protected])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-fresh: protected", "wt-guarded: protected"])
+        XCTAssertTrue(fx.exists(fresh))
+        XCTAssertTrue(fx.exists(guarded))
+    }
+
+    func testAWorktreeWithAProcessInsideIsSkipped() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-busy")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-busy")
+        try startProcess(inside: path)
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-busy: open in a terminal or editor"])
+        XCTAssertTrue(fx.exists(path))
+    }
+}
+
+// MARK: - node_modules
+
+final class WorktreeNodeModulesTests: XCTestCase {
+    private var base: URL!
+    private let actions = WorktreeActions()
+
+    override func setUpWithError() throws {
+        try XCTSkipIf(TrashProbe.failure != nil, "The Trash is not available here: \(TrashProbe.failure ?? "")")
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("keel-nm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        base = folder.resolvingSymlinksInPath()
+    }
+
+    override func tearDown() {
+        if let folder = base { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func put(_ relative: String, in root: String, text: String = "x") throws {
+        let path = root + "/" + relative
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                                                withIntermediateDirectories: true)
+        try text.write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    private func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: path)
+    }
+
+    private func worktree(_ path: String, stale: Bool = true, protection: String? = nil,
+                          nodeModulesBytes: UInt64? = nil, repoPath: String = "/nonexistent/repo") -> Worktree {
+        Worktree(path: path, repoPath: repoPath, repoName: "repo", branch: "feature", head: "abc123",
+                 isMerged: true, isDirty: false, isLocked: false, isPrunable: false, inUse: false,
+                 localOnlyCommits: 0, lastActivity: nil, protectionReason: protection, isStale: stale,
+                 staleReason: nil, nodeModulesBytes: nodeModulesBytes)
+    }
+
+    func testOnlyTheOutermostNodeModulesFoldersAreMoved() throws {
+        let wt = base.path + "/wt"
+        try put("node_modules/pkg/index.js", in: wt)
+        try put("node_modules/pkg/node_modules/inner/deep.js", in: wt)
+        try put("packages/app/node_modules/dep/index.js", in: wt)
+        try put("src/index.js", in: wt)
+        try put("docs/node_modules", in: wt)   // a FILE with that name: not a folder, never touched
+
+        let outcome = actions.trashNodeModules(in: [worktree(wt, nodeModulesBytes: 5_000)])
+
+        XCTAssertEqual(outcome.movedPaths, [wt])
+        XCTAssertEqual(outcome.moved, 2, "wt/node_modules and wt/packages/app/node_modules; the one inside the first goes along with it")
+        XCTAssertEqual(outcome.bytes, 5_000, "the scan's size is counted once per worktree")
+        XCTAssertFalse(exists(wt + "/node_modules"))
+        XCTAssertFalse(exists(wt + "/packages/app/node_modules"))
+        XCTAssertTrue(exists(wt + "/packages/app"), "only node_modules moved, not its parent")
+        XCTAssertTrue(exists(wt + "/src/index.js"))
+        XCTAssertTrue(exists(wt + "/docs/node_modules"))
+    }
+
+    func testNothingIsMovedFromAWorktreeThatIsNotStaleOrIsProtected() throws {
+        let fresh = base.path + "/fresh"
+        let guarded = base.path + "/guarded"
+        try put("node_modules/a.js", in: fresh)
+        try put("node_modules/a.js", in: guarded)
+
+        let outcome = actions.trashNodeModules(in: [worktree(fresh, stale: false),
+                                                    worktree(guarded, protection: "locked")])
+
+        XCTAssertEqual(outcome.moved, 0)
+        XCTAssertEqual(outcome.bytes, 0)
+        XCTAssertTrue(exists(fresh + "/node_modules/a.js"))
+        XCTAssertTrue(exists(guarded + "/node_modules/a.js"))
+    }
+
+    func testTheMainCheckoutKeepsItsNodeModules() throws {
+        let repo = base.path + "/repo"
+        try put("node_modules/a.js", in: repo)
+
+        let outcome = actions.trashNodeModules(in: [worktree(repo, repoPath: repo)])
+
+        XCTAssertEqual(outcome.moved, 0)
+        XCTAssertTrue(exists(repo + "/node_modules/a.js"))
+    }
+
+    func testAWorktreeWithoutNodeModulesMovesNothing() throws {
+        let wt = base.path + "/clean"
+        try put("src/index.js", in: wt)
+
+        let outcome = actions.trashNodeModules(in: [worktree(wt, nodeModulesBytes: 1_000)])
+
+        XCTAssertEqual(outcome.moved, 0)
+        XCTAssertEqual(outcome.bytes, 0, "no bytes are claimed when nothing moved")
+    }
+}
+
+// MARK: - Delete for good (the default)
+
+final class WorktreeDeleteNowTests: XCTestCase {
+    private var fx: GitFixture!
+    private let actions = WorktreeActions()
+
+    override func setUpWithError() throws {
+        fx = try GitFixture()
+    }
+
+    override func tearDown() {
+        fx?.cleanUp()
+    }
+
+    /// Hidden folders next to the worktree that match Keel's pattern.
+    private func hiddenSiblings() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: fx.root.path)) ?? []
+        return names.filter { DeletingFolders.isLeftoverName($0) }
+    }
+
+    func testTheFolderIsRenamedAtOnceAndDeletedAfterwards() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-merged")
+        let other = fx.addWorktree(repo, name: "wt-other")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-merged")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, [])
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.trashedPaths, [path])
+        XCTAssertEqual(outcome.branchesDeleted, 1)
+        XCTAssertFalse(fx.exists(path), "the worktree is gone from its place straight away")
+        XCTAssertEqual(outcome.pendingDeletions.count, 1)
+        let pending = try XCTUnwrap(outcome.pendingDeletions.first)
+        XCTAssertEqual(pending.parent, fx.root.path)
+        XCTAssertNotNil((pending.path as NSString).lastPathComponent.range(
+            of: "^\\.wt-merged\\.keel-deleting-[0-9a-f]{8}$", options: .regularExpression))
+        XCTAssertTrue(fx.exists(pending.path + "/a.txt"), "the renamed folder is still there until it is deleted")
+        XCTAssertFalse(fx.listedPaths(repo).contains(path), "git's record is removed")
+        XCTAssertFalse(fx.branchExists(repo, "wt-merged"), "a merged branch is deleted with git branch -d")
+        XCTAssertTrue(fx.branchExists(repo, "main"))
+        XCTAssertTrue(fx.exists(other), "a worktree that was not listed is untouched")
+        XCTAssertTrue(fx.listedPaths(repo).contains(other))
+
+        XCTAssertEqual(actions.finishDeleting(outcome), 1)
+        XCTAssertFalse(fx.exists(pending.path), "rm -rf removed the renamed folder")
+        XCTAssertEqual(hiddenSiblings(), [])
+    }
+
+    func testFilesGitIgnoresAreDeletedToo() throws {
+        let repo = try fx.makeRepo()
+        try fx.exclude(repo, ".env")
+        try fx.exclude(repo, "build/")
+        let path = fx.addWorktree(repo, name: "wt-ignored")
+        try fx.write("SECRET=1\n", to: path + "/.env")
+        try fx.write("x\n", to: path + "/build/out.js")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-ignored")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        XCTAssertEqual(outcome.trashed, 1, "ignored files do not count as changes")
+        actions.finishDeleting(outcome)
+
+        XCTAssertFalse(fx.exists(path))
+        XCTAssertEqual(hiddenSiblings(), [])
+    }
+
+    func testTheDefaultBranchSurvivesWhenAWorktreeSitsOnIt() throws {
+        let repo = try fx.makeRepo()
+        XCTAssertTrue(fx.git(repo, ["checkout", "-q", "-b", "dev"]).ok)
+        let path = fx.root.appendingPathComponent("wt-main").path
+        XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", path, "main"]).ok)
+        let wt = fx.scanned(path, repo: repo, branch: "main")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        actions.finishDeleting(outcome)
+
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.branchesDeleted, 0)
+        XCTAssertFalse(fx.exists(path))
+        XCTAssertTrue(fx.branchExists(repo, "main"), "the default branch is never deleted")
+    }
+
+    func testAnUnmergedBranchIsKept() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-unmerged")
+        // Not merged into main, but nothing is unique to the worktree: the commit is on a remote ref.
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "feature"]).ok)
+        XCTAssertTrue(fx.git(repo, ["update-ref", "refs/remotes/origin/wt-unmerged", fx.head(path)]).ok)
+        let wt = fx.scanned(path, repo: repo, branch: "wt-unmerged", merged: false)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        actions.finishDeleting(outcome)
+
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.branchesDeleted, 0, "branchToDelete only names merged branches")
+        XCTAssertTrue(fx.branchExists(repo, "wt-unmerged"))
+        XCTAssertFalse(fx.exists(path))
+    }
+
+    // MARK: Skipped: the folder is not touched
+
+    private func assertUntouched(_ path: String, repo: String, branch: String, _ outcome: TrashOutcome,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(outcome.trashed, 0, file: file, line: line)
+        XCTAssertEqual(outcome.pendingDeletions, [], file: file, line: line)
+        XCTAssertTrue(fx.exists(path + "/a.txt"), "the folder stays where it is", file: file, line: line)
+        XCTAssertTrue(fx.listedPaths(repo).contains(path), "git keeps the record", file: file, line: line)
+        XCTAssertTrue(fx.branchExists(repo, branch), file: file, line: line)
+        XCTAssertEqual(hiddenSiblings(), [], "nothing was renamed", file: file, line: line)
+    }
+
+    func testDirtyWorktreeIsSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-dirty")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-dirty")
+        try fx.write("new\n", to: path + "/new.txt")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-dirty: changed since the scan"])
+        assertUntouched(path, repo: repo, branch: "wt-dirty", outcome)
+        XCTAssertTrue(fx.exists(path + "/new.txt"))
+    }
+
+    func testMovedHeadIsSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-moved")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-moved")
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "new work"]).ok)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-moved: changed since the scan"])
+        assertUntouched(path, repo: repo, branch: "wt-moved", outcome)
+    }
+
+    func testCommitsOnlyHereAreSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-ahead")
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "only here"]).ok)
+        let wt = fx.scanned(path, repo: repo, branch: "wt-ahead", merged: false)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-ahead: changed since the scan"])
+        assertUntouched(path, repo: repo, branch: "wt-ahead", outcome)
+    }
+
+    func testNestedWorktreeIsSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let outer = fx.addWorktree(repo, name: "wt-outer")
+        let inner = outer + "/inner"
+        XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", "-b", "inner", inner]).ok)
+        try fx.exclude(repo, "inner/")
+        let wt = fx.scanned(outer, repo: repo, branch: "wt-outer")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-outer: another worktree or repo is inside it"])
+        assertUntouched(outer, repo: repo, branch: "wt-outer", outcome)
+        XCTAssertTrue(fx.exists(inner))
+    }
+
+    func testProtectedAndNotStaleAreSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let fresh = fx.addWorktree(repo, name: "wt-fresh")
+        let guarded = fx.addWorktree(repo, name: "wt-guarded")
+        let notStale = fx.scanned(fresh, repo: repo, branch: "wt-fresh", stale: false)
+        let protected = fx.scanned(guarded, repo: repo, branch: "wt-guarded", protection: "locked")
+
+        let outcome = actions.removeWorktrees([notStale, protected], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-fresh: protected", "wt-guarded: protected"])
+        assertUntouched(fresh, repo: repo, branch: "wt-fresh", outcome)
+        XCTAssertTrue(fx.exists(guarded + "/a.txt"))
+    }
+
+    func testTheMainCheckoutIsNeverRemoved() throws {
+        let repo = try fx.makeRepo()
+        let wt = fx.scanned(repo, repo: repo, branch: "main")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["repo: protected"])
+        XCTAssertEqual(outcome.pendingDeletions, [])
+        XCTAssertTrue(fx.exists(repo + "/a.txt"))
+        XCTAssertEqual(hiddenSiblings(), [])
+    }
+
+    func testAProcessInsideStopsItAndLeavesTheFolder() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-busy")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-busy")
+        try startProcess(inside: path)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-busy: open in a terminal or editor"])
+        assertUntouched(path, repo: repo, branch: "wt-busy", outcome)
+    }
+
+    func testALinkInPlaceOfTheFolderIsNotRenamed() throws {
+        let real = fx.root.appendingPathComponent("real").path
+        try fx.write("x\n", to: real + "/a.txt")
+        let link = fx.root.appendingPathComponent("wt-link").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real)
+
+        guard case .failure(let problem) = actions.hideForDeletion(link) else {
+            return XCTFail("a symbolic link must not be renamed for deletion")
+        }
+        XCTAssertEqual(problem.reason, "it is a link, not a folder")
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link))
+        XCTAssertTrue(fx.exists(real + "/a.txt"))
+    }
+
+    // MARK: The Trash setting still works
+
+    func testTrashModeKeepsTheOlderBehaviour() throws {
+        try XCTSkipIf(TrashProbe.failure != nil, "The Trash is not available here: \(TrashProbe.failure ?? "")")
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-trash")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-trash")
+
+        let outcome = actions.removeWorktrees([wt], mode: .trash)
+
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.pendingDeletions, [], "nothing is left to delete: the folder is in the Trash")
+        XCTAssertFalse(fx.exists(path))
+        XCTAssertFalse(fx.listedPaths(repo).contains(path))
+        XCTAssertFalse(fx.branchExists(repo, "wt-trash"))
+        XCTAssertEqual(hiddenSiblings(), [])
+    }
+}
+
+// MARK: - Names, the guard, and leftovers
+
+final class DeletingFoldersTests: XCTestCase {
+    private var fx: GitFixture!
+
+    override func setUpWithError() throws {
+        fx = try GitFixture()
+    }
+
+    override func tearDown() {
+        fx?.cleanUp()
+    }
+
+    // MARK: Names
+
+    func testHiddenNameHasTheExactPattern() {
+        XCTAssertEqual(DeletingFolders.hiddenName(for: "wt-a", token: "0123abcd"), ".wt-a.keel-deleting-0123abcd")
+        let made = DeletingFolders.makeToken()
+        XCTAssertEqual(made.count, 8)
+        XCTAssertTrue(made.allSatisfy { "0123456789abcdef".contains($0) })
+        XCTAssertTrue(DeletingFolders.isLeftoverName(DeletingFolders.hiddenName(for: "wt-a")))
+        XCTAssertNotEqual(DeletingFolders.hiddenName(for: "wt-a"), DeletingFolders.hiddenName(for: "wt-a"))
+    }
+
+    func testALongNameIsCutSoTheHiddenNameFits() {
+        let long = String(repeating: "\u{00E9}", count: 300)
+        let name = DeletingFolders.hiddenName(for: long, token: "0123abcd")
+        XCTAssertLessThanOrEqual(name.utf8.count, 255)
+        XCTAssertTrue(DeletingFolders.isLeftoverName(name))
+    }
+
+    func testOnlyTheExactPatternIsALeftoverName() {
+        XCTAssertTrue(DeletingFolders.isLeftoverName(".a.keel-deleting-0123abcd"))
+        XCTAssertTrue(DeletingFolders.isLeftoverName("..a.keel-deleting-0123abcd"))
+        XCTAssertTrue(DeletingFolders.isLeftoverName(".my.repo.keel-deleting-ffffffff"))
+        XCTAssertFalse(DeletingFolders.isLeftoverName("a.keel-deleting-0123abcd"), "not hidden")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".keel-deleting-0123abcd"), "no name before the marker")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-0123abc"), "7 digits")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-0123abcde"), "9 digits")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-0123ABCD"), "upper case")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-0123abcg"), "not hex")
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-0123abcd.bak"))
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".a.keel-deleting-"))
+        XCTAssertFalse(DeletingFolders.isLeftoverName(".git"))
+        XCTAssertFalse(DeletingFolders.isLeftoverName(""))
+        XCTAssertFalse(DeletingFolders.isLeftoverName("node_modules"))
+    }
+
+    // MARK: The guard
+
+    func testTheGuardAcceptsOnlyAKeelFolderInItsParent() {
+        let good = "/Users/me/code/.wt-a.keel-deleting-0123abcd"
+        XCTAssertNil(DeletingFolders.refusal(forDeleting: good, expectedParent: "/Users/me/code", home: "/Users/me"))
+    }
+
+    func testTheGuardRefusesBadPaths() {
+        let home = "/Users/me"
+        let parent = "/Users/me/code"
+        func refused(_ path: String, parent: String = parent) -> Bool {
+            DeletingFolders.refusal(forDeleting: path, expectedParent: parent, home: home) != nil
+        }
+        XCTAssertTrue(refused("/"))
+        XCTAssertTrue(refused(""))
+        XCTAssertTrue(refused(home))
+        XCTAssertTrue(refused(home + "/"))
+        XCTAssertTrue(refused("code/.wt-a.keel-deleting-0123abcd"), "relative")
+        XCTAssertTrue(refused("/Users/me/code/wt-a"), "an ordinary folder")
+        XCTAssertTrue(refused("/Users/me/code/.wt-a"), "hidden but not Keel's")
+        XCTAssertTrue(refused("/Users/me/code/.wt-a.keel-deleting-0123abc"), "short token")
+        XCTAssertTrue(refused("/Users/me/code/.wt-a.keel-deleting-0123abcd/"), "trailing slash")
+        XCTAssertTrue(refused("/Users/me/code/../.wt-a.keel-deleting-0123abcd"), "..")
+        XCTAssertTrue(refused("/Users/me/code/./.wt-a.keel-deleting-0123abcd"), ".")
+        XCTAssertTrue(refused("/Users/me/code//.wt-a.keel-deleting-0123abcd"), "double slash")
+        XCTAssertTrue(refused("/Users/me/code/.wt-a.keel-deleting-0123abcd", parent: "/Users/me/other"),
+                      "the parent is not the one it was renamed in")
+        XCTAssertTrue(refused("/Users/me/code/.wt-a.keel-deleting-0123abcd", parent: ""))
+        XCTAssertTrue(refused("/Users/me/code/sub/.wt-a.keel-deleting-0123abcd"), "deeper than its parent")
+    }
+
+    func testDeleteRefusesAndTouchesNothingWhenTheGuardSaysNo() throws {
+        let keep = fx.root.appendingPathComponent("keepme").path
+        try fx.write("x\n", to: keep + "/a.txt")
+        XCTAssertFalse(DeletingFolders.delete(keep, expectedParent: fx.root.path, home: "/nonexistent-home"))
+        XCTAssertTrue(fx.exists(keep + "/a.txt"), "an ordinary name is never deleted")
+
+        let hidden = fx.root.appendingPathComponent(".keep.keel-deleting-0123abcd").path
+        try fx.write("x\n", to: hidden + "/a.txt")
+        XCTAssertFalse(DeletingFolders.delete(hidden, expectedParent: fx.root.path + "/elsewhere", home: "/nonexistent-home"))
+        XCTAssertTrue(fx.exists(hidden + "/a.txt"), "a different parent is refused")
+
+        XCTAssertFalse(DeletingFolders.delete(fx.root.path, expectedParent: (fx.root.path as NSString).deletingLastPathComponent,
+                                              home: fx.root.path), "the home folder is refused")
+        XCTAssertTrue(fx.exists(fx.root.path))
+    }
+
+    func testDeleteRefusesALinkAndKeepsItsTarget() throws {
+        let real = fx.root.appendingPathComponent("real").path
+        try fx.write("x\n", to: real + "/a.txt")
+        let link = fx.root.appendingPathComponent(".real.keel-deleting-0123abcd").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real)
+
+        XCTAssertFalse(DeletingFolders.delete(link, expectedParent: fx.root.path, home: "/nonexistent-home"))
+        XCTAssertTrue(fx.exists(real + "/a.txt"))
+    }
+
+    func testDeleteRemovesAFolderTreeAndAMissingFolderCountsAsDone() throws {
+        let hidden = fx.root.appendingPathComponent(".wt.keel-deleting-0123abcd").path
+        try fx.write("x\n", to: hidden + "/deep/er/a.txt")
+        try fx.write("y\n", to: hidden + "/.env")
+
+        XCTAssertTrue(DeletingFolders.delete(hidden, expectedParent: fx.root.path, home: "/nonexistent-home"))
+        XCTAssertFalse(fx.exists(hidden))
+        XCTAssertTrue(DeletingFolders.delete(hidden, expectedParent: fx.root.path, home: "/nonexistent-home"),
+                      "already gone is fine")
+    }
+
+    // MARK: Leftovers
+
+    private func makeLeftoverLookalikes() throws {
+        for name in [".a.keel-deleting-0123abcd",       // Keel's: swept
+                     ".b.keel-deleting-ffffffff",       // Keel's: swept
+                     ".c.keel-deleting-0123abcg",       // not hex
+                     "d.keel-deleting-0123abcd",        // not hidden
+                     ".keel-deleting-0123abcd",         // no name
+                     ".e.keel-deleting-0123abc",        // short
+                     "ordinary"] {
+            try fx.write("x\n", to: fx.root.appendingPathComponent(name).path + "/a.txt")
+        }
+        // A file with the exact pattern is not a folder: left alone.
+        try fx.write("x\n", to: fx.root.appendingPathComponent(".f.keel-deleting-0123abcd").path)
+    }
+
+    func testLeftoversListsOnlyExactPatternFolders() throws {
+        try makeLeftoverLookalikes()
+
+        let found = DeletingFolders.leftovers(in: fx.root.path)
+
+        XCTAssertEqual(found.map { ($0.path as NSString).lastPathComponent }.sorted(),
+                       [".a.keel-deleting-0123abcd", ".b.keel-deleting-ffffffff"])
+        XCTAssertTrue(found.allSatisfy { $0.parent == fx.root.path })
+    }
+
+    func testDiscoveryNeverListsLeftoversAsReposAndReportsThem() throws {
+        let repo = try fx.makeRepo()
+        // A half-deleted worktree still has a .git; it must not be taken for a repo.
+        let hidden = fx.root.appendingPathComponent(".wt.keel-deleting-0123abcd").path
+        try FileManager.default.createDirectory(atPath: hidden + "/.git", withIntermediateDirectories: true)
+        // A look-alike with a real repo inside is not Keel's and is not searched either (hidden).
+        let lookalike = fx.root.appendingPathComponent(".wt.keel-deleting-0123abcz").path
+        try FileManager.default.createDirectory(atPath: lookalike + "/.git", withIntermediateDirectories: true)
+
+        let result = RepoDiscovery.discover(roots: [fx.root.path])
+
+        XCTAssertEqual(result.repos, [repo])
+        XCTAssertEqual(result.leftovers.map { $0.path }, [hidden])
+        XCTAssertEqual(RepoDiscovery.findRepos(roots: [fx.root.path]), [repo])
+    }
+
+    func testBackgroundDeleteRemovesExactPatternFoldersOnly() throws {
+        try makeLeftoverLookalikes()
+        let done = expectation(description: "deleted")
+
+        DeletingFolders.deleteInBackground(DeletingFolders.leftovers(in: fx.root.path), home: "/nonexistent-home") {
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+
+        XCTAssertFalse(fx.exists(fx.root.appendingPathComponent(".a.keel-deleting-0123abcd").path))
+        XCTAssertFalse(fx.exists(fx.root.appendingPathComponent(".b.keel-deleting-ffffffff").path))
+        for kept in [".c.keel-deleting-0123abcg", "d.keel-deleting-0123abcd", ".keel-deleting-0123abcd",
+                     ".e.keel-deleting-0123abc", "ordinary"] {
+            XCTAssertTrue(fx.exists(fx.root.appendingPathComponent(kept).path + "/a.txt"), "\(kept) must stay")
+        }
+        XCTAssertTrue(fx.exists(fx.root.appendingPathComponent(".f.keel-deleting-0123abcd").path), "a file is left alone")
+    }
+
+    func testAScanSweepsLeftoversNextToItsWorktreesAndNeverListsThem() throws {
+        let repo = try fx.makeRepo()
+        let live = fx.addWorktree(repo, name: "wt-live")
+        let leftover = fx.root.appendingPathComponent(".wt-gone.keel-deleting-0123abcd").path
+        try fx.write("x\n", to: leftover + "/a.txt")
+
+        let report = WorktreeService().scan(roots: [fx.root.path], staleDays: 7, now: Date())
+
+        XCTAssertEqual(report.worktrees.map { $0.path }, [live])
+        // The sweep runs on its own queue: give it a moment.
+        var gone = false
+        for _ in 0..<100 where !gone {
+            gone = !fx.exists(leftover)
+            if !gone { Thread.sleep(forTimeInterval: 0.1) }
+        }
+        XCTAssertTrue(gone, "the interrupted delete is finished by the next scan")
+        XCTAssertTrue(fx.exists(live + "/a.txt"), "a real worktree is never swept")
+    }
+}
+
+// MARK: - The setting
+
+final class WorktreeRemovalSettingTests: XCTestCase {
+    private func decode(_ json: String) throws -> Config {
+        try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+    }
+
+    func testAnOlderConfigWithoutTheKeyDeletesRightAway() throws {
+        XCTAssertEqual(try decode("{}").worktreeRemoval, .deleteNow)
+        XCTAssertEqual(try decode("{\"staleDays\": 9}").worktreeRemoval, .deleteNow)
+        XCTAssertEqual(Config().worktreeRemoval, .deleteNow)
+    }
+
+    func testTheTwoChoicesAndBadValues() throws {
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"trash\"}").worktreeRemoval, .trash)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\"}").worktreeRemoval, .deleteNow)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"rm -rf /\"}").worktreeRemoval, .deleteNow)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": 3}").worktreeRemoval, .deleteNow)
+    }
+
+    func testTheChoiceSurvivesSavingAndLoading() throws {
+        let data = try JSONEncoder().encode(Config(worktreeRemoval: .trash))
+        XCTAssertEqual(try JSONDecoder().decode(Config.self, from: data).worktreeRemoval, .trash)
+    }
+}

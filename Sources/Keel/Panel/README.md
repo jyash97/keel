@@ -1,0 +1,112 @@
+# Panel (the shell around the tabs)
+
+This folder is the **window you see when you click the menu bar icon**: the header (name, account
+pill, memory state words, Settings button), the tab bar, the scrollable content area that
+shows one screen at a time, the Agent Awake footer, Keel's own cost line, and every overlay (confirm
+card, survivor card, account dropdown, editor restart card, Library compare card, toast). It owns no
+feature logic: it creates the view model of each screen and decides which one to show.
+
+Written for a senior React/TypeScript developer who is new to Swift.
+
+## What, why, how
+
+**What the user sees.** A fixed-size popover (`Sp.panelWidth` by `Sp.panelHeight`, 380 by 600 points):
+
+```
+Keel  [account pill]            (dot) Memory is fine   [settings]
+[ Now | Memory | Cleanup | Skills ]
+---------------------------------------------------------------
+ scrollable screen (NowView / MemoryView / WorkspaceView / LibraryView, or Settings)
+---------------------------------------------------------------
+ Keeping your Mac awake while agents work · stops at 25% battery   (switch)
+ Keel uses 31 MB memory · 4.2 MB on disk
+ overlays on top: confirm card, "N didn't stop" card, account dropdown, toast ...
+```
+
+- The **memory state** is a dot and plain words ("Memory is fine", "Memory is getting tight", "Memory is very
+  tight"), short so the account pill keeps room for its name. Colour is never the only signal.
+- The **tab names** are Now, Memory, Cleanup and Skills. Only the visible titles changed: the `PanelTab` cases
+  (`now`, `memory`, `workspace`, `library`), their raw values and the analytics tab ids are the same as before.
+  Under the tab bar every tab but Skills shows a one-line subtitle (`PanelTab.subtitle`, drawn by
+  `TabSubtitle.swift`) in the quiet text colour.
+- The **Agent Awake footer** is one short line ("Keeping your Mac awake while agents work · stops at 25%
+  battery" or "Agent Awake is off") and a switch; the lid explanation is the row's tooltip.
+- The theme is chosen only in Settings > Appearance; the header has no theme control.
+- Clicking Settings swaps the content for the Settings screen (the tab bar then shows no tab selected).
+- **Keel uses 31 MB memory · 4.2 MB on disk** is always visible so the low-memory promise can be checked
+  on every tab; the tooltip splits app, data and cache.
+
+**Why.** Decisions:
+
+- *Views never hold `AppModel`.* `PanelView` talks only to `PanelViewModel`, which creates the screen
+  view models (`NowViewModel`, `MemoryViewModel`, `WorkspaceViewModel`, `LibraryViewModel`,
+  `SettingsViewModel`, `AccountsViewModel`). Everything in the panel is destroyed when the popover
+  closes and rebuilt when it opens, to keep Keel small; state that must survive is in `PanelUIState`
+  (see `Store/`).
+- *No animations anywhere.* A scroll to a section uses `proxy.scrollTo` without `withAnimation`.
+- *Every button's hit area covers its whole visible shape* (`.contentShape`), e.g. the 30 by 30 header
+  icons.
+- *Overlays are driven by store state.* Whatever sets `app.confirm`, `app.survivorCard`, `app.toast`
+  and so on makes its overlay appear; the panel only renders them. A plain toast ignores hit testing so it
+  never blocks a click.
+- *One place for "scroll to a section".* A notification action or a Now tab line sets
+  `app.scrollTarget` (`"leftovers"`, `"idle"`, `"overview"`, `"docker"`); `pendingScrollTarget` exposes
+  it only while the Memory tab is showing; `PanelView` scrolls once and calls `didScroll()` to clear it.
+
+**How.**
+
+```
+AppModel (@Published) --ChangeForwarder--> PanelViewModel (objectWillChange) --> PanelView
+PanelViewModel: tabs / selectedTab / showingSettings, header strings (AppModel+Header), theme,
+                awake line, self usage, overlays (toast, confirm, survivorCard, library compare),
+                children: now, memory, workspace, library, settings, accounts
+PanelView.screen:  showingSettings ? SettingsView : switch selectedTab { now, memory, workspace, library }
+intents: select(tab), toggleSettings, setAwake, acceptConfirm / cancelConfirm, forceQuit,
+         dismissSurvivors, closeLibraryCompare, didScroll
+```
+
+In React terms: `PanelView` is the root layout component, `PanelViewModel` is the root hook that
+instantiates the child hooks and exposes the shell's props, and `screen` is a router outlet.
+
+## Files in reading order
+
+| File | What it is |
+| --- | --- |
+| `TabSubtitle.swift` | The one-line subtitle under the tab bar (`Typo.meta`, `Tk.text3`, wraps). The text comes from `PanelTab.subtitle`; each screen view draws it at the top of its body. |
+| `AppModel+Header.swift` | Three computed strings on `AppModel` for the header: `headerStatusText`, `headerStatusTone`, `headerDetailText` ("62.1 of 64 GB used", also used in the menu bar tooltip). Kept in the store so `PanelView` does no formatting. |
+| `PanelViewModel.swift` | The shell's view model: tabs and selection (`tabChoices`, `select`), header and footer values, Keel's own usage line, the overlay values and their intents, and the scroll target. It creates each screen view model the first time that screen is shown (lazy) and forwards store changes with `ChangeForwarder`. |
+| `PanelView.swift` | The layout: `header`, `TabBar` (a full-width `SegmentedChoice`), `content` (a hidden-indicator `ScrollView` with a `ScrollViewReader`), the footer (`AwakeFooter` from `Awake/` and the usage line), and `overlays`. |
+| Header and tour | The header has the Keel mark before the title; while `PanelViewModel.showsOnboarding` is true the body shows `OnboardingView` (in `Onboarding/`) in place of the tabs and footer. |
+
+## Permissions, safety and privacy
+
+None of its own. It shows what the store already holds. Overlays are the confirm gate for destructive
+actions (see `ConfirmRequest` in `Store/`).
+
+## Performance and memory
+
+The whole view tree is released on close. Content is one screen at a time (a `switch`, not a stack of
+hidden tabs), so only the visible tab is built. The self-usage line (now shown in the Settings footer) comes from values the tick already
+produced (`selfMemory` every tick, `selfStorage` once a minute).
+
+## Limits and next steps
+
+- The size is fixed; a very long account name is cut with "..." before the memory words are.
+- The header of the popover is `PanelView.header`, but the status item itself (menu bar icon, popover
+  creation, open and close) is in `Sources/Keel/App/`.
+- Checks that need a Mac (Settings toggles, a notification action): [Manual tests](../../../docs/MANUAL_TESTS.md#panel-and-menu-bar).
+
+## Updates
+
+`PanelViewModel` creates the `UpdatesViewModel`. Under the Agent Awake footer the panel can show one quiet line (`UpdateFooterStrip`): "Update available" (Details, which opens Settings). It is absent when no newer version is known.
+
+## Tests
+
+The panel has no unit tests (SwiftUI and a live `AppModel`). Formatting helpers used for the header
+are covered by `FmtTests`.
+
+```
+swift test --filter FmtTests
+```
+
+By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#panel-and-menu-bar).

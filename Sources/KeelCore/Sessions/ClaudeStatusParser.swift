@@ -1,0 +1,138 @@
+// ClaudeStatusParser.swift
+// Layer: KeelCore / Sessions / rules (pure).
+// Parses the files written by `keel-statusline.sh`. Each file looks like
+//   {"t": <unix seconds>, "cfg": "<config dir>", "payload": { ...Claude Code status JSON... }}
+// The payload field names have changed between Claude Code versions, so every field has
+// fallbacks and anything missing simply stays nil.
+import Foundation
+
+public enum ClaudeStatusParser {
+
+    /// - now: used only when the file has no "t" timestamp. The caller passes it in, so this rule
+    ///   does not read the clock itself.
+    public static func parse(data: Data, now: Date = Date()) -> StatusSnapshot? {
+        guard let root = jsonObject(data) else { return nil }
+        let payload = (root["payload"] as? [String: Any]) ?? root
+        guard let sessionId = payload["session_id"] as? String, !sessionId.isEmpty else { return nil }
+
+        let captured: Date
+        if let t = number(root["t"]) {
+            captured = Date(timeIntervalSince1970: t)
+        } else {
+            captured = now
+        }
+
+        var cwd: String?
+        if let workspace = payload["workspace"] as? [String: Any] {
+            cwd = workspace["current_dir"] as? String
+        }
+        if cwd == nil { cwd = payload["cwd"] as? String }
+
+        var model: String?
+        if let m = payload["model"] as? [String: Any] {
+            model = m["display_name"] as? String
+        } else if let m = payload["model"] as? String {
+            model = m
+        }
+
+        var context: Double?
+        if let cw = payload["context_window"] as? [String: Any] {
+            context = number(cw["used_percentage"]) ?? number(cw["used_percent"])
+        }
+
+        var five: LimitWindow?
+        var week: LimitWindow?
+        if let limits = payload["rate_limits"] as? [String: Any] {
+            five = window(limits["five_hour"])
+            week = window(limits["seven_day"])
+        }
+
+        // The conversation's running cost estimate. NOT context_window.total_*_tokens: those describe the
+        // current context, not everything the conversation has used, so they cannot be a budget.
+        var cost: Double?
+        if let c = payload["cost"] as? [String: Any], let value = number(c["total_cost_usd"]),
+           value.isFinite, value >= 0 {
+            cost = value
+        }
+
+        return StatusSnapshot(sessionId: sessionId, cwd: cwd, model: model, contextPercent: context,
+                              fiveHour: five, weekly: week, capturedAt: captured,
+                              configDir: (root["cfg"] as? String) ?? "",
+                              pids: HookEventParser.scriptPids(root), costUSD: cost)
+    }
+
+    /// Reads a JSON object. If the bytes are not valid JSON, tries once more after repairing
+    /// invalid UTF-8 (a shell `cut` can slice a multi-byte character in half).
+    static func jsonObject(_ data: Data) -> [String: Any]? {
+        if let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] { return root }
+        let repaired = Data(String(decoding: data, as: UTF8.self).utf8)
+        guard repaired != data else { return nil }
+        return (try? JSONSerialization.jsonObject(with: repaired)) as? [String: Any]
+    }
+
+    /// For each profile, the most recent snapshot that carries any rate limit data.
+    /// Result is sorted by profile folder, so the order never changes when another profile updates.
+    public static func limits(from snapshots: [StatusSnapshot]) -> [ProfileLimits] {
+        var best: [String: StatusSnapshot] = [:]
+        for s in snapshots where s.fiveHour != nil || s.weekly != nil {
+            if let current = best[s.configDir], current.capturedAt >= s.capturedAt { continue }
+            best[s.configDir] = s
+        }
+        return best.values
+            .map { ProfileLimits(profileDir: $0.configDir, fiveHour: $0.fiveHour, weekly: $0.weekly, asOf: $0.capturedAt) }
+            .sorted { $0.profileDir < $1.profileDir }
+    }
+
+    /// Accepts seconds, milliseconds (> 1e12), an ISO 8601 string (with or without fractional
+    /// seconds) or a numeric string. Returns nil for anything else.
+    public static func parseResetDate(_ value: Any?) -> Date? {
+        if let n = number(value) {
+            let seconds = n > 1e12 ? n / 1000 : n
+            return plausibleDate(Date(timeIntervalSince1970: seconds))
+        }
+        if let s = value as? String {
+            if let d = isoWithFraction.date(from: s) { return d }
+            if let d = isoPlain.date(from: s) { return d }
+        }
+        return nil
+    }
+
+    // MARK: - Helpers
+
+    private static func window(_ any: Any?) -> LimitWindow? {
+        guard let d = any as? [String: Any] else { return nil }
+        guard let used = number(d["used_percentage"]) ?? number(d["used_percent"]) ?? number(d["utilization"]) else {
+            return nil
+        }
+        return LimitWindow(usedPercent: used, resetsAt: parseResetDate(d["resets_at"]))
+    }
+
+    /// Reads a JSON number (or numeric string) as Double.
+    /// A finite number from JSON (a number or a numeric string). "nan", "inf" and "1e999" are nil: turned
+    /// into an Int later they would crash the app.
+    static func number(_ value: Any?) -> Double? {
+        var out: Double?
+        if let n = value as? NSNumber { out = n.doubleValue }
+        if let s = value as? String { out = Double(s) }
+        guard let n = out, n.isFinite else { return nil }
+        return n
+    }
+
+    /// A reset time a person could see: within about 3,000 years of 1970 either way. Anything else is
+    /// a broken value, and a Date that far out would overflow when turned into whole seconds.
+    static func plausibleDate(_ date: Date) -> Date? {
+        abs(date.timeIntervalSince1970) < 1e11 ? date : nil
+    }
+
+    private static let isoWithFraction: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private static let isoPlain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+}

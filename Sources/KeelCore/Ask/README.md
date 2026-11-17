@@ -1,0 +1,47 @@
+# Ask (KeelCore): answer permission prompts in Keel
+
+The pure rules and the file service behind **Settings > Notifications > Answer permission prompts in Keel**. Read
+[the flow](../../../docs/flows/ask.md) first; the app side is [Sources/Keel/Ask](../../Keel/Ask/README.md).
+
+Written for a senior React/TypeScript developer who is new to Swift.
+
+## What, why, how
+
+**What.** An agent (Claude Code or Codex) runs a `PermissionRequest` hook just before it would ask you in the terminal.
+Keel's hook script, `keel-ask.sh`, leaves the request in `~/Library/Application Support/Keel/ask/<id>.json` and waits for
+`<id>.answer`. This folder reads those files, says in plain words what is asked, decides which are still live and which
+session they belong to, and edits the hook entries. Nothing here touches the screen or a queue.
+
+**Why.** The decisions are in `docs/DECISIONS.md`, "Answer permission prompts in Keel". Keel only relays: it never allows by
+itself, and every failure ends with the agent asking in its terminal.
+
+## Files in reading order
+
+| File | What it holds |
+| --- | --- |
+| `AskModels.swift` | `AskAgent`, `AskAnswer` (allow, deny, terminal: the words the script reads), `AskKind`, `AskSummary`, `AskRequest`, `AskPending`. |
+| `AskSummariser.swift` | Tool name + input to a summary: a command (cut at 300 characters, monospaced), "wants to edit <file>" with the path under the folder, a web host, `server: tool` for MCP, else the tool name. Drops control and text-direction characters. `fitsNotification` is true only for one line of at most 120 characters. |
+| `AskRules.swift` | `parse` (tolerant: wrong shape, a question, another event or a bad id gives nil), `isLive` / `live` (younger than the cap + 5 s, a pid still exists), `match` (session by pid tree, then conversation id, then the only session in the folder), `pending`, `notice` (the notification text and whether it may carry Allow), `suppressesNeedsYou`, `vanishedOutcome`, the `ask:<id>` ids. |
+| `AskText.swift` | The fixed words: setting, card, block, hints. |
+| `AskHookEditor.swift` | Pure JSON edit of the `PermissionRequest` entry (`add`, `remove`, `hasCurrent`, `hasAny`, `unexpectedShape`). Timeout 150 = the script's 120 s wait + 30. |
+| `AskFolder.swift` | The folder (0700): `touchHeartbeat`, `readRequests` (also sweeps old files), `writeAnswer` (0600, temp + rename, valid id only), `removeRequest`, `removeAll`, `removeEverything`, `installScript`. |
+
+The script is `KeelScripts.askScript` (in `Sessions/`); `ClaudeIntegration.addAsk` / `removeAsk` / `hasAsk` and
+`CodexHooksFile.addAsk` / `removeAsk` / `hasAsk` do the file edits with the same backup rules as the guard.
+
+## Safety and privacy
+
+Requests hold commands and file names: 0700 folder, 0600 files, deleted when answered, expired, at launch and at quit, never
+logged or sent. See `docs/PRIVACY.md` and `docs/SAFETY_AND_MEMORY.md`.
+
+## Tests
+
+```
+swift test --filter AskSummariserTests
+swift test --filter AskRulesTests
+swift test --filter AskHookEditorTests
+swift test --filter AskFolderTests
+swift test --filter AskScriptTests
+```
+
+By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#answer-permission-prompts-in-keel).

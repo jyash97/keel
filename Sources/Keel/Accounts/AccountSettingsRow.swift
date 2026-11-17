@@ -1,0 +1,237 @@
+// AccountSettingsRow.swift
+// Layer: UI (SwiftUI). One account's row in Settings > Accounts: dot, name and status line; opened in
+// place it holds the rename field with the three colour dots, the "Show limits and status" switch,
+// Open terminal, Sign in to Codex and Remove. Pure rendering of AccountSettingsRowModel (AccountRows.swift).
+import SwiftUI
+import KeelCore
+
+struct AccountSettingsRow: View {
+    let model: AccountSettingsRowModel
+    let onToggle: () -> Void
+    /// Returns false when the name was refused (empty, or another account has it): the field goes back.
+    let onRename: (String) -> Bool
+    let onColor: (Int) -> Void
+    let onMakeActive: () -> Void
+    let onOpenTerminal: () -> Void
+    let onLoginToCodex: () -> Void
+    let onToggleHooks: () -> Void
+    let onRemove: () -> Void
+
+    /// Text typed in the name field; saved on Return, when the field loses focus and when the row closes.
+    @State private var draft: String
+    /// The name the field started from (the account's label as last seen). Only a real edit, a draft that
+    /// differs from it, is saved, so a stale field can never rename an account back.
+    @State private var draftBase: String
+    @FocusState private var labelFocused: Bool
+
+    init(model: AccountSettingsRowModel,
+         onToggle: @escaping () -> Void,
+         onRename: @escaping (String) -> Bool,
+         onColor: @escaping (Int) -> Void,
+         onMakeActive: @escaping () -> Void,
+         onOpenTerminal: @escaping () -> Void,
+         onLoginToCodex: @escaping () -> Void,
+         onToggleHooks: @escaping () -> Void,
+         onRemove: @escaping () -> Void) {
+        self.model = model
+        self.onToggle = onToggle
+        self.onRename = onRename
+        self.onColor = onColor
+        self.onMakeActive = onMakeActive
+        self.onOpenTerminal = onOpenTerminal
+        self.onLoginToCodex = onLoginToCodex
+        self.onToggleHooks = onToggleHooks
+        self.onRemove = onRemove
+        _draft = State(initialValue: model.label)
+        _draftBase = State(initialValue: model.label)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if model.isExpanded { openPart }
+        }
+        .padding(Sp.rowH)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Pieces
+
+    /// Dot, name and status open the row; "Current" or "Use" sits beside them, and the chevron opens it too.
+    /// The row is two plain buttons and one control, never a button inside a button.
+    private var header: some View {
+        HStack(spacing: 8) {
+            Button(action: onToggle) {
+                HStack(spacing: 10) {
+                    StatusDot(color: Tk.profileColor(model.colorIndex), size: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.label)
+                            .font(Typo.name)
+                            .foregroundStyle(Tk.text)
+                            .lineLimit(1)
+                        Text(model.statusLine)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                }
+                // Hit area rule: the whole left part of the row.
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(model.label + ", " + model.statusLine))
+            .accessibilityHint(Text(model.isExpanded ? "Closes the details" : "Opens the details"))
+            if model.isCurrent {
+                Pill(text: "Current")
+            } else {
+                Button("Use", action: onMakeActive)
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .accessibilityLabel(Text("Use " + model.label))
+            }
+            Button(action: onToggle) {
+                Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Tk.text2)
+                    .frame(width: 20, height: 28)
+                    // Hit area rule: the whole 20 x 28 box.
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// What the open row holds, indented under the name.
+    private var openPart: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            nameRow
+            if let line = model.signedInLine {
+                Text(line)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if model.claudeNeedsSignIn {
+                Text("To sign in to Claude, open a terminal, type claude, then /login.")
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            limitsSwitch
+            actions
+        }
+        .padding(.leading, 20)
+    }
+
+    /// The only place an account is renamed: the field and the three colour dots.
+    private var nameRow: some View {
+        HStack(spacing: 10) {
+            TextField("Name", text: $draft)
+                .textFieldStyle(.plain)
+                .font(Typo.body)
+                .foregroundStyle(Tk.text)
+                .focused($labelFocused)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
+                .onSubmit { commitName() }
+                // Focus left the field (a click elsewhere, or the panel closing): keep what was typed.
+                // The work hops to the main actor: renaming changes published state, and with older
+                // SDKs this task runs off the main thread.
+                .task(id: labelFocused) {
+                    await MainActor.run {
+                        if !labelFocused { commitName() }
+                    }
+                }
+                // The name can also change from the Now tab's naming card: the field follows it when it
+                // holds no edit of its own, and the base moves with it (an edit in progress is kept,
+                // never saved over the new name unless it differs from it).
+                .task(id: model.label) {
+                    await MainActor.run {
+                        if draft == draftBase { draft = model.label }
+                        draftBase = model.label
+                    }
+                }
+                .onDisappear { commitName() }
+            colorPicker
+        }
+    }
+
+    /// Saves a real edit (the draft differs from the name the field started from). A refused name goes back.
+    private func commitName() {
+        guard draft != draftBase else { return }
+        if onRename(draft) {
+            draftBase = draft
+        } else {
+            draft = draftBase
+        }
+    }
+
+    /// "Show limits and status": the old Connect / Disconnect of Keel's Claude hooks. It opens a confirm
+    /// card; the switch only changes once that card is accepted.
+    private var limitsSwitch: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(AccountText.limitsSwitchTitle)
+                    .font(Typo.body)
+                    .foregroundStyle(Tk.text)
+                Text(AccountText.limitsSwitchCaption)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Switch(isOn: model.hooksConnected, label: AccountText.limitsSwitchTitle, onChange: { _ in onToggleHooks() })
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button("Open terminal", action: onOpenTerminal)
+                .buttonStyle(KeelButtonStyle(kind: .secondary))
+            if model.showsCodexSignIn {
+                Button("Sign in to Codex", action: onLoginToCodex)
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+            }
+            Spacer(minLength: 4)
+            Button("Remove", action: onRemove)
+                .buttonStyle(KeelButtonStyle(kind: .ghost))
+                .disabled(!model.canRemove)
+        }
+    }
+
+    /// Three 8 pt colour dots; the selected one gets a 2 pt ring (colour is only ever a dot or a ring).
+    private var colorPicker: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { index in
+                Button { onColor(index) } label: {
+                    Circle()
+                        .fill(Tk.profileColor(index))
+                        .frame(width: 8, height: 8)
+                        .padding(3)
+                        .overlay(
+                            Circle().stroke(Tk.text2, lineWidth: model.colorIndex == index ? 2 : 0)
+                        )
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(colorLabel(index))
+                .accessibilityLabel(colorLabel(index))
+            }
+        }
+    }
+
+    /// The three profile colours in words (Tk.profile: blue, purple, pink), so the dots are not colour
+    /// only: "Colour: blue" or "Colour: blue, selected".
+    private func colorLabel(_ index: Int) -> String {
+        let names = ["blue", "purple", "pink"]
+        var text = "Colour: " + (index >= 0 && index < names.count ? names[index] : "grey")
+        if model.colorIndex == index { text += ", selected" }
+        return text
+    }
+}

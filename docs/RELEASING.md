@@ -1,0 +1,112 @@
+# Releasing Keel
+
+How a change gets from `main` to people's Macs: the rhythm, the one-click release, betas, hotfixes, and what to
+do when a release goes wrong.
+
+## The cycle
+
+| | When | What ships |
+|---|---|---|
+| **Minor** `0.12.0` | Every **2 weeks**, on a Tuesday, when `[Unreleased]` has something | New features and improvements |
+| **Patch** `0.12.1` | **Any day**, as soon as a fix is merged | Fixes only, nothing new |
+| **Beta** `0.12.0-beta.1` | Optional, a few days before a minor with a risky change | A test build for people who opt in |
+| **Major** `1.0.0` | When Keel is stable enough to promise it (see below) | Whatever earns the number |
+
+A two-week minor is a target, not a rule: skip it when there is nothing worth shipping, and don't hold a
+finished fix for it (that's what patches are for). Tuesdays leave the rest of the week to react to reports.
+
+```
+ main ──●──●──●──●──●──●──●──●──●──●──●──●──●──
+           │           │        │           │
+        0.11.0   0.12.0-beta.1  0.12.0    0.12.1
+        (minor)   (optional)   (minor)    (fix)
+```
+
+**Versions** follow [Semantic Versioning](https://semver.org). Before 1.0, a minor may change how something
+works (the changelog says how); a patch never adds or changes features. **1.0.0** means: settings and the
+files Keel writes stay compatible from then on, Developer ID signing and notarization are set up, and
+the open issues have no known data-loss bugs.
+
+## Day to day
+
+Every pull request that a user would notice adds one line under `## [Unreleased]` in
+[CHANGELOG.md](../CHANGELOG.md): what changed, in the user's words, with the first bullet of a release
+being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests every push and pull request.
+
+## Shipping a release (one click)
+
+1. Check that CI on `main` is green and `[Unreleased]` reads well. Its first bullet becomes the update notice.
+2. **Actions > Prepare release > Run workflow**, choose **minor** (or **patch**), and run it.
+
+That's all. The workflow:
+
+1. picks the next version from the last release (`0.11.0` + minor = `0.12.0`),
+2. moves the `[Unreleased]` notes under `## [0.12.0] - <date>` and sets the version in `VERSION`,
+3. commits `Release 0.12.0` to `main` and tags `v0.12.0`,
+4. builds and tests on macOS, makes the universal `Keel-0.12.0.dmg`, and publishes the GitHub release with
+   the notes, the SHA-256, and `Keel.dmg` (what the website's Download button fetches),
+5. updates `version.json`, so installed copies say "Keel 0.12.0 is out" within a day,
+6. and the website is built from the new `v0.12.0` tag and deployed (the *Website* workflow starts when *Prepare
+   release* finishes), so the site describes this version; its Download button already gets 0.12.0 by itself.
+   Website changes merged to `main` go live with the next stable release (or by running *Website* by hand). A
+   beta never changes the site.
+
+The same thing from a terminal: `./scripts/prepare-release.sh minor --push` (add `--dry-run` to see it first).
+For the first public release, or any exact number, give the version instead: `1.0.0`.
+
+## Betas
+
+For a change you want tried before everyone gets it (a new feature, anything touching files or processes):
+run **Prepare release** with **beta** ticked. It tags `v0.12.0-beta.1` (then `.2`, `.3`...) and publishes a
+GitHub **pre-release** with the `[Unreleased]` notes. Betas are never offered as updates and never become the
+website's download, so only people who go to the Releases page get them. Ask for testers in the release or an
+issue, give it a few days, then ship the stable release as usual. The changelog is not touched by a beta.
+
+## Before you click (stable releases)
+
+The workflow builds and tests, but it can't use the app. For a minor release, on a real Mac:
+
+- [ ] The DMG opens, Keel drags to Applications and starts (with the Open Anyway step if unsigned)
+- [ ] Upgrade over the previous version: settings, accounts and Open at login survive
+- [ ] The introduction runs on a fresh account (Settings > Advanced > Show the introduction again)
+- [ ] Limits appear after Show limits and status is on and Claude replies once
+- [ ] Anything new that reads, writes or sends something is listed in [PRIVACY.md](PRIVACY.md)
+- [ ] macOS 13 still works if anything near the system changed (login item, lid mode, notifications)
+
+Patches only need the item they fix checked.
+
+## Hotfixes
+
+Fix on `main` (a pull request like any other, with its changelog line), then **Prepare release > patch**.
+Keel has one line of releases, so there are no release branches: if `main` has unfinished work you don't
+want to ship, hold it behind a setting or revert it for the patch.
+
+## When a release is bad
+
+1. **Stop the update notice:** revert the `version.json` commit on `main` (installed copies stop announcing
+   it within a day), or point it at the previous version.
+2. **Stop new downloads:** edit the GitHub release and tick *Set as a pre-release*; `releases/latest` then
+   serves the previous version again, and so does the website's Download button.
+3. **Ship the fix as a patch**, which becomes the latest release and the update notice.
+
+Never delete a tag or reuse a version number: people may already have that build.
+
+## One-time setup
+
+- **Repository settings > Actions > General:** workflow permissions "Read and write".
+- **If `main` is protected:** let GitHub Actions push to it (add it to the bypass list), or add a
+  `RELEASE_TOKEN` secret (a fine-grained token with *Contents: read and write*).
+- **Optional variables:** `KEEL_SPONSOR_URL`, `KEEL_COFFEE_URL`, `KEEL_POSTHOG_KEY`, `KEEL_POSTHOG_HOST`
+  (listed at the top of `.github/workflows/release.yml`).
+- **Signing and notarization** (removes the "cannot be verified" warning; needs an Apple Developer account):
+  the six `MACOS_*` / `NOTARY_*` secrets listed in the same file. Without them releases are signed ad hoc.
+
+## Files
+
+| File | Role |
+|---|---|
+| `scripts/prepare-release.sh` | Picks the version, updates `VERSION` and the changelog, commits and tags |
+| `scripts/bump-version.sh` | Writes a version into `VERSION` and the code's fallback (used by the above) |
+| `.github/workflows/prepare-release.yml` | The one-click button; runs the script, then the release |
+| `.github/workflows/release.yml` | Builds, tests, publishes the release, updates `version.json` |
+| `version.json` | What installed copies read to say a new version is out (stable releases only) |

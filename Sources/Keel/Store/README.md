@@ -1,0 +1,140 @@
+# Store (the root model and shared types)
+
+This folder is the **hub** of the app: `AppModel`, the one object that owns every service, the
+sampling timer and all shared state, plus the small types every screen shares. Everything else in
+`Sources/Keel/` is either a view model that reads this object, or an `extension AppModel` file that
+adds one feature's actions to it (each in its own feature folder). Nothing in here draws anything.
+
+**Flow:** how the data moves, step by step: [one tick](../../../docs/flows/tick.md).
+
+Written for a senior React/TypeScript developer who is new to Swift.
+
+## What, why, how
+
+**What it is.** `AppModel` is an `ObservableObject`: Swift's version of a store. Its `@Published`
+properties are the state; when one changes, every SwiftUI view that reads it re-renders. Views never
+see services. They talk to a per-screen **view model** (`NowViewModel`, `MemoryViewModel` ...), which
+reads `AppModel` and calls its intent methods.
+
+**Why this shape.** Decisions (from `docs/ARCHITECTURE.md` and the code comments):
+
+- *One timer for the whole app.* Everything that polls runs inside one tick on one serial queue, so
+  there is no pile of independent timers.
+- *Strict threading.* `@Published` state is touched only on the main thread. Services run on private
+  serial queues. Properties named `work...` belong to `workQueue` alone. Results return with
+  `DispatchQueue.main.async`. This is the rule that keeps the UI smooth and the state race free.
+- *Views are cheap to throw away.* The panel's view tree and view models are destroyed on every close
+  to save memory, so state that must survive (ticks, open groups) lives in `PanelUIState`, owned here.
+- *Destructive actions go through one gate.* `requestConfirm` shows a card; nothing happens until
+  `acceptConfirm`.
+- *Platform work is behind a protocol.* `PlatformActions` (declared in `Presentation.swift`,
+  implemented in `App/PlatformServices.swift`) holds everything that needs AppKit: Finder, terminals,
+  notifications, sleep observers. The model never imports AppKit, so it can be tested with a fake.
+
+**How (one tick, in React terms).** The full flow, with every queue, is in [flows/tick.md](../../../docs/flows/tick.md). The tick is a `setInterval` whose callback runs off the main
+thread, builds a plain `TickResult` value from all the sources, and posts it to the main thread
+where `apply` is the reducer.
+
+```
+timer (DispatchSourceTimer on workQueue)
+   2 s while the panel is open;  5 s closed under memory pressure;  15 s closed and normal
+tick()  (workQueue)
+   MemoryMonitor.sample -> ProcessScanner.scan (leftovers, quiet processes inside) -> LeakDetector
+   ClaudeIntegration.readState -> ClaudeStatusParser.limits
+   Codex limits (at most every 60 s, or when the folder to read changes)
+   profile discovery (every 10 s, or when dirty)
+   SessionActivity x2 (work CPU, turn CPU) -> codexTurnVerdicts -> SessionAssembler.assemble
+   updateSessionDetails (panel open) -> IdleReportRules -> SelfUsage (storage once a minute) -> PowerInfo
+   -> TickResult   --DispatchQueue.main.async-->  apply(result)
+   then (own queue)  Docker fetch if due
+apply()  (main)
+   assign changed @Published values only;  sendNotifications;  refreshAwake;  updateMenuBar;  updateSampling
+```
+
+Other flows through this folder:
+
+- **Panel open and close.** `panelDidOpen` / `panelDidClose` change the tick rhythm, tell Docker and
+  the details code whether to watch, and refresh account details.
+- **Confirm step.** A view model builds a `ConfirmRequest` (title, message, the exact list, label,
+  `onConfirm`, `isDestructive`) and calls `requestConfirm`. The `ConfirmCard` in the panel shows it.
+  While a card is open, `requestConfirm` refuses a request with a different title (it returns false and logs);
+  one with the same title replaces the open card.
+- **Notifications.** `sendNotifications` (in `AppModel+Notifications.swift`) decides, once per tick: "needs you" once per event key,
+  "finished" once per turn token and at most every 2 minutes (off by default), one batched "quiet for
+  a while" notice (id `idle`; each item once, one notice per 6 hours, remembered in `UserDefaults`), and memory
+  leak alerts (id `leak:<pid>`, 30 minute cooldown per process, `NotificationCooldown.leak`). Memory pressure has its own notices (in `AppModel+MenuBar.swift`, ids `pressure-warning` and
+  `pressure-critical`, each with its own 10 minute cooldown): `apply` calls `checkPressureAlert` once per tick with the polled level the screen
+  shows, and `PressureAlertRules` (KeelCore) decides. The kernel's pressure event only asks for an extra tick (`refreshSoon`); it sends nothing.
+  Other features send their own: `limitreset:` (`Usage/AppModel+Resets.swift`),
+  `limitpause:` (`SessionLimits/AppModel+SessionLimits.swift`), "Agents paused" (`SessionLimits/AppModel+MemoryPause.swift`, reusing the `pressure-...` id so it replaces the alert), `update:<version>` (`Updates/AppModel+Updates.swift`),
+  `awake-paused` and `awake-slept` (`Awake/AppModel+Awake.swift`), `lid-leftover` (`Awake/AppModel+LidMode.swift`) and
+  `account-switch` (`Accounts/AppModel+AccountSwitching.swift`). Clicking a banner goes to `openFromNotification(id:)`, which
+  routes by id: `needs:` and `finished:` to the session's terminal (else the Now tab), `leak:` and `pressure-...` to the
+  Memory tab (but `pressure-...` to the Now tab while agents are held for memory), `limitreset:` and `limitpause:` to the Now tab, `update:` to Settings; anything else just shows the
+  panel. The recipe is in [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#add-a-notification).
+- **Config.** `updateConfig { ... }` changes the config on the main thread and hands a copy to the work
+  queue, which saves it and flags the profiles dirty. `showToast(_:isError:)` shows a message for 5 seconds (12 for an error, which a click also dismisses) and has VoiceOver read it (`PlatformActions.announce`).
+- **Start-up detail.** If "Apps opened from the Dock follow the switch" is on, `init` removes
+  `CODEX_HOME` and `CLAUDE_CONFIG_DIR` from Keel's own environment, so a relaunch does not mistake a
+  value left in launchd for the user's choice.
+
+## Files in reading order
+
+| File | What it is |
+| --- | --- |
+| `AppModel.swift` | State (`@Published`), dependencies (services behind protocols where tests need a fake), the 11 serial queues (`workQueue`, `worktreeQueue`, `sizeQueue`, `dockerQueue`, `actionQueue`, `lidQueue`, `libraryQueue`, `updateQueue`, `accountQueue`, `accountCheckQueue`, `analyticsQueue`), `start`, `shutdown`, panel open and close, the tick and `apply`, the memory pressure source, `updateConfig`, `showToast`, `markProfilesDirty` and `refreshSoon`. The header comment lists the extension files. It also holds the Session limits state (`limitPauses`, `guardFolders`, `guardBusy` on main; `workResumes`, `workLimitInputs`, `workLimitsActive`, `workCodexConversations` on the work queue; `guardFiles`, `codexHooks`, `sessionLimitStore`) and calls the extension's steps from `init`, `start`, `shutdown`, the tick and `apply`. |
+| `AppModel+Notifications.swift` | `sendNotifications(for:)` (the once-per-tick decisions: needs you, finished, quiet for a while, leaks), `loadIdleNotices` / `saveIdleNotices` (the idle notice bookkeeping in `UserDefaults`) and the "review" intents for notification actions (`reviewLeftovers`, `reviewIdle`, `reviewMemory`). |
+| `AppModel+MenuBar.swift` | `updateMenuBar(now:)` (the menu bar item, its tooltip and attention colour), the kernel pressure source (it only triggers `refreshSoon`) and the memory pressure notice (`checkPressureAlert`, `notifyPressure`). `pressureSource` and `pressureAlert` themselves are declared in `AppModel.swift`. |
+| `AppModel+Migration.swift` | The rest of the Tend -> Keel migration. Finds every Claude Code profile and Codex home, calls `LegacyMigration.migrateIntegrations` on the work queue (it waits while the old Tend app runs), refreshes the scripts, flags the "Tend is now Keel" notice (and the Codex `/hooks` line) when files were rewritten, looks at a Claude folder first seen later (`migrateNewlySeenProfiles`), and watches the old Tend app and offers to quit it and move it to the Trash (`offerToRemoveLegacyApp`). (The storage half runs at the top of `AppModel.init`.) See `KeelCore/Migration/README.md`. |
+| `Presentation.swift` | Plain values the views render: `PanelTab` (now, memory, workspace, library), `Tone`, `ChoiceModel`, `ConfirmRequest`, `SurvivorCard` (with `dismissLabel` and `quitApp`), `AppQuitTarget`, `AppQuitRequest` (name, target, main process, bytes, `members`, `isTerminal`, `sessionLines`), `AppSignalResult` (sent, notFound, refused), `Attention`, `MenuBarUsage`, `MenuBarState`, `TickResult`, the `PlatformActions` protocol (including the quit calls `bundleIdentifier(atPath:)`, `runningAppPid`, `askToQuit`, `isRunning` and `forceQuit`, `runAdminShell`, the one call that can show the admin password prompt, and `cancelAdminShell`, which closes it), `AdminError` (cancelled, busy, failed), `LoginItemStatus` (enabled, off, needsApproval, launchAgent; `isOn`), `LoginItemResult` and `CancelToken`. The platform calls `setLoginItem`, `healLoginItem`, `openLoginItemsSettings` and `openFolder` belong to Open at login (the first two run on `actionQueue`). No UI framework is imported. |
+| `AppModel+Actions.swift` | Cross-screen actions: `requestConfirm` / `acceptConfirm` / `cancelConfirm`, `jumpToSession(pid:)` (activate the terminal and close the panel, or explain in a toast), `openFromNotification(id:)`, `revealInFinder`, `quitApp`. |
+| `ChangeForwarder.swift` | Seventeen lines: forwards `app.objectWillChange` to a screen view model's publisher, so views of that screen re-render when the store changes ("the view model subscribes to the store"). |
+| `PanelUIState.swift` | State that must outlive the panel: un-ticked worktrees, ticked protected ones, open protected list, open Memory groups (including the Codex service's command trees, by `tree:<pid>:<start>` ids), the idle group, open Library rows. Plain class, not `@Published` on purpose (view models send `objectWillChange` themselves). Pruned after each refresh so ids that are reused never open expanded. Never saved. |
+
+Where the other `AppModel` extensions live: `Memory/` (`AppModel+Stop`, `AppModel+Docker`),
+`Workspace/`, `Settings/`, `Panel/` (`AppModel+Header`), `Awake/` (`AppModel+Awake`, `AppModel+LidMode`), `SessionLimits/` (`AppModel+SessionLimits`), `Sessions/` (`+Codex`, `+Details`),
+`Library/` and `Accounts/`.
+
+## Permissions, safety and privacy
+
+The store holds no secrets. Memory-only: session titles, branches, process names and paths. On disk:
+`config.json` (through `ConfigStore`, KeelCore), the idle notice bookkeeping in `UserDefaults`
+(item ids and times, no names) and the idle clocks of what runs below the Codex service, also in
+`UserDefaults` (`serviceActivityClocks`: pid, start time and two numbers per process, saved once a minute,
+used once after a relaunch). Nothing is sent anywhere.
+
+## Performance and memory
+
+- The tick work happens off the main thread; the main thread only compares and assigns. Every
+  assignment is guarded (`if x != new { x = new }`) so an unchanged value does not re-render.
+- The timer has leeway so macOS can batch wake-ups; the closed panel at normal pressure ticks every 15
+  seconds.
+- Dictionaries keyed by session or process (announced events, last statuses, finished tokens) are
+  filtered to live keys on every tick.
+
+## Limits and next steps
+
+- `AppModel.swift` is long (about 900 lines, about 210 stored properties). The extension files already carry each
+  feature's actions; the plan to split the rest is in "Known architecture debt" in
+  [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#known-architecture-debt-and-next-steps).
+- The 2 s, 5 s and 15 s rhythms (`TickRhythm`, inside `AppModel`) and the 60 s, 10 s and 30 minute constants are in code, not settings.
+- Checks that need a Mac (tick rhythm, a banner click): [Manual tests](../../../docs/MANUAL_TESTS.md#panel-and-menu-bar).
+
+## Usage stats (opt-in)
+
+`AppModel` holds the analytics client (nil without a PostHog key), `analyticsQueue` and a few main-thread marks; `ConfirmRequest` has two optional events, `shownEvent` and `cancelEvent`, which `requestConfirm` and `cancelConfirm` send, so every confirm card is a funnel step without each call site remembering. `PanelUIState.analyticsSentExpanded` keeps the "What's sent" disclosure open while the panel is. See `Sources/Keel/Analytics/README.md`.
+
+## Updates and build settings
+
+`AppModel` builds a `BuildConfig` (the three addresses in Info.plist) in `init`, runs `RetiredLicenseCleanup` right after the storage migration, calls `loadUpdates()` after `loadSessionLimits()`, and calls `updateTick(now:)` from `apply` (the schedule is looked at once a minute). The only network call is the version file, on `updateQueue` through `updateTransport`. `PlatformActions.openURL` opens https addresses. `openFromNotification` sends `update:` ids to Settings. The behaviour is in `Sources/Keel/Updates/README.md`.
+
+## Tests
+
+`AppModel` and `PanelUIState` need a live app and have no unit tests. The app target's tests are in `Tests/KeelTests` (so far `LibraryContentBuilderTests`). The rules the tick calls have tests (see
+the KeelCore feature READMEs); notification decisions are in `AgentNoticeRulesTests` and
+`IdleReportRulesTests`.
+
+```
+swift test --filter AgentNoticeRulesTests
+swift test --filter IdleReportRulesTests
+```

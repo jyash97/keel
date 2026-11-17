@@ -1,0 +1,219 @@
+// Tokens.swift
+// Layer: UI / DesignSystem. Colours, fonts, spacing and radii.
+// In web terms these are the CSS variables / theme tokens: `Tk.bg` is `var(--bg)`, `Typo.body` is a
+// text style class, `Sp` and `Rad` are the spacing and radius scales.
+//
+// Design idea: "quiet until it matters". Graphite and white; colour only for meaning (green is
+// healthy, amber needs a look, red needs action now) and always paired with a word. No brand accent:
+// the primary button simply inverts the neutrals.
+//
+// Every colour is a dark / light PAIR. A `pair(dark, light)` colour looks at the appearance of the
+// window it is drawn in and picks one value. The App layer puts a dark or light appearance on the
+// popover from the Appearance setting (Settings > Appearance), so flipping the setting re-themes
+// every view at once. Nothing in the views has to know which theme is active.
+//
+// There are no animations in Keel: state changes are instant (pressed buttons only change colour).
+import SwiftUI
+import AppKit
+
+// MARK: - Colour helpers (private to this file)
+
+private func isDarkAppearance(_ appearance: NSAppearance) -> Bool {
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+}
+
+private func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+    NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha)
+}
+
+/// A SwiftUI Color that resolves to `dark` or `light` depending on the current appearance.
+private func dynamicColor(dark: NSColor, light: NSColor) -> Color {
+    let ns = NSColor(name: nil) { appearance in
+        isDarkAppearance(appearance) ? dark : light
+    }
+    return Color(nsColor: ns)
+}
+
+private func pair(_ dark: UInt32, _ light: UInt32) -> Color {
+    dynamicColor(dark: rgb(dark), light: rgb(light))
+}
+
+// MARK: - Colour tokens
+
+enum Tk {
+    // Surfaces. bg = the panel, raise = row groups, raise2 = controls and tracks.
+    static let bg = pair(0x17181B, 0xF7F7F5)
+    static let raise = pair(0x1F2024, 0xFFFFFF)
+    static let raise2 = pair(0x292B30, 0xECECE8)
+    /// One step above raise2: hover on a control, the "off" switch track.
+    static let raise3 = pair(0x34363C, 0xDEDEDA)
+    /// Pressed state of a control.
+    static let pressed = pair(0x3E4148, 0xD3D5D9)
+    static let line = dynamicColor(dark: NSColor(white: 1, alpha: 0.07), light: NSColor(white: 0, alpha: 0.07))
+    static let track = dynamicColor(dark: NSColor(white: 1, alpha: 0.10), light: NSColor(white: 0, alpha: 0.09))
+    /// Colour of the one shadow floating surfaces (confirm card, toast) cast.
+    static let shadow = dynamicColor(dark: NSColor(white: 0, alpha: 0.50), light: NSColor(white: 0, alpha: 0.20))
+    /// The dimmed layer behind the confirm card.
+    static let scrim = dynamicColor(dark: NSColor(white: 0, alpha: 0.55), light: NSColor(white: 0, alpha: 0.28))
+
+    // Segmented controls: the tab bar sits on the panel (track = raise), the in-row ones sit on a
+    // row group (track = bg). The chosen segment is a step lighter than its track.
+    static let segTrack = pair(0x1F2024, 0xECECE8)
+    static let segInset = pair(0x17181B, 0xECECE8)
+    static let segOn = pair(0x34363C, 0xFFFFFF)
+
+    // Text
+    static let text = pair(0xEDEEF0, 0x16171A)
+    static let text2 = pair(0xA3A6AE, 0x4F535C)
+    static let text3 = pair(0x9296A0, 0x676B74)   // dark: 6.0:1 on bg, 5.5 on raise, 4.8 on raise2
+
+    // Meaning colours. "Fill" is for shapes (dots, bars, rings), "text" is for words: the light
+    // theme uses a deeper tone for words so they pass 4.5:1 on white.
+    static let goodFill = pair(0x3FD47A, 0x2FA862)
+    static let goodText = pair(0x3FD47A, 0x16703B)
+    // Light warnFill is deeper (3.3:1 on bg, 3.5 on raise) because it only draws icons, dots and bars, never words.
+    static let warnFill = pair(0xF5B53D, 0xB57F12)
+    static let warnText = pair(0xF5B53D, 0x8F5A0A)
+    static let critFill = pair(0xFF6B5E, 0xC43328)   // light: white label on it is 5.5:1
+    static let critText = pair(0xFF6B5E, 0xB52E24)   // light: 5.8:1 on bg, 6.2 on raise
+    /// Soft tinted backgrounds behind a row or card that needs a look / action.
+    static let warnSoft = dynamicColor(dark: rgb(0xF5B53D, alpha: 0.10), light: rgb(0xD99A1E, alpha: 0.12))
+    static let critSoft = dynamicColor(dark: rgb(0xFF6B5E, alpha: 0.14), light: rgb(0xD94A3D, alpha: 0.10))
+    static let goodSoft = dynamicColor(dark: rgb(0x3FD47A, alpha: 0.14), light: rgb(0x2FA862, alpha: 0.12))
+
+    // Primary button: inverted neutrals (white on dark, graphite on light).
+    static let primaryLabel = pair(0x111214, 0xFFFFFF)
+    static let primaryHover = pair(0xFFFFFF, 0x2A2C31)
+    static let primaryPressed = pair(0xC9CACE, 0x4A4C52)
+    /// Label on the red destructive button.
+    static let critLabel = pair(0x1A0B09, 0xFFFFFF)
+    /// Pressed state of a destructive button (a slightly darker red).
+    static let critPressed = pair(0xE5584B, 0xA82B21)
+
+    /// Thumb of the switch while on (sits on the green track).
+    /// The switch knob: white in both themes and both states, like macOS and iOS switches.
+    static let switchThumb = pair(0xFFFFFF, 0xFFFFFF)
+    /// The switch track when off: a neutral grey (iOS-style), lighter than text so the white knob stands out.
+    static let switchTrackOff = pair(0x48484A, 0xD1D1D6)
+
+    // By-owner memory colours (the user asked for colour on the Memory tab, which overrides the
+    // spec's neutral ramp). Used by the owner bar, its legend and the dot before each group row;
+    // the legend and the row always name the owner, so the hue never carries meaning alone.
+    // The 4 largest apps get a category colour by size rank. Leftovers: striped red (see OwnerBar).
+    static let category: [Color] = [pair(0xA5B4FC, 0x4F46E5),   // indigo
+                                    pair(0x93C5FD, 0x2563EB),   // blue
+                                    pair(0xC4B5FD, 0x7C3AED),   // violet
+                                    pair(0x5EEAD4, 0x0D9488)]   // teal
+    static let agentsOwner = pair(0xFDBA74, 0xC2410C)           // orange: AI agents
+    static let otherOwner = pair(0x5E626B, 0xB9BCC4)            // neutral grey: everything else
+
+    static func swatch(_ swatch: Swatch) -> Color {
+        switch swatch {
+        case .category(let rank): return category[min(max(rank, 0), category.count - 1)]
+        case .agents: return agentsOwner
+        case .leftovers: return critFill
+        case .other: return otherOwner
+        case .none: return Color.clear
+        }
+    }
+
+    /// Profile colours: Office blue, Personal purple, Client pink. One 8 pt dot per profile, never a fill behind text.
+    static let profile: [Color] = [pair(0x5B9DFF, 0x2563D0), pair(0xB48CFF, 0x7A4FD6), pair(0xFF7EB6, 0xB8336F)]
+
+    static func profileColor(_ index: Int?) -> Color {
+        guard let index = index, index >= 0, index < profile.count else { return text3 }
+        return profile[index]
+    }
+
+    // Tone -> colour
+    static func fill(_ tone: Tone) -> Color {
+        switch tone {
+        case .neutral: return text
+        case .good: return goodFill
+        case .warn: return warnFill
+        case .crit: return critFill
+        }
+    }
+
+    static func textColor(_ tone: Tone) -> Color {
+        switch tone {
+        case .neutral: return text
+        case .good: return goodText
+        case .warn: return warnText
+        case .crit: return critText
+        }
+    }
+
+    /// Soft background for a tone (pills, alert cards).
+    static func soft(_ tone: Tone) -> Color {
+        switch tone {
+        case .neutral: return raise2
+        case .good: return goodSoft
+        case .warn: return warnSoft
+        case .crit: return critSoft
+        }
+    }
+}
+
+// MARK: - Type
+
+/// Fonts: SF Pro (the system font). Scale from the design spec: 28 display, 15 title, 13 body,
+/// 12 label, 11 caption (the floor). All use tabular digits so numbers do not jitter when they change.
+enum Typo {
+    /// 28 / 600: the one big number on a screen ("14.2 GB can be freed").
+    static let big = Font.system(size: 28, weight: .semibold).monospacedDigit()
+    /// 15 / 600: screen and card titles.
+    static let title = Font.system(size: 15, weight: .semibold).monospacedDigit()
+    /// 13 / 600: section headings.
+    static let section = Font.system(size: 13, weight: .semibold).monospacedDigit()
+    /// 13 / 400: running text.
+    static let body = Font.system(size: 13).monospacedDigit()
+    /// 13 / 500: names of things (rows, buttons).
+    static let name = Font.system(size: 13, weight: .medium).monospacedDigit()
+    /// 12 / 500: values, button labels, tags.
+    static let label = Font.system(size: 12, weight: .medium).monospacedDigit()
+    /// 12 / 400: the second line of a row.
+    static let meta = Font.system(size: 12).monospacedDigit()
+    /// 11 / 400: the smallest text allowed.
+    static let caption = Font.system(size: 11).monospacedDigit()
+    /// Monospaced only for paths, branches and commands (12, or 11 inside dense process rows).
+    static let mono = Font.system(size: 12, design: .monospaced)
+    static let monoSmall = Font.system(size: 11, design: .monospaced)
+}
+
+// MARK: - Spacing and shape (4 pt grid)
+
+enum Sp {
+    static let panelWidth: CGFloat = 380
+    static let panelHeight: CGFloat = 600
+    /// Panel padding around scrolling content.
+    static let pad: CGFloat = 16
+    /// Row padding: left / right and top / bottom.
+    static let rowH: CGFloat = 12
+    static let rowV: CGFloat = 10
+    /// Space between sections.
+    static let section: CGFloat = 20
+    /// Space between a section heading and its content.
+    static let heading: CGFloat = 10
+    /// Width of the scrolling content (panel - 2 * pad).
+    static let contentWidth: CGFloat = 380 - 32
+}
+
+/// Corner radii from the spec: 14 panel, 12 sheets, 10 row groups, 8 buttons, 999 pills.
+/// Corners stay concentric: an inner radius is the outer one minus the padding between them.
+enum Rad {
+    static let panel: CGFloat = 14
+    static let sheet: CGFloat = 12
+    static let group: CGFloat = 10
+    static let button: CGFloat = 8
+    /// Compact buttons inside rows (28 pt high).
+    static let compact: CGFloat = 7
+    /// Segmented control track and the chosen segment inside it.
+    static let track: CGFloat = 9
+    static let segment: CGFloat = 7
+    static let checkbox: CGFloat = 5
+    static let pill: CGFloat = 999
+}

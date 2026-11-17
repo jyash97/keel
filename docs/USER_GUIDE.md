@@ -1,0 +1,172 @@
+# Keel user guide
+
+How to install, set up, use and remove Keel. What Keel reads and writes is listed in [PRIVACY.md](PRIVACY.md); what changed in each version is in [CHANGELOG.md](../CHANGELOG.md).
+
+## Installing
+
+1. Download `Keel-<version>.dmg` from the [latest release](https://github.com/jyash97/keel/releases/latest)
+   (or build it yourself, see the [README](../README.md#build-from-source)).
+2. Open the disk image and drag **Keel** onto **Applications**. Run Keel from Applications, not from the disk
+   image or Downloads: macOS runs apps from those places from a temporary copy, and then Open at login cannot work.
+3. Open Keel. If the release is not notarized, macOS says it cannot check the app for malicious software and does
+   not open it the first time:
+   - **macOS 15 (Sequoia) and later:** open **System Settings > Privacy & Security**, scroll down to the
+     message about Keel, press **Open Anyway** and confirm with your password or Touch ID.
+   - **macOS 13 and 14:** in Finder, right-click (or Control-click) Keel and choose **Open**, then **Open** again.
+   You do this once; after that Keel opens normally.
+4. The Keel icon appears in the menu bar. Click it to open the panel.
+
+**Why the warning?** Builds without an Apple Developer ID are signed ad hoc, so macOS cannot vouch for who made
+them. You do not have to take anyone's word: the complete source is in this repository, the release disk image is
+built by GitHub Actions from a tagged commit (its SHA-256 is published next to it), and `./scripts/build-app.sh`
+builds the same app on your own Mac.
+
+**Updates.** Keel checks a small `version.json` once a day and tells you when a new version is out
+(**Settings > Advanced > Updates** turns this off). It never downloads or installs anything itself: download the new disk
+image and drag Keel to Applications again, replacing the old copy.
+
+**Free.** Keel costs nothing and has no license keys. If it saves you time, **Settings > Support Keel** has links to
+GitHub Sponsors and Buy Me a Coffee. For help, open an issue on GitHub.
+
+## First run
+
+1. Click the Keel icon in the menu bar. The first launch asks to allow notifications. Say yes if you want "needs you" and memory alerts.
+   The first time the panel opens it shows a short introduction (six steps, about 18 seconds: your limits, "needs you" nudges, clean-up, Agent Awake, accounts and skills). **Skip** leaves it at any time; **Settings > Advanced > Show the introduction again** plays it again.
+2. Open **Settings** (the sliders button at the top right). Under **Accounts**, check the list Keel found: one row per account, with "Current" on the one new terminals use. Open the row you use and switch on **Show limits and status** to see your usage limits; read the card, which says in one sentence what changes and lists the exact files under **Details**. Switch on **New terminals use the selected account** if you want new terminals to follow the account you pick in the header. Limits appear after Claude's next reply.
+3. Under **Limits**, choose **At 90%** if you want agents paused before they run out of usage (it asks first). The rest of Settings (Notifications, Mac, Appearance) is a short list of switches. Anything most people never touch, such as the folders Keel scans (it uses the ones that exist among `~/code`, `~/Code`, `~/dev`, `~/Developer`, `~/projects`, `~/Projects`, `~/src`, `~/work`, `~/repos`, `~/github`, `~/git`, and never Documents, Desktop or Downloads unless you add them), is under **Advanced** at the bottom. Use **Add…** there for other folders.
+4. Open the **Cleanup** tab and press **Find old copies**. Review the list, untick anything you want to keep, then press **Delete N** (read the card first: it deletes the folders for good, including files git ignores such as `.env`). The list updates at once and a line says "Removing N worktrees…" while the folders are deleted in the background. Prefer the Trash? Choose **Move to Trash** under **Settings > Advanced > Removed worktrees**. `node_modules` always goes to the Trash. Worktrees with unsaved work stay behind a collapsed row ("Kept safe") unless you open it.
+5. Optional: switch on **Agent Awake** in the footer when you start a long agent run.
+6. Optional: **Share anonymous usage stats** (off by default). The last introduction step (step 6) has the switch; if you skipped the introduction, a card on the Now tab asks once; you can change it any time in **Settings > Advanced > Usage stats**. See [Usage stats](#usage-stats-optional) below.
+
+## Skills
+
+**What a skill is.** A skill is a folder with a `SKILL.md` file in it: a name, when the agent should use it, and the steps. It is a set of instructions, like "how we write tests here", that an agent can pick up when it fits the job. Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other, and each Claude account has its own folder too. The **Skills** tab shows every skill Keel found, in one list, with "Works in" saying which tools and accounts can use it now.
+
+**Use everywhere.** Turn on **Use everywhere** on a skill and Keel adds a link to it, so every agent (Claude Code and Codex) and every Claude account Keel knows can use it. The original stays where it is: nothing is moved, copied or edited, and a skill in a project stays in that project and in its git history. Before anything changes, one card says what will happen and lists every link under **Details**. A skill with a critical finding from the security check gets a red confirm card that names the finding. **Use all mine everywhere…** opens a list with your own skills ticked and the others unticked (with the reason), so you can turn on several at once. **Keep every account up to date** adds the skills you use everywhere to any Claude account that lacks them, including an account you add later; it never turns Use everywhere on for a skill you did not choose.
+
+**Good to know.** Once a skill is used everywhere, Claude Code prefers it over a project's own copy of the same name, and Codex lists both. To try an edit in a project, turn Use everywhere off first. Two different skills with the same name need a choice: **Show me** under "Needs attention" opens the row, where **Use this one** picks the version.
+
+**How to undo it.** Turn **Use everywhere** off. Keel removes only the links it made (it keeps a list of them in `~/Library/Application Support/Keel/skill-links.json`) and leaves your skill folders alone. A link you made yourself, or one you changed afterwards, is never touched. To undo it by hand, delete the link: `~/.agents/skills/<name>` and `<account folder>/skills/<name>` are links, so removing one does not remove the skill it points to.
+
+**Other lists.** Under the skills, closed lists show the connected tools (MCP servers), plugins, commands and helpers, hooks and instruction files (`CLAUDE.md`, `AGENTS.md`). Keel only reads these. **Snapshot** (Settings > Skills) saves a copy of the lockfile.
+
+## Now, Memory and Cleanup
+
+Each tab has one line under its name that says what it is for.
+
+**Now.** "What your agents are doing and how much of your limits is left." Sessions read plainly ("api · Needs you", "api · Working", "api · Idle for 12 min"). When something needs a look, a line starts with the amount ("2.4 GB · 3 things quiet for over 1 h"). A cleanup suggestion is one sentence ("1.4 GB · 3 old worktrees you can remove") with a **Review** button that opens the Cleanup tab. Blocks with nothing to say are left out.
+
+**Memory.** "What is using your Mac's memory, and what agents left running." The header says "Memory is fine", "Memory is getting tight" or "Memory is very tight". **Left running by agents** lists processes an agent or terminal started that are idle and no longer needed, each with a plain reason ("Its agent has closed", "What started it has closed", "Nothing has used it for an hour"). **Quiet for a while** lists things that are still open but have not done anything for a while ("quiet 3 h"). If memory is getting tight, a row offers to pause agents until it frees up (**Turn on** opens the choice in Settings > Limits). **Kept safe** marks what Keel never stops. Before anything is stopped, a card asks one question ("Stop 3 processes using 1.2 GB?") and lists them under **Details**. The list is open when it is short.
+
+**Cleanup.** "Old copies of your projects that agents made (git worktrees), and the space they use." It shows the space first ("4.2 GB in 6 old worktrees") and why each one is old ("Merged and untouched for 14 days"). Worktrees with work that is saved nowhere else are kept safe: "Kept safe: 3 — they have unsaved work". They are never ticked for you; removing one is a separate button ("Remove N anyway") and Keel saves the work first.
+
+## Agent Awake
+
+The switch in the footer keeps your Mac from going to sleep **on its own** while an agent is working. Keel asks macOS not to idle-sleep, nothing more: by itself it does not change any sleep setting and needs no admin rights (lid-closed mode, below, is the one exception). It lets go when no agent has worked for 10 minutes, below the battery floor you set in Settings (when not on power), when the Mac gets hot, and after 4 hours.
+
+**What it cannot do by itself: the lid.** Closing the lid of a MacBook sleeps it, with Agent Awake on or off, unless you turn on lid-closed mode (below) or clamshell mode applies. An agent that is mid-reply stops, and Claude Code may print "Your computer went to sleep mid-response". The footer is one short line: "Keeping your Mac awake while agents work · stops at 25% battery" while it holds, and "Agent Awake is off" when the switch is off; hover over it for the lid explanation. Lid-closed mode (below) is the opt-in that changes this.
+
+**Clamshell mode keeps agents running with the lid closed.** macOS does not sleep a MacBook on lid close when it has all of these: the power adapter, an external display, and an external keyboard or mouse. When Keel sees the power adapter and an external display, the footer says "Keeping your Mac awake while agents work · lid can close" in place of the battery part (and adds "· lid can close" to the "no agent is working" line). Keel cannot see the keyboard or mouse, so check that too. A display that is only mirrored onto the built-in screen may not be seen.
+
+**Lid-closed mode (opt-in, asks for your password).** Settings > Mac > "Keep running with the lid closed" (the Agent Awake footer also has a "Lid-closed mode…" button that opens it). Off by default. The first time you turn it on, a card says what it does: while agents work with the lid closed your Mac stays fully on and the Apple menu cannot put it to sleep either (use it on a desk with airflow, never in a bag), Keel asks for your password when a run starts, the same prompt adds one small startup file (below), and normal sleep comes back when agents have been idle for 10 minutes, the battery reaches your floor, the Mac gets hot, Keel quits, or after the longest run you set (1 to 8 hours, 4 by default). While it runs, the footer reads "Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery". The macOS password prompt is the only time Keel asks for admin rights; Keel never sees or stores the password. The section is left out of Settings on a Mac without a battery.
+
+How it stays safe: the script that runs as root is a constant compiled into the app, never a file on disk; only whole numbers that Keel checked and one quoted path are passed to it; the root shell starts with a clean environment (`env -i`, and the prompt itself runs in a separate `osascript` process with a clean environment, so nothing of Keel's own environment reaches root); it runs `pmset -a disablesleep 1` and reads it back, then a background watchdog that wakes every 20 seconds and puts `pmset -a disablesleep 0` back on every way out it can control (deadline, 8 hours, Keel's request file deleted, Keel gone, battery at or below the floor, heat, or a signal). It cannot control SIGKILL, a crash or a power loss, so there is one more safety net: the same password prompt makes root write one small, fixed file, `/Library/LaunchDaemons/app.keel.lid-restore.plist`, that runs `pmset -a disablesleep 0` at the next startup. Its text is a constant in the script (nothing from your Mac reaches it), it is written only into a folder that only root can write, atomically, owned by root:wheel with mode 0644, and a normal end of the run removes it once `pmset -g` shows sleep back on. Nothing else is installed: no helper and no always-running daemon. macOS 13 and later may show a "Background Items Added" notice for that file and list it in System Settings > General > Login Items > Allow in the Background; switching it off there turns the safety net off. If a run does not end normally (a `kill -9`, a crash, a power loss), a restart fixes it by itself. Without a restart, Keel notices at the next launch or while the panel is open, sends a notification ("Sleep is still turned off") and shows a card that cannot be dismissed, "Lid-closed mode didn't end normally. Sleep is still off: ...", with a button that asks for the password once and runs only `pmset -a disablesleep 0` and removes the file. (If sleep is off but Keel remembers no run, the card is softer and can be dismissed: you or another tool may have turned it off.) To undo it by hand, run in Terminal: `sudo pmset -a disablesleep 0` and `sudo rm -f /Library/LaunchDaemons/app.keel.lid-restore.plist`. Details and the limits are in `Sources/KeelCore/Awake/README.md`.
+
+**After a wake.** If the Mac slept while Agent Awake was on and an agent was working, Keel says so when it wakes: a notification, "Your Mac slept while dunder · Claude Code was working", with a Review button that opens the panel, and a card at the top of the Now tab with the same words and a Dismiss button. It explains the lid and clamshell mode. What Keel noted at the moment of sleep (that Awake was on, and the name of the first working session) stays in memory and is dropped at wake. Nothing is written to disk. (When the lid was closed, the lid check below replaces this notice if it failed.)
+
+**The lid check.** Keel checks every lid-closed period that mattered: a lid-closed run was on, or an agent was working with Agent Awake on. When you open the lid, a "Lid check" card appears at the top of the Now tab (until you press Dismiss). **Passed** (green dot): "Lid closed 1 h 12 min. Your Mac stayed awake and Claude Code in orbit kept working." (or "...; no agent was working."). **Didn't hold** (amber dot): "Your Mac slept 2 min after the lid closed (14:03 to 14:41)." with the reason, for example "Lid-closed mode was off.", and a "Lid-closed mode…" button when the fix is in Settings; Keel also sends one notification, "Lid-closed run didn't hold", and the "Your Mac slept" card is left out for that wake. **Couldn't tell**: Keel was not running for part of it, or its own readings were interrupted. A lid closed for under 30 seconds, or on an idle Mac, is not checked. Settings > Mac shows the last result under "Keep running with the lid closed" ("Last lid-closed run: passed today 14:20 · 1 h 12 min"). To test it: start an agent, close the lid for a minute, then open it. Keel reads the lid state (`AppleClamshellState`, locally), the sleep and wake notifications and lid-closed mode's own state; it saves only the last result (verdict, times, a count and a cause code, no folder names) and a marker while the lid is closed, in `lid-check.json` in its Application Support folder.
+
+## What Connect changes (and how to undo it)
+
+Switching on **Show limits and status** (called Connect in older versions; one tap, every hint offers **Turn on**) edits `settings.json` inside the profile folder (for example `~/.claude/settings.json`), after you confirm:
+
+- Sets the **status line** to `~/Library/Application Support/Keel/bin/keel-statusline.sh`. That script saves Claude Code's status JSON (which includes rate limits) to a small file and then runs your original status line, so your own status line keeps working.
+- Adds **hooks** for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`. They call `keel-hook.sh`, which writes the latest event per session to a small file. Your existing hooks are kept.
+- Saves a backup next to the file, `settings.json.keel-backup`, each time you press Connect on a profile that is not connected yet. It is the file as it was just before that Connect, and it is made before anything else: if it cannot be saved, Connect stops and changes nothing, and the earlier backup stays until the new one is in place. Pressing Connect again on a connected profile does not touch the backup.
+- Writes the file with its keys **re-ordered alphabetically** (the content is the same; only the order of keys changes) and keeps the file's permissions.
+- If `settings.json` is a symlink (dotfiles setups), the real file behind the link is edited and the link is kept.
+- If `settings.json` is not valid JSON, or its `hooks` or `statusLine` are not in the shape Claude Code writes, Keel changes nothing and shows an error. None of your hooks is ever dropped.
+
+Keel never reads your conversation transcripts, and nothing leaves your Mac.
+
+With **Session limits** on (v0.7.0), Connect also adds two more hooks, `PreToolUse` and `UserPromptSubmit`, that run `keel-guard.sh`; Disconnect removes them with the rest, and they are described in [What's new in v0.7.0](../CHANGELOG.md#070). Codex's `hooks.json` gets the same two entries and is listed in [PRIVACY.md](PRIVACY.md).
+
+To undo: open Settings, open the account and switch off **Show limits and status** (it removes Keel's hooks and restores your original status line; a `settings.json` that Keel created and that is empty afterwards is removed). Prefer Disconnect. The backup restores the file as it was before your last Connect, so copying it back (`cp ~/.claude/settings.json.keel-backup ~/.claude/settings.json`) also drops any change you made to the file since.
+
+## Answer permission prompts in Keel (optional)
+
+Turn on **Settings > Notifications > Answer permission prompts in Keel**. Keel asks first and lists the files it will edit
+(one hook in each connected Claude Code folder's `settings.json` and in Codex's `hooks.json`, with a backup). It needs
+**Show limits and status** for Claude Code; for Codex, run `/hooks` in Codex once and trust Keel.
+
+- When an agent asks permission, the **Now** tab shows **Waiting for you** with the command or file, and a notification
+  says "Claude Code in api wants to run". Choose **Allow** or **Deny**, or **Answer in terminal** (Keel brings the
+  terminal forward and the agent asks there as usual).
+- A long command (over 120 characters, or several lines) can only be allowed in the panel, where it is shown in full.
+- Keel never allows anything by itself. If you do not answer within 2 minutes, or Keel is not running, the agent asks in
+  its terminal as usual. Start an agent with `KEEL_ASK_OFF=1` to skip Keel for one run.
+- Questions an agent asks you (not permissions) are always answered in the terminal.
+- Turning the switch off removes Keel's hook again and deletes any waiting request.
+
+## Usage stats (optional)
+
+Keel can share anonymous usage stats to help decide what to build next. It is **off by default** and a build of
+Keel made without a PostHog key does not have it at all.
+
+- **Turn it on or off**: the switch on the last introduction step, the **Help improve Keel?** card on the Now
+  tab (**Share stats** or **No thanks**, asked once), or **Settings > Advanced > Usage stats > Share anonymous usage stats**.
+- **What is sent**: open **Settings > Advanced > Usage stats > What's sent** for the exact list of events. They say which
+  features were used (for example "a worktree clean-up ran: 2 to 5 worktrees"), never names, paths, prompts,
+  code or error messages. Counts are ranges. Each event also carries Keel's version, the macOS version (like
+  15.1), the chip, a random id for this run and a random id made when you turned stats on.
+- **Before you decide**, events are kept in memory only and thrown away if you say no or quit. If you turn
+  stats on, events from the current run so far are included.
+- **Turning it off** deletes the random id and drops anything waiting. Turning it on later makes a new id.
+- **Need a network?** Only while stats are on, Keel sends a small batch every 30 minutes (or when 30 events
+  wait, and once when it quits). Nothing is sent otherwise.
+
+## Permissions
+
+| Permission | When | Why |
+| --- | --- | --- |
+| Notifications | First launch (optional) | "Needs you", memory pressure, leak, idle-process and Agent Awake alerts, the "Your Mac slept" notice, "Sleep is still turned off" (lid-closed mode, after a run that did not end normally), and "finished" if you turn it on. |
+| Automation (control Terminal, iTerm2) | The first time you press **Jump** on a session in Terminal or iTerm2, and when you press **Open terminal** or **Open terminal as** (Terminal or iTerm2, as chosen in Settings > Accounts) | Jump selects the exact tab that runs the agent; Open terminal opens a Terminal window with the right `CLAUDE_CONFIG_DIR`. If you decline, Jump still brings the app to the front. Once you have allowed it (and only then), Keel also reads the tab titles to name your sessions; it never asks for the permission by itself. |
+| Administrator password (the standard macOS prompt) | Only with lid-closed mode on (Settings, off by default, after its warning card): when an agent is working and a run starts, and when you press "Restore normal sleep" on the leftover card. | Switch off the lid-close sleep with `pmset -a disablesleep` for the run, switch it back on, and add or remove the boot-time restore file (`/Library/LaunchDaemons/app.keel.lid-restore.plist`). Keel never sees or stores the password. |
+| Files and Folders | Only if you add a protected folder (Documents, Desktop, Downloads) as a scan folder | macOS asks before an app reads those folders. |
+
+The Skills tab (called Library in the code) needs no new permission: it reads files under your home folder that your own account already owns, and Export… and Compare… use the normal Save and Open panels.
+
+**Open in Terminal** (Cleanup) and **Quit <App>** (Memory) need no permission. **Jump** needs the Automation permission only to pick the right tab in Terminal or iTerm2; for other hosts (Cursor, VS Code ...) it just brings the app to the front. Keel is signed ad hoc when you build it yourself, so macOS may ask again after each rebuild.
+
+## Check memory use
+
+```sh
+ps -o rss= -p $(pgrep -x Keel)      # resident memory in KB
+```
+
+Or open Activity Monitor and look at the Memory column for Keel. Open the panel and close it again; the number should drop back, because the SwiftUI views are released when the panel closes.
+
+## Uninstall
+
+0. If you turned on **Session limits**, switch it off first (Settings > Limits): that takes the guard out of Claude Code's `settings.json` and Codex's `hooks.json` and deletes the guard files. Without that, Codex would keep calling a script that no longer exists.
+1. Open Settings and press **Disconnect** on every connected account, and **Disconnect** under Terminals and editors (this removes the Keel block, or the old Tend block, from your shell file; the `.keel-backup` or `.tend-backup` file next to it is yours to delete). Switch off **Apps opened from the Dock follow the switch** (or restart the Mac) so `launchctl` forgets the two variables.
+2. Quit Keel (Settings > **Quit Keel**).
+3. Delete `Keel.app` (from `/Applications` or the `build` folder). If you updated from Tend (before v0.9.0), also delete a leftover `Tend.app`.
+4. Delete `~/Library/Application Support/Keel`, and, if you updated from Tend, the link or folder `~/Library/Application Support/Tend` (the link stays until you delete it; an old `tend-*.sh` forwarder is deleted a week after it was last used).
+5. If you enabled **Open at login**, switch it off first in Settings (that also removes `~/Library/LaunchAgents/app.keel.mac.login.plist` if Keel had to write it), or remove Keel in System Settings > General > Login Items.
+6. If you ever used lid-closed mode and a run did not end normally, check for the boot-time restore file: `ls /Library/LaunchDaemons/app.keel.lid-restore.plist` (and `app.tend.lid-restore.plist`, if you used lid-closed mode in Tend). If one exists, run `sudo pmset -a disablesleep 0` and `sudo rm /Library/LaunchDaemons/app.keel.lid-restore.plist /Library/LaunchDaemons/app.tend.lid-restore.plist`. A normal end of a run removes it by itself.
+
+## Troubleshooting
+
+- **`No such module 'XCTest'`** when running `swift test`: install full Xcode (the Command Line Tools do not include XCTest), then `sudo xcode-select -s /Applications/Xcode.app`.
+- **"Keel cannot be opened" / "cannot be verified"**: see [Installing](#installing), step 3. An app you built on your own Mac is not quarantined and opens without this.
+- **No notifications**: they only work from `Keel.app` (not from `swift run`). Check System Settings > Notifications > Keel.
+- **Limits show nothing**: check that the profile says Connected in Settings, then send one message in Claude Code. Limits come from Claude Code's status line, which only runs while a session is active.
+- **Codex limits missing**: they are read best-effort from the most recent logs in `$CODEX_HOME/sessions` (`~/.codex/sessions` by default; the folder of a running Codex, or of the active account). Run Codex once, and make sure it is recent.
+- **"Keel could not read config.json"**: Keel started with defaults and kept your file as `config.json.bad` in `~/Library/Application Support/Keel`. Fix or compare it, then copy the values back through Settings.
+- **A session shows only its folder name, not its tab title**: titles are read from Terminal and iTerm2 only, while the panel is open, and only after a **Jump** (or Open terminal) has been allowed to control that app since Keel started. Press Jump once on a session in that app; if you declined the Automation prompt, allow Keel under System Settings > Privacy & Security > Automation. A title that only says the shell, the program or the folder is not shown.
+- **Keel does not start after a restart, even with Open at login on**: open Settings and look under Open at login. "Keel is running from a temporary location" means macOS runs a protected copy of the app because it was downloaded: drag `Keel.app` to Applications in Finder, open it from there, then turn Open at login on. "Allow Keel in System Settings > Login Items" means macOS waits for you: press **Open Login Items** and switch Keel on. If Settings says "Opens through a launch agent", macOS refused the login item and Keel uses a small file in `~/Library/LaunchAgents` instead.
+- **"Open at login" shows an error**: it needs the app to run from a `.app` bundle (use `./scripts/run-dev.sh` when building from source). If it says it needs approval, open System Settings > General > Login Items and allow Keel.
+- **No Docker section**: Docker must already be running on this Mac (Keel never starts it) with its `docker` program in one of the usual places (see above), and the Memory tab must be open. Keel skips Docker when `DOCKER_HOST` or the active docker context is a remote engine.
+- **git asks to install developer tools**: run `xcode-select --install` once.
+- **The Mac will not sleep after lid-closed mode** (or Keel says "Sleep is still turned off"): press **Restore normal sleep** on the card, or run `sudo pmset -a disablesleep 0` and `sudo rm -f /Library/LaunchDaemons/app.keel.lid-restore.plist`. `pmset -g | grep SleepDisabled` should read 0.

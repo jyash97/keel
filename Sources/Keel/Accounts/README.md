@@ -1,0 +1,184 @@
+# Accounts (app side)
+
+This folder is the Accounts switcher on screen: the model extension with the actions, the view model,
+the display models, and the SwiftUI views (header pill, dropdown, the editor restart card and
+Settings > Accounts). The engine is in `Sources/KeelCore/Accounts/`; read its README first for the
+rules, the files a switch writes and the shell hook.
+
+**Flow:** how the data moves, step by step: [Accounts](../../../docs/flows/accounts.md).
+
+Written for a senior React/TypeScript developer who is new to Swift.
+
+## What, why, how
+
+**What.** A pill next to "Keel" in the header with the active account ("Work"). Click it for a list
+of accounts. Click a row to switch; click the terminal icon on a row to open a terminal as that
+account without switching. The menu bar icon's right-click menu has the same two things. Settings >
+Accounts manages them.
+
+**Why.** To move between a personal and a work Claude (and Codex) without editing files by hand.
+
+**How (click to screen).**
+
+```
+AccountPill / AccountDropdown / right-click menu / Settings
+        |  taps
+   AccountsViewModel         reads AppModel, builds the display models, forwards taps
+        |  intents
+   AppModel+Account*         switch, add, rename, remove, shell hook, editors, terminals
+                             (one file per job, listed below)
+        |  accountQueue (background): files, launchctl, the shell hook, emails
+        |  accountCheckQueue (background): codex login status
+        v
+   AppModel.config (accounts, activeAccountId)  + accountIdentities / codexStates / shellHookState / shellHookFollows
+        |
+   the views re-render        (instant: there are no animations)
+```
+
+In React terms: the `AppModel+Account*` files are the slice with its thunks, `AccountsViewModel` a
+`useAccounts()` hook that returns props, `AccountRows` the prop types, and the views dumb components.
+
+## Files in reading order
+
+| File | What it is |
+| --- | --- |
+| `AppModel+Accounts.swift` | The shared part: small lookups (`accounts`, `activeAccount`, `account(for:)`, `claudeProfile(for:)`) and start-up (migration, writing the active-account files, `launchctl`). Its header comment lists the files below. |
+| `AppModel+AccountSwitching.swift` | Switching: writing the active-account files and `launchctl` on `accountQueue`, putting the old files back if that fails, the `account-switch` toast, the Dock setting, "Open terminal as ...", the dropdown. |
+| `AppModel+AddAccount.swift` | The Add account card, creating the folders after the confirm, and the "Name your current setup" card. |
+| `AppModel+ShellHook.swift` | The shell hook: Connect / Disconnect after a confirm card, and the line to copy. |
+| `AppModel+AccountDetails.swift` | Rename, recolour, re-pair Codex, remove, Connect / Disconnect of the Claude hooks per account, the editor restart, and the refresh of emails and Codex logins. |
+| `AccountRows.swift` | The display models (props): pill, dropdown row, settings row, hook, found profile, next steps, editor card. Plain values. |
+| `AccountsViewModel.swift` | Builds those models from the state (all the wording is here) and forwards taps. |
+| `AccountPill.swift` | The header pill. |
+| `AccountDropdown.swift` | The list under the pill: rows, the terminal icon, "Manage accounts...". |
+| `EditorRestartCard.swift` | "VS Code and Cursor keep their account until restarted" with Restart buttons. |
+| `SetupNaming.swift` | The wording and card choice for "Name your current setup", shared by the Now and Accounts view models. |
+| `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save / Later. |
+| `AddAccountCard.swift` | The Add account card: one sentence and one checkbox; the steps, "How switching works", the individual copy rows, the global skills line and what is never copied sit under Details. |
+| `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning, "Next: sign in", found setups, Add account, the one terminals switch). |
+| `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name, status; opened in place it holds the rename field, colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. |
+| `AccountsAdvancedSection.swift` | The Accounts part of Advanced (`AccountsAdvancedSection`, `CodexFolderRow`): Apps opened from the Dock, which terminal to open, the shell line with Copy line, each account's Codex folder. |
+
+Shared pieces it touches: `PanelViewModel` owns an `AccountsViewModel`; `PanelView` draws the pill and
+overlays; `SettingsView` draws `AccountsSettingsSection` first and `AccountsAdvancedSection` inside Advanced; `StatusItemController` adds the
+"Account" and "Open terminal as" submenus and puts the dropdown in the Esc order (confirm card,
+Add account card, Library comparison, account dropdown, then the panel); `UsageProviders` sorts the active account's
+Claude limits first; `NowViewModel` gives session rows the account colour dot; `PlatformActions`
+gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restartEditor`,
+`copyToClipboard`.
+
+## What the screens show
+
+- **Pill.** Colour dot and name. Click toggles the dropdown. The memory words next to it ("Memory
+  normal", "Memory high", "Memory critical") are never cut, and the name keeps at least 40 pt, so a few
+  letters of it always show.
+- **Dropdown.** One row per account: dot, name, "Current" on the active one and a plain status ("Claude signed in · Codex signed in", "Claude not signed in"). Click a row to switch; the terminal icon opens a terminal as that account. "Manage accounts..." opens Settings. Esc or a click outside closes it.
+- **Switch toast.** "Switched to Work. New terminals use Work; open ones keep their account." If the
+  current shell does not follow the hook it says so instead: "... To make new terminals follow,
+  turn on \"New terminals use the selected account\" in Settings." Running editors are named when they keep their account.
+  A switch from the right-click menu happens with the panel closed, so the same sentence goes out as
+  a notification (labels only, never a path or an email).
+- **If the files cannot be written.** The previous account's files are put back and the pill goes
+  back: "Could not switch to Work. New terminals still use Personal." If even that write fails, the
+  message says new terminals may use Work, and Settings shows the error. If only the update of the
+  apps opened from the Dock fails, the switch stays and the message says the Dock apps were not updated.
+- **Settings > Accounts.** One row per account: colour dot, name, a plain status ("Claude signed in ·
+  Codex signed in") and "Current" or a **Use** button. A row opens in place, one at a time. The open row has
+  rename (saved when the field loses focus; a duplicate name is refused), the colour dots (named, "Colour:
+  blue"), "Signed in as ..." when known, the **Show limits and status** switch (the old Connect /
+  Disconnect of the Claude hooks, still behind its confirm card), Open terminal ("Open terminal" opens a new
+  window, not a tab), **Sign in to Codex** (only when Codex is not signed in) and Remove. Under the rows: the
+  shared-login warning (one sentence) when two accounts report the same email, a "Next: sign in" card after
+  Add account (Sign in to Claude, Sign in to Codex, Done), one line "Found 2 more Claude setups on this Mac
+  · Add" that opens to list them, **Add account** (a name field and Add), and one switch, **New terminals use the selected account**
+  (the shell hook; its confirm card is one sentence with the file under Details). **Settings > Advanced** keeps
+  the rest: the shell hook's state in words and the exact line with Copy line, "Apps opened from the Dock
+  follow the switch", "Open terminal in", the `CLAUDE_CONFIG_DIR` footnote and each account's Codex folder
+  (Change opens the list of `~/.codex*` folders and any `CODEX_HOME` seen on a process).
+- **Name your current setup.** A card at the top of the Now tab (at most one) for the first account whose
+  name Keel chose ("Default", or the folder-derived label): default account first, then the list order. It
+  is one sentence ("Pick a name so you can tell your accounts apart. Nothing else changes."), chips (Work,
+  Personal, your organisation from the sign-in email's domain, the current name), a field prefilled with
+  the organisation, **Save** (off while the field is empty) and **Later** (hides every naming card until
+  the next launch; kept in memory only; the title says "Name this setup" for an account that is not the
+  current one). Saving goes through the normal rename and says `Saved. This setup is now "Work".` The
+  account row in Settings shows the same card. "Found on this Mac" > Add opens the card first, with that
+  folder's automatic label prefilled; Save adds the account with the chosen name, Cancel adds nothing. Only
+  the label changes: the id and folders never change, nothing is created, moved or touched, and the email is shown but never saved.
+- **Add account card.** Title `Add "Personal"?`, one sentence about what is made, and ONE checkbox,
+  "Copy my commands and instructions from Work" (ticked to start with; it ticks and unticks the commands and instructions rows
+  together and shows a dash when they differ; the settings row is never part of it and starts off, because settings.json can hold keys and hooks). Everything else is folded under **Details**: the numbered
+  list of what happens, "How switching works" (worded from your real settings), the individual copy
+  checkboxes (Slash commands and subagents, Global instructions: on; Settings: off, with the note
+  "Permissions, hooks and model choice. Keys and Keel's own hooks are left out."), "A one-time copy; later
+  changes stay in each account.", one line about skills ("Skills you use everywhere (12) are added to the new account automatically."
+  with "Keep every account up to date" on; "Turn on Keep every account up to date in Skills to add shared
+  skills to new accounts." with it off) and always "Never copied: sign-ins, history, MCP servers." with the file names. Over 200 MB, a
+  second card asks first. The copy runs on a work queue after the folders exist. Closing the panel cancels
+  the card. While an account is being added, Settings says so and Add waits.
+- **Now tab.** With two or more accounts each session row has a small dot in its account's colour
+  before the second line, and Codex rows say which account they run under. A "Needs you" row puts
+  the account's name in front of the message, because the message replaces the usual second line.
+  Account names and colours come from the account first, then from the profile.
+
+Every status is a word as well as a colour.
+
+## Permissions and safety
+
+- Folders are created only after a confirm card (Add account). Folders are never deleted: Remove
+  says so on its card.
+- The shell file is edited only after its confirm card (the "New terminals use the selected account" switch); a backup comes first.
+- `launchctl setenv` runs only when the Dock setting is on (off by default).
+- An editor is restarted only after a confirm card, with a graceful quit (like Cmd-Q: unsaved work
+  prompts). Keel waits up to a minute, then opens it again; if it never quits, it is left alone.
+- Terminals are opened with AppleScript, so macOS asks once, per app, whether Keel may control it.
+- Nothing reads a Keychain, a token or `auth.json`.
+- The naming card changes a label and nothing else. The copy in Add account never touches sign-ins, history or MCP
+  files, never overwrites, and only runs inside the two account folders.
+- With "Keep every account up to date" on, Add account (and adding a found Claude folder as an account) also makes
+  symbolic links (one per global skill that sync may link) inside the new account's `skills/` folder, on `libraryQueue` (the one writer of the ledger), after the folders exist. It never
+  creates an account folder for this, never overwrites, and the links are listed in the ledger
+  (`~/Library/Application Support/Keel/skill-links.json`). The card reads only a count and the switch
+  (`GlobalSkillsService.summary()` on `accountQueue`, no write; the count is only what would really be linked).
+- Views do not import `KeelCore` and do not touch `AppModel`.
+- When the Dock setting is on, Keel removes `CODEX_HOME` and `CLAUDE_CONFIG_DIR` from its own
+  environment at launch. Both came from its own `launchctl setenv`, and a relaunched Keel would
+  otherwise take the account that was active at the last switch for its own setting.
+
+## Performance and memory
+
+- The Claude email is looked at at launch, while the panel is open (at most every 5 s, a `stat` per
+  account), and right after you add or re-pair an account. `codex login status` runs at launch, right
+  after you add or re-pair an account, and while the panel is open at most once a minute, off the main
+  thread and on its own queue, so a slow `codex` cannot delay a switch. Published values are only
+  assigned when they changed.
+- `.claude.json` is big and Claude Code rewrites it often while it works. A changed file whose login
+  was read less than a minute ago is not read again (a timed refresh); a refresh that follows a
+  user action (add, re-pair, opening Settings) always reads.
+- "Disconnect" under Terminals and editors shows a card that names each file: which ones lose Keel's
+  block, and which Keel created and will delete. "Open terminal as" in a shell Keel does not support
+  (`/bin/sh` and others) says so instead of typing bash syntax. The limits row for Codex follows the
+  Codex that is running (named "Codex · <account>" when that is not the active account's); the badge
+  letters follow the profile-list order, so they do not swap when you switch.
+- No timers, no animations.
+
+## Limits and next steps
+
+- Open terminals and running editors keep their account; this is how environments work.
+- The editor restart is offered when the Dock setting is on, or when new terminals follow the switch
+  (an editor started by macOS runs your login shell, which reads the hook). When neither applies, a
+  restart cannot change the account, so the switch message only says that running editors keep theirs.
+- The restart card is shown only when the switch is made in the panel. A switch from the menu bar
+  names the editors in its notification instead.
+- Terminal and iTerm2 are apps too: with the Dock setting on and the hook not connected, a terminal app
+  that was already running keeps its account (the Dock setting's caption says so).
+- zsh with `ZDOTDIR` set cannot be connected from Settings; add the line to the `.zshrc` in that folder.
+- Inside a window opened with "Open terminal", anything that starts a new shell (tmux, a nested zsh)
+  goes back to the active account once the hook is connected.
+- A removed account whose folder still exists shows up again under "Found on this Mac".
+- Terminals other than Terminal and iTerm2 (Ghostty, WezTerm, Warp) are not supported yet; the
+  `.zshrc` hook still works in them.
+
+## How to test
+
+The rules are unit tested in `Tests/KeelCoreTests/Account*Tests.swift`. By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#accounts).

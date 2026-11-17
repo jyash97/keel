@@ -1,0 +1,523 @@
+// AccountText.swift
+// Layer: KeelCore / Accounts / rules (pure text: values in, words out; no IO, no clock, no UI types).
+// The user-facing sentences of the Accounts feature that the app used to build inline: the toasts, the
+// confirm cards (title, message, the lines under Details, the button), the cards of Settings and the
+// words of the account status lines. The app passes plain strings and numbers (labels, shown paths, counts)
+// and gets the sentence back, so the wording lives in one place and the plurals and names are tested.
+// Same idea as SessionLimitText and WorkspaceText. Nothing here decides anything.
+// The wording itself is unchanged from when it sat in AppModel+Accounts.swift and AccountsViewModel.swift.
+import Foundation
+
+public enum AccountText {
+
+    // MARK: - Shared words
+
+    /// What stands in for an account's name when there is none to show.
+    public static let theActiveAccount = "the active account"
+
+    /// The name of the Settings switch for the shell hook, as it is quoted in several sentences.
+    public static let newTerminalsSwitch = "New terminals use the selected account"
+
+    public static let turnOn = "Turn on"
+    public static let turnOff = "Turn off"
+    public static let copied = "Copied."
+
+    /// "There is already an account called Work." (rename, Add account, the naming card)
+    public static func nameTaken(name: String) -> String {
+        "There is already an account called \(name)."
+    }
+
+    // MARK: - Switching
+
+    /// "Work is already the current account."
+    public static func alreadyCurrent(label: String) -> String {
+        "\(label) is already the current account."
+    }
+
+    /// `launchctl` refused the change while an account was written to disk (a switch, a rename, start-up).
+    public static let dockUpdateRefusedOnSwitch = "Keel could not update the apps opened from the Dock (launchctl did not accept the change)."
+
+    /// The note added to the switch toast when only the Dock part failed.
+    public static let dockNotUpdated = "Apps opened from the Dock could not be updated."
+
+    /// "Could not switch to Work. New terminals still use Personal." (the old account's files were put back)
+    public static func switchFailedRestored(target: String, previous: String) -> String {
+        "Could not switch to \(target). New terminals still use \(previous)."
+    }
+
+    /// The files could not be written and the old ones could not be put back either.
+    public static func switchFailedUnwritten(target: String) -> String {
+        "Could not switch to \(target). Keel could not write the account file, so new terminals may use \(target)."
+    }
+
+    /// The title of the notification for a failed switch from the menu bar.
+    public static func switchFailedTitle(label: String) -> String {
+        "Could not switch to \(label)"
+    }
+
+    /// "Switched to Work. New terminals use Work; open ones keep their account." (the first part of the toast;
+    /// the editor sentences and a note follow, each after a space)
+    public static func switched(label: String, terminalsFollow: Bool) -> String {
+        var text = "Switched to \(label). "
+        if terminalsFollow {
+            text += "New terminals use \(label); open ones keep their account."
+        } else {
+            text += "Open terminals keep their account. New terminals follow it once you turn on \"\(newTerminalsSwitch)\"."
+        }
+        return text
+    }
+
+    /// The title of the notification for a switch from the menu bar.
+    public static func switchedTitle(label: String) -> String {
+        "Switched to \(label)"
+    }
+
+    /// Added to the switch toast when editors are running and a restart would not help.
+    public static let runningEditorsKeep = "Running editors keep their account."
+
+    /// "VS Code keeps its account until restarted." / "VS Code and Cursor keep their account until restarted."
+    public static func editorsKeepAccount(names: [String]) -> String {
+        if names.count == 1 { return names[0] + " keeps its account until restarted." }
+        let head = names.dropLast().joined(separator: ", ")
+        let tail = names.last ?? ""
+        return head + " and " + tail + " keep their account until restarted."
+    }
+
+    // MARK: - Apps opened from the Dock
+
+    /// Settings shows this under the Dock switch when `launchctl` did not accept the change.
+    public static let dockSettingRefused = "Keel could not update apps opened from the Dock (launchctl did not accept the change)."
+
+    public static let dockNotReset = "Apps opened from the Dock could not be reset."
+
+    /// "Apps you open from the Dock now use Work. Apps that are already open keep their account until restarted."
+    public static func dockNowFollows(who: String) -> String {
+        "Apps you open from the Dock now use \(who). Apps that are already open keep their account until restarted."
+    }
+
+    public static let dockNoLongerFollows = "Apps opened from the Dock no longer use the selected account."
+
+    /// Terminal and iTerm2 are apps too: with the Dock setting on and new terminals not connected, a terminal
+    /// app that was already running keeps the account it started with. Said in the toast and under the Dock
+    /// setting in Settings.
+    public static let terminalAppsNote = "Terminal and iTerm2 are apps too: until you turn on \"\(newTerminalsSwitch)\", a terminal app keeps the account it started with."
+
+    /// The caption under the Dock switch in Settings > Advanced.
+    /// - terminalsFollow: new terminals already follow the switch (the shell hook is on).
+    public static func dockSwitchCaption(terminalsFollow: Bool) -> String {
+        var text = "VS Code, Cursor and other apps do not read your shell files. This sets the account for every app you open next. Apps that are already open keep theirs until restarted. Off by default."
+        if !terminalsFollow { text += " " + terminalAppsNote }
+        return text
+    }
+
+    // MARK: - Open terminal as an account
+
+    public static func chooseCodexFolderFirst(label: String) -> String {
+        "Choose a Codex folder for \(label) first (Settings, Advanced)."
+    }
+
+    /// The fallback when the shell error has no text of its own.
+    public static let cannotOpenTerminalForShell = "Keel cannot open a terminal for this shell."
+
+    /// The title of the terminal window: "Work", or "Work · Codex login".
+    public static func terminalTitle(label: String, codexLogin: Bool) -> String {
+        codexLogin ? label + " \u{00B7} Codex login" : label
+    }
+
+    // MARK: - Add an account
+
+    public static func stillAdding(name: String) -> String {
+        "Keel is still adding \"\(name)\"."
+    }
+
+    public static let typeNameFirst = "Type a name for the account first."
+
+    /// The Add form's caption while the folders are made and the copy runs: `Adding "Work"…`
+    public static func adding(name: String) -> String {
+        "Adding \"\(name)\"\u{2026}"
+    }
+
+    /// The card that asks before a big copy.
+    public static let copyLargeTitle = "Copy a lot of data?"
+    public static let copyLargeDetails = [
+        "It is a one-time copy. Sign-ins, history and connected tools are never copied.",
+        "Cancel goes back to the card, where you can untick the big row."
+    ]
+    public static let copyLargeConfirm = "Copy anyway"
+
+    /// "Added Work. Next: sign in."
+    public static func addedNextSignIn(label: String) -> String {
+        "Added \(label). Next: sign in."
+    }
+
+    /// "Added Work to Keel." (a Claude folder Keel found, added from the naming card)
+    public static func addedToKeel(label: String) -> String {
+        "Added \(label) to Keel."
+    }
+
+    /// "Saved. This setup is now "Work"."
+    public static func savedSetupName(name: String) -> String {
+        "Saved. This account is now \"\(name)\"."
+    }
+
+    // MARK: - Remove an account
+
+    public static func keepAtLeastOne(label: String) -> String {
+        "Keel needs at least one account, so \(label) stays."
+    }
+
+    public static func removeTitle(label: String) -> String {
+        "Remove \(label) from Keel?"
+    }
+
+    public static let removeMessage = "This only removes it from Keel's list. No folder or sign-in is deleted."
+    public static let removeConfirm = "Remove"
+
+    /// The lines under Details of the remove card.
+    /// - switchesTo: the account Keel switches to; only when the removed account is the active one.
+    public static func removeDetails(label: String, claudePath: String, codexPath: String?,
+                                     switchesTo: String?) -> [String] {
+        var details = ["Claude Code folder stays: \(claudePath)"]
+        if let codex = codexPath {
+            details.append("Codex folder stays: \(codex)")
+        }
+        details.append("Logins are not touched. You can add the folder back later.")
+        if let next = switchesTo {
+            details.append("\(label) is the active account, so Keel switches to \(next).")
+        }
+        return details
+    }
+
+    /// The toast after a removal; `nowUsing` is the account that became active, when the removed one was.
+    public static func removed(label: String, nowUsing: String?) -> String {
+        if let next = nowUsing {
+            return "Removed \(label) from Keel. Now using \(next). Its folders were not touched."
+        }
+        return "Removed \(label) from Keel. Its folders were not touched."
+    }
+
+    // MARK: - The shell hook ("New terminals use the selected account")
+
+    public static let connectHookTitle = "Use the selected account in new terminals?"
+    public static let connectHookMessage = "Every new terminal will start with the account you have selected. Terminals that are already open do not change."
+
+    /// The first line under Details of the Connect card.
+    public static func connectHookLead(shellName: String) -> String {
+        "Every new \(shellName) terminal then starts with the active account's folders."
+    }
+
+    /// fish: Keel makes its own file and edits none of yours. `file` is the shown path ("a file" when unknown).
+    public static func hookCreatesFishFile(file: String) -> String {
+        "Creates \(file) (Keel's own file). None of your files is edited."
+    }
+
+    public static let aFile = "a file"
+
+    public static func hookAddsBlock(to files: [String]) -> String {
+        "Adds one marked block to: " + files.joined(separator: ", ")
+    }
+
+    public static func hookSavesBackups(_ backups: [String]) -> String {
+        "Saves a backup first, only when none exists yet: " + backups.joined(separator: ", ")
+    }
+
+    public static func hookCreatesFiles(_ files: [String]) -> String {
+        "Creates " + files.joined(separator: ", ") + " with only Keel's block in it."
+    }
+
+    public static let hookBashFirstFile = "A new bash terminal reads only the first of ~/.bash_profile, ~/.bash_login and ~/.profile, so Keel uses the first one that exists."
+
+    public static func hookLineItRuns(_ line: String) -> String {
+        "The line it runs: " + line
+    }
+
+    /// One of the user's own files also sets CLAUDE_CONFIG_DIR / CODEX_HOME. For fish, the user's line wins.
+    public static func hookUserExport(path: String, names: [String], shellIsFish: Bool) -> String {
+        let joined = names.joined(separator: " and ")
+        if shellIsFish {
+            return "Your \(path) also sets \(joined). fish reads it after Keel's file, so your line wins and switching will not change it."
+        }
+        return "Your \(path) also sets \(joined). Keel's block comes last, so the active account wins."
+    }
+
+    /// The last line under Details of the Connect card: what Disconnect will do.
+    public static func hookDisconnectNote(shellIsFish: Bool) -> String {
+        if shellIsFish { return "Disconnect deletes that file, but only if it still has Keel's marker." }
+        return "Disconnect removes exactly that block and keeps the backup."
+    }
+
+    public static let disconnectHookTitle = "Stop using the selected account in new terminals?"
+    public static let disconnectHookMessage = "New terminals will use whatever account your own settings say. Terminals that are already open do not change."
+
+    /// "the lines between BEGIN and END", plus the older block when the file still has one from before v0.9.0.
+    public static func hookMarkers(begin: String, end: String, legacyBegin: String, hasOldBlock: Bool) -> String {
+        hasOldBlock
+            ? "the lines between \(begin) and \(end), or the older \(legacyBegin) block"
+            : "the lines between \(begin) and \(end)"
+    }
+
+    public static func disconnectHookLead(markers: String) -> String {
+        "Keel removes its marked block (\(markers)) from your shell startup files. Your backups stay."
+    }
+
+    /// What Disconnect does to one file.
+    /// - deletes: the file is deleted; `isKeelFile` says it is Keel's own file, otherwise Keel created it.
+    public static func disconnectStep(path: String, deletes: Bool, isKeelFile: Bool) -> String {
+        if deletes && isKeelFile { return "Deletes \(path) (Keel's own file)" }
+        if deletes { return "Deletes \(path) (Keel created it and it holds only Keel's block)" }
+        return "Removes Keel's block from \(path)"
+    }
+
+    /// The toast after Connect. `changedAnything` is false when the hook was already there.
+    public static func hookConnected(name: String, changedAnything: Bool) -> String {
+        if changedAnything { return "New terminals now use \(name). Open ones are not changed." }
+        return "Already on. New terminals use \(name); open ones are not changed."
+    }
+
+    public static let hookNothingToRemove = "Keel found no block of its own to remove. A line you added yourself stays until you remove it."
+
+    /// The toast after Disconnect; says only what is true about the backups.
+    public static func hookDisconnected(backups: Int) -> String {
+        var text = "Turned off. New terminals no longer follow the selected account."
+        if backups > 0 {
+            text += backups == 1 ? " Your backup is still there." : " Your backups are still there."
+        }
+        return text
+    }
+
+    // MARK: - Shell hook status in Settings
+
+    public static let hookWordNotConnected = "Not connected"
+    public static let hookWordConnected = "Connected"
+    public static let hookWordOtherShell = "Connected for another shell"
+    public static let hookWordByHand = "Connected (line added by hand)"
+    public static let hookWordNeedsLook = "Needs a look"
+
+    /// Keel's block is in a file the current shell does not read. `shellName` is nil for a shell Keel cannot set up.
+    public static func hookNoteOtherShell(shellName: String?) -> String {
+        guard let shell = shellName else {
+            return "Keel's lines are in a file that your shell does not read. Turn this off, then add the line shown under Advanced yourself."
+        }
+        return "Keel's lines are in a file that \(shell) does not read. Turn this off, then on again for \(shell)."
+    }
+
+    public static let hookNoteByHand = "You added the line yourself, so Keel did not edit your file. To turn this off, remove that line from your shell file yourself."
+
+    // MARK: - Claude hooks per account (Show limits and status)
+
+    /// The switch's name and the one caption that goes under it wherever it appears (account row, Next steps).
+    public static let limitsSwitchTitle = "Show limits and status"
+    public static let limitsSwitchCaption = "Needed for Claude limits, 'needs you' alerts and pausing. Keel adds a status line and hooks to this account's Claude settings, with a backup."
+
+    public static func disconnectClaudeTitle(label: String) -> String {
+        "Stop showing limits for \(label)?"
+    }
+
+    public static func disconnectClaudeMessage(label: String) -> String {
+        "Keel will put Claude Code's settings for \(label) back the way they were, so limits and status stop updating."
+    }
+
+    public static func disconnectClaudeDetails(file: String) -> [String] {
+        [
+            "Removes only hooks that mention keel-hook (and keel-guard, if Pause agents near a limit added it).",
+            "Restores your original status line command, or removes Keel's if you had none.",
+            "File: \(file)"
+        ]
+    }
+
+    public static func connectClaudeTitle(label: String) -> String {
+        "Show limits and status for \(label)?"
+    }
+
+    public static func connectClaudeMessage(label: String) -> String {
+        "Keel will change Claude Code's settings for \(label) so it can show usage limits and what each session is doing."
+    }
+
+    public static func connectClaudeDetails(file: String) -> [String] {
+        [
+            "Nothing is sent anywhere.",
+            "Sets the status line to a Keel script. Your current status line, if any, keeps running through it.",
+            "Adds Keel hooks for session events. Your existing hooks are kept.",
+            "Saves a backup first: settings.json.keel-backup (the file as it is right now).",
+            "Rewrites the file with its keys in alphabetical order.",
+            "File: \(file)"
+        ]
+    }
+
+    // MARK: - Editors that keep their account until restarted
+
+    public static func restartEditorTitle(name: String) -> String {
+        "Restart \(name)?"
+    }
+
+    public static func restartEditorMessage(name: String, account: String) -> String {
+        "\(name) will quit and reopen, so it starts with \(account)."
+    }
+
+    public static let restartEditorDetails = [
+        "It quits the way Cmd-Q does: if you have unsaved work, it asks as usual.",
+        "Keel waits up to a minute for it to quit, then opens it again.",
+        "If it does not quit, Keel leaves it open."
+    ]
+
+    public static func restartEditorConfirm(name: String) -> String {
+        "Restart \(name)"
+    }
+
+    public static func editorReopened(name: String) -> String {
+        "\(name) reopened."
+    }
+
+    public static func editorDidNotQuit(name: String) -> String {
+        "\(name) did not quit, so Keel left it open."
+    }
+
+    // MARK: - Settings > Accounts
+
+    /// "Found 1 more Claude setup on this Mac" / "Found 2 more Claude setups on this Mac".
+    public static func foundTitle(count: Int) -> String {
+        "Found \(count) more Claude \(count == 1 ? "account" : "accounts") on this Mac"
+    }
+
+    public static let codexChoiceNone = "None (Codex uses ~/.codex)"
+    public static let codexNotPaired = "Not paired"
+
+    /// "~/.codex-work (also Personal, Client X)": a folder another account already uses.
+    public static func codexChoiceTitle(path: String, alsoUsedBy labels: [String]) -> String {
+        labels.isEmpty ? path : path + " (also " + labels.joined(separator: ", ") + ")"
+    }
+
+    // MARK: - How switching works (the Add account card and the dropdown)
+
+    /// One sentence and the detail lines, worded from the user's real settings.
+    /// - terminalsFollow: the shell hook is on.
+    /// - dockFollows: "Apps opened from the Dock use the selected account too" is on.
+    public static func switchingHelp(terminalsFollow: Bool, dockFollows: Bool) -> (summary: String, detail: [String]) {
+        var summary = "Pick an account here. Open terminals keep theirs; new ones follow once you turn on \"\(newTerminalsSwitch)\"."
+        var detail: [String] = []
+        if terminalsFollow {
+            summary = "Pick an account here. New terminals use it; open ones keep theirs."
+            detail.append("New terminal windows and tabs start as the account you pick.")
+        } else {
+            detail.append("New terminal windows and tabs start as the account you pick only after you turn on \"\(newTerminalsSwitch)\". Until then they use whatever your shell files set.")
+        }
+        detail.append("Terminals that are already open keep the account they started with.")
+        if terminalsFollow || dockFollows {
+            detail.append("VS Code and Cursor follow it after a restart; when you switch with the panel open, Keel offers one.")
+        } else {
+            detail.append("VS Code and Cursor keep their account: turn on \"\(newTerminalsSwitch)\", or \"Apps opened from the Dock use the selected account too\" under Advanced, so a restart can pick it up.")
+        }
+        if dockFollows {
+            detail.append("Apps you open from the Dock use it when they next open (that setting is on).")
+        } else {
+            detail.append("Other apps opened from the Dock do not follow it (that setting is off).")
+        }
+        detail.append("Switching only changes which folder new sessions use. Sign-ins are never moved or copied.")
+        return (summary: summary, detail: detail)
+    }
+
+    // MARK: - The Add account card
+
+    public static func addTitle(label: String) -> String {
+        "Add \"" + label + "\"?"
+    }
+
+    public static let addSentence = "Keel will make a new, empty account for Claude Code and Codex. Your current account does not change."
+    public static let addConfirm = "Add"
+
+    /// "new, empty" or "already there, used as it is": what happens to one of the two folders.
+    public static func folderNote(created: Bool) -> String {
+        created ? "new, empty" : "already there, used as it is"
+    }
+
+    /// "~/.claude-work (new, empty) and ~/.codex-work (already there, used as it is)".
+    public static func addFolders(claudePath: String, claudeCreated: Bool, codexPath: String,
+                                  codexCreated: Bool) -> String {
+        "\(claudePath) (\(folderNote(created: claudeCreated))) and \(codexPath) (\(folderNote(created: codexCreated)))"
+    }
+
+    /// About past sessions. `sourceLabel` is the account the copy comes from (empty when there is none).
+    public static func addHistoryNote(sourceLabel: String) -> String {
+        if sourceLabel.isEmpty {
+            return "Each account keeps its own sign-in and its own history. Past sessions stay in the account they ran in; switch back to see them again."
+        }
+        return "Each account keeps its own sign-in and its own history. Past sessions in \(sourceLabel) stay there; switch back to see them again."
+    }
+
+    /// The numbered list under "What happens".
+    public static func addSteps(folders: String, history: String, switchingSummary: String) -> [String] {
+        [
+            "Keel sets up two folders: " + folders + ". Only you can open the new ones. Your current account is not changed.",
+            "You sign in once inside the new account: Sign in to Claude opens a terminal (run claude, then /login), and Sign in to Codex finishes in the browser.",
+            history,
+            switchingSummary,
+            "Sign-ins stay where they are: Keel never moves or copies them. To show who is signed in, it reads the email in .claude.json and asks Codex whether you are logged in. Switching only changes which folder new sessions use."
+        ]
+    }
+
+    /// "Skills · 12": the row's title with how many things the current account holds for it.
+    public static func copyRowTitle(_ title: String, count: Int) -> String {
+        title + " \u{00B7} \(count)"
+    }
+
+    /// The note under the settings.json row, naming (never showing the values of) the keys left out.
+    public static func copySettingsNote(keysLeftOut: [String]) -> String {
+        var text = "Permissions, hooks and model choice. Keys and Keel's own hooks are left out."
+        if !keysLeftOut.isEmpty {
+            let shown = keysLeftOut.prefix(3).joined(separator: ", ")
+            let more = keysLeftOut.count - 3
+            var tail = ""
+            if more > 0 { tail = " and \(more) more" }
+            text += " Left out here: " + shown + tail + "."
+        }
+        return text
+    }
+
+    /// "Copy my commands and instructions from Work".
+    public static func copyAllLabel(source: String) -> String {
+        "Copy my commands and instructions from " + source
+    }
+
+    /// "Copy from Work".
+    public static func copyHeading(source: String) -> String {
+        "Copy from " + source
+    }
+
+    public static let copyOnceNote = "A one-time copy; later changes stay in each account."
+    public static let neverCopied = "Never copied: sign-ins, history, connected tools."
+    public static let neverCopiedDetail = "Sign-ins: .credentials.json, .claude.json, auth.json. History: projects/, sessions/, history.jsonl, Codex .sqlite files. Connected tools (MCP servers): inside .claude.json, config.toml and settings.json."
+
+    // MARK: - Status lines
+
+    /// What `codex login status` said about an account's own Codex folder.
+    public enum CodexStatus: Equatable {
+        /// The account has no Codex folder of its own.
+        case noFolder
+        case checking
+        case signedIn
+        case notSignedIn
+        case unknown
+    }
+
+    /// "Claude signed in · Codex signed in", "Claude not signed in". The Codex part is left out for an account
+    /// with no Codex folder of its own (it uses the shared ~/.codex; Advanced shows that).
+    /// With `limitsOn` the line ends with "Limits on" or "Limits off" (Show limits and status for the account's
+    /// Claude folder), so nobody has to open each row to see it; nil leaves that part out.
+    public static func statusLine(claudeSignedIn: Bool, codex: CodexStatus, limitsOn: Bool? = nil) -> String {
+        var parts = [claudeSignedIn ? "Claude signed in" : "Claude not signed in"]
+        switch codex {
+        case .noFolder: break
+        case .checking: parts.append("Checking Codex")
+        case .signedIn: parts.append("Codex signed in")
+        case .notSignedIn: parts.append("Codex not signed in")
+        case .unknown: parts.append("Codex not detected")
+        }
+        if let on = limitsOn { parts.append(on ? "Limits on" : "Limits off") }
+        return parts.joined(separator: " \u{00B7} ")
+    }
+
+    /// "Signed in as me@work.com · Acme" for the open row. `parts` are the email (or name) and the organisation.
+    public static func signedInAs(_ parts: [String]) -> String {
+        "Signed in as " + parts.joined(separator: " \u{00B7} ")
+    }
+}

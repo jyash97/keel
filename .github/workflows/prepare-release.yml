@@ -1,0 +1,73 @@
+# One click to ship: Actions > Prepare release > Run workflow.
+# It picks the next version, moves CHANGELOG's [Unreleased] notes under it, commits "Release X.Y.Z" to main,
+# tags it, and then runs the Release workflow for that tag (build, GitHub release, update notice).
+# With "beta" ticked it makes vX.Y.Z-beta.N instead: a pre-release for early testers, no update notice.
+# The same steps run locally with scripts/prepare-release.sh. The whole cycle is in docs/RELEASING.md.
+#
+# If main is protected: allow GitHub Actions to push to it (Settings > Rules: add "github-actions" to the
+# bypass list), or add a repository secret RELEASE_TOKEN (a fine-grained token with Contents: read and write)
+# and it is used instead of the default token.
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'What kind of release (patch = fixes only, minor = new features, major = breaking)'
+        required: true
+        default: minor
+        type: choice
+        options: [patch, minor, major]
+      version:
+        description: 'Or an exact version, e.g. 1.0.0 (leave empty to use the choice above)'
+        required: false
+        type: string
+      beta:
+        description: 'Beta: a pre-release for testers (no update notice for everyone else)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    # Releases are cut from main only.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.cut.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+      - name: Cut the release
+        id: cut
+        env:
+          BUMP: ${{ inputs.version || inputs.bump }}
+          BETA: ${{ inputs.beta && '--beta' || '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ./scripts/prepare-release.sh "$BUMP" $BETA --push
+
+      - name: Summary
+        run: |
+          echo "### Cut ${{ steps.cut.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "The Release job below builds the disk image and publishes it." >> "$GITHUB_STEP_SUMMARY"
+
+  # A tag pushed with the default token does not start other workflows, so the release is called directly.
+  release:
+    needs: prepare
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit

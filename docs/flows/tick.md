@@ -1,0 +1,64 @@
+# Flow: one tick
+
+What runs on every timer fire, on which queue, and how the result reaches the screen. A short version is in [ARCHITECTURE.md](../ARCHITECTURE.md#the-tick-in-short).
+
+```
+ DispatchSourceTimer (`TickRhythm`: 2 s while the panel is open; closed: 5 s when memory is getting or very tight, 15 s when Normal)
+        │  runs on `workQueue` (serial, qos .utility)
+        ▼
+ AppModel.tick()
+   MemoryMonitor.sample()            ── host_statistics64, sysctl
+   ProcessScanner.scan()             ── libproc → [ProcInfo] → LeftoverEngine → ReportBuilder → ProcessReport
+   LeakDetector.update()             ── pure, keeps ≤ 11 min of history per agent
+   ClaudeIntegration.readState()     ── small JSON files written by the Keel scripts
+   CodexLimitsReader.readDetailed()  ── at most once a minute (or when the folder to read changes), reads a 256 KB tail
+   ProfileDiscovery.discover()       ── at most every 10 s
+   SessionActivity.update()          ── pure: last time each session's CPU was busy (live sessions only),
+                                        twice: "work" CPU, and "turn" CPU (every non-MCP process, any age)
+   CodexServiceIndex.refresh()       ── the files each Codex helper has open (every 30 s)
+   CodexRolloutReader.read()         ── Codex sessions only: the last 64 KB of the session's rollout log,
+                                        only when it changed; five short fields per line are kept, then
+                                        CodexTurnRules turns the event types into a verdict (see
+                                        [codex-needs-you.md](codex-needs-you.md))
+   SessionAssembler.assemble()       ── pure: hook events (matched by the script's pid / gpid, folder
+                                        fallback only when one session is in that folder) + CPU with a
+                                        60 s quiet hold → working / idle / needs you. While the newest
+                                        event says a turn is running (prompt / tool), the turn CPU is used,
+                                        so one long tool is not read as idle. A Claude turn counts as running
+                                        for 5 minutes after its newest working event, then the CPU decides.
+                                        A permission prompt stays "Needs you" until the approved command
+                                        starts (a process that began after the prompt, or turn CPU after
+                                        it): then the row reads Working again (no hook fires on approval).
+                                        A Codex verdict, when there is one, replaces the CPU rule (Needs
+                                        you / Finished · your turn)
+   evaluateSessionLimits             ── pure rules over the limits and costs just read → [LimitPause]; then
+                                        the guard files are synced (see [session-limits.md](session-limits.md))
+   evaluateMemoryPause               ── pure MemoryPauseRules over the polled pressure → hold or not; the
+                                        `memory` guard file is written or deleted (see [memory-pause.md](memory-pause.md))
+   IdleReportRules.updateQuietClocks / items ── pure: since when each session's tree CPU was quiet, then
+                                        the "Quiet for a while" list (sessions + LeftoverEngine.quiet)
+   AppModel.updateSessionDetails     ── only while the panel is open: git branch per session (.git/HEAD, 30 s
+                                        cache) and, for sessions in Terminal / iTerm2, the tab title (see
+                                        [session-details.md](session-details.md)); published as `sessionDetails`
+   SelfUsage.memoryBytes()           ── Keel's own footprint; SelfUsage.storage() at most once a minute
+   PowerInfo.read()                  ── battery, AC, thermal
+        │  builds one TickResult
+        ▼  DispatchQueue.main.async
+ AppModel.apply(result)              ── @Published properties change (main thread only)
+   observeLimitResets, analyticsTick, applySessionLimits, applyMemoryPause, maintainGuards,
+   checkPressureAlert (the memory notification, from the polled level), updateTick (the update schedule,
+   looked at most once a minute)
+   notifications (with cooldowns; needs you once per event, "finished" if switched on, one batched
+   quiet-for-a-while notice), Agent Awake decision, menu bar state
+   (sleep and wake come in on their own: PlatformServices observes NSWorkspace, AppModel+Awake keeps
+   a snapshot at sleep and shows the "your Mac slept" notice at wake; the lid check reads the lid at the end of `apply` and at each of those, see [lid-check.md](lid-check.md))
+        │
+        ├─► StatusItemController (Combine sink on $menuBar) redraws the menu bar icon
+        └─► per-screen view models (ChangeForwarder) → SwiftUI views re-render, if the panel is open
+```
+
+Then, on `dockerQueue`, the Docker step runs if it is due (see [docker.md](docker.md)).
+
+## Queues
+
+Worktree scans, size measuring, Docker readings and destructive actions use their own serial queues (`worktreeQueue`, `sizeQueue`, `dockerQueue`, `libraryQueue`, `actionQueue`, `accountQueue` for the account files, the shell hook, `launchctl` and the Claude emails, and `accountCheckQueue` for `codex login status` alone, and `analyticsQueue` for the usage stats queue and its request when the person opted in) and publish results with `DispatchQueue.main.async`.

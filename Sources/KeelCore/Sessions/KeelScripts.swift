@@ -1,0 +1,317 @@
+// KeelScripts.swift
+// Layer: KeelCore / Sessions / services (data).
+// The small shell scripts Keel installs. They are written into ~/Library/Application Support/Keel/bin
+// (the first two on every Connect, the third when Session limits is turned on):
+//   - keel-statusline.sh as Claude Code's status line (it receives a JSON blob on stdin)
+//   - keel-hook.sh for Claude Code hook events (it receives a JSON blob on stdin and the event name as $1)
+//   - keel-guard.sh for the PreToolUse and UserPromptSubmit hooks of Claude Code AND Codex (v0.7.0,
+//     Session limits): it reads Keel's guard files and, while one says "paused", stops the agent; while the
+//     memory file is live it makes a tool call wait for memory to free up instead
+//   - keel-ask.sh for the PermissionRequest hook of Claude Code AND Codex (v0.14.0, "Answer permission
+//     prompts in Keel"): it hands the request to Keel through a small file and waits a short while for
+//     Keel's answer (allow, deny or "ask me in the terminal"). It is written only when that setting is on
+// The first two only copy that JSON into small files that Keel reads. The guard only READS files. The ask
+// script writes only inside Keel's own ask folder. None of them talks to the network.
+// Raw string literals (#"""..."""#) are used so backslashes in the scripts are not interpreted by Swift.
+import Foundation
+
+public enum KeelScripts {
+
+    public static let statusLineName = "keel-statusline.sh"
+    public static let hookName = "keel-hook.sh"
+    public static let guardName = "keel-guard.sh"
+    public static let askName = "keel-ask.sh"
+
+    /// The names these scripts had before v0.9.0 (when Keel was called Tend). Old settings.json and
+    /// hooks.json entries still point at them until the one-time migration rewrites the entries (see
+    /// Migration/MigrationRules). Never written again.
+    public static let legacyStatusLineName = "tend-statusline.sh"   // old name, kept so files from Tend still load
+    public static let legacyHookName = "tend-hook.sh"   // old name, kept so files from Tend still load
+    public static let legacyGuardName = "tend-guard.sh"   // old name, kept so files from Tend still load
+
+    /// Old name for a new one, e.g. "tend-hook.sh" -> "keel-hook.sh". nil for any other name.
+    public static func currentName(forLegacy name: String) -> String? {
+        switch name {
+        case legacyStatusLineName: return statusLineName
+        case legacyHookName: return hookName
+        case legacyGuardName: return guardName
+        default: return nil
+        }
+    }
+
+    /// The text of the script with this (new) name; nil for any other name.
+    public static func body(forName name: String) -> String? {
+        switch name {
+        case statusLineName: return statusLine
+        case hookName: return hook
+        case guardName: return guardScript
+        case askName: return askScript
+        default: return nil
+        }
+    }
+
+    public static let statusLine = #"""
+#!/bin/sh
+# Keel status line wrapper: saves Claude Code's status JSON for Keel, then runs your original status line.
+# The status JSON holds no conversation text: session id, folder, model, cost, context % and limits.
+umask 077
+input=$(cat)
+cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+cfg="${cfg%/}"
+# The config folder goes into JSON, so escape backslashes and quotes (a folder name can hold either).
+cfgj=$(printf '%s' "$cfg" | sed 's/\\/\\\\/g; s/"/\\"/g')
+dir="$HOME/Library/Application Support/Keel/status"
+mkdir -p "$dir"
+sid=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 | tr -cd 'A-Za-z0-9_-')
+[ -n "$sid" ] || sid="unknown"
+tmp="$dir/.$sid.$$"
+gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
+printf '{"t":%s,"cfg":"%s","pid":%s,"gpid":%s,"payload":%s}' "$(date +%s)" "$cfgj" "${PPID:-0}" "${gp:-0}" "$input" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+key=$(printf '%s' "$cfg" | tr '/ ' '__')
+orig="$HOME/Library/Application Support/Keel/orig-statusline/$key"
+# Never run a saved command that is (or leads back to) this very script: the user's "own" status line
+# would call Keel's, which would call it again, forever. KEEL_STATUSLINE_ACTIVE catches a wrapper around
+# it; the grep catches a saved copy of Keel's own command (including the one from before v0.9.0).
+if [ -s "$orig" ] && [ -z "$KEEL_STATUSLINE_ACTIVE" ] && ! grep -q -e keel-statusline -e tend-statusline "$orig" 2>/dev/null; then
+  printf '%s' "$input" | KEEL_STATUSLINE_ACTIVE=1 sh "$orig"
+else
+  model=$(printf '%s' "$input" | sed -n 's/.*"display_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  printf '%s' "${model:-Claude}"
+fi
+"""#
+
+    /// The hook script saves only a few small fields: the session id, the folder, the event name
+    /// and (for Notification events) Claude's one-line message such as "Claude needs your
+    /// permission to use Bash", plus its short kind word `notification_type` ("permission_prompt",
+    /// "idle_prompt" ...; letters and underscores only, so it can never hold user text). Claude sends hooks much more (your prompt
+    /// text, tool inputs and outputs); the script never writes any of that to disk. `grep -o ... | head -n 1` takes the
+    /// FIRST match, so text inside tool output can never be mistaken for these fields.
+    public static let hook = #"""
+#!/bin/sh
+# Keel hook: records the latest Claude Code event per session for Keel. Prints nothing, never fails.
+# Saves only: session id, folder, event name, and for Notification the short message and its kind word. Nothing else.
+umask 077
+input=$(cat)
+cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+cfg="${cfg%/}"
+cfgj=$(printf '%s' "$cfg" | sed 's/\\/\\\\/g; s/"/\\"/g')
+dir="$HOME/Library/Application Support/Keel/events"
+field() {
+  printf '%s' "$input" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//'
+}
+sid=$(field session_id | tr -cd 'A-Za-z0-9_-')
+[ -n "$sid" ] || exit 0
+cwd=$(field cwd)
+msg=""
+ntype=""
+if [ "$1" = "Notification" ]; then
+  # cut can slice a \uXXXX escape in half; drop the broken tail so the file stays valid JSON.
+  msg=$(field message | cut -c 1-300 | sed 's/\\u[0-9a-fA-F]\{0,3\}$//; s/\\*$//')
+  ntype=$(field notification_type | tr -cd 'a-z_')
+fi
+mkdir -p "$dir"
+# The parent (or grandparent, when Claude runs the hook through a shell) is the Claude process.
+gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
+tmp="$dir/.$sid.$$"
+printf '{"t":%s,"event":"%s","cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
+  "$(date +%s)" "$1" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+exit 0
+"""#
+
+    /// The guard (Session limits). Claude Code and Codex run it before every tool call (`PreToolUse`) and
+    /// before a prompt is sent (`UserPromptSubmit`), with the hook JSON on stdin. It looks for a guard file
+    /// Keel wrote: `claude-<key>` / `codex-<key>` (every session of one profile folder, `<key>` being the
+    /// folder with "/" and " " turned into "_", exactly as keel-statusline.sh names its files) or
+    /// `session-<id>` (one conversation). Line 1 of a file is the expiry (unix seconds), line 2 the reason.
+    /// A file that is missing, unreadable or past its expiry means "allowed": no output, exit 0. While a
+    /// pause holds, the script prints the JSON each tool understands (Claude Code: `continue:false` stops
+    /// the agent and shows the reason; Codex ignores `continue:false` on PreToolUse, so it gets a `deny`
+    /// that tells the model to stop). It never writes a file. `KEEL_GUARD_OFF=1` (or the older `TEND_GUARD_OFF=1`)
+    /// in the environment skips it.
+    ///
+    /// The single `memory` file ("Pause agents when memory is tight") is different: it never stops anything.
+    /// On `PreToolUse` only, while it is live (and no limit pause applies) the script waits, polling every
+    /// 2 seconds, until the file is gone or expired and then exits 0, so the agent carries on by itself. An
+    /// optional third argument caps the wait in seconds (default 540); at the cap the step is allowed and the
+    /// next step waits again. `UserPromptSubmit` never waits. The hook entries give the script a timeout above
+    /// the cap (`ClaudeSettingsEditor.guardWaitSeconds` and `guardTimeoutSeconds`).
+    public static let guardScript = #"""
+#!/bin/sh
+# Keel guard: pauses a Claude Code or Codex session while Keel says its limit or budget is reached.
+# Usage: keel-guard.sh <claude|codex> <PreToolUse|UserPromptSubmit> [max-wait-seconds]   (payload on stdin)
+# Reads Keel's guard files only (one tiny text file per paused profile folder or conversation, plus the one
+# "memory" file). It never writes anything, never uses the network and allows the call on any doubt: no
+# output, exit 0.
+# A limit pause stops the agent (JSON on stdout). The memory file does the opposite: before a tool call the
+# script WAITS (polling every 2 seconds, at most max-wait-seconds, 540 when not given) until the file is gone
+# or expired, then exits 0 so the agent continues by itself. It never waits for a prompt.
+# Escape hatch: start the agent with KEEL_GUARD_OFF=1 in its environment to skip this guard
+# (TEND_GUARD_OFF=1, the name before v0.9.0, still works).
+tool="$1"
+event="$2"
+if [ "$KEEL_GUARD_OFF" = "1" ] || [ "$TEND_GUARD_OFF" = "1" ]; then cat >/dev/null 2>&1; exit 0; fi
+case "$tool" in claude|codex) ;; *) cat >/dev/null 2>&1; exit 0 ;; esac
+case "$event" in PreToolUse|UserPromptSubmit) ;; *) cat >/dev/null 2>&1; exit 0 ;; esac
+dir="$HOME/Library/Application Support/Keel/guard"
+# Fast path: nothing is paused when the folder is missing or has no (non-hidden) file.
+any=""
+for f in "$dir"/*; do
+  if [ -e "$f" ]; then any=1; break; fi
+done
+if [ -z "$any" ]; then cat >/dev/null 2>&1; exit 0; fi
+# The agent's profile folder, and the key Keel names its file with: "_" -> "_u", "/" -> "_s", " " -> "_w"
+# (one-to-one, so two folders never share a file). Keep in step with GuardFileRules.key(forFolder:).
+if [ "$tool" = "claude" ]; then folder="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; else folder="${CODEX_HOME:-$HOME/.codex}"; fi
+while [ "${#folder}" -gt 1 ] && [ "${folder%/}" != "$folder" ]; do folder="${folder%/}"; done
+key=$(printf '%s' "$folder" | sed -e 's/_/_u/g' -e 's|/|_s|g' -e 's/ /_w/g')
+input=$(cat)
+# First match only, like keel-hook.sh, so text inside a prompt can never be mistaken for the field.
+sid=$(printf '%s' "$input" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
+  | sed 's/^[^:]*:[[:space:]]*"//; s/"$//' | tr -cd 'A-Za-z0-9_-')
+now=$(date +%s)
+reason=""
+# live FILE: succeeds when the file holds a pause that has not expired, and then sets $reason.
+live() {
+  [ -f "$1" ] || return 1
+  expiry=$(sed -n '1p' "$1" 2>/dev/null | tr -cd '0-9')
+  [ -n "$expiry" ] && [ "${#expiry}" -le 12 ] || return 1
+  [ "$expiry" -gt "$now" ] 2>/dev/null || return 1
+  reason=$(sed -n '2p' "$1" 2>/dev/null | tr -d '"\\' | tr -d '\000-\037\177' | cut -c 1-300)
+  [ -n "$reason" ] || reason="Keel paused this agent. Resume it in Keel."
+  return 0
+}
+# A limit pause: this folder's file, or this one conversation's file.
+limit_live() {
+  live "$dir/$tool-$key" && return 0
+  [ -n "$sid" ] && live "$dir/session-$sid" && return 0
+  return 1
+}
+if ! limit_live; then
+  # No limit pause. A live memory hold (Keel's "Pause agents when memory is tight") makes a TOOL CALL wait,
+  # then lets it run, so the agent carries on by itself. A prompt never waits: the person is right there.
+  if [ "$event" = "PreToolUse" ] && live "$dir/memory"; then
+    max="$3"
+    case "$max" in ''|*[!0-9]*) max=540 ;; esac
+    [ "${#max}" -le 4 ] || max=540
+    [ "$max" -le 3600 ] || max=3600
+    waited=0
+    while [ "$waited" -lt "$max" ]; do
+      sleep 2
+      waited=$((waited + 2))
+      now=$(date +%s)
+      limit_live && break                 # a limit pause began meanwhile: it wins, fall through to stop
+      live "$dir/memory" || exit 0        # the hold ended (file gone or expired): go on
+    done
+    # The cap was reached (one step runs, the next one waits again), or a limit pause now holds.
+    limit_live || exit 0
+  else
+    exit 0
+  fi
+fi
+case "$tool:$event" in
+  claude:PreToolUse)
+    printf '{"continue":false,"stopReason":"%s","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$reason" "$reason" ;;
+  claude:UserPromptSubmit)
+    printf '{"continue":false,"stopReason":"%s","decision":"block","reason":"%s"}\n' "$reason" "$reason" ;;
+  codex:PreToolUse)
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s Do not retry. Stop now and tell the user."}}\n' "$reason" ;;
+  codex:UserPromptSubmit)
+    printf '{"decision":"block","reason":"%s"}\n' "$reason" ;;
+esac
+exit 0
+"""#
+
+    /// The ask script ("Answer permission prompts in Keel"). Claude Code and Codex run it as a `PermissionRequest`
+    /// hook, with the hook JSON on stdin, when they are about to ask the person for permission. It decides in
+    /// this order, and on ANY doubt it prints nothing and exits 0, which means "show the normal prompt":
+    ///   1. `KEEL_ASK_OFF=1` in the environment, an unknown agent or event: nothing.
+    ///   2. Keel is not running, or the setting is off: the heartbeat file `ask/.alive` (two lines: unix
+    ///      seconds, Keel's pid) is missing, older than 45 seconds, or Keel's pid is gone: nothing.
+    ///   3. The tool is `AskUserQuestion` (answering a question through a hook is not supported): nothing.
+    ///   4. Otherwise the whole hook JSON goes into `ask/<id>.json` (owner-only folder, written atomically,
+    ///      never leaves the Mac), and the script polls every half second for `ask/<id>.answer`:
+    ///        allow    -> prints the allow decision
+    ///        deny     -> prints the deny decision with the message "Denied in Keel."
+    ///        terminal -> nothing (the agent asks in its terminal as usual)
+    ///      The wait ends, with nothing printed, at the cap (3rd argument, 1 to 540 seconds, 120 when not
+    ///      given) or as soon as Keel's heartbeat stops.
+    /// Its request and answer files are always removed when it exits (a trap). It never uses the network and
+    /// never exits with a non-zero status (a status of 2 would be read as a blocking error).
+    /// The hook entries give it a timeout above the cap (`AskHookEditor.timeoutSeconds`).
+    public static let askScript = #"""
+#!/bin/sh
+# Keel ask: lets you allow or deny a Claude Code or Codex permission prompt from Keel.
+# Usage: keel-ask.sh <claude|codex> PermissionRequest [max-wait-seconds]   (hook JSON on stdin)
+# It writes ONE small request file inside Keel's own ask folder (never anywhere else, never the network),
+# waits for Keel's answer file, prints the agent's allow or deny answer and removes its files again.
+# No answer, Keel not running, any doubt: it prints nothing and exits 0, so the agent asks in its terminal
+# as usual. It never denies on its own and never allows on its own.
+# Escape hatch: start the agent with KEEL_ASK_OFF=1 in its environment to skip it.
+tool="$1"
+event="$2"
+if [ "$KEEL_ASK_OFF" = "1" ]; then cat >/dev/null 2>&1; exit 0; fi
+case "$tool" in claude|codex) ;; *) cat >/dev/null 2>&1; exit 0 ;; esac
+[ "$event" = "PermissionRequest" ] || { cat >/dev/null 2>&1; exit 0; }
+umask 077
+dir="$HOME/Library/Application Support/Keel/ask"
+# alive: Keel wrote its heartbeat (line 1: unix seconds, line 2: its pid) in the last 45 seconds and that
+# process still exists. Digits only and no leading zero, so the arithmetic below can never fail.
+alive() {
+  hb_t=""
+  hb_pid=""
+  [ -r "$dir/.alive" ] || return 1
+  { IFS= read -r hb_t; IFS= read -r hb_pid; } < "$dir/.alive" 2>/dev/null
+  case "$hb_t" in ''|*[!0-9]*|0*) return 1 ;; esac
+  case "$hb_pid" in ''|*[!0-9]*|0*) return 1 ;; esac
+  [ "${#hb_t}" -le 12 ] && [ "${#hb_pid}" -le 10 ] || return 1
+  hb_now=$(date +%s)
+  [ $((hb_now - hb_t)) -le 45 ] && [ $((hb_t - hb_now)) -le 45 ] || return 1
+  kill -0 "$hb_pid" 2>/dev/null || return 1
+  return 0
+}
+if ! alive; then cat >/dev/null 2>&1; exit 0; fi
+input=$(cat)
+case "$input" in '{'*) ;; *) exit 0 ;; esac
+[ "${#input}" -le 262144 ] || exit 0
+# First match only (like keel-hook.sh), so text inside a command can never be mistaken for the field.
+name=$(printf '%s' "$input" | grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
+  | sed 's/^[^:]*:[[:space:]]*"//; s/"$//')
+# A question the agent asks you cannot be answered through a hook: the normal flow.
+case "$name" in ''|AskUserQuestion) exit 0 ;; esac
+cap="$3"
+case "$cap" in ''|*[!0-9]*|0*) cap=120 ;; esac
+[ "${#cap}" -le 4 ] || cap=120
+[ "$cap" -le 540 ] || cap=540
+id=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+case "$id" in ''|*[!0-9a-f]*) id="$(date +%s)$$" ;; esac
+mkdir -p "$dir" 2>/dev/null || exit 0
+req="$dir/$id.json"
+ans="$dir/$id.answer"
+tmp="$dir/.$id.tmp"
+cleanup() { rm -f "$req" "$ans" "$tmp"; }
+trap cleanup EXIT
+trap 'exit 0' HUP INT TERM
+# The parent (or grandparent, when the agent runs the hook through a shell) is the agent process.
+gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
+now=$(date +%s)
+printf '{"t":%s,"id":"%s","tool":"%s","pid":%s,"gpid":%s,"cap":%s,"payload":%s}\n' \
+  "$now" "$id" "$tool" "${PPID:-0}" "${gp:-0}" "$cap" "$input" > "$tmp" && mv -f "$tmp" "$req" || exit 0
+deadline=$((now + cap))
+while :; do
+  if [ -f "$ans" ]; then
+    answer=""
+    IFS= read -r answer < "$ans" 2>/dev/null
+    case "$answer" in
+      allow) printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}' ;;
+      deny) printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied in Keel."}}}' ;;
+    esac
+    exit 0
+  fi
+  now=$(date +%s)
+  [ "$now" -lt "$deadline" ] || exit 0     # the cap: the agent asks in its terminal
+  alive || exit 0                          # Keel quit or crashed: the agent asks in its terminal
+  sleep 0.5 2>/dev/null || sleep 1
+done
+"""#
+}

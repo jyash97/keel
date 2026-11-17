@@ -1,0 +1,953 @@
+/* landing.css: the landing page's styles. The colour tokens every page shares are in globals.css (dark by
+   default, light under <html data-theme="light">); the ones only this page uses are below, in the same two
+   blocks. The stage's size, the below-the-fold rendering and the offscreen pauses are here too. */
+
+:root {
+  --hdrBg: rgba(17, 18, 20, 0.78);
+  --ink: #06123a;
+  /* the illustrated boat */
+  --ilHull: #e8694a;
+  --ilSail: #ebd3c6;
+  --ilSail2: #d8b3a2;
+  --ilTrim: #f6e9e0;
+  --ilFlag: #e9b43c;
+  --ilMetal: #8e9bc4;
+  /* the water: the closing section and the hero's sea */
+  --uwTop: #173a5e;
+  --uwGlow: rgba(52, 110, 178, 0.42);
+  --uwBoat: rgba(206, 214, 228, 0.5);
+  --sea: #13314f;
+  --wl: #8ec1ff;
+  /* the story wallpaper's CSS stand-in until the shader starts: the shader's calm palette */
+  --wpA: #121417;
+  --wpB: #1e2a3a;
+  --wpC: #171c24;
+  --wpD: #2b3a50;
+  /* the Keel panel mock-ups (the app's own colours, which do not follow the page) */
+  --a-bg: #17181b;
+  --a-raise: #1f2024;
+  --a-raise2: #292b30;
+  --a-raise3: #34363c;
+  --a-switchOff: #48484a;
+  --a-line: rgba(255, 255, 255, 0.07);
+  --a-track: rgba(255, 255, 255, 0.1);
+  --a-text: #edeef0;
+  --a-text2: #a3a6ae;
+  --a-text3: #878b95;
+  --a-good: #3fd47a;
+  --a-goodText: #3fd47a;
+  --a-warn: #f5b53d;
+  --a-warnText: #f5b53d;
+  --a-crit: #ff6b5e;
+  --a-critText: #ff8a7f;
+  --a-segOn: #34363c;
+  --a-primary: #edeef0;
+  --a-primaryLabel: #111214;
+  --a-agents: #fdba74;
+}
+:root[data-theme='light'] {
+  --hdrBg: rgba(251, 251, 250, 0.8);
+  --ink: #0b2a72;
+  --ilHull: #ff7550;
+  --ilSail: #ffede3;
+  --ilSail2: #ffd2be;
+  --ilTrim: #ffffff;
+  --ilFlag: #ffc43d;
+  --ilMetal: #c5d0f2;
+  --uwTop: #d7e5f3;
+  --uwGlow: rgba(150, 196, 240, 0.45);
+  --uwBoat: rgba(26, 32, 44, 0.24);
+  --sea: #dce8f4;
+  --wl: #3d7cc4;
+  --wpA: #eff1f3;
+  --wpB: #d3dce7;
+  --wpC: #f7f7f5;
+  --wpD: #bccadb;
+  --a-bg: #f7f7f5;
+  --a-raise: #ffffff;
+  --a-raise2: #ecece8;
+  --a-raise3: #dededa;
+  --a-switchOff: #d1d1d6;
+  --a-line: rgba(0, 0, 0, 0.07);
+  --a-track: rgba(0, 0, 0, 0.09);
+  --a-text: #16171a;
+  --a-text2: #4f535c;
+  --a-text3: #676b74;
+  --a-good: #2fa862;
+  --a-goodText: #187a41;
+  --a-warn: #d99a1e;
+  --a-warnText: #8f5a0a;
+  --a-crit: #c43328;
+  --a-critText: #a8281e;
+  --a-segOn: #ffffff;
+  --a-primary: #16171a;
+  --a-primaryLabel: #ffffff;
+  --a-agents: #c2410c;
+}
+
+/* ---- The page. The story's stage height is CSS, so the layout is right before any script runs (no layout
+   shift on hydration); the scene reads the stage's real height back in measure(). 100svh is the viewport with
+   the phone's toolbars out, so the stage does not jump when they hide. ---- */
+.keel {
+  --stageH: clamp(560px, calc(100vh - 64px), 940px);
+  --storyH: calc(var(--stageH) * 10);
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    var(--font-geist),
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+@supports (height: 100svh) {
+  .keel {
+    --stageH: clamp(560px, calc(100svh - 64px), 940px);
+  }
+}
+:where(.keel) a {
+  text-decoration: none;
+}
+.keel [id] {
+  scroll-margin-top: 76px;
+}
+
+/* ---- Below the story: sections nobody sees on load are not laid out or painted until they come near. Until a
+   section has been rendered once, the browser uses the size given here (afterwards it remembers the real
+   one: `auto`). The sizes are the content height each section measures (desktop, then phone; the padding comes on
+   top), so scrolling and anchor jumps stay put; they only need updating if a section changes a lot. Needs the ids/classes of Features (#features),
+   FeatureGrid (the section right after it), Privacy, Download, FAQ and the footer. ---- */
+#features,
+#feature-grid,
+#privacy,
+#download,
+#faq,
+.site-foot {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+#features {
+  contain-intrinsic-size: auto 5490px;
+}
+#feature-grid {
+  contain-intrinsic-size: auto 1340px;
+}
+#privacy {
+  contain-intrinsic-size: auto 500px;
+}
+#download {
+  contain-intrinsic-size: auto 710px;
+}
+#faq {
+  contain-intrinsic-size: auto 1245px;
+}
+.site-foot {
+  contain-intrinsic-size: auto 350px;
+}
+@media (max-width: 760px) {
+  #features {
+    contain-intrinsic-size: auto 9410px;
+  }
+  #feature-grid {
+    contain-intrinsic-size: auto 2740px;
+  }
+  #privacy {
+    contain-intrinsic-size: auto 930px;
+  }
+  #faq {
+    contain-intrinsic-size: auto 1315px;
+  }
+  #download {
+    contain-intrinsic-size: auto 1135px;
+  }
+  .site-foot {
+    contain-intrinsic-size: auto 730px;
+  }
+}
+
+/* ---- Offscreen: the scene adds .is-offscreen to the story and the water section (an IntersectionObserver
+   in keel-scene.ts), and their CSS animations stop. ---- */
+.is-offscreen .uw-anim,
+.is-offscreen [class*='hb-'] {
+  animation-play-state: paused;
+}
+
+/* ---- The wallpaper's stand-in: the shader's calm palette, until the shader's first frame covers it ---- */
+#keel-wallpaper {
+  background:
+    radial-gradient(110% 90% at 18% 8%, var(--wpB), transparent 62%),
+    radial-gradient(100% 90% at 88% 92%, var(--wpD), transparent 60%), linear-gradient(160deg, var(--wpA), var(--wpC));
+}
+
+/* ---- Skip link (first thing in the header): invisible until it has focus ---- */
+.skip-link:focus {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 10px 14px;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--btnText);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---- Type and buttons ---- */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.eyebrow {
+  margin: 0 0 14px;
+  font-family: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text3);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 0;
+  font-family: var(--font-geist), sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition-property: transform, background-color, box-shadow, color;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.btn:active {
+  transform: scale(0.96);
+}
+.keel .btn-primary {
+  background: var(--btn);
+  color: var(--btnText);
+}
+.keel .btn-primary:hover {
+  background: var(--btnHover);
+}
+.keel .btn-ghost {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.keel .btn-ghost:hover {
+  background: var(--raise2);
+}
+.seg {
+  min-width: 44px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  font-family: var(--font-geist), sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition-property: background-color, color, box-shadow;
+  transition-duration: 160ms;
+}
+.seg:hover {
+  color: var(--text);
+}
+.seg[aria-pressed='true'] {
+  background: var(--raise);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+/* ---- Header ---- */
+.topnav {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 64px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+  color: var(--text);
+}
+.brand svg {
+  width: 22px;
+  height: 22px;
+}
+.toplinks {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.toplink {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--text2);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition-property: color, background-color;
+  transition-duration: 160ms;
+}
+.toplink:hover {
+  color: var(--text);
+  background: var(--raise);
+}
+.toplink[aria-current='true'] {
+  color: var(--text);
+}
+.toplink[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 3px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.topactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.iconlink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--text2);
+  transition-property: color, background-color;
+  transition-duration: 160ms;
+}
+.iconlink:hover {
+  color: var(--text);
+  background: var(--raise);
+}
+.topsep {
+  width: 1px;
+  height: 20px;
+  background: var(--line2);
+  margin: 0 4px;
+}
+.topcta {
+  min-height: 36px !important;
+  height: 36px;
+  padding: 0 14px !important;
+  font-size: 14px !important;
+  border-radius: 10px;
+}
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text2);
+  cursor: pointer;
+  transition-property: color, background-color, transform;
+  transition-duration: 160ms;
+}
+.theme-btn:hover {
+  color: var(--text);
+}
+.theme-btn:active {
+  transform: scale(0.94);
+}
+.theme-btn svg {
+  animation: themeIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes themeIn {
+  from {
+    opacity: 0;
+    transform: rotate(-40deg) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.menu-btn[aria-expanded='true'] {
+  background: var(--raise);
+}
+.sheet {
+  display: none;
+  padding: 8px 16px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 18px 30px rgba(0, 0, 0, 0.18);
+}
+.sheetlink {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  .topnav {
+    grid-template-columns: 1fr auto;
+    padding: 0 16px;
+  }
+  .menu-btn {
+    display: inline-flex;
+  }
+  .topactions {
+    gap: 4px;
+  }
+}
+@media (min-width: 761px) {
+  .sheet {
+    display: none !important;
+  }
+}
+
+/* ---- Footer ---- */
+.site-foot {
+  border-top: 1px solid var(--line);
+}
+.foot-in {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 56px 24px 28px;
+}
+.foot-grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  gap: 40px 32px;
+}
+.foot-brand p {
+  margin: 14px 0 0;
+  max-width: 300px;
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.foot-h {
+  margin: 0 0 14px;
+  font-family: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text3);
+  font-weight: 400;
+}
+.foot-col a {
+  display: block;
+  width: fit-content;
+  padding: 5px 0;
+  color: var(--text2);
+  font-size: 14px;
+  text-decoration: none;
+  transition: color 160ms;
+}
+.foot-col a:hover {
+  color: var(--text);
+}
+.foot-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.foot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition-property: color, box-shadow;
+  transition-duration: 160ms;
+}
+.foot-pill:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text3);
+}
+.foot-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text3);
+}
+.foot-bottom a {
+  color: var(--text3);
+  text-decoration: none;
+}
+.foot-bottom a:hover {
+  color: var(--text2);
+}
+.foot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.foot-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent);
+}
+@media (max-width: 760px) {
+  .foot-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .foot-brand {
+    grid-column: 1 / -1;
+  }
+  .foot-in {
+    padding: 44px 20px 24px;
+  }
+}
+
+/* ---- FAQ, specs, the app mock-ups, the story's stage ---- */
+.faq summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq .chev {
+  flex: 0 0 auto;
+  transition-property: transform;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.faq details[open] .chev {
+  transform: rotate(45deg);
+}
+.spec li {
+  display: flex;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--text2);
+}
+.spec li b {
+  flex: 0 0 108px;
+  font-weight: 500;
+  color: var(--text);
+}
+.app {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--font-geist), sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-text);
+  background: var(--a-bg);
+  border-radius: 14px;
+  box-shadow: var(--shadowLg);
+  overflow: hidden;
+  width: 380px;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.stage {
+  background: var(--bg2);
+  border-radius: 24px;
+  padding: 48px 20px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- Phones ---- */
+@media (max-width: 760px) {
+  .story-term {
+    display: none !important;
+  }
+  .hide-sm {
+    display: none !important;
+  }
+  .spec li b {
+    flex-basis: 88px;
+  }
+  .stage {
+    padding: 24px 12px;
+  }
+  .capbox {
+    height: 64px !important;
+  }
+  .cap {
+    font-size: 22px !important;
+  }
+  .big-h {
+    font-size: 36px !important;
+  }
+}
+@media (max-width: 400px) {
+  .mb-bar {
+    gap: 9px !important;
+    padding: 0 10px !important;
+  }
+  .hide-xs {
+    display: none !important;
+  }
+}
+@media (max-width: 760px) {
+  .hero-ov {
+    align-items: flex-start !important;
+    padding: 22px 14px 14px !important;
+  }
+  .hero-h1 {
+    font-size: 30px !important;
+    line-height: 1.08 !important;
+  }
+  .hero-p {
+    font-size: 14px !important;
+    line-height: 1.45 !important;
+    margin-top: 12px !important;
+  }
+  .hero-ctas {
+    margin-top: 18px !important;
+    gap: 8px !important;
+  }
+  .hero-ctas .btn {
+    min-height: 42px !important;
+    padding: 0 16px !important;
+    font-size: 14px;
+  }
+  .hero-meta {
+    display: none;
+  }
+  .uw-sec {
+    height: 240px !important;
+  }
+  .hero-boat {
+    display: none !important;
+  }
+}
+
+/* ---- Animations ---- */
+@keyframes keelShake {
+  0% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-4px, 2px) rotate(-0.3deg);
+  }
+  40% {
+    transform: translate(3px, -2px) rotate(0.3deg);
+  }
+  60% {
+    transform: translate(-3px, -1px);
+  }
+  80% {
+    transform: translate(4px, 2px) rotate(0.2deg);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes keelShakeSoft {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-1.5px, 1px);
+  }
+  75% {
+    transform: translate(1.5px, -1px);
+  }
+}
+@keyframes keelAlarm {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes keelJitter {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(-1.5px, 1px) rotate(-0.6deg);
+  }
+  66% {
+    transform: translate(1.5px, -1px) rotate(0.6deg);
+  }
+}
+
+/* the hero boat */
+.hero-boat {
+  animation: heroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+}
+@keyframes heroIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hb-float {
+  transform-box: view-box;
+  transform-origin: 149px 110px;
+  animation: hbFloat 6.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes hbFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(2.2px) rotate(1.2deg);
+  }
+  50% {
+    transform: translateY(0.5px) rotate(-0.15deg);
+  }
+  75% {
+    transform: translateY(2.6px) rotate(-1deg);
+  }
+}
+.hb-prop {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.hb-wave1 {
+  animation: hbWave1 5s linear infinite;
+}
+.hb-wave2 {
+  animation: hbWave2 7s linear infinite;
+}
+.hb-wave3 {
+  animation: hbWave3 9s linear infinite;
+}
+.hb-wave4 {
+  animation: hbWave4 6s linear infinite;
+}
+@keyframes hbWave1 {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-64px);
+  }
+}
+@keyframes hbWave2 {
+  0% {
+    transform: translateX(-40px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes hbWave3 {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-96px);
+  }
+}
+@keyframes hbWave4 {
+  0% {
+    transform: translateX(-32px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* the closing water and its boat */
+@keyframes uwWave1 {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-120px);
+  }
+}
+@keyframes uwWave2 {
+  0% {
+    transform: translateX(-80px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes uwWave3 {
+  0% {
+    transform: translateX(-88px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes uwWave4 {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-64px);
+  }
+}
+.uwb-tilt {
+  transform-origin: 20px 100px;
+  transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.uw-boat.running .uwb-tilt {
+  transform: rotate(-3.5deg);
+}
+.uw-boat.running .uwb-shake {
+  animation: hbRev 0.09s linear infinite;
+}
+.uw-boat.running .uwb-prop {
+  animation: hbProp 0.07s linear infinite;
+}
+@keyframes hbProp {
+  0% {
+    transform: scaleY(1);
+  }
+  25% {
+    transform: scaleY(0.15);
+  }
+  50% {
+    transform: scaleY(-1);
+  }
+  75% {
+    transform: scaleY(-0.15);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@keyframes hbRev {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(0.5px, -0.4px);
+  }
+  50% {
+    transform: translate(-0.4px, 0.3px);
+  }
+  75% {
+    transform: translate(0.3px, 0.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uw-anim {
+    animation: none !important;
+  }
+  .hero-boat,
+  .hb-float,
+  .hb-wave1,
+  .hb-wave2,
+  .hb-wave3,
+  .hb-wave4 {
+    animation: none;
+  }
+  .hb-ripple {
+    display: none;
+  }
+  .hb-prop {
+    animation: none !important;
+  }
+  .uwb-shake {
+    animation: none !important;
+  }
+  .uwb-tilt {
+    transition: none;
+  }
+  .hb-under {
+    filter: none;
+  }
+  .btn,
+  .seg,
+  .faq .chev {
+    transition: none;
+  }
+  .btn:active {
+    transform: none;
+  }
+  .alarm-anim {
+    animation: none !important;
+  }
+}

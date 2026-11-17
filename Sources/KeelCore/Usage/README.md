@@ -1,0 +1,169 @@
+# Usage (KeelCore side)
+
+This folder finds the **accounts whose usage Keel can show**: the Claude Code config folders
+(profiles) and the Codex session logs that carry rate-limit numbers. It also **notices a usage-limit
+reset that nobody announced** (an early or silent reset), from those same numbers. It has no UI. The
+ordered list of "whose usage is this" with its badges is built in `Sources/Keel/Usage/` (read that
+README), and the Claude half of the numbers is parsed in `Sources/KeelCore/Sessions/`
+(`ClaudeStatusParser`, `LimitWindow`, `ProfileLimits`).
+
+Written for a senior React/TypeScript developer who is new to Swift. No file here imports SwiftUI or
+AppKit.
+
+## What, why, how
+
+**What the user sees.** In the menu bar and on the Now tab: one bar per account with the five-hour and
+weekly usage, "5 h resets 14:30", and "as of 12 min ago" when the numbers are old. In Settings: the
+list of Claude profiles ("Default", "Work") with their Connect state. This folder produces the
+inputs: the profile list and the Codex numbers.
+
+**Why.** People run several Claude Code accounts (`~/.claude`, `~/.claude-work`, a folder in
+`CLAUDE_CONFIG_DIR`) and Codex. Limits are per account, and Claude Code and Codex publish them in
+different places. Decisions from `docs/DECISIONS.md` and the code comments:
+
+- *Only folders that are certainly profiles.* A `~/.claude-*` folder counts only if it holds a file
+  Claude Code itself creates (`settings.json`, `.claude.json`, `.credentials.json` or `projects/`),
+  so `~/.claude-code-router` or `~/.claude-squad` of other tools are not listed. A folder seen in a
+  running Claude process or a status file counts without the check.
+- *Stable order*: the default folder first, then the rest alphabetically. Colours and badge letters
+  follow that order, so they do not move when a profile updates.
+- *Codex numbers are best effort.* Codex has no status line, but it writes `rate_limits` into its
+  session logs. A failure returns nothing, never an error, and the caller keeps the last known value
+  (shown as "as of ...").
+- *No network, no credentials.* Nothing here reads a token or calls an API.
+- *Silent resets are caught from numbers Keel already reads* (your decision, 2026-10-23). Codex has
+  been resetting usage limits early without warning. Keel does not poll anything for this: it keeps
+  the last numbers it saw for each account and window, and compares them with the next numbers Codex
+  or Claude reports. No new network use, no new process, no sign-in. The rule is in `ResetDetector`
+  and is written to avoid false alarms (see below).
+
+**How.**
+
+```
+every 10 s, or at once when something changed (AppModel.tick, workQueue)
+  agents' CLAUDE_CONFIG_DIR + status files' config dirs + every account's Claude folder
+        -> ProfileDiscovery.discover(extraDirs, config, isConnected) -> [ClaudeProfile]
+           (label from Settings or "Default" / "Work"; colour index; isConnected; isDefault)
+
+at most every 60 s, or when the folder to read changes
+  folder = AccountRules.codexFolderToRead(running homes, active account's home)    (Accounts folder)
+        -> CodexLimitsReader.read(codexHome:) -> ProfileLimits?
+           <CODEX_HOME>/sessions/YYYY/MM/DD/*.jsonl, 7 latest day folders, newest 12 files first,
+           last 256 KB of each, newest line with "rate_limits"; stops at the first file that has it
+```
+
+**Reset detection.**
+
+```
+every tick (AppModel.apply, main thread)
+  Claude profiles' ProfileLimits  +  Codex's CodexUsageReading (plan_type, limit_id, window minutes)
+        -> LimitReading per account  (key = the folder actually read; observedAt = when numbers were true)
+        -> ResetTracker.observe(reading, now) -> events (ResetDetector.check per window)
+        -> LimitResetStore  (limitSnapshots.v1, limitResetHistory.v1 in UserDefaults)
+        -> ResetNotice.make(events, includeScheduled) -> notification;  recentResets -> Now tab + Settings
+```
+
+`ResetDetector.check(previous:current:windowKind:)` compares the snapshot kept with the new one
+(usedPercent, resetsAt, observedAt, plus identity fields):
+
+- **Early reset**, when all hold: the previous snapshot has a reset time and the new look came more
+  than 5 minutes before it ("not due yet"); the new numbers are newer than the old; usage fell by 10
+  points or more and was at least 10 before; and the window really restarted (a new reset time more
+  than 5 minutes later; or no reset time, or usage at 2% or a tenth of before, which Keel counts only
+  after one more reading confirms it).
+- **Seen after the due time** but the new window began more than an hour before it (`resetsAt` minus
+  the window length): early.
+- **Scheduled reset** (history only; announced only if the user asks): the new look is at or after
+  the old reset time and usage fell by 10 points or more.
+- **Identity**: one snapshot per account (Codex: the normalized `CODEX_HOME` that was read; Claude: the
+  profile's config folder), so switching accounts can never look like a reset. `plan_type`, `limit_id`,
+  window length and the login tag are compared only when both sides have them. A side that leaves one
+  out keeps the last known value, which is Codex's own rule (core/src/state/session.rs
+  `merge_rate_limit_fields`; a missing `limit_id` is "codex"). A known difference starts again from the
+  new numbers without an event. Login tag: for Claude, a 12-character hash of the `oauthAccount` email;
+  for Codex, auth.json's modification time (stat only, never opened). Stale numbers are skipped: a
+  reading whose own reset time is more than 30 minutes before its time stamp, and a window whose reset
+  time moved back. Older data never replaces a snapshot. At most one event per account and window per
+  30 minutes.
+- **Buckets**: only the default Codex bucket (`codex`) is tracked; other buckets (`codex_other`) are
+  ignored.
+
+**Timing is honest.** Keel learns of a Codex reset only when Codex next writes numbers (a session
+gets a reply), and of a Claude reset when a Claude Code status line next refreshes. Every message
+therefore says what it read and when ("Still 72% at 13:05, 0% by 16:40": the last look that still
+showed the old numbers, and the first that showed the new ones), never an exact moment. A reset while Keel was closed is still
+caught at the next look, because the last snapshot per account and window is saved (`limitSnapshots.v1`).
+The README line: "Keel notices a reset the next time Codex or Claude reports usage."
+
+In React terms: `ProfileDiscovery` is a selector over the file system ("list the profiles"), and
+`CodexLimitsReader` is a polling fetch with a cache the caller owns (`codexCache`) so a failed fetch
+does not blank the UI.
+
+## Files in reading order
+
+| File | What it is |
+| --- | --- |
+| `ProfileDiscovery.swift` | `discover(extraDirs:config:isConnected:)` builds `[ClaudeProfile]`: the default folder, `~/.claude-*` folders with a marker file, and the extra folders; default first, rest alphabetical; label from `Config.profileLabels` or `defaultLabel` ("Default" for `~/.claude`, `.claude-work` becomes "Work"); colour index from `Config.profileColors` or its position modulo 3. Also `normalize` (trailing slashes) used all over the code base. |
+| `CodexLimitsReader.swift` | `read(codexHome:)`: finds the newest session files (a resumed session appends to an older day's file, so seven day folders are looked at), reads the last 256 KB of each, finds the newest `rate_limits` object (any depth), and builds a `ProfileLimits`: `primary` and `secondary` windows are assigned by `window_minutes` (300 or less is the five-hour window, more is weekly), or by position when the length is missing; `resets_at` (seconds or milliseconds) or `resets_in_seconds` relative to the file time. `asOf` is the `timestamp` of the line that held `rate_limits` (every rollout line carries an ISO 8601 UTC one, for example `2025-01-03T12:00:00.000Z`; it is ignored when unreadable or more than 5 minutes after the file's last write) and the file's modification time when the line has none. `readDetailed` also returns `plan_type`, `limit_id` (a missing one reads as `"codex"`, Codex's own default), the window lengths and the login tag (`CodexUsageReading`); `read` is the same without them. |
+| `LimitSnapshot.swift` | The models: `LimitProvider`, `LimitWindowKind` (5-hour, weekly), `LimitResetKind` (early, scheduled), `LimitSnapshot` (one window of one account), `LimitReading` (both windows plus identity), `LimitResetEvent` (a noticed reset with `since` and `until`), and `LimitLogin` (the login tag and when a Claude profile's login is worth reading). Codable by hand: plain numbers and strings, and a record that cannot be read throws so the caller can drop it. |
+| `ResetDetector.swift` | The rule above, pure. |
+| `ResetTracker.swift` | The state around it: the last snapshot per account, window and bucket, the history, the skips for stale or wrong-clock readings, "older data never replaces", the field merge and identity reset, the second look for weak early events, forgetting accounts not seen for 30 days. `observe` returns the events and whether anything worth saving changed. |
+| `ResetHistory.swift` | Newest first, 20 early and 5 scheduled at most, never the same reset twice (same account and window within 30 minutes). |
+| `ResetNotice.swift` | `ResetNotice.make` (one notification per account, both windows in one body) and `ResetText` (the lines of the notification, the list in Settings and the note on a usage row; fixed English 24-hour times, the time zone is a parameter). |
+| `LimitResetStore.swift` | `limitSnapshots.v1` and `limitResetHistory.v1` in `UserDefaults`; tolerant decode (unreadable data is an empty result, a bad record is dropped). |
+| `MenuBarGlyph.swift` | `MenuBarGlyphRules.glyph(mode:usageCount:)`: what the menu bar item draws, a pure choice. In "AI limits" mode it is the usage badges when at least one limit is known and the Keel mark otherwise; in "Memory" mode the memory blocks. |
+
+## Permissions, safety and privacy
+
+- Reads folder names under your home and, for Codex, the end of recent session logs. The logs contain
+  prompts and outputs; only the line with `rate_limits` is parsed, in memory, and only its percent,
+  reset time, line timestamp, plan name and limit id are kept. `auth.json` is only `stat`ed (its
+  modification time); it holds the login and is never opened.
+- Reset detection saves, in Keel's own preferences (`UserDefaults`), a few numbers and strings per
+  account and window (percent, reset time, time seen, folder, label, plan name, limit id, login tag: a
+  12-character hash of the Claude email, or auth.json's modification time) and the last 20 early and 5
+  scheduled resets. Never the email itself. No prompts, no log text, nothing else.
+- No network, no keychain, no new process.
+- A guessed profile is never created on disk; the Accounts folder owns creating and switching accounts.
+
+## Performance and memory
+
+- Profile discovery lists the home folder (names only) every 10 seconds; the result is a handful of
+  small structs.
+- The Codex read is at most one pass per minute: seven folder listings, at most 12 file attributes,
+  and 256 KB per file until one has limits. It runs on the work queue and never on the main thread.
+
+## Limits and next steps
+
+- A Codex session that has not yet received a response has no limits line; the reader then falls back
+  to older files, and the caller keeps the last value.
+- If Codex changes the shape of `rate_limits` the Codex row quietly disappears until the parser is
+  updated; the reader accepts `used_percent` only.
+- Reset detection is only as fresh as the numbers: a Codex reset is noticed after the next Codex reply,
+  not when it happens.
+- A reset noticed in the same interval as a Codex sign-in or token refresh (auth.json rewritten, about
+  weekly) is not announced. A Claude or Codex login without a tag (an API key, Codex keyring storage) is
+  told apart only by plan and numbers. Only the default Codex bucket is watched.
+- Checks that need a Mac (a real Codex reply, a second profile): [Manual tests](../../../docs/MANUAL_TESTS.md#usage-limits-and-resets).
+
+## Tests
+
+`ProfileAndConfigTests` (labels, in `RulesTests.swift`); `IntegrationFilesTests` (profile discovery:
+default plus marker folders, a foreign `~/.claude-squad` ignored, a folder seen in a process always counted, and the Codex
+cases: the newest file across the last day folders, and a fallback when the newest session has no
+limits yet); `CodexFolderChoiceTests` and
+`BadgeLetterTests` (the folder choice and the letters in the Accounts rules that these numbers feed).
+`ResetDetectorTests` (the rule and every guard, the tracker, stale and wrong-clock readings, the second
+look, another login, dedupe within 30 minutes, history trimmed to 20 early and 5 scheduled, the
+notification and list text, the same server window from two folders, the login tag, the saved copy with
+junk records, the two settings defaults) and `CodexResetReadingTests` (the line timestamp, the file-time
+fallback, `plan_type` and `limit_id`, and `auth.json` only stat'ed for the login tag, with fixture lines
+typed from the real rollout format).
+
+```
+swift test --filter ProfileAndConfigTests
+swift test --filter IntegrationFilesTests
+swift test --filter CodexFolderChoiceTests
+swift test --filter ResetDetectorTests
+swift test --filter CodexResetReadingTests
+```
