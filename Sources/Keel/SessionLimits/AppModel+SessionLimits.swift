@@ -283,7 +283,10 @@ extension AppModel {
     /// under "Details"); turning it off takes the guard out again at once.
     /// - applyingPreset: "At 90%" was chosen while the feature was off: once the card is accepted, the 5-hour
     ///   and weekly triggers are 90 and the budgets are off. Cancel leaves every value as it was.
-    func requestSessionLimits(on: Bool, applyingPreset: Bool = false) {
+    /// - applying: more values to set once the card is accepted (the Now tab's pause level and budget menus use
+    ///   it, so the one thing the person chose is the only trigger that turns on). Cancel leaves every value as it was.
+    func requestSessionLimits(on: Bool, applyingPreset: Bool = false,
+                              applying change: ((inout SessionLimitSettings) -> Void)? = nil) {
         guard !guardBusy else { return }
         if on == config.sessionLimits.enabled { return }
         if !on {
@@ -301,7 +304,7 @@ extension AppModel {
             message: "Keel will add a small check to Claude Code and Codex so it can pause them before their next step.",
             details: ConfirmCard.folded(details),
             confirmLabel: "Turn on",
-            onConfirm: { [weak self] in self?.turnOnSessionLimits(applyingPreset: applyingPreset) },
+            onConfirm: { [weak self] in self?.turnOnSessionLimits(applyingPreset: applyingPreset, applying: change) },
             shownEvent: .sessionLimitsCardShown))
     }
 
@@ -331,11 +334,12 @@ extension AppModel {
         return details
     }
 
-    private func turnOnSessionLimits(applyingPreset: Bool) {
+    private func turnOnSessionLimits(applyingPreset: Bool, applying change: ((inout SessionLimitSettings) -> Void)?) {
         settingsError = nil
         updateConfig { config in
             config.sessionLimits.enabled = true
             if applyingPreset { config.sessionLimits.applyNearLimitPreset() }
+            change?(&config.sessionLimits)
         }
         trackFeature(.sessionLimits, on: true, source: .settings)
         reconcileGuards()
@@ -397,6 +401,75 @@ extension AppModel {
         refreshSoon()
     }
 
+    // MARK: - The Now tab: pause level and budget on each account
+
+    /// "Pause at ..." on the Now tab. `percent` is 80, 85, 90 or 95 for BOTH windows, nil for "Don't pause".
+    /// The settings are global (every account). While the feature is on the values change at once; while it is
+    /// off, a level goes through the same confirm card as Settings and, once accepted, is the only trigger that is
+    /// on (the budgets are off), so choosing a level never switches a budget on behind the person's back.
+    /// "Don't pause" with no budget left switches the whole feature off (the guard comes out of the files again).
+    func setPauseAt(_ percent: Int?) {
+        let level = percent.map { SessionLimitSettings.snap($0, to: SessionLimitSettings.percentChoices) } ?? 0
+        let current = config.sessionLimits
+        if level == 0 {
+            guard current.enabled else { return }
+            if current.claudeBudgetUSD == 0 && current.codexBudgetTokens == 0 {
+                requestSessionLimits(on: false)
+                return
+            }
+            updateConfig { $0.sessionLimits.fiveHourPercent = 0; $0.sessionLimits.weeklyPercent = 0 }
+            refreshSoon()
+            return
+        }
+        if current.enabled {
+            updateConfig { $0.sessionLimits.fiveHourPercent = level; $0.sessionLimits.weeklyPercent = level }
+            refreshSoon()
+        } else {
+            requestSessionLimits(on: true, applying: { settings in
+                settings.fiveHourPercent = level
+                settings.weeklyPercent = level
+                settings.claudeBudgetUSD = 0
+                settings.codexBudgetTokens = 0
+            })
+        }
+    }
+
+    /// "Budget ... a chat" on the Now tab: dollars for Claude Code, tokens for Codex; nil or 0 is off. Same rules as
+    /// `setPauseAt`: at once while the feature is on, behind the confirm card while it is off (then the budget is
+    /// the only trigger that is on), and "Off" with no pause level left switches the feature off.
+    func setChatBudget(_ provider: LimitProvider, _ amount: Int?) {
+        let choices = provider == .claude ? SessionLimitSettings.claudeBudgetChoices : SessionLimitSettings.codexBudgetChoices
+        let value = amount.map { SessionLimitSettings.snap($0, to: choices) } ?? 0
+        func assign(_ settings: inout SessionLimitSettings) {
+            if provider == .claude { settings.claudeBudgetUSD = value } else { settings.codexBudgetTokens = value }
+        }
+        let current = config.sessionLimits
+        if value == 0 {
+            guard current.enabled else { return }
+            var next = current
+            assign(&next)
+            if next.fiveHourPercent == 0 && next.weeklyPercent == 0 && next.claudeBudgetUSD == 0 && next.codexBudgetTokens == 0 {
+                requestSessionLimits(on: false)
+                return
+            }
+            updateConfig { assign(&$0.sessionLimits) }
+            refreshSoon()
+            return
+        }
+        if current.enabled {
+            updateConfig { assign(&$0.sessionLimits) }
+            refreshSoon()
+        } else {
+            requestSessionLimits(on: true, applying: { settings in
+                settings.fiveHourPercent = 0
+                settings.weeklyPercent = 0
+                settings.claudeBudgetUSD = 0
+                settings.codexBudgetTokens = 0
+                assign(&settings)
+            })
+        }
+    }
+
     // MARK: - The guard in the files
 
     /// The Codex folders the guard goes into: every account's Codex folder and `~/.codex` when it exists.
@@ -423,7 +496,9 @@ extension AppModel {
     /// profile and every Codex folder that exists (nothing is written to a file that already has it), and
     /// takes it out of the folders Keel added it to earlier that are no longer on that list (an account
     /// removed, a Codex folder unpaired). Runs on `actionQueue`; problems are shown in Settings.
-    func reconcileGuards() {
+    /// - completion: called on the main thread when it is done: nil when every file went well, else the problems' words
+    ///   (the first-launch setup uses it to say what happened).
+    func reconcileGuards(completion: ((String?) -> Void)? = nil) {
         let connected = profiles.filter { $0.isConnected }
         let folders = codexGuardFolders().filter { folderExists($0) }
         let wanted = Set(connected.map { claudeGuardId($0.dir) } + folders.map { codexGuardId($0) })
@@ -471,6 +546,7 @@ extension AppModel {
                     self.trackError(.sessionLimits, .writeFailed)
                 }
                 self.refreshGuardStatus()
+                completion?(problems.isEmpty ? nil : problems.joined(separator: "\n"))
             }
         }
     }

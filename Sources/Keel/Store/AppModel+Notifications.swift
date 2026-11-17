@@ -142,6 +142,8 @@ extension AppModel {
     /// Shows the Memory tab and scrolls to one of its sections (the panel does the scrolling once
     /// and clears `scrollTarget`). Also used by the Memory rows on the Now tab.
     func showMemorySection(_ id: String) {
+        // The Docker list sits inside the folded "What's using memory" row: open it first.
+        if id == "docker" { panelUI.memoryExplorerExpanded = true }
         selectedTab = .memory
         showingSettings = false
         scrollTarget = id

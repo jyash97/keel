@@ -28,6 +28,7 @@
 //   AppModel+Stop.swift      stopping processes, Force quit
 //   AppModel+Workspace.swift worktree scans and cleanup
 //   Usage/AppModel+Resets.swift     silent usage-limit reset detection (Codex and Claude)
+//   Usage/AppModel+UsageHistory.swift  the daily usage history and the chart models
 //   Library/AppModel+Library.swift  the Library tab
 //   Updates/AppModel+Updates.swift  the once-a-day "a new version is out" notice
 //   Analytics/AppModel+Analytics.swift  opt-in anonymous usage stats: `track(_:)` is the one entry point
@@ -48,6 +49,11 @@ final class AppModel: ObservableObject {
     @Published var codexLimits: ProfileLimits? = nil
     /// The usage-limit resets Keel noticed, newest first, at most 20 (see Usage/AppModel+Resets.swift).
     @Published var recentResets: [LimitResetEvent] = []
+    /// The daily usage history: points of each account's weekly limit used per day, numbers only (see
+    /// Usage/AppModel+UsageHistory.swift). The two vars are its save bookkeeping. Main thread only.
+    @Published var usageHistory = UsageHistory()
+    var usageHistoryDirty = false
+    var usageHistorySavedAt: Date?
     @Published var profiles: [ClaudeProfile] = []
     @Published var config: Config
     /// Session limits: the pauses that hold right now (see SessionLimits/AppModel+SessionLimits.swift).
@@ -74,6 +80,9 @@ final class AppModel: ObservableObject {
     // Usage stats (see Analytics/AppModel+Analytics.swift). Main thread only.
     /// The switch on the last introduction step. Starts from the saved consent; Start applies it.
     @Published var onboardingStatsOptIn = false
+    /// The first-launch setup: which screen, what is ticked, what came back (see Onboarding/AppModel+Onboarding.swift).
+    /// Kept here, not in the views, because the panel's views are discarded whenever the panel closes.
+    @Published var onboardingFlow = OnboardingFlowState()
 
     @Published var awake = AwakeDecision(hold: false, line: AwakeRules.offLine)
     @Published var awakeEnabled = false
@@ -341,6 +350,9 @@ final class AppModel: ObservableObject {
     /// timers are thread safe); its handler runs on workQueue.
     private var timer: DispatchSourceTimer?
     var panelOpen = false
+    /// When the panel last closed and which screen it showed then (see `showNowIfPanelWasAwayLong`).
+    var panelClosedAt: Date? = nil
+    var panelClosedScreen: (tab: PanelTab, settings: Bool)? = nil
     private var currentInterval: TimeInterval = TickRhythm.closed
 
     // MARK: - Work-queue private state (touch only on workQueue)
@@ -591,6 +603,7 @@ final class AppModel: ObservableObject {
         }
         loadIdleNotices()
         loadLimitResets()
+        loadUsageHistory()
         loadSessionLimits()
         loadUpdates()
         loadLidCheck()
@@ -607,7 +620,10 @@ final class AppModel: ObservableObject {
 
     /// Starts sampling. Call once at launch.
     func start() {
-        platform.requestNotificationPermission()
+        // Notifications: only the delegate and the button sets here. macOS is asked from the first-launch setup
+        // ("Know when an agent needs me"), or the first time Keel has a notification to send on a Mac that was
+        // never asked (Notifier.deliver). Macs that already answered are not asked again.
+        platform.prepareNotifications()
         refreshSystemStatus()
         healLoginItem()
         installMemoryPressureSource()
@@ -623,6 +639,8 @@ final class AppModel: ObservableObject {
         startAccounts()
         startSleepWatch()
         startLidChecks()
+        // Lid-closed mode on at launch: Agent Awake starts on too.
+        armAwakeForLidMode()
 
         // One timer for the whole app. It runs on workQueue; `leeway` lets macOS batch our wake-ups
         // with other work, which saves energy.
@@ -635,6 +653,7 @@ final class AppModel: ObservableObject {
 
     /// Called when the popover opens: sample at `TickRhythm.open` and refresh right away.
     func panelDidOpen(source: AnalyticsPanelSource = .menuBar) {
+        showNowIfPanelWasAwayLong(now: Date())
         panelOpen = true
         analyticsPanelOpened(source: source)
         if let notice = configNotice {
@@ -660,6 +679,8 @@ final class AppModel: ObservableObject {
 
     /// Called when the popover closes: back to the slow rhythm (see `desiredInterval`).
     func panelDidClose() {
+        panelClosedAt = Date()
+        panelClosedScreen = (selectedTab, showingSettings)
         panelOpen = false
         accountsDropdownOpen = false
         dockerInterestChanged()
@@ -709,6 +730,7 @@ final class AppModel: ObservableObject {
         awakeController.release()
         lidShutdown()   // withdraw the lid-closed request: the root watchdog then restores sleep
         lidCheckShutdown()
+        shutdownUsageHistory()   // writes the daily usage history if it changed since the last save
         analyticsShutdown()   // last: sends at most 2 seconds' worth, and only after an opt-in
     }
 
@@ -930,6 +952,7 @@ final class AppModel: ObservableObject {
         // Notice a reset nobody announced, from the numbers just read (Usage/AppModel+Resets.swift).
         // After `profiles` is set, so the first tick already has the right labels.
         observeLimitResets(r)
+        recordUsageHistory(r)   // the daily usage chart (Usage/AppModel+UsageHistory.swift)
         analyticsTick(r)
         applySessionLimits(r.limitPauses, now: r.now)
         maintainGuards(profiles: r.profiles)

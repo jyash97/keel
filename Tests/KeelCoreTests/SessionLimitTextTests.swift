@@ -27,6 +27,13 @@ final class SessionLimitTextTests: XCTestCase {
                        "Weekly at 93%, back Wed 9:00 am")
     }
 
+    func testBackIsTheResetLineOfAPausedMeter() {
+        let today = Date(timeIntervalSince1970: 1_699_970_400)   // 14:00 UTC the same day
+        let later = Date(timeIntervalSince1970: 1_700_038_800)   // Wed 15 Nov, 09:00 UTC
+        XCTAssertEqual(SessionLimitText.back(today, now: now, timeZone: utc), "back at 2:00 pm")
+        XCTAssertEqual(SessionLimitText.back(later, now: now, timeZone: utc), "back Wed 9:00 am")
+    }
+
     func testNoResetTimeLeavesTheBackPartOut() {
         XCTAssertEqual(SessionLimitText.windowDetail(kind: .fiveHour, usedPercent: 91, resetsAt: nil, now: now, timeZone: utc),
                        "5-hour at 91%")

@@ -16,9 +16,18 @@ struct SleepSnapshot {
 
 extension AppModel {
 
+    /// Lid-closed mode on at launch: Agent Awake starts on too (it is otherwise never remembered), so a lid-closed
+    /// run can begin when an agent works without anyone opening the panel. Called once from `start()`.
+    func armAwakeForLidMode() {
+        guard config.lidModeEnabled, !awakeEnabled else { return }
+        awakeEnabled = true
+        awakeEnabledAt = Date()
+    }
+
     /// Intent: the footer switch was flipped.
-    func setAwake(_ on: Bool) {
-        if on != awakeEnabled { trackFeature(.agentAwake, on: on, source: .footer) }
+    /// - source: where the switch was flipped, for usage stats (the footer unless the first-launch setup did it).
+    func setAwake(_ on: Bool, source: AnalyticsToggleSource = .footer) {
+        if on != awakeEnabled { trackFeature(.agentAwake, on: on, source: source) }
         awakeEnabled = on
         awakeEnabledAt = on ? Date() : nil
         awakeAutoOffNote = nil
@@ -35,16 +44,27 @@ extension AppModel {
         let clamshell = awakeEnabled && isLaptop
             && AwakeRules.clamshellPossible(onAC: lastPower.onAC, hasExternalDisplay: platform.hasExternalDisplay())
 
-        var decision = AwakeRules.decide(enabled: awakeEnabled,
-                                         lastAgentWork: lastAgentWork,
-                                         onAC: lastPower.onAC,
-                                         batteryPercent: lastPower.batteryPercent,
-                                         floor: config.awakeBatteryFloor,
-                                         thermal: lastPower.thermal,
-                                         enabledAt: awakeEnabledAt,
-                                         now: now,
-                                         clamshell: clamshell,
-                                         maxHours: awakeLimitHours)
+        func decide() -> AwakeDecision {
+            AwakeRules.decide(enabled: awakeEnabled,
+                              lastAgentWork: lastAgentWork,
+                              onAC: lastPower.onAC,
+                              batteryPercent: lastPower.batteryPercent,
+                              floor: config.awakeBatteryFloor,
+                              thermal: lastPower.thermal,
+                              enabledAt: awakeEnabledAt,
+                              now: now,
+                              clamshell: clamshell,
+                              maxHours: awakeLimitHours)
+        }
+        var decision = decide()
+
+        if decision.autoDisable && config.lidModeEnabled {
+            // Lid-closed mode keeps Agent Awake armed (it is switched on again at every launch), so the time
+            // limit does not silently disarm it: the window starts over. Each lid-closed run is still capped by
+            // its own "Longest run" hours (see startLidMode).
+            awakeEnabledAt = now
+            decision = decide()
+        }
 
         if decision.autoDisable {
             // The time limit (4 hours, or the lid-closed hours when that is on) turns the switch off;

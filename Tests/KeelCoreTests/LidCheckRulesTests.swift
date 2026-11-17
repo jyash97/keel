@@ -258,7 +258,7 @@ final class LidCheckCauseTests: XCTestCase {
             XCTAssertFalse(LidCheckText.fix(cause).isEmpty)
             XCTAssertFalse((LidCheckText.reason(cause) + LidCheckText.fix(cause)).contains("!"))
         }
-        XCTAssertEqual(LidCheckText.reason(.lowBattery, batteryPercent: 18), "The battery was at 18 %, so Keel let the Mac sleep.")
+        XCTAssertEqual(LidCheckText.reason(.lowBattery, batteryPercent: 18), "The battery was at 18%, so Keel let the Mac sleep.")
         XCTAssertFalse(LidCheckText.fixIsInSettings(.awakeOff))
         XCTAssertTrue(LidCheckText.fixIsInSettings(.timeLimit))
     }

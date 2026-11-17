@@ -4,7 +4,7 @@ This folder connects the Session limits rules (`Sources/KeelCore/SessionLimits/`
 to the app: the step in every tick, the Resume action, the switch with its confirm card, and installing
 and removing the guard in the files of Claude Code and Codex. It has three files: the limits file, `AppModel+MemoryPause.swift` ("Pause agents when memory is tight", described
 below) and `AppModel+Freeze.swift` ("Also freeze running commands", the last section). The Settings section is in
-`Sources/Keel/Settings/` and the "Paused near a limit" block in `Sources/Keel/Now/`; both only render values.
+`Sources/Keel/Settings/` and the account cards of the Now tab (pause level, budget, Paused and Resume) in `Sources/Keel/Now/`; both only render values.
 
 **Flow:** how the data moves, step by step: [Session limits](../../../docs/flows/session-limits.md) and
 [Pause agents when memory is tight](../../../docs/flows/memory-pause.md).

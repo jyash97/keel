@@ -60,6 +60,10 @@ private func everyEvent() -> [AnalyticsEvent] {
         .onboardingStepViewed(step: 2),
         .onboardingSkipped(atStep: 3),
         .onboardingCompleted(statsOptIn: true),
+        .onboardingGoalsChosen([.limits, .needsYou, .memory]),
+        .onboardingApplied([OnboardingGoalResult(goal: .limits, ok: true, text: "x", canRetry: false),
+                            OnboardingGoalResult(goal: .needsYou, ok: false, text: "y", canRetry: false)]),
+        .notificationPermissionResult(.granted),
         .accountConnectShown(.claude),
         .accountConnected(.shell),
         .accountConnectFailed(.claude, code: .writeFailed),
@@ -447,6 +451,21 @@ final class AnalyticsEventTests: XCTestCase {
         XCTAssertEqual(AnalyticsEvent.onboardingStepViewed(step: 99).properties["step"], AnalyticsValue.int(6))
         XCTAssertEqual(AnalyticsEvent.onboardingStepViewed(step: -2).properties["step"], AnalyticsValue.int(1))
         XCTAssertEqual(AnalyticsEvent.onboardingSkipped(atStep: 0).properties["at_step"], AnalyticsValue.int(1))
+    }
+
+    func testTheSetupEventsCarryOnlyFixedIds() {
+        // Goals: the fixed ids, once each, in the fixed order, whatever order they were given in.
+        let goals = AnalyticsEvent.onboardingGoalsChosen([.awake, .limits, .awake, .needsYou])
+        XCTAssertEqual(goals.properties["goals"], AnalyticsValue.list(["limits", "needs_you", "awake"]))
+        XCTAssertEqual(AnalyticsEvent.onboardingGoalsChosen([]).properties["goals"], AnalyticsValue.list([]))
+        // Results: "goal:ok" or "goal:failed", never the words of the screen.
+        let applied = AnalyticsEvent.onboardingApplied([
+            OnboardingGoalResult(goal: .memory, ok: false, text: "Couldn't change Work: permission denied", canRetry: true),
+            OnboardingGoalResult(goal: .limits, ok: true, text: "Limits on for Work", canRetry: false)])
+        XCTAssertEqual(applied.properties["results"], AnalyticsValue.list(["limits:ok", "memory:failed"]))
+        XCTAssertEqual(AnalyticsEvent.notificationPermissionResult(.denied).properties["result"], AnalyticsValue.text("denied"))
+        XCTAssertEqual(AnalyticsEvent.featureToggled(.sessionLimits, on: true, source: .onboarding).properties["source"],
+                       AnalyticsValue.text("onboarding"))
     }
 
     func testTheLibraryEventNamesToolsOnceAndInOrder() {

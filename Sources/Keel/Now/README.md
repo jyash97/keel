@@ -13,36 +13,49 @@ Written for a senior React/TypeScript developer who is new to Swift.
 line says what the tab is for: "What your agents are doing and how much of your limits is left."
 (`PanelTab.subtitle`, drawn by `TabSubtitle`). A block with nothing to show is left out, not drawn with "None".
 
-Order, top to bottom: Paused for memory, Paused near a limit, Slept while working, Usage limits, Sessions, then at
-most one question card (Name your current setup, else the usage stats question), then Memory and Cleanup. The list
-below keeps its old numbers.
-
-0. **Name your current setup** (below Sessions; only while an account still carries a name Keel chose, such as "Default"; at most
-   one card, hidden by "Later" until the next launch): one sentence, chips, a field and Save / Later. Only the label
-   changes. See `Sources/Keel/Accounts/`.
-1a. **Lid check** (only after a lid-closed period that was worth checking; above the slept card): "Lid check", a dot and a word
-   (Passed, Didn't hold, Couldn't tell), one sentence, the reason and fix after a failure, a "Lid-closed mode…" link when the fix is
-   in Settings, and Dismiss. A failed check replaces the slept card for the same wake. See `Sources/Keel/Awake/`.
-1. **Slept while working** (only after the Mac slept while Agent Awake was on and an agent was
-   working): a card with the explanation and a Dismiss button. See `Sources/Keel/Awake/`.
-2. **Usage limits**: one row per provider from `AppModel.usageProviders` (see `Sources/Keel/Usage/`): the
-   ring, the badge, the account name ("Claude · Work", "Codex"), a line that leads with the numbers
-   ("41% of 5-hour · 58% of week") and a line "resets 2:00 pm" (or "as of 12 min ago" when the
-   numbers are older than 10 minutes). The numbers are neutral until 70 %, amber from
-   70 %, red from 90 %, always with the words. For 24 hours after Keel noticed an early reset of an
-   account, a green line "Reset early · today 16:40" sits under its text (the time is when the new numbers were reported;
-   see `Sources/Keel/Usage/`). Under the group, one calm hint: "Turn on Show limits and status for this
-   account in Settings to see limits.", "Limits appear after Claude's next reply.", or "Claude's
-   5-hour limit is nearly used; it resets in 40 min."
-3. **Sessions** ("1 needs you · 2 working · 3 idle"): needs-you and working sessions as rows
-   (status dot plus the word, name, a subtitle, "34% context", a Jump arrow), then a disclosure "3 idle
-   sessions" that opens the idle ones. Rows read plainly: "api · Needs you", "api · Working", "api · Idle for
-   12 min" (`NowViewModel.idleWord`). Empty: "No agents running" (kept: it is the first-run guidance).
-4. **Memory**: only when something needs a look, each as one sentence with the amount first: "2.4 GB · 3 things
-   quiet for over 1 h", "1.1 GB · 2 processes left running by agents", "2.3 GB · Claude Code in dunder grew in
-   10 min". Each line opens the Memory tab at its section.
-5. **Cleanup**: one row that switches to the Cleanup tab: "Old copies of your projects · Not checked yet" with
-   Check now, or "1.4 GB · 3 old worktrees you can remove" with Review. Left out once a scan finds nothing old.
+1. **Waiting for you** (permission requests; see the end of this file), **Paused for memory** (below) and ONE notice slot:
+   the **Lid check** card (a dot and a word: Passed, Didn't hold, Couldn't tell; one sentence; the reason and fix after a
+   failure; a "Lid-closed mode…" link; Dismiss) wins over **Slept while working** (the explanation and a Dismiss button).
+   See `Sources/Keel/Awake/`.
+2. **Your accounts** ("1 needs you · 2 working · 3 idle" on the right): one card (a row group) per Claude Code account and
+   per Codex home, in the menu bar's order (`AppModel.usageProviders`), then Claude folders that have an account or a
+   running session but no numbers yet, then Codex homes with a running session. A card has:
+   - *Header*: the menu bar's badge, the account's colour dot, the name ("Claude · Work", "Codex"). While a limit pause
+     holds the account: an amber **Paused** pill and a **Resume** button (this replaces the old "Paused near a limit"
+     block), and under the header "After Resume, send the agent a message to continue."
+   - *Meters* (`AccountMeterModel`, `MeterRowView`): two lines, number first: `41%` · "5-hour" · `LimitMeter` (a 120 pt
+     bar with a 1.5 x 10 pt tick at the pause level while pausing is on) · "resets 2:00 pm". The same for "week"
+     ("resets Thu"). A window that holds the pause says "back at 2:00 pm" instead. The number is neutral until 70 %,
+     amber from 70 %, red from 90 %, always next to the window's name. "As of 12 min ago" under them when the numbers
+     are older than 10 minutes; for 24 hours after an early reset a green "Reset early · today 16:40" line.
+   - *Controls*: one line of two `InlineMenu`s: **Pause at 90%** (Don't pause, 80, 85, 90, 95, a divider, "Different for
+     5-hour and week…" which opens Settings at `SettingsSection.limits`) and **Budget $5 a chat** (Codex: "Budget 2M
+     tokens a chat"; Off and the existing choice lists). They change the GLOBAL `SessionLimitSettings`: the tooltips say
+     "Applies to all accounts". With the feature off, the first choice goes through the same confirm card as Settings and
+     is then the only trigger that is on (`AppModel.setPauseAt` / `setChatBudget`, see below). A Claude account whose
+     "Show limits and status" is off shows "Claude limits are not shown yet." and **Turn on** instead of meters and
+     controls; one that is connected but has no numbers yet says "Limits appear after Claude's next reply."
+   - *Daily usage*: the account's `UsageChartModel` (`AppModel.usageChartModels`, `Sources/Keel/Usage/`): its headline in
+     `Typo.meta` (coloured from the pace tone, the words are already in it), `UsageBars` (compact) and a **Last 14 days** /
+     **Show less** text button that toggles the longer chart (kept in `PanelUIState.nowOpen`). No data: `EmptyUsageNote`.
+   - *Sessions of the account*, under a hairline (`SessionList`, `SessionRowView`): needs-you and working rows, then a fold
+     "3 idle". A row is `[button: dot, "name · state word", branch · age]` plus a trailing 84 pt column, with no nested
+     buttons. Trailing: what the conversation has used against its budget ("$3.10 of $5" and a 64 pt bar, amber from 70 %;
+     Codex "1.2M of 2M"), else just "$3.10" / "1.2M tokens" when known, then "62% context"; **Paused** and **Resume** when
+     this conversation reached its budget; a real **Jump** button (primary) on a needs-you row, which keeps its amber
+     background. The host app is in the row's tooltip ("Running in iTerm2"). Words: "Needs you", "Asking you a question",
+     "Working", "Idle for 12 min" (`NowViewModel.idleWord`).
+3. **Other sessions**: the same rows for sessions that belong to no card (Gemini, opencode, a Claude folder with no card), with
+   the tool's name leading the line. Left out when empty. With no card and no session at all: "No agents running" (the first-run
+   guidance).
+4. **The usage stats question** (at most one ask card; only when the build has the key and nobody has decided): "Help improve
+   Keel?" The "Name this account" card is no longer drawn on Now (Settings > Accounts renames; `NowViewModel.nameCard` and its
+   intents are kept).
+5. **Worth a look**: at most two lines, amount first, each opening a tab: the one memory issue that wins (processes left running
+   by agents "2.4 GB · 3 left running by agents", else fast growth "2.3 GB · Claude Code in dunder grew in 10 min", else things
+   quiet for a while) and the cleanup line ("4.2 GB · 6 old worktrees", or "Old copies of your projects · Not checked yet" with
+   Check now; left out once a scan finds nothing old). Review opens the Memory tab at the section or the Cleanup tab. The Memory
+   tab still lists every issue.
 
 **Why.** Decisions:
 
@@ -52,31 +65,35 @@ below keeps its old numbers.
   so rows do not trade places every refresh.
 - *A colour always has a word.* The dot has "Needs you" / "Working" / "Idle for 12 min" next to it; bars carry
   their percentage; amber and red come with text.
-- *Nothing on this tab stops or deletes anything.* Memory lines and the Worktrees row only navigate. The buttons are **Resume**, on the "Paused near a limit" block, and **Resume now**, on the "Paused for memory" block (below) (`limitPauseSection`, `LimitPauseRowView`, rows from `NowViewModel.limitPauseRows`, each like "Claude · Work" over "5-hour at 91%, back at 2:00 pm", with one hint line under the block): it lifts a Session limits pause, it does not start or stop a process. A session row that a pause holds begins "Paused near a limit · ". See `Sources/Keel/SessionLimits/README.md`.
+- *Limits are handled where the sessions are.* The pause level, the budget and Resume live on each account card, not only in Settings. The menus edit the GLOBAL settings (one level for every account). Per-account levels are a possible next step: `SessionLimitSettings` has no per-account values yet, so the card would need a map by account and the rules a lookup. Until then the tooltip says "Applies to all accounts".
+- *Nothing on this tab stops or deletes anything.* "Worth a look" lines only navigate. The buttons are **Resume** (account card or session row) and **Resume now** (the "Paused for memory" block, below): they lift a Session limits pause, they do not start or stop a process. The account card's pause is the one whose target is its folder (`LimitPause.target.id == AccountCardModel.id`); a session row's is the one whose target is its conversation. See `Sources/Keel/SessionLimits/README.md`.
 - *"N commands frozen." line* (the hint under the "Paused for memory" block, `MemoryPauseText.frozen(count:)` from `AppModel.frozenCommandCount`): only while "Also freeze running commands" has frozen commands; nothing at 0.
-- *"Paused for memory" block* (`memoryPauseSection`, built from `NowViewModel.memoryPauseRow` and `memoryPauseHint`, drawn with the same `LimitPauseRowView`): only while "Pause agents when memory is tight" is holding the working agents. One row, "Agents paused · memory is very tight" (or "getting tight") over "They carry on by themselves when memory frees up.", a **Resume now** button, and one line under the block: how many working sessions are on hold (when any) and "This stops agents starting new work. It does not free memory they already use." Resume now lifts the hold at once; it does not stop a process. See `Sources/Keel/SessionLimits/README.md`.
-- *The panel is thrown away on close.* The open or closed state of the idle group lives in
-  `PanelUIState` so it survives (`idleExpanded`).
+- *"Paused for memory" block* (`memoryPauseSection`, built from `NowViewModel.memoryPauseRow` and `memoryPauseHint`, drawn with `LimitPauseRowView`): only while "Pause agents when memory is tight" is holding the working agents. One row, "Agents paused · memory is very tight" (or "getting tight") over "They carry on by themselves when memory frees up.", a **Resume now** button, and one line under the block: how many working sessions are on hold (when any) and "This stops agents starting new work. It does not free memory they already use." Resume now lifts the hold at once; it does not stop a process. See `Sources/Keel/SessionLimits/README.md`.
+- *The panel is thrown away on close.* The open folds live in `PanelUIState.nowOpen` so they survive: "idle:<card id>"
+  (an account's idle sessions, "idle:other" for Other sessions) and "usage:<card id>" (the 14-day chart).
 - *Sessions carry what makes them recognisable.* With details available (panel open) the name is the
-  terminal tab's title and the folder moves to the subtitle; the subtitle also holds the tool, profile
-  or account, host app, branch and age. A "Needs you" subtitle shows the agent's message, cut on a word
+  terminal tab's title and the folder moves to the subtitle; the subtitle also holds the branch and age (inside a card the
+  account is the card, and the host app is the row's tooltip; under "Other sessions" the tool leads). A "Needs you" subtitle shows the agent's message, cut on a word
   boundary (about 160 characters); a Codex note ("Running a command", "Finished · your turn") leads the
   subtitle.
 
 **How.**
 
 ```
-AppModel (@Published sessions, sessionDetails, claudeLimits, codexLimits, profiles, accounts,
-          idleItems, report, leakAlerts, worktrees, docker, sleepNotice)
+AppModel (@Published sessions, sessionDetails, claudeLimits, codexLimits, profiles, accounts, limitPauses, config
+          (sessionLimits), usageChartModels, idleItems, report, leakAlerts, worktrees, docker, sleepNotice)
    |  ChangeForwarder: any change re-renders this screen
    v
-NowViewModel          limitRows, limitsHint, needsYouRows / workingRows / idleRows, sessionSummary,
-   |                  subtitle, memoryRows, worktreeRow (nil when nothing is old), sleepNotice
+NowViewModel          accounts (cards, other sessions, summary), worthALookRows, askRows, memoryPauseRow,
+   |                  lidCheckCard, sleepNotice, subtitle        pure: meters, chart, worthALook, summary, idleWord
+   |   NowGrouping    which card a session belongs to (PauseTarget.id), menu labels / entries, amount vs budget
    v
-NowView               sleepNoticeSection, limitsSection, sessionsSection, memorySection, cleanupSection
+NowView               noticeSection, accountsSection (AccountCardView > MeterRowView, controls, usage, SessionList),
+                      otherSessionsSection, AnalyticsAskCard, worthALookSection
 
-intents:  jump(pid) -> app.jumpToSession          openMemory(target) -> app.showMemorySection
-          openWorkspace() -> select tab, scan if never scanned     dismissSleepNotice, toggleIdleExpanded
+intents:  jump(pid) -> app.jumpToSession            resumePause(id) -> app.resumeLimitPause
+          choosePauseAt(id) -> app.setPauseAt (or Settings > limits)     chooseBudget(id, codex:) -> app.setChatBudget
+          open(row) -> Memory tab section / Cleanup tab        toggleOpen(key)        turnOnLimits()
 ```
 
 In React terms: `NowViewModel` is a `useNow()` hook that returns display props, `NowView` a pure
@@ -86,8 +103,9 @@ component, and `ChangeForwarder` the subscription to the store.
 
 | File | What it is |
 | --- | --- |
-| `NowViewModel.swift` | Row structs (`LimitRowModel`, `SessionRowModel`, `CleanupRowModel`, `MemoryNoteRowModel`, `SleepNoticeCardModel`, `SessionDot`), then the class: limits (`makeRow`, `limitsHint`), sessions (`row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, ordering and counts), memory lines, the cleanup row (`worktreeRow`, optional), the sleep card and the intents. |
-| `NowView.swift` | The subtitle and the five sections, `SessionRowView`, the limit row with its bars, and the small row views. Rendering only. Uses `SectionHeader`, `RowGroup`, `DividedList`, `DisclosureRow`, `EmptyNote`, `Hairline` from `DesignSystem/`. |
+| `NowGrouping.swift` | Pure rules: the card id of a session (`SessionLimitRules.targets`, so a pause, a session and a card meet on one key), grouping sessions into cards ("Other" for the rest), the pause and budget menus' labels and entries, and a conversation's amount against its budget. Tested. |
+| `NowViewModel.swift` | Row structs (`AccountCardModel`, `AccountMeterModel`, `SessionRowModel`, `WorthLookRowModel`, `NowAccountsModel`, the card models), then the class: `accounts` (`cardShells`, `meters`, `chart(id:...)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
+| `NowView.swift` | The subtitle and the sections, `AccountCardView`, `MeterRowView`, `SessionList` / `SessionRowView`, `WorthLookRowView` and the small card views. Rendering only. Uses `SectionHeader`, `RowGroup`, `DividedList`, `DisclosureRow`, `EmptyNote`, `Hairline`, `LimitMeter`, `InlineMenu`, `Pill` from `DesignSystem/` and `UsageBars` from `Usage/`. |
 
 ## Permissions, safety and privacy
 
@@ -102,7 +120,9 @@ with the panel and dropped when it closes.
 ## Limits and next steps
 
 - A very long Needs you message is shortened; the full text is in the terminal.
-- `limitsHint` considers only the 5-hour window of Claude accounts.
+- The pause level and the budget are global (see above).
+- One login shared by several Claude folders is one account in the usage history, so those cards show the same chart. A card finds its chart by `NowGrouping.usageKey` (`UsageHistoryRules.accountKey` with the same shared-folder grouping `AppModel.usageChartModels` uses), then by name. If that grouping changes, change `usageKey` with it.
+- "Worth a look" shows only the best memory issue; the Memory tab lists all of them.
 - Checks that need a Mac (the hint with two accounts, a tab title on the first line): [Manual tests](../../../docs/MANUAL_TESTS.md#now-tab).
 
 ## Usage stats card
@@ -111,12 +131,15 @@ When the build has a PostHog key, nobody has decided and the introduction is don
 
 ## Tests
 
-The view model needs a live `AppModel` and has no unit tests. The rules behind it do: session status
+`NowAccountTests` covers the pure parts: sessions grouped under the right account (by profile folder / CODEX_HOME, unknown to Other sessions),
+the menus' words and choices, amount against budget, the meter lines (number, tick, "back at ..."), "Worth a look" and the summary. The
+view model itself needs a live `AppModel` and has no unit tests. The rules behind it do: session status
 (`SessionStateResolverTests`, `SessionStabilityTests`), labels (`SessionLabelTests`,
 `TerminalTitleCleaningTests`), idle summaries (`IdleReportRulesTests`), badge letters
 (`BadgeLetterTests`).
 
 ```
+swift test --filter 'NowGroupingTests|NowCardBuilderTests'
 swift test --filter SessionLabelTests
 swift test --filter IdleReportRulesTests
 swift test --filter SessionStateResolverTests

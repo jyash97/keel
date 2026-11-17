@@ -1,11 +1,14 @@
 // NowView.swift
-// Layer: UI / Now. The "Now" tab: usage limits, agent sessions, and what needs a look (memory, cleanup).
-// A plain one-line subtitle sits above the first block. Blocks with nothing to say are left out.
+// Layer: UI / Now. The "Now" tab: what needs you, one card per account, other sessions, a question card and
+// at most two "Worth a look" lines. A plain one-line subtitle sits above the first block. Blocks with nothing
+// to say are left out.
 // Pure rendering: all text comes from NowViewModel; taps call its intent methods.
-// Order: what is paused or slept first, then usage limits and sessions, then at most one question card
-// ("Name your current setup" while an account's name was chosen by Keel; else the usage stats ask), then memory and cleanup.
-// Look (from the design spec): every block is a heading over one raised row group; numbers lead
-// each row; rings and bars are neutral until 70 % / 90 %; a state colour always has a word next to it.
+// Order: what needs you first (permission requests, paused for memory, then ONE notice slot: the lid check wins
+// over "your Mac slept"), then "Your accounts" (one card each: meters, pause level and budget, daily usage and the
+// account's own sessions), "Other sessions" (no known account), at most one question card (the usage stats
+// question), and "Worth a look" (memory and cleanup, amount first).
+// Look (from the design spec): every block is a heading over one raised row group; numbers lead each row; bars
+// are neutral until 70 % / 90 %; a state colour always has a word next to it; no animation, no GeometryReader.
 import SwiftUI
 import KeelCore
 
@@ -13,94 +16,36 @@ struct NowView: View {
     @ObservedObject var vm: NowViewModel
 
     var body: some View {
+        let accounts = vm.accounts
         VStack(alignment: .leading, spacing: Sp.heading) {
             TabSubtitle(text: vm.subtitle)
             VStack(alignment: .leading, spacing: Sp.section) {
-                // What needs you now comes first: a permission request, paused for memory, paused near a limit,
-                // the lid check, slept while working. One Group (its children are still separate rows of this
-                // stack) keeps the builder at ten children.
+                // What needs you now comes first. One Group (its children are still separate rows of this
+                // stack) keeps the builder small.
                 Group {
                     askSection
                     memoryPauseSection
-                    limitPauseSection
-                    lidCheckSection
-                    sleepNoticeSection
+                    noticeSection
                 }
-                limitsSection
-                sessionsSection
-                // The questions Keel asks come after the sessions, one at a time: naming the setup first,
-                // the usage stats question only when there is no naming card.
-                nameCardSection
-                if vm.nameCard == nil {
-                    AnalyticsAskCard(vm: vm.analytics)
-                }
-                memorySection
-                cleanupSection
+                accountsSection(accounts)
+                otherSessionsSection(accounts)
+                // At most one question card: the usage stats question (it hides itself once decided).
+                AnalyticsAskCard(vm: vm.analytics)
+                worthALookSection
             }
         }
     }
 
-    // MARK: - Name your current setup
+    // MARK: - Notices (one slot)
 
-    /// One card at most, below the sessions: an account whose name Keel chose and the user has not decided.
-    /// The id is the account only: when the email arrives and the prefill changes, the card follows it
-    /// (NameSetupCard fills an empty field) without being rebuilt under the user's typing.
+    /// One card at most: the lid check (passed, didn't hold, couldn't tell) wins over "your Mac slept while an agent
+    /// was working", which would only repeat it.
     @ViewBuilder
-    private var nameCardSection: some View {
-        if let card = vm.nameCard {
-            RowGroup {
-                NameSetupCard(model: card,
-                              onSave: { vm.saveSetupName(card.key, name: $0) },
-                              onDismiss: { vm.postponeSetupName(card.key) })
-                    .padding(Sp.rowH)
-            }
-            .id(card.key)
-        }
-    }
-
-    // MARK: - Lid check
-
-    /// One card after a lid-closed period was checked (passed, didn't hold or couldn't tell). When it did not
-    /// hold, it replaces the "your Mac slept" card below, which would only repeat it.
-    @ViewBuilder
-    private var lidCheckSection: some View {
+    private var noticeSection: some View {
         if let card = vm.lidCheckCard {
             LidCheckCard(model: card, onDismiss: { vm.dismissLidCheck() }, onSettings: { vm.openLidSettings() })
-        }
-    }
-
-    // MARK: - Slept while working
-
-    /// One card, only after the Mac slept while Agent Awake was on and a session was working.
-    @ViewBuilder
-    private var sleepNoticeSection: some View {
-        if let notice = vm.sleepNotice {
+        } else if let notice = vm.sleepNotice {
             SleepNoticeCard(model: notice, onDismiss: { vm.dismissSleepNotice() }, onLidMode: { vm.openLidSettings() })
-        }
-    }
-
-    // MARK: - Paused near a limit
-
-    /// One row per pause (Session limits), only while something is paused. Resume removes the pause; the
-    /// agent already ended its turn, so the line under the block says to send it a message.
-    @ViewBuilder
-    private var limitPauseSection: some View {
-        let rows = vm.limitPauseRows
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: vm.limitPauseTitle)
-                RowGroup {
-                    DividedList(items: rows) { row in
-                        LimitPauseRowView(model: row, onResume: { vm.resumePause(id: row.id) })
-                    }
-                }
-                Text(vm.limitPauseHint)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Sp.heading)
-            }
         }
     }
 
@@ -155,42 +100,24 @@ struct NowView: View {
         }
     }
 
-    // MARK: - Limits
+    // MARK: - Your accounts
 
-    private var limitsSection: some View {
-        let rows = vm.limitRows
-        return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Usage limits")
-            if !rows.isEmpty {
-                RowGroup {
-                    DividedList(items: rows) { LimitRowView(model: $0) }
-                }
-            }
-            if let hint = vm.limitsHint {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(hint)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if vm.limitsHintNeedsTurnOn {
-                        TextButton(title: vm.limitsHintButton, action: { vm.turnOnLimits() })
+    /// One card per account. With no card and no session at all the first-run guidance shows instead; with only
+    /// sessions that belong to no account, the "Other sessions" block alone is drawn.
+    @ViewBuilder
+    private func accountsSection(_ accounts: NowAccountsModel) -> some View {
+        if !accounts.cards.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Your accounts", trailing: accounts.summary)
+                VStack(alignment: .leading, spacing: Sp.heading) {
+                    ForEach(accounts.cards) { card in
+                        AccountCardView(model: card, vm: vm)
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding(.top, rows.isEmpty ? 0 : Sp.heading)
             }
-        }
-    }
-
-    // MARK: - Sessions
-
-    private var sessionsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Sessions", trailing: vm.sessionSummary)
-            if vm.hasSessions {
-                RowGroup { sessionRows }
-            } else {
+        } else if !accounts.hasSessions {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Your accounts")
                 RowGroup {
                     EmptyNote(icon: "terminal", title: "No agents running",
                               subtitle: "Claude Code, Codex and other agents show up here.")
@@ -199,57 +126,256 @@ struct NowView: View {
         }
     }
 
+    // MARK: - Other sessions
+
     @ViewBuilder
-    private var sessionRows: some View {
-        let active = vm.needsYouRows + vm.workingRows
-        let idle = vm.idleRows
-        DividedList(items: active) { row in
-            SessionRowView(model: row, onJump: { vm.jump(pid: row.pid) })
-        }
-        if !idle.isEmpty {
-            if !active.isEmpty { Hairline() }
-            DisclosureRow(title: vm.idleDisclosureTitle, expanded: vm.idleExpanded, leading: .hollowDot) {
-                vm.toggleIdleExpanded()
-            }
-            if vm.idleExpanded {
-                Hairline()
-                DividedList(items: idle) { row in
-                    SessionRowView(model: row, onJump: { vm.jump(pid: row.pid) })
+    private func otherSessionsSection(_ accounts: NowAccountsModel) -> some View {
+        if !accounts.otherActive.isEmpty || !accounts.otherIdle.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Other sessions", trailing: accounts.cards.isEmpty ? accounts.summary : nil)
+                RowGroup {
+                    SessionList(active: accounts.otherActive, idle: accounts.otherIdle, idleKey: "other",
+                                idleOpen: accounts.otherIdleOpen, idleTitle: accounts.otherIdleTitle, vm: vm)
                 }
             }
         }
     }
 
-    // MARK: - Memory
+    // MARK: - Worth a look
 
-    /// One line per memory issue (quiet for a while, left running by agents, fast growth); drawn only when
-    /// there is at least one. Each line opens the Memory tab at its section.
+    /// At most two lines, amount first, each opening the tab that explains it (Memory or Cleanup).
     @ViewBuilder
-    private var memorySection: some View {
-        let rows = vm.memoryRows
+    private var worthALookSection: some View {
+        let rows = vm.worthALookRows
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Memory")
+                SectionHeader(title: "Worth a look")
                 RowGroup {
                     DividedList(items: rows) { row in
-                        MemoryNoteRowView(model: row, action: { vm.openMemory(target: row.target) })
+                        WorthLookRowView(model: row, action: { vm.open(row) })
                     }
                 }
             }
         }
     }
+}
 
-    // MARK: - Cleanup
+// MARK: - Account card
 
-    /// One sentence with the amount first ("1.4 GB · 3 old worktrees you can remove") and a Review button
-    /// that opens the Cleanup tab. Left out when a scan found nothing old.
-    @ViewBuilder
-    private var cleanupSection: some View {
-        if let row = vm.worktreeRow {
+/// One account: a header (badge, colour dot, name; Paused and Resume while its limit pause holds), the two meter
+/// lines, one line of controls (pause level and budget, written as a sentence), the daily usage and, under a
+/// hairline, the account's own sessions. A Claude account whose limits are not connected shows its hint and a
+/// "Turn on" button instead of meters and controls.
+private struct AccountCardView: View {
+    let model: AccountCardModel
+    let vm: NowViewModel
+
+    var body: some View {
+        RowGroup {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Cleanup")
-                RowGroup {
-                    CleanupRowView(model: row, isPrimary: false, action: { vm.openWorkspace() })
+                header
+                if let note = model.pauseNote {
+                    Text(note)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.bottom, 8)
+                }
+                limitsBlock
+                if model.showsUsage { usageBlock }
+                if !model.activeRows.isEmpty || !model.idleRows.isEmpty {
+                    Hairline()
+                    SessionList(active: model.activeRows, idle: model.idleRows, idleKey: model.id,
+                                idleOpen: model.idleOpen, idleTitle: model.idleTitle, vm: vm)
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            // The same badge as in the menu bar, so "[W] 86%" up there is this card.
+            AgentBadgeView(badge: model.badge)
+            if let color = model.colorIndex {
+                StatusDot(color: Tk.profileColor(color), size: 8)
+            }
+            Text(model.name)
+                .font(Typo.name)
+                .foregroundStyle(Tk.text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let pauseId = model.pauseId {
+                Pill(text: "Paused", tone: .warn)
+                Button("Resume") { vm.resumePause(id: pauseId) }
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .help("Let this account's agents carry on. Then send the agent a message to continue.")
+                    .accessibilityLabel(Text("Resume \(model.name)"))
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.top, Sp.rowV)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Meters and controls
+
+    private var limitsBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !model.meters.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(model.meters) { meter in
+                        MeterRowView(model: meter)
+                    }
+                }
+            }
+            if let note = model.staleNote {
+                Text(note)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+            }
+            // After an early reset: words in a calm green, for 24 hours. No animation.
+            if let note = model.resetNote {
+                Text(note)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.goodText)
+                    .lineLimit(1)
+            }
+            if let hint = model.hint {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(hint)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.offersTurnOn {
+                        TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimits() })
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if model.showsControls { controls }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.bottom, Sp.rowV)
+    }
+
+    /// "Pause at 90% \u{00B7} Budget $5 a chat": two menus written as one sentence. They change the settings for
+    /// EVERY account (the tooltips say so). When the line is too wide it breaks into two.
+    private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                pauseMenu
+                Text("\u{00B7}").font(Typo.meta).foregroundStyle(Tk.text3)
+                budgetMenu
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                pauseMenu
+                budgetMenu
+            }
+        }
+    }
+
+    private var pauseMenu: some View {
+        InlineMenu(title: model.pauseLabel, accessibilityLabel: "Pause agents at",
+                   help: "Applies to all accounts. Agents stop before their next step when the 5-hour or weekly limit reaches this level.",
+                   entries: model.pauseEntries, onSelect: { vm.choosePauseAt($0) })
+            .disabled(vm.limitControlsBusy)
+    }
+
+    private var budgetMenu: some View {
+        InlineMenu(title: model.budgetLabel, accessibilityLabel: "Budget per conversation",
+                   help: model.isCodex
+                       ? "Applies to all accounts. A Codex conversation stops when it has used this many tokens."
+                       : "Applies to all accounts. A Claude Code conversation stops when it has cost this much.",
+                   entries: model.budgetEntries, onSelect: { vm.chooseBudget($0, codex: model.isCodex) })
+            .disabled(vm.limitControlsBusy)
+    }
+
+    // MARK: Daily usage
+
+    /// The headline over the compact chart, with "Last 14 days" to open the longer one. No data yet: one quiet note.
+    private var usageBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let chart = model.usage {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // The headline already has words; the colour (from 70 % pace) only backs them up.
+                    Text(chart.headline)
+                        .font(Typo.meta)
+                        .foregroundStyle(chart.paceTone == .neutral ? Tk.text2 : Tk.textColor(chart.paceTone))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    TextButton(title: model.usageExpanded ? "Show less" : "Last 14 days",
+                               action: { vm.toggleOpen("usage:" + model.id) })
+                }
+                UsageBars(model: chart, compact: !model.usageExpanded, showsLegend: false)
+            } else {
+                EmptyUsageNote()
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.bottom, Sp.rowV)
+    }
+}
+
+/// "41%" "5-hour" [bar with a tick at the pause level] "resets 2:00 pm". The number leads; it turns amber / red only
+/// from 70 % / 90 %, and the window's name is always next to it. One VoiceOver element reads the whole line.
+private struct MeterRowView: View {
+    let model: AccountMeterModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(model.percentText)
+                .font(Typo.name)
+                .foregroundStyle(model.tone == .neutral ? Tk.text : Tk.textColor(model.tone))
+                .frame(width: 40, alignment: .trailing)
+            Text(model.window)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text2)
+                .frame(width: 44, alignment: .leading)
+            LimitMeter(fraction: model.fraction, tone: model.tone, pauseAt: model.pauseAt, width: 120)
+            Text(model.resetText)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(model.spoken))
+    }
+}
+
+// MARK: - Sessions
+
+/// A list of session rows (needs you and working first) and, when there are idle ones, a fold "3 idle".
+private struct SessionList: View {
+    let active: [SessionRowModel]
+    let idle: [SessionRowModel]
+    /// The fold's key in `PanelUIState.nowOpen` after "idle:" (the card id, or "other").
+    let idleKey: String
+    let idleOpen: Bool
+    let idleTitle: String
+    let vm: NowViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DividedList(items: active) { row in
+                SessionRowView(model: row, vm: vm)
+            }
+            if !idle.isEmpty {
+                if !active.isEmpty { Hairline() }
+                DisclosureRow(title: idleTitle, expanded: idleOpen, leading: .hollowDot) {
+                    vm.toggleOpen("idle:" + idleKey)
+                }
+                if idleOpen {
+                    Hairline()
+                    DividedList(items: idle) { row in
+                        SessionRowView(model: row, vm: vm)
+                    }
                 }
             }
         }
@@ -413,8 +539,8 @@ private struct AskRowView: View {
     }
 }
 
-/// A pause: icon tile, who and why, and a Resume button. Quiet like every other row; the words carry
-/// the meaning ("5-hour at 91%, back at 2:00 pm"), there is no state colour.
+/// The memory pause: icon tile, who and why, and a Resume now button. Quiet like every other row; the words carry
+/// the meaning ("Agents paused \u{00B7} memory is very tight"), there is no state colour.
 private struct LimitPauseRowView: View {
     let model: LimitPauseRowModel
     let onResume: () -> Void
@@ -441,113 +567,74 @@ private struct LimitPauseRowView: View {
     }
 }
 
-/// Ring, name, "41% of 5-hour \u{00B7} 58% of week" and "resets 2:00 pm". The number leads; the line turns
-/// amber / red only from 70 % / 90 %, and the words say which window it is.
-private struct LimitRowView: View {
-    let model: LimitRowModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            UsageRings(outer: model.weekFraction, inner: model.fiveFraction,
-                       outerTone: model.weekTone, innerTone: model.fiveTone, size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    // The same badge as in the menu bar, so "[W] 86%" up there is this row.
-                    AgentBadgeView(badge: model.badge)
-                    if let color = model.colorIndex {
-                        StatusDot(color: Tk.profileColor(color), size: 8)
-                    }
-                    Text(model.title)
-                        .font(Typo.name)
-                        .foregroundStyle(Tk.text)
-                        .lineLimit(1)
-                }
-                if !model.usageLine.isEmpty {
-                    Text(model.usageLine)
-                        .font(Typo.label)
-                        .foregroundStyle(Tk.textColor(model.usageTone))
-                        .lineLimit(2)
-                }
-                if !model.subtitle.isEmpty {
-                    Text(model.subtitle)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineLimit(2)
-                }
-                // After an early reset: words in a calm green, for 24 hours. No animation.
-                if let note = model.resetNote {
-                    Text(note)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.goodText)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(Sp.rowH)
-    }
-}
-
-/// One session: state dot, "name · state word", a detail line, then a "Jump" label (needs you) or the
-/// context bar. Needs-you rows sit on a soft amber background. Idle rows are quieter and hollow.
-/// The WHOLE row is one button that jumps to the session's terminal. The "Jump" pill on needs-you
-/// rows is only a drawn label (never a nested Button), so there is a single hit target per row.
+/// One session: state dot, "name \u{00B7} state word", a branch-and-age line, and a trailing column (84 pt) with what the
+/// conversation has used against its budget, the context bar, or Jump (needs you) / Resume (budget pause).
+/// There are no nested buttons: the left part is one button that jumps to the session's terminal; Jump and Resume
+/// are their own buttons beside it. Needs-you rows sit on a soft amber background. Idle rows are quieter and hollow.
 private struct SessionRowView: View {
     let model: SessionRowModel
-    let onJump: () -> Void
+    let vm: NowViewModel
 
     var body: some View {
-        Button(action: onJump) {
-            HStack(spacing: 10) {
-                dot
-                VStack(alignment: .leading, spacing: 2) {
-                    headline
-                        .lineLimit(1)
-                    HStack(alignment: .top, spacing: 5) {
-                        // The account this session runs under (its name is already in the text).
-                        if let color = model.accountColorIndex {
-                            StatusDot(color: Tk.profileColor(color), size: 6)
-                                .padding(.top, 5)
-                        }
+        HStack(alignment: .center, spacing: 10) {
+            Button(action: { vm.jump(pid: model.pid) }) {
+                HStack(spacing: 10) {
+                    dot
+                    VStack(alignment: .leading, spacing: 2) {
+                        headline
+                            .lineLimit(1)
                         Text(model.subtitle)
                             .font(Typo.meta)
                             .foregroundStyle(model.dot == .idle ? Tk.text3 : Tk.text2)
-                            // What a session asked for is never cut with "…": it wraps to 3 lines.
+                            // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
                             .lineLimit(model.dot == .needsYou ? 3 : 2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 8)
-                trailing
+                .padding(.leading, Sp.rowH)
+                .padding(.vertical, Sp.rowV)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Hit area rule: the whole padded area, including the transparent gaps, is clickable.
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, Sp.rowH)
-            .padding(.vertical, Sp.rowV)
-            .background(model.dot == .needsYou ? Tk.warnSoft : Color.clear)
-            // Hit area rule: the whole row, including the transparent gaps, is clickable.
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .help(model.help)
+            .accessibilityLabel(Text(accessibilityText))
+            .accessibilityHint(Text("Brings its terminal to the front"))
+
+            if hasTrailing {
+                trailing
+                    .frame(width: 84, alignment: .trailing)
+                    .padding(.trailing, Sp.rowH)
+            }
         }
-        .buttonStyle(.plain)
-        .help("Bring its terminal to the front")
-        .accessibilityLabel(Text(accessibilityText))
-        .accessibilityHint(Text("Brings its terminal to the front"))
+        .background(model.dot == .needsYou ? Tk.warnSoft : Color.clear)
+        .accessibilityElement(children: .contain)
     }
 
-    /// What VoiceOver reads for the whole row: name, state word, what it asked for, context.
+    private var hasTrailing: Bool {
+        model.dot == .needsYou || model.budgetPauseId != nil || model.amountText != nil || model.contextText != nil
+    }
+
+    /// What VoiceOver reads for the jump button: name, state word, what it asked for, amount, context.
     private var accessibilityText: String {
         var parts = [model.name, model.statusWord, model.subtitle]
+        if let amount = model.amountText { parts.append(amount) }
         if let context = model.contextText { parts.append(context) }
+        if model.budgetPauseId != nil { parts.append("Paused for its budget") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// "api · Needs you": the state word follows the name, in the state colour for "Needs you".
+    /// "api \u{00B7} Needs you": the state word follows the name, in the state colour for "Needs you".
     private var headline: Text {
         let name = Text(model.name)
             .font(Typo.name)
             .foregroundColor(model.dot == .idle ? Tk.text2 : Tk.text)
         if model.dot == .needsYou {
-            return name + Text(" · \(model.statusWord)").font(Typo.name).foregroundColor(Tk.warnText)
+            return name + Text(" \u{00B7} \(model.statusWord)").font(Typo.name).foregroundColor(Tk.warnText)
         }
-        return name + Text(" · \(model.statusWord)").font(Typo.body).foregroundColor(Tk.text3)
+        return name + Text(" \u{00B7} \(model.statusWord)").font(Typo.body).foregroundColor(Tk.text3)
     }
 
     @ViewBuilder
@@ -561,31 +648,42 @@ private struct SessionRowView: View {
 
     @ViewBuilder
     private var trailing: some View {
-        if model.dot == .needsYou {
-            // Looks like the primary compact button, but it is just a label: the row is the button.
-            Text("Jump")
-                .font(Typo.label)
-                .foregroundStyle(Tk.primaryLabel)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.text))
-        } else if let context = model.contextText, let fraction = model.contextFraction {
-            VStack(alignment: .trailing, spacing: 5) {
-                Text(context)
+        VStack(alignment: .trailing, spacing: 4) {
+            if model.dot == .needsYou {
+                Button("Jump") { vm.jump(pid: model.pid) }
+                    .buttonStyle(KeelButtonStyle(kind: .primary))
+                    .accessibilityLabel(Text("Jump to \(model.name)"))
+            } else if let pauseId = model.budgetPauseId {
+                Pill(text: "Paused", tone: .warn)
+                Button("Resume") { vm.resumePause(id: pauseId) }
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .help("Let this conversation carry on. Then send the agent a message to continue.")
+                    .accessibilityLabel(Text("Resume \(model.name)"))
+            } else if let amount = model.amountText {
+                Text(amount)
                     .font(Typo.meta)
-                    .foregroundStyle(model.contextTone == .neutral ? Tk.text2 : Tk.textColor(model.contextTone))
-                MiniBar(fraction: fraction, tone: model.contextTone, width: 64)
+                    .foregroundStyle(model.amountTone == .neutral ? Tk.text2 : Tk.textColor(model.amountTone))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let fraction = model.amountFraction {
+                    MiniBar(fraction: fraction, tone: model.amountTone, width: 64)
+                }
+            }
+            if model.dot != .needsYou, let context = model.contextText {
+                Text(context)
+                    .font(Typo.caption)
+                    .foregroundStyle(model.contextTone == .neutral ? Tk.text3 : Tk.textColor(model.contextTone))
+                    .lineLimit(1)
             }
         }
     }
 }
 
-/// One memory issue: icon tile, a title with the amount, one line of why. The WHOLE row is one button
-/// that opens the Memory tab at the matching section. The "Review" label is only drawn (never a
-/// nested Button), so there is a single hit target per row.
-private struct MemoryNoteRowView: View {
-    let model: MemoryNoteRowModel
+/// One "Worth a look" line: icon tile, the amount and what it is, one line of why. The WHOLE row is one button
+/// that opens the Memory or Cleanup tab. "Review" is only drawn (never a nested Button), so there is a single hit
+/// target per row.
+private struct WorthLookRowView: View {
+    let model: WorthLookRowModel
     let action: () -> Void
 
     var body: some View {
@@ -604,7 +702,7 @@ private struct MemoryNoteRowView: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                Text("Review")
+                Text(model.button)
                     .font(Typo.label)
                     .foregroundStyle(Tk.text2)
                     .lineLimit(1)
@@ -614,37 +712,8 @@ private struct MemoryNoteRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open the Memory tab")
+        .help(model.action == .cleanup ? "Open the Cleanup tab" : "Open the Memory tab")
         .accessibilityLabel(Text(model.title + ", " + model.subtitle))
-        .accessibilityHint(Text("Opens the Memory tab"))
-    }
-}
-
-/// A cleanup suggestion: icon tile, title with the amount, one line of why, and the action.
-private struct CleanupRowView: View {
-    let model: CleanupRowModel
-    let isPrimary: Bool
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            IconTile(systemName: model.icon)
-            VStack(alignment: .leading, spacing: 2) {
-                // The sentence may need two lines ("1.4 GB · 3 old worktrees you can remove"): never cut.
-                Text(model.title)
-                    .font(Typo.name)
-                    .foregroundStyle(Tk.text)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(model.subtitle)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            Button(model.buttonLabel, action: action)
-                .buttonStyle(KeelButtonStyle(kind: isPrimary ? .primary : .secondary))
-        }
-        .padding(Sp.rowH)
+        .accessibilityHint(Text(model.action == .cleanup ? "Opens the Cleanup tab" : "Opens the Memory tab"))
     }
 }

@@ -48,12 +48,18 @@ final class PanelViewModel: ObservableObject {
         app.showingSettings = false
     }
 
+    /// True while the Cleanup tab's sticky action bar is on screen (the toast and cards are lifted above it).
+    var cleanupBarVisible: Bool {
+        selectedTab == .workspace && !showingSettings && workspace.showsActionBar
+    }
+
     /// The tab bar as a segmented control: one choice per tab (id = the tab's raw value).
     var tabChoices: [ChoiceModel] {
         Array(tabs.enumerated()).map { index, tab in
-            // The tooltip names the keyboard shortcut (Command-1 ... Command-4, see StatusItemController).
+            // The tooltip names the keyboard shortcut (Command-1 ... Command-4, see StatusItemController) and
+            // the tab's one-line purpose (which is drawn above the tab only for its first visits, TabSubtitle).
             ChoiceModel(id: tab.rawValue, title: tab.title, isSelected: isSelected(tab),
-                        help: "\(tab.title) (\u{2318}\(index + 1))")
+                        help: "\(tab.title) (\u{2318}\(index + 1))" + (tab.subtitle.map { ". " + $0 } ?? ""))
         }
     }
 
@@ -70,20 +76,16 @@ final class PanelViewModel: ObservableObject {
     var awakeOn: Bool { app.awakeEnabled }
     /// The Agent Awake line ("Agent Awake is off", "Keeping your Mac awake while agents work · stops at 25% battery").
     /// While lid-closed mode is asking, active or restoring, its own sentence replaces it
-    /// ("Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery").
-    var awakeLine: String { app.lidFooterLine ?? app.awake.line }
+    /// ("Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery").
+    var awakeLine: String { app.lidFooterLineOrArmed ?? app.awake.line }
     /// One extra quiet line while lid-closed mode is on but waiting (nil otherwise).
     var awakeSubline: String? { app.lidFooterExtra }
-    /// "Closing the lid still sleeps the Mac": only while Agent Awake is on, lid-closed mode is off and this
-    /// Mac has a battery (the same check that hides lid-closed mode in Settings on a desktop).
-    /// Only on a laptop, with Agent Awake on and lid-closed mode off, and not while the main line already says
-    /// "lid can close" (on power with an external display, closing the lid does not sleep the Mac).
-    var awakeLidNote: String? {
-        guard app.awakeEnabled, !app.config.lidModeEnabled, app.lastPower.batteryPercent != nil,
-              !app.awake.line.hasSuffix(AwakeRules.clamshellHint) else { return nil }
-        return AwakeRules.lidNote
+    /// The footer's tooltip: what Agent Awake does and the lid. On a laptop with lid-closed mode off it also says
+    /// where lid-closed mode is (the footer has no second line for it).
+    var awakeHelp: String {
+        let laptop = app.lastPower.batteryPercent != nil
+        return laptop && !app.config.lidModeEnabled ? AwakeRules.footerHelpLaptop : AwakeRules.footerHelp
     }
-    var awakeLidButton: String { AwakeRules.lidButton }
     func openLidSettings() { app.openSettings(section: .mac) }
     /// The account dropdown's "Turn on" for new terminals (a confirm card follows).
     func turnOnNewTerminals() {

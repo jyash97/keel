@@ -80,6 +80,24 @@ TickResult (claudeLimits, codexReading)  --AppModel.apply, main thread-->  obser
    -> platform.notify("limitreset:<provider>:<folder>:<time>")   when "Usage limits reset early" is on
 ```
 
+Daily usage (`AppModel+UsageHistory.swift`):
+
+```
+TickResult (claudeLimits, codexReading)  --AppModel.apply, main thread-->  recordUsageHistory
+   -> one UsageSampleAccount per account   (key = provider + folder; Claude folders on one login -> the group's first folder)
+   -> UsageHistoryRules.record(...)         (KeelCore)  ->  usageHistory (@Published)
+   -> usage-history.json  (usageHistoryQueue, at most once a minute; shutdownUsageHistory writes on quit)
+usageChartModels (computed)  ->  [UsageChartModel]  ->  the Now tab places `UsageBars` + the headline
+```
+
+`usageChartModels` gives one `UsageChartModel` per account with a reading in the last 14 days: the active
+account first, then the order of the usage rows (`usageProviders`, so the same names and profile colours),
+then accounts that have history but no limits right now. The bars are 14 `UsageDayBar`s, oldest first,
+today last. `paceTone` is `.neutral` while the week is fine, `.warn` when the limit would run out before the
+reset and `.crit` when that is a day or more before it (the app's `Tone` has `.crit`, not `.critical`).
+`paceLine` is the even pace (points a day) and nil while the verdict is unknown. The chart is drawn by
+`UsageBars` (`DesignSystem/UsageBars.swift`); the sentence is `headline`, placed by the screen.
+
 Everything here is main-thread state; the work per tick is a few comparisons over a handful of accounts.
 Detection runs whatever the two switches say: they only decide what is announced. The Codex numbers
 arrive with the tick (`codexReading`), so no extra file is read.
@@ -89,6 +107,8 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | File | What it is |
 | --- | --- |
 | `AppModel+Resets.swift` | `loadLimitResets` (from `init`), `observeLimitResets` (every tick), the private notification step, `claudeReading` / `codexReading` (readings and account labels), `limitResetNote(for:now:)` for the Now row and the tooltip, the two Settings intents and `clearResetHistory`. |
+| `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usageChartModels` and its private helpers (account names, colours, shared-login folders). |
+| `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |
 | `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders` and the private `codexName(for:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
 
 ## Permissions, safety and privacy
@@ -101,7 +121,15 @@ is `auth.json`'s modification time (a `stat`, never opened). `AppModel+Resets.sw
 and window and the last 20 early and 5 scheduled resets: numbers, dates, the account's folder and its label, never a prompt or
 any log text (details in `Sources/KeelCore/Usage/README.md`). No network, no new process, no sign-in.
 
+The daily history reads nothing new: it uses the percentages above, in memory, and writes
+`usage-history.json` (numbers and account keys only, 0600; see `docs/PRIVACY.md`). Account names and
+colours are looked up when a chart is built, never saved.
+
 ## Performance and memory
+
+The history adds a few comparisons per tick (only when an account reported new numbers) and one write of a
+few kilobytes at most once a minute, on its own queue, and one on quit. `UsageBars` is plain shapes: no
+Swift Charts, no animation.
 
 A computed property over a handful of items, called when the menu bar state is updated (once per tick
 that changes something) and when the Now tab renders. No caching needed.
@@ -120,11 +148,14 @@ that changes something) and when the Now tab renders. No caching needed.
   (`AccountRules.badgeLetters`).
 - Check that needs a Mac (switching the account changes the first badge, not the letters): [Manual tests](../../../docs/MANUAL_TESTS.md#accounts).
 
+- The chart needs about a day of data before it says "on pace" or "plenty left"; until then the headline is
+  "Tracking since ...". Two Codex folders on one account are two accounts here.
+
 ## Tests
 
 `BadgeLetterTests` and `CodexFolderChoiceTests` (`CodexFolderChoiceTests.swift`) cover the rules this
 file calls; `ResetDetectorTests` and `CodexResetReadingTests` cover the reset rule, the text and the saved
-copy. The computed property and the AppModel hook need a live `AppModel` and are checked by hand.
+copy. The history rules, text and file are covered by `UsageHistoryTests.swift` (see the KeelCore README). The computed properties and the AppModel hooks need a live `AppModel` and are checked by hand.
 Checks that need a Mac (a real reset, logins and false alarms, how often `auth.json` changes): [Manual tests](../../../docs/MANUAL_TESTS.md#usage-limits-and-resets).
 
 ```

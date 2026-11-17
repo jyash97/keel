@@ -26,6 +26,10 @@ final class PanelUIState {
     var expandedGroups = Set<String>()
     /// Whether the "N idle sessions" group on the Now tab is open.
     var idleExpanded = false
+    /// Now tab folds that are open, one entry per account card: "idle:<card id>" (its idle sessions) and
+    /// "usage:<card id>" (its daily-usage chart shows 14 days instead of the compact one). "idle:other" is the
+    /// idle group of "Other sessions".
+    var nowOpen = Set<String>()
     /// Library tab rows that are open: groups ("group:skills|claude|Work"), findings ("find:<item id>"), the nested
     /// "Skill files by tool" ("section:skills") and lists that show every row ("all:<list id>").
     var libraryExpanded = Set<String>()
@@ -38,6 +42,8 @@ final class PanelUIState {
     /// Whether the "Advanced" fold at the bottom of Settings is open. Kept here so it does not close each
     /// time the panel is reopened, and so a link into Advanced can open it first.
     var advancedExpanded = false
+    /// Whether "What's using memory" (the explorer folded at the bottom of the Memory tab) is open.
+    var memoryExplorerExpanded = false
     /// Whether "What's sent" in Settings > Usage stats is open.
     var analyticsSentExpanded = false
 

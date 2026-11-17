@@ -1,8 +1,8 @@
 # Onboarding (KeelCore side)
 
-The **model of the first-launch introduction**: six short steps (Meet Keel, Limits, Needs you, Clean up, A few
-more things, You're set) as pure functions of time, about 30 seconds in all. The view is in
-`Sources/Keel/Onboarding/` (read that README). No file here imports SwiftUI or AppKit.
+The **rules of the first-launch setup**: three screens the person moves through at their own pace (1 goals,
+2 "Here's what changes", 3 "You're set."), five goals, what each goal changes, and the words of each result. The
+views and the work are in `Sources/Keel/Onboarding/` (read that README). No file here imports SwiftUI or AppKit.
 
 **Flow:** how the data moves, step by step: [migration and the introduction](../../../docs/flows/migration.md).
 
@@ -10,50 +10,63 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 ## The idea
 
-The introduction animates, which nothing else in Keel does (docs/DECISIONS.md, "The first-launch
-introduction"). To keep that safe and testable, nothing is a stored animation: every value on screen
-(a stroke length, a chip, the bar, a row's tick, a fade) is a function of `t`, the seconds since the current
-step began. The view asks the model once per frame and draws the answer. There is **one easing**,
-`ease` (cubic-bezier .2, .8, .2, 1, found by bisection), used by every movement except the linear
-progress bar.
+The old six-step, auto-advancing tour showed features but turned almost nothing on. The setup replaces it with a short
+goal-based choice: pick what helps, read one list of what will change, press **Turn on**, see the real result of each
+thing. Everything that can be decided without touching the Mac is decided here as a pure function, so it is tested;
+the app only reads facts from the Mac (`OnboardingFacts`) and does the work.
 
-## The six steps
+## The screens
 
-Each step is one title (6 words or fewer), one sentence (18 words or fewer, none for step 5) and one small
-picture. Plain words, sentence case, no exclamation marks.
+| # | Title | Content |
+|---|---|---|
+| 1 | What do you want Keel to do? | "Pick what helps. You can change any of it later." What Keel found in one line, five goal rows (a checkbox, a title, a quiet line), the primary button "Set up N things" (or "Skip setup" with none ticked). |
+| 2 | Here's what changes | One plain bullet per change, a Details fold with the exact files, Back / Turn on. **Skipped** when no ticked goal edits a file (`OnboardingModel.skipsChangesScreen`). |
+| 3 | You're set. | One row per goal with its real result (a check and words, or the cause and "Try again"), the Codex `/hooks` note when it applies, Open at login (on by default), "Share anonymous usage stats" (off), one line of tab hints, "Keel is free and needs no sign-up.", Open Keel. |
 
-| # | Title | Picture | Real numbers |
+The eyebrow is "1 of 3", "2 of 3", "3 of 3", also when screen 2 was skipped.
+
+## The goals
+
+| Goal (id) | Row | Does (app side) | Ticked at first |
 |---|---|---|---|
-| 1 | Meet Keel. | The mark draws in; six chips (`Chips.words`: Limits, Alerts, Cleanup, Awake, Accounts, Skills) arrive one by one | none |
-| 2 | Your limits, always in view. | A 5-hour usage bar with a marker at the pause line (`Meter`, `LimitReading`) | the Session limits percent (the sentence and the marker), and the real 5-hour usage when Keel has read one; otherwise a sample (62%) labelled "Example" |
-| 3 | Know when an agent needs you. | One session row, "api" going from Working to Needs you, with Jump (`Needs`) | none (labelled "Example") |
-| 4 | Clean up after agents. | Three example rows that tick to "Stopped", with the "Freed" total (`exampleRows`) | none (labelled "Example") |
-| 5 | And a few more things. | Three one-line rows with an SF Symbol (`moreRows`: Agent Awake, accounts, skills); no sentence | none |
-| 6 | You're set. | The ready line, the "Show my Claude limits" row, then (in a build with usage stats) the "Share anonymous usage stats" switch above Start | the current account's name and connect state |
+| `limits` | Don't run out of usage | Show limits and status on every Claude Code folder found, and Session limits at the 90% preset | yes (when an agent was found) |
+| `needs_you` | Know when an agent needs me | the macOS notification question, and Show limits and status (Claude's "needs you" comes through its hooks) | yes (when an agent was found) |
+| `memory` | Keep my Mac fast | Pause agents when memory is "Very tight", and the memory alert at "Very tight" | when the Mac has 16 GB or less |
+| `disk` | Free up disk space | the first worktree scan, in the background | no |
+| `awake` | Keep the Mac awake on long runs | Agent Awake on | no |
+
+While neither Claude Code nor Codex was found, only memory, disk and awake are offered (`OnboardingGoals.offered`). A goal
+that is already on changes nothing and is reported as already on. A replay ("Play introduction") ticks nothing at first.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `OnboardingModel.swift` | Timings and easing; the motion of each step (`Mark`, `Chips`, `Meter`, `Needs`, the Clean up and More helpers); the copy (`copy(step:limit:)`); `limitReading` (real or sample 5-hour usage); `showsStatsSwitch`; `OnboardingPlayback`, the immutable "which step, since when" value that advances itself. |
+| `OnboardingModel.swift` | The three screens (`Screen`), the eyebrow, the fixed words, the rule "show the stats switch on the last screen only", the rule "skip screen 2", and `boatSettle(at:)`, the one animation left (the boat settles once in `boatSettleSeconds`, then is exactly still). |
+| `OnboardingGoals.swift` | `OnboardingGoal` (id, title, caption), `OnboardingFound` and `OnboardingFacts` (what the app reads), `OnboardingGoals` (offered, default ticks by memory size, the found line, the primary button's count, `plan(goals:facts:)`, `codexTrustNote`, the words of each result), `OnboardingPlan`, `OnboardingChange`, `OnboardingDetailGroup`, `OnboardingGoalResult`. |
+| `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, and whether it is a replay. |
 
 ## Rules worth knowing
 
-- **Steps are 5 s** (`stepSeconds`, six of them, `totalSeconds` 30) and advance by themselves; the last one
-  does not close the panel. Every piece of a step must be in before the step starts to fade out (at 4.72 s);
-  a test checks it, so a new piece cannot be added too late.
-- `OnboardingPlayback` is immutable. The view keeps one in `@State`, replaced only by a click;
-  `advanced(to:)` derives the current step for each frame, so a frame never mutates state.
-- `settled` (1000 s) stands for "show the static final state": reduce-motion and the last step after
-  it has finished use it.
-- **Reduce motion**: nothing moves by itself; each step is shown whole and Next goes on. Back and Next are shown always (`previous(at:)`, `next(at:)`).
-- **Pausing**: while the pointer is over the panel or VoiceOver runs, the view stops the clock once the step has fully arrived (`holdAllowance(at:)`, `holdSeconds`) and, when the wait ends, moves the step forward by the time it stood still (`delayed(by:)`).
-- Steps 3 and 4 are labelled "Example" (the rows are made up, never the user's processes or sessions).
-  Step 2 says "Your usage now" for a real number and "Example" for the sample.
-- The stats switch is on the last step only (`showsStatsSwitch(step:hasAnalytics:)`), and Skip on any step
-  leaves the consent undecided. Analytics counts the steps 1 to 6 (`onboarding_step_viewed`, `at_step`).
-- Step 6 also carries one compact row above the stats switch (`ConnectRow`): "Show my Claude limits" with a
-  **Turn on** button while the current account is not connected, "Limits are on for <account>" with a check
-  once it is, nothing when there is no Claude Code profile. Turn on goes through the same confirm card as
-  Settings > Accounts, so nothing is written without it.
-- The stop gap on step 4 is 0.35 s per row, the bar on step 2 fills in 1 s.
+- **Ticks are defaults plus overrides.** `OnboardingFlowState.selection` is the default for this Mac (none on a replay)
+  changed by what the person clicked, then cut down to the goals offered. So a Claude folder found a second after the panel
+  opened simply appears ticked; a goal the person unticked stays unticked.
+- **The plan decides screen 2.** `plan(...).editsFiles` is true when a change edits a Claude Code settings file or a Codex
+  `hooks.json`: connecting Claude Code, the 90% pause, the memory pause (both need the pause check in those files). The
+  notification question, the scan and Agent Awake edit no file. With no agent found the memory pause only sets Keel's own setting.
+- **Show limits and status** is needed by limits, "needs you" and the memory pause (the pause check lives in a connected
+  settings file), so any of them lists it, for the folders that do not have it yet.
+- **The Codex note** ("One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel.") appears
+  when Codex was found and a pause goal (limits or memory) worked.
+- **Words:** sentence case, plain, no exclamation marks, nothing claimed that is not done. A failure is the cause in words
+  plus "Try again"; the notification "no" has no retry (macOS asks once) and points to System Settings > Notifications.
+- **Usage stats** carry only fixed ids: `onboarding_goals_chosen` (ids), `onboarding_applied` (`id:ok` or `id:failed`),
+  `notification_permission_result` (granted or denied); never the words of a result.
+- **The boat** starts 2.6 pt low and tilted, rocks, and is exactly at rest after 3 s; there is no loop. With Reduce motion
+  it is a still picture.
+
+## Tests
+
+`OnboardingModelTests`: the screens and words, the boat, the goals' titles and captions, what is offered, defaults by
+memory size (16 GB is low), the found line, the count text, each goal's changes and the consent rule, the Codex note, the
+result words, and the flow state (ticks, replay, merging a retry). `swift test --filter OnboardingModelTests`.

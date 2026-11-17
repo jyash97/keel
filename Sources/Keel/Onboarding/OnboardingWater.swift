@@ -1,17 +1,46 @@
 // OnboardingWater.swift
-// Layer: UI / Onboarding. The calm water from the website along the bottom of the introduction: a soft blue
-// glow that fades with depth, four thin wave lines drifting at different speeds, and the little boat rocking
-// on the surface with its hull and keel faintly visible under the water.
-// It is part of the introduction's one allowed animation (docs/DECISIONS.md): every value is a function of
-// `time`, drawn in a Canvas inside the introduction's TimelineView, so it stops when that timeline pauses
-// (the last step has settled) and is gone when the panel closes. With Reduce motion it is a still picture.
+// Layer: UI / Onboarding. The calm water from the website along the bottom of the setup's first and last
+// screens: a soft blue glow that fades with depth, four thin still wave lines, and the little boat on the
+// surface with its hull and keel faintly visible under the water.
+// The picture is still. The only movement is the boat settling ONCE when the first screen appears (a damped
+// rock that comes to rest after `OnboardingModel.boatSettleSeconds`; no loop). `OnboardingWaterStrip` runs a
+// TimelineView only for those few seconds and then stops; with Reduce motion (or on the last screen) it is
+// a still picture from the start. docs/DECISIONS.md records this as the one remaining animation.
 import SwiftUI
+import KeelCore
+
+/// The strip as the screens use it: the boat settles once if `settles`, else the picture is still.
+struct OnboardingWaterStrip: View {
+    let settles: Bool
+    /// When the strip appeared; the boat's settling is measured from here.
+    @State private var start = Date()
+    /// True once the boat is at rest: the timeline is paused and nothing redraws.
+    @State private var atRest: Bool
+
+    // Explicit init: a private @State would make the memberwise init private.
+    init(settles: Bool, reduceMotion: Bool) {
+        self.settles = settles
+        _atRest = State(initialValue: !settles || reduceMotion)
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: atRest)) { context in
+            OnboardingWater(elapsed: atRest ? OnboardingModel.boatSettleSeconds
+                                            : context.date.timeIntervalSince(start))
+        }
+        .frame(height: OnboardingWater.height)
+        .task {
+            guard !atRest else { return }
+            try? await Task.sleep(nanoseconds: UInt64((OnboardingModel.boatSettleSeconds + 0.2) * 1_000_000_000))
+            if Task.isCancelled { return }
+            await MainActor.run { atRest = true }
+        }
+    }
+}
 
 struct OnboardingWater: View {
-    /// Seconds on any clock that never goes back (the TimelineView's date).
-    let time: TimeInterval
-    /// False with Reduce motion: the picture holds still.
-    let moving: Bool
+    /// Seconds since the strip appeared. From `OnboardingModel.boatSettleSeconds` on the boat is at rest.
+    let elapsed: TimeInterval
     @Environment(\.colorScheme) private var scheme
 
     /// Height of the whole strip, and where the surface sits in it.
@@ -20,29 +49,30 @@ struct OnboardingWater: View {
     /// The boat is drawn at half the website's size (100 × 86 pt).
     private static let boatScale: CGFloat = 0.5
 
-    /// The website's four lines: wavelength, height, offset from the surface, width, opacity, seconds per loop.
+    /// The website's four lines: wavelength, height, offset from the surface, width, opacity, and where in its
+    /// wavelength each starts (a still picture, so the four do not all start at the same phase).
     private struct Wave {
         let length: CGFloat
         let amplitude: CGFloat
         let offset: CGFloat
         let width: CGFloat
         let opacity: Double
-        let seconds: Double
+        let shift: CGFloat
     }
 
     private static let waves: [Wave] = [
-        Wave(length: 60, amplitude: 3, offset: 0, width: 1.3, opacity: 0.85, seconds: 7),
-        Wave(length: 40, amplitude: 2, offset: 1, width: 1, opacity: 0.55, seconds: 10),
-        Wave(length: 88, amplitude: 3.6, offset: -0.5, width: 0.9, opacity: 0.4, seconds: 13),
-        Wave(length: 32, amplitude: 1.4, offset: 2, width: 0.8, opacity: 0.35, seconds: 9),
+        Wave(length: 60, amplitude: 3, offset: 0, width: 1.3, opacity: 0.85, shift: 14),
+        Wave(length: 40, amplitude: 2, offset: 1, width: 1, opacity: 0.55, shift: 31),
+        Wave(length: 88, amplitude: 3.6, offset: -0.5, width: 0.9, opacity: 0.4, shift: 52),
+        Wave(length: 32, amplitude: 1.4, offset: 2, width: 0.8, opacity: 0.35, shift: 7),
     ]
 
     var body: some View {
         let colors = BoatColors.forScheme(scheme)
-        let t = moving ? time : 0
+        let t = elapsed
         Canvas { context, size in
             OnboardingWater.drawWater(in: &context, size: size, colors: colors)
-            OnboardingWater.drawWaves(in: &context, size: size, colors: colors, time: t)
+            OnboardingWater.drawWaves(in: &context, size: size, colors: colors)
             OnboardingWater.drawBoat(in: &context, size: size, colors: colors, time: t)
         }
         .frame(height: OnboardingWater.height)
@@ -74,12 +104,9 @@ struct OnboardingWater: View {
 
     // MARK: - Wave lines
 
-    private static func drawWaves(in context: inout GraphicsContext, size: CGSize, colors: BoatColors,
-                                  time: TimeInterval) {
+    private static func drawWaves(in context: inout GraphicsContext, size: CGSize, colors: BoatColors) {
         for wave in waves {
-            // Two wavelengths per loop, moving left, so the loop joins up without a jump.
-            let travel = 2 * wave.length
-            let shift = CGFloat((time / wave.seconds).truncatingRemainder(dividingBy: 1)) * travel
+            let shift = wave.shift
             var path = Path()
             var x: CGFloat = -wave.length
             var first = true
@@ -101,17 +128,11 @@ struct OnboardingWater: View {
 
     // MARK: - The boat
 
-    /// The website's float: down 2.2 pt and tilted 1.2° at a quarter, nearly level at half, down 2.6 pt and
-    /// tilted -1° at three quarters, over 6.4 seconds, eased between the keyframes.
+    /// The boat's settling: a damped rock from 2.6 pt low and a 1.2° tilt to rest over
+    /// `OnboardingModel.boatSettleSeconds` (a pure function in KeelCore, tested). At rest it is (0, 0).
     private static func float(at time: TimeInterval) -> (dy: CGFloat, degrees: Double) {
-        let keys: [(dy: Double, deg: Double)] = [(0, 0), (2.2, 1.2), (0.5, -0.15), (2.6, -1), (0, 0)]
-        let cycle = (time / 6.4).truncatingRemainder(dividingBy: 1) * 4
-        let index = min(Int(cycle), 3)
-        let f = cycle - Double(index)
-        let eased = f * f * (3 - 2 * f)
-        let a = keys[index]
-        let b = keys[index + 1]
-        return (CGFloat(a.dy + (b.dy - a.dy) * eased), a.deg + (b.deg - a.deg) * eased)
+        let move = OnboardingModel.boatSettle(at: time)
+        return (CGFloat(move.dy), move.degrees)
     }
 
     private static func drawBoat(in context: inout GraphicsContext, size: CGSize, colors: BoatColors,

@@ -14,16 +14,21 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 - The footer row at the bottom of the panel (every tab): a laptop icon (green only while the Mac is
   really being kept awake), one short status line ("Keeping your Mac awake while agents work · stops at 25%
-  battery" or "Agent Awake is off"; the switch is labelled "Agent Awake" for VoiceOver, and a tooltip explains
-  the lid), and a switch.
+  battery" or "Agent Awake is off"; the switch is labelled "Agent Awake" for VoiceOver) and a switch. That
+  is all: the lid explanation is the row's tooltip (`AwakeRules.footerHelp`, or `footerHelpLaptop` on a laptop
+  with lid-closed mode off, which also says where lid-closed mode is). There is no second line and no
+  "Lid-closed mode..." button on the footer (the Now tab's cards still have one).
 - A safety-pause notification ("Agent Awake paused: Keel stopped keeping your Mac awake because the
   Mac is hot.").
 - After a sleep that interrupted work: a notification with a Review action and a card at the top of the
   Now tab, with a Dismiss button.
 - Lid-closed mode (Settings, off by default, hidden on a Mac without a battery): the footer line changes
-  ("Lid-closed mode starts when an agent works", "Lid-closed mode · waiting for your password", "Keeping your Mac
-  awake with the lid closed until 02:30 · stops at 25% battery", "Restoring normal sleep…") with a quiet second line for notes
-  ("Lid-closed mode not started (password cancelled)", "Lid-closed mode waits for the last run to end");
+  ("Lid can close · starts when an agent works" while it is armed, "Lid-closed mode · waiting for your password",
+  "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery", "Restoring normal sleep…")
+  with a quiet second line only when it waits for something other than an agent
+  ("Lid-closed mode not started (password cancelled)", "Lid-closed mode waits for the last run to end",
+  "Lid-closed mode waits: battery at 20%"). Clock times use the app's 12-hour format ("2:30 am",
+  `LidModeRules.clockText`) and percentages have no space ("25%");
   a card in the panel when a previous run left sleep switched off: firm ("Lid-closed mode didn't end
   normally. Sleep is still off: ...", no "Not now", plus a notification) when Keel remembers an unfinished
   run, soft ("Sleep is turned off on this Mac, and no Keel run is managing it.", with "Not now") otherwise.
@@ -31,14 +36,18 @@ Written for a senior React/TypeScript developer who is new to Swift.
 **Why.** The rules are pure and tested in KeelCore; the app side only has to feed them and apply the
 answer. Decisions that live here:
 
-- *The switch is not saved.* `awakeEnabled` starts false on every launch.
-- *The 4-hour limit turns the switch off* and keeps the explanation in `awakeAutoOffNote` so the
+- *The switch is not saved, except through lid-closed mode.* `awakeEnabled` starts false on every launch;
+  when `config.lidModeEnabled` is on, `AppModel.start()` calls `armAwakeForLidMode()` and Agent Awake starts on
+  (so a lid-closed run can begin without anyone opening the panel). Turning lid-closed mode on arms it too.
+- *The 4-hour limit turns the switch off* (but not while lid-closed mode is on: then `refreshAwake` starts
+  the window over, so the mode is never silently disarmed and the lid-closed "Longest run" is the only cap on
+  a run) and keeps the explanation in `awakeAutoOffNote` so the
   footer still says why.
 - *One notification per pause* (`awakePausedNotified`, plus a one-hour cooldown in the platform layer).
 - *The clamshell hint is only for a laptop*: a Mac that reports no battery has no lid, so the hint is
   left out.
-- *The 4-hour limit grows with lid-closed mode.* `awakeLimitHours` is 4, or the lid-closed "longest run"
-  when that setting is on and larger, so Agent Awake does not let go in the middle of a longer run.
+- *The window grows with lid-closed mode.* `awakeLimitHours` is 4, or the lid-closed "longest run" when that
+  setting is on and larger; `startLidMode` no longer clamps a run to it.
 - *Lid-closed mode is a second state machine on the same tick.* `refreshAwake` ends by calling
   `refreshLidMode(now:)` (`AppModel+LidMode.swift`). The decision is `LidModeRules.engage` / `stop`; the
   work (the request file, the admin call, the `pmset` reads) is here.
@@ -137,7 +146,7 @@ macDidWake   -> lidCheckDidWake   note didWake, then read the lid (an open lid e
 | File | What it is |
 | --- | --- |
 | `AppModel+Awake.swift` | `SleepSnapshot`, then `setAwake`, `refreshAwake`, `startSleepWatch`, `macWillSleep`, `macDidWake`, `dismissSleepNotice` and `reviewSleepNotice`. State it uses is declared in `AppModel` (`awake`, `awakeEnabled`, `awakeEnabledAt`, `awakeAutoOffNote`, `awakePausedNotified`, `lastPower`, `lastAgentWork`, `sleepNotice`). |
-| `AwakeFooter.swift` | The row: icon, one status line, an optional second caption line (lid-closed notes), `Switch` from the design system. Flat footer on the panel colour under a hairline. The icon is green only when the switch is on and the assertion is held. |
+| `AwakeFooter.swift` | The row: icon, one status line, an optional quiet line (lid-closed mode waiting for heat or power), the `help` tooltip, `Switch` from the design system. Flat footer on the panel colour under a hairline. The icon is green only when the switch is on and the assertion is held. |
 | `AppModel+LidMode.swift` | `LidRuntime` (private-ish bookkeeping: deadline, suppressed, note, generation, liveness misses, cancel count, held-until-toggle) and the `AppModel` extension: intents (`setLidModeEnabled`, `setLidModeHours`, `restoreSleepNow`, `restoreLeftoverSleep`, `dismissLidLeftover`), `refreshLidMode`, start and stop, the restore and status polls, the leftover checks and notification, the `lidRunOpen` marker, and the sentences the footer and Settings show. |
 | `AppModel+LidCheck.swift` | `LidCheckRuntime` (the recorder and the App Nap activity) and the `AppModel` extension: `loadLidCheck`, `lidCheckTick`, `lidCheckWillSleep`, `lidCheckDidWake`, the sample, the outcome, `dismissLidCheckNotice`. State it uses is declared in `AppModel` (`lidCheck`, `lidReader`, `lidCheckStore`, `lidCheckNotice`, `lastLidCheck`). |
 | `LidModeCards.swift` | `LidLeftoverCard`: the panel card for sleep left switched off (`canDismiss` is false for the firm card). |

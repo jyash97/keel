@@ -23,7 +23,7 @@ Keel can ever send).
   release download counts for the size of the whole user base.
 - **The opt-in rate itself is not in PostHog** (people who decline send nothing). Estimate it as weekly
   `analytics_opted_in` / weekly DMG downloads.
-- **The first run is complete.** Keel asks on the last onboarding step; events from before the answer are held
+- **The first run is complete.** Keel asks on the last onboarding screen; events from before the answer are held
   in memory and sent only on a yes, so install and onboarding funnels start at the true beginning.
 - **One person = one install.** `distinct_id` is a random id per install, made at opt-in. Turning stats off and
   on again makes a new id. Two Macs are two "people". There are no person profiles, so use **event-based**
@@ -59,9 +59,16 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
 1. **Install to activated** (1 day): `app_launched [first_launch=true]` → `onboarding_started` →
    `onboarding_completed` → `account_connected [tool=claude]` → `limits_first_seen`.
    *Where do new users drop before they see value?*
-2. **Onboarding steps** (1 hour): `onboarding_started` → `onboarding_step_viewed [step=1]` → `[step=2]` →
-   `[step=3]` → `[step=4]` → `[step=5]` → `[step=6]` → `onboarding_completed`. Pair with a trend of
-   `onboarding_skipped` broken down by `at_step`. *Which intro step loses people?*
+2. **Onboarding screens** (1 hour): `onboarding_started` → `onboarding_step_viewed [step=1]` → `onboarding_goals_chosen` →
+   `[step=3]` → `onboarding_completed`. The setup has three screens (1 goals, 2 "Here's what changes", 3 "You're set."); screen 2
+   is skipped by people whose goals edit no file, so make step 2 an optional step or compare the two paths. Pair with a trend of
+   `onboarding_skipped` broken down by `at_step`. *Which screen loses people?* Before the setup redesign (Nov 2026) `step` and
+   `at_step` counted a six-step tour (1 to 6): start any funnel on this one at the version that shipped the setup.
+2a. **Onboarding goals** (1 hour): `onboarding_goals_chosen` broken down by `goals` (a list: limits, needs_you, memory, disk, awake) shows
+   what people ask for (the defaults are limits and needs_you, plus memory on a Mac with 16 GB or less, so the interesting numbers are
+   how often a default is unticked and how often disk or awake is ticked). `onboarding_applied` broken down by `results` (`limits:ok`,
+   `memory:failed` ...) shows which goal fails and how often; `notification_permission_result` by `result` shows how many say yes when
+   asked in context; `feature_toggled [source=onboarding]` counts the features the setup turned on. *Does the setup turn things on, and do they work?*
 3. **Connect Claude** (1 day): `account_connect_shown [tool=claude]` → `account_connected [tool=claude]`. Pair
    with `account_connect_failed` broken down by `code`. *Does the confirm card scare people off, and why does
    connecting fail?*

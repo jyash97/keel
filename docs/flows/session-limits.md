@@ -1,9 +1,12 @@
 # Flow: Session limits (Pause agents near a limit)
 
-On screen: Settings > Limits > "Pause agents near a limit", and the "Paused by Keel" block on the Now tab. In code: session limits, the guard.
+On screen: Settings > Pause agents, and each account card on the Now tab (pause level, budget, Paused and Resume). In code: session limits, the guard.
 
 ```
  turn on  Settings > Limits switch -> AppModel.requestSessionLimits(on: true)
+          (or, from the Now tab, the first pause level / budget chosen while it is off:
+           AppModel.setPauseAt / setChatBudget -> requestSessionLimits(on: true, applying:), the same card;
+           once accepted only the chosen trigger is on)
             -> confirm card: the guard script, each connected Claude profile's settings.json,
                each Codex folder's hooks.json, the .keel-backup copies, /hooks trust, KEEL_GUARD_OFF=1
             -> turnOnSessionLimits: Config.sessionLimits.enabled = true, then on actionQueue
@@ -18,13 +21,17 @@ On screen: Settings > Limits > "Pause agents near a limit", and the "Paused by K
              rewritten only when GuardFileRules.needsWrite (less than 5 min left), removed when gone
               |
               v  main (TickResult.limitPauses -> AppModel.apply -> applySessionLimits)
-          limitPauses -> Now tab "Paused by Keel" block, "Paused by Keel" note on session rows,
+          limitPauses -> Now tab: "Paused" pill + Resume on the account card (target = the account's folder), on a
+          session row (target = its conversation, a budget pause); the card's meter says "back at 2:00 pm";
           one notification per new notifyKey (limitNotified, saved)
  agent    Claude Code / Codex run  keel-guard.sh <claude|codex> <PreToolUse|UserPromptSubmit>
           reads guard/claude-<key>, guard/codex-<key> or guard/session-<id>; live file -> stop JSON,
           else nothing. (read only, no network, KEEL_GUARD_OFF=1 skips it)
  accounts apply -> maintainGuards: when the connected profiles or Codex folders change, reconcileGuards again
- resume   Now tab Resume -> NowViewModel.resumePause -> AppModel.resumeLimitPause(id:)
+ choose   Now tab "Pause at ..." / "Budget ... a chat" menus -> NowViewModel.choosePauseAt / chooseBudget
+            -> AppModel.setPauseAt(percent?) / setChatBudget(provider, amount?): global settings (all accounts), at once
+               while the feature is on; "Don't pause" / "Off" with nothing else left turns the feature off
+ resume   Now tab Resume (account card or session row) -> NowViewModel.resumePause -> AppModel.resumeLimitPause(id:)
             -> main: card removed at once;  workQueue: ResumeState.resuming (saved), evaluate again from
                the last inputs, GuardFiles.sync (the file is deleted), result back to main
  turn off Settings switch -> enabled = false, limitPauses = [], GuardFiles.removeEverything,

@@ -17,6 +17,20 @@ enum SettingsSection: Equatable {
     /// Inside Advanced: the terminal, Dock and Codex folder settings of the accounts.
     case advancedAccounts
 
+    /// The heading the section has on screen. The case names and scroll ids keep the old words ("notifications",
+    /// "limits") so every link keeps working: `.notifications` is "Alerts and prompts", `.limits` is "Pause agents".
+    var title: String {
+        switch self {
+        case .accounts: return "Accounts"
+        case .notifications: return "Alerts and prompts"
+        case .limits: return "Pause agents"
+        case .mac: return "Mac"
+        case .appearance: return "Appearance"
+        case .advanced: return "Advanced"
+        case .advancedAccounts: return "Advanced"
+        }
+    }
+
     /// Every scroll id of a Settings section starts with this, so the panel can tell it from a Memory section.
     static let scrollPrefix = "settings:"
 

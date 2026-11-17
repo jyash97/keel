@@ -85,7 +85,9 @@ extension AppModel {
 
     /// Edits the profile's settings.json (after the confirm card). Errors are shown in Settings.
     /// With Session limits on, the guard hooks go in as well (Connect is what makes a profile watchable).
-    func connectProfile(_ profile: ClaudeProfile) {
+    /// - toast: false when a caller says the result itself (the first-launch setup lists it on its last screen).
+    /// - completion: called on the main thread when the edit is done: nil on success, else the error's words.
+    func connectProfile(_ profile: ClaudeProfile, toast: Bool = true, completion: ((String?) -> Void)? = nil) {
         settingsError = nil
         let withGuard = guardWanted
         let allowWait = config.pauseOnMemory != .off
@@ -100,15 +102,19 @@ extension AppModel {
                         self.guardInstalled.insert(PauseTarget.claudeProfile(GuardFileRules.withoutTrailingSlashes(profile.dir)).id)
                         self.sessionLimitStore.saveGuarded(self.guardInstalled)
                     }
-                    self.showToast("Showing limits and status for \(profile.label). Limits appear after Claude's next reply.")
+                    if toast {
+                        self.showToast("Showing limits and status for \(profile.label). Limits appear after Claude's next reply.")
+                    }
                     self.track(.accountConnected(.claude))
                     self.markProfilesDirty()
+                    completion?(nil)
                 }
             } catch {
                 DispatchQueue.main.async {
                     self.settingsError = error.localizedDescription
                     self.track(.accountConnectFailed(.claude, code: .writeFailed))
                     self.trackError(.connect, .writeFailed)
+                    completion?(error.localizedDescription)
                 }
             }
         }

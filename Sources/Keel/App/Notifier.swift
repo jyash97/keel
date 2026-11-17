@@ -23,6 +23,12 @@ enum NotificationCooldown {
     static let lidCheck: TimeInterval = 10 * 60
 }
 
+/// What macOS answered to "Keel would like to send you notifications".
+enum NotificationPermission: Equatable {
+    case granted
+    case denied
+}
+
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Category of notifications that carry the "Review leftovers" button.
     static let leftoversCategory = "KEEL_LEFTOVERS"
@@ -74,6 +80,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// clicked (the body or any of its buttons). Both get the notification's id, never its text. Main queue.
     var onShown: ((String) -> Void)?
     var onClicked: ((String) -> Void)?
+    /// Set by the App layer (usage stats): macOS was really asked just now (the status was still undecided) and
+    /// answered. Main queue.
+    var onPermissionAsked: ((NotificationPermission) -> Void)?
 
     private var lastSent: [String: Date] = [:]
 
@@ -81,7 +90,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app")
     }
 
-    func requestPermission() {
+    /// At every launch: makes Keel the notification delegate (so a click or a button on a banner reaches the app)
+    /// and registers the button sets. It does NOT ask for permission: the question is asked from the setup's
+    /// "Know when an agent needs me" goal, or the first time Keel has something to say (`deliver`), never at launch.
+    func prepare() {
         guard isAvailable else { return }
         let center = UNUserNotificationCenter.current()
         // The delegate receives the click on the notification or on its action button.
@@ -111,7 +123,34 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                                                        intentIdentifiers: [], options: [])
         center.setNotificationCategories([category, idleCategory, sleepCategory, limitPauseCategory,
                                           askCategory, askReviewCategory])
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// Asks macOS to allow notifications, but only when it has not been asked before: someone who already
+    /// said yes (every install before this version was asked at launch) or no is never asked again, and the
+    /// answer is simply returned. Without an app bundle (`swift run`) there is nothing to deny: granted.
+    /// The completion runs on the main queue.
+    func requestAuthorization(completion: @escaping (NotificationPermission) -> Void) {
+        guard isAvailable else {
+            DispatchQueue.main.async { completion(.granted) }
+            return
+        }
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { [weak self] settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    let answer: NotificationPermission = granted ? .granted : .denied
+                    DispatchQueue.main.async {
+                        self?.onPermissionAsked?(answer)
+                        completion(answer)
+                    }
+                }
+            case .denied:
+                DispatchQueue.main.async { completion(.denied) }
+            default:
+                DispatchQueue.main.async { completion(.granted) }
+            }
+        }
     }
 
     /// Asks macOS whether notifications are switched off for Keel. The answer is delivered on the
@@ -145,6 +184,28 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
         // Re-using an identifier replaces the earlier notification instead of stacking them.
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        deliver(request, id: id)
+    }
+
+    /// Adds the request. The first time Keel has something to say on a Mac that was never asked (a new install
+    /// that skipped the setup's notification goal), macOS is asked now, in context, and the banner goes out if
+    /// the answer is yes. A Mac that already answered is not asked: the request is added at once.
+    private func deliver(_ request: UNNotificationRequest, id: String) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { [weak self] settings in
+            guard settings.authorizationStatus == .notDetermined else {
+                self?.add(request, id: id)
+                return
+            }
+            DispatchQueue.main.async {
+                self?.requestAuthorization { answer in
+                    if answer == .granted { self?.add(request, id: id) }
+                }
+            }
+        }
+    }
+
+    private func add(_ request: UNNotificationRequest, id: String) {
         // Counted as shown only when macOS accepted it (not when notifications are switched off).
         UNUserNotificationCenter.current().add(request) { [weak self] error in
             guard error == nil else { return }

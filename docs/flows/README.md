@@ -22,7 +22,7 @@ themselves. Read [ARCHITECTURE.md](../ARCHITECTURE.md) first, then the flow, the
 | [ask.md](ask.md) | "Answer permission prompts in Keel": the `PermissionRequest` hook, the `ask` folder, Allow / Deny from the panel or a notification | [Ask (rules)](../../Sources/KeelCore/Ask/README.md), [Ask (app)](../../Sources/Keel/Ask/README.md) |
 | [updates.md](updates.md) | The update notice | [Updates](../../Sources/KeelCore/Updates/README.md) |
 | [analytics.md](analytics.md) | Opt-in usage stats | [Analytics](../../Sources/KeelCore/Analytics/README.md), [screen](../../Sources/Keel/Analytics/README.md) |
-| [migration.md](migration.md) | Migration from Tend, the first-launch tour, the menu bar glyph | [Migration](../../Sources/KeelCore/Migration/README.md), [Onboarding](../../Sources/KeelCore/Onboarding/README.md) |
+| [migration.md](migration.md) | Migration from Tend, the first-launch setup, the menu bar glyph | [Migration](../../Sources/KeelCore/Migration/README.md), [Onboarding](../../Sources/KeelCore/Onboarding/README.md) |
 | [appearance.md](appearance.md) | Dark, Light and Match system | [DesignSystem](../../Sources/Keel/DesignSystem/README.md), [App](../../Sources/Keel/App/README.md) |
 
 Checks that need a real Mac: [MANUAL_TESTS.md](../MANUAL_TESTS.md).

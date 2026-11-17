@@ -13,7 +13,7 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 **What the user sees.** Settings > Advanced > Usage stats: a switch "Share anonymous usage stats", the line "Off by
 default. Helps decide what to build next. No names, paths, prompts or code, ever.", and a **What's sent**
-list with every event. The same switch is on the last step of the introduction (above Start), and a Now-tab
+list with every event. The same switch is on the last screen of the first-launch setup (above Open Keel), and a Now-tab
 card asks once ("Help improve Keel?", **Share stats** or **No thanks**) when nobody has decided.
 
 **Why.** To decide what to build next: which features are used, where people stop in the first run, which

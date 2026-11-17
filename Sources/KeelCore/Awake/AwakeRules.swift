@@ -42,8 +42,10 @@ public enum AwakeRules {
     public static let clamshellHint = " \u{00B7} lid can close"
     /// The tooltip of the footer: what Agent Awake does and the lid, in full (the line itself stays short).
     public static let footerHelp = "Agent Awake stops your Mac from going to sleep on its own while an agent works. Closing the lid still puts a MacBook to sleep, unless lid-closed mode is on, or it is on power with an external display and keyboard or mouse."
-    /// The second footer line while Agent Awake is on, lid-closed mode is off and the Mac is a laptop, and the
-    /// text button after it that opens Settings > Mac.
+    /// The tooltip when Agent Awake is on, lid-closed mode is off and the Mac is a laptop: the footer has no second
+    /// line for the lid any more, so the tooltip says it and where to turn lid-closed mode on.
+    public static let footerHelpLaptop = footerHelp + " Lid-closed mode (Settings > Mac) keeps agents running with the lid closed."
+    /// The older second footer line and its text button (the button label is still used on the Now tab).
     public static let lidNote = "Closing the lid still sleeps the Mac"
     public static let lidButton = "Lid-closed mode\u{2026}"
     /// The body of the "Your Mac slept ..." notice (the notification and the card on the Now tab).

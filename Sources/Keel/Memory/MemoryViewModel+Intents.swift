@@ -13,6 +13,14 @@ extension MemoryViewModel {
 
     // MARK: - Expand
 
+    /// "What's using memory": open or closed (kept in PanelUIState, so it stays as left when the panel reopens).
+    var explorerOpen: Bool { app.panelUI.memoryExplorerExpanded }
+
+    func toggleExplorer() {
+        objectWillChange.send()
+        app.panelUI.memoryExplorerExpanded.toggle()
+    }
+
     func toggleExpanded(_ id: String) {
         if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
     }

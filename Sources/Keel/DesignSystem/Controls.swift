@@ -1,6 +1,6 @@
 // Controls.swift
 // Layer: UI / DesignSystem. Things you click: the button style, text buttons, the disclosure row,
-// the checkbox, the on/off switch, the "- 7 +" stepper and "Details" (DetailsDisclosure, a quiet fold for
+// the checkbox, the on/off switch, the "- 7 +" stepper, `InlineMenu` (a setting inside a sentence) and "Details" (DetailsDisclosure, a quiet fold for
 // file names and commands). (Segmented choices are in Segmented.swift.)
 // In React terms these are the Button, Checkbox and Switch components.
 //
@@ -346,5 +346,73 @@ struct DetailsDisclosure<Content: View>: View {
             if isOpen { content }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Inline menu
+
+/// One line of an `InlineMenu`: a choice (a check mark when it is the current one) or a divider.
+struct InlineMenuEntry: Identifiable, Equatable {
+    let id: String
+    let title: String
+    var isSelected = false
+    var isDivider = false
+
+    static func item(_ id: String, _ title: String, selected: Bool = false) -> InlineMenuEntry {
+        InlineMenuEntry(id: id, title: title, isSelected: selected, isDivider: false)
+    }
+
+    static func divider(_ id: String = "divider") -> InlineMenuEntry {
+        InlineMenuEntry(id: id, title: "", isSelected: false, isDivider: true)
+    }
+}
+
+/// A setting written as part of a sentence: "Pause at 90%" with a small chevron, which opens a menu of
+/// choices. Quiet text, no box, so a line of settings reads as words ("Pause at 90% · Budget $5 a chat").
+/// The label is the CURRENT choice; `accessibilityLabel` names the setting ("Pause agents at") and
+/// VoiceOver reads the current choice as its value. `help` is the tooltip. The chevron is a swapped
+/// symbol, nothing animates. The whole padded label is the hit area.
+struct InlineMenu: View {
+    let title: String
+    let accessibilityLabel: String
+    var help: String = ""
+    let entries: [InlineMenuEntry]
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(entries) { entry in
+                if entry.isDivider {
+                    Divider()
+                } else {
+                    Button(action: { onSelect(entry.id) }) {
+                        if entry.isSelected {
+                            Label(entry.title, systemImage: "checkmark")
+                        } else {
+                            Text(entry.title)
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(title)
+                    .font(Typo.label)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Tk.text3)
+            }
+            .padding(.vertical, 4)
+            // Hit area rule: the padded label, not only the letters.
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(help)
+        .accessibilityLabel(Text(accessibilityLabel))
+        .accessibilityValue(Text(title))
     }
 }

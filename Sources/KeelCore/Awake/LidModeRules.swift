@@ -127,7 +127,7 @@ public enum LidModeRules {
         case .hot:
             return "Lid-closed mode waits until the Mac cools down"
         case .lowBattery(let percent):
-            if let percent = percent { return "Lid-closed mode waits: battery at \(percent) %" }
+            if let percent = percent { return "Lid-closed mode waits: battery at \(percent)%" }
             return "Lid-closed mode waits for power or a charged battery"
         case .noAgentWork:
             return "Lid-closed mode starts when an agent works"
@@ -152,6 +152,9 @@ public enum LidModeRules {
     public static let failedNote = "Lid-closed mode could not start. Normal sleep is unchanged."
     public static let endedNote = "Lid-closed mode ended. Normal sleep is back."
     public static let restoredNote = "Normal sleep restored. Lid-closed mode can start again once agents have been idle for 10 minutes."
+    /// The footer line while lid-closed mode is on, Agent Awake is on and no agent is working yet: the one short
+    /// "armed" state (it replaces the Agent Awake line, which would only say that no agent is working).
+    public static let armedLine = "Lid can close \u{00B7} starts when an agent works"
     public static let nextTurnLine = "Lid-closed mode starts again once agents have been idle for 10 minutes"
     public static let askingLine = "Lid-closed mode · waiting for your password"
     public static let restoringLine = "Restoring normal sleep…"
@@ -179,7 +182,7 @@ public enum LidModeRules {
     /// The shortest run worth a password prompt, in seconds.
     public static let minRunSeconds = 600
 
-    /// "Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery"
+    /// "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery"
     public static func activeLine(untilText: String, floor: Int) -> String {
         return "Keeping your Mac awake with the lid closed until \(untilText) \u{00B7} stops at \(floor)% battery"
     }
@@ -191,10 +194,10 @@ public enum LidModeRules {
         return "While agents work with the lid closed, your Mac stays fully on, and the Apple menu cannot put it to sleep either. Use this only on a desk with airflow, never in a bag. "
             + "Keel asks for your password when a run starts. The same prompt adds one small file, /Library/LaunchDaemons/app.keel.lid-restore.plist, "
             + "that turns normal sleep back on at the next startup if a run is cut short (a crash or a power loss); a normal end removes it. "
-            + "Keel turns normal sleep back on when agents have been idle for 10 minutes, the battery reaches \(floor) %, the Mac gets hot, Keel quits, or after \(hours) \(unit)."
+            + "Keel turns normal sleep back on when agents have been idle for 10 minutes, the battery reaches \(floor)%, the Mac gets hot, Keel quits, or after \(hours) \(unit)."
     }
 
-    /// "02:30": 24-hour clock, local time zone.
+    /// "2:30 am", "11:05 pm": the app's 12-hour clock (lower-case am and pm), local time zone.
     public static func clockText(_ date: Date) -> String {
         return clockFormatter.string(from: date)
     }
@@ -202,7 +205,9 @@ public enum LidModeRules {
     private static let clockFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "HH:mm"
+        f.dateFormat = "h:mm a"
+        f.amSymbol = "am"
+        f.pmSymbol = "pm"
         return f
     }()
 }

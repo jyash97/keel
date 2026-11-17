@@ -14,31 +14,38 @@ Written for a senior React/TypeScript developer who is new to Swift.
 ## What, why, how
 
 **What the user sees** (second tab, "Memory"), top to bottom. Under the tab bar a line says what the tab is for:
-"What is using your Mac's memory, and what agents left running." (`PanelTab.subtitle`, drawn by `TabSubtitle`).
-A section with nothing to show is left out.
+"What is using your Mac's memory, and what agents left running." (`PanelTab.subtitle`, drawn by `TabSubtitle`
+for the first 5 visits, then only as the tab's tooltip). A section with nothing to show is left out.
 
-1. **Memory** overview: a plain word in its colour ("Fine", "Getting tight", "Very tight"), "62.1 of
-   64 GB used", a stacked bar of who uses it (the 4 largest apps, AI agents, "Left running", everything
-   else) with a legend in words. The kernel's technical caption sits behind a Details link.
-2. **Leak cards**: "<agent> grew by 2.3 GB in about 11 minutes" (`LeakDetector.windowPhrase`) with the command to resume it.
-3. **Left running by agents** ("Processes an agent or terminal started that are idle and no longer needed."):
+1. **State line**: "Memory", a plain word in its colour ("Fine", "Getting tight", "Very tight") and "62.1 of
+   64 GB used". It is the `overview` scroll target (the Now tab's "grew ... in 10 min" line), with the leak
+   cards right below.
+2. **"Protect your Mac: pause agents when memory is tight · Turn on"**, only while that setting is Off
+   (opens Settings > Pause agents).
+3. **Leak cards**: "<agent> grew by 2.3 GB in about 11 minutes" (`LeakDetector.windowPhrase`) with the command to resume it.
+4. **Left running by agents** ("Processes an agent or terminal started that are idle and no longer needed."):
    groups by origin ("Claude Code · dunder", "Terminal"), each expandable to process rows with a stop icon,
    a "Stop N processes · X" button, a calm note for ones left running recently. Reasons read plainly: "Its
    agent has closed", "What started it has closed", "Nothing has used it for an hour".
-4. **Quiet for a while**: sessions and processes that did nothing for the threshold, one stop icon each.
-5. **AI agents**: one expandable group per session with a Jump arrow, a stop-everything icon, and the
-   size with a word when large ("over 2 GB" amber, "over 4 GB" red). The subtitle counts "connected tools"
-   (what the engine calls MCP servers).
-6. **AI apps** and **Other apps** (top 5): app groups with a Quit icon. The **Codex helper**
-   group explains itself: a second line "Shared by 1 Codex session · 1 open thread", a third "Service
-   321 MB · 3 dev servers 9.6 GB (idle 3 h) · 2 MCP servers 70 MB", the red tone and "over 4 GB" only
-   for the service's own memory ("mostly dev servers" when the commands it started hold the memory), a
-   text button "Stop 3 idle dev servers · 9.6 GB" (idle dev servers and stuck installs that a Codex tool
-   call started; the two explanation lines sit under the header at full width, so nothing is cut at 380
-   pt), and one row per command it started ("Dev server ·
-   :3241", folder with `~`, "3.3 GB · 3 processes", "Started by Codex in dunder · Fix login") with its
-   own stop icon. Quit is offered only for a real app with a main process (`QuitRules`).
-7. **Docker**, only when a local engine runs: "Docker VM" row, then a row per container.
+5. **Quiet for a while**: sessions and processes that did nothing for the threshold, one stop icon each.
+6. **What's using memory**: ONE closed row (`DisclosureRow`; open or closed is `PanelUIState.memoryExplorerExpanded`,
+   so it stays as left; `AppModel.showMemorySection("docker")` opens it first because Docker is inside).
+   Open, it holds the explorer, built only while it is open:
+   - the stacked by-owner bar (the 4 largest apps, AI agents, "Left running", everything else) with a legend
+     in words; the kernel's technical caption sits behind a Details link;
+   - **AI agents**: one expandable group per session with a Jump arrow, a stop-everything icon, and the
+     size with a word when large ("over 2 GB" amber, "over 4 GB" red). The subtitle counts "connected tools"
+     (what the engine calls MCP servers);
+   - **AI apps** and **Other apps** (top 5): app groups with a Quit icon. The **Codex helper**
+     group explains itself: a second line "Shared by 1 Codex session · 1 open thread", a third "Service
+     321 MB · 3 dev servers 9.6 GB (idle 3 h) · 2 MCP servers 70 MB", the red tone and "over 4 GB" only
+     for the service's own memory ("mostly dev servers" when the commands it started hold the memory), a
+     text button "Stop 3 idle dev servers · 9.6 GB" (idle dev servers and stuck installs that a Codex tool
+     call started; the two explanation lines sit under the header at full width, so nothing is cut at 380
+     pt), and one row per command it started ("Dev server ·
+     :3241", folder with `~`, "3.3 GB · 3 processes", "Started by Codex in dunder · Fix login") with its
+     own stop icon. Quit is offered only for a real app with a main process (`QuitRules`);
+   - **Docker**, only when a local engine runs: "Docker VM" row, then a row per container.
 
 **Why.** Decisions that shape this side (from `docs/DECISIONS.md` and the code comments):
 

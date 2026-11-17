@@ -1,7 +1,7 @@
 // LidCheckText.swift
 // Layer: KeelCore / Awake / rules (pure).
 // The words of the lid check: the one plain sentence of a result, the reason and fix after a failure, the
-// Settings line, and the notification. Calm, sentence case, no exclamation marks. Times are the 24-hour
+// Settings line, and the notification. Calm, sentence case, no exclamation marks. Times are the 12-hour ("2:30 am")
 // clock that lid-closed mode already uses (`LidModeRules.clockText`).
 import Foundation
 
@@ -102,7 +102,7 @@ public enum LidCheckText {
         case .noAgentWork:
             return "No agent was working at that moment, so a lid-closed run had not started."
         case .lowBattery:
-            if let percent = batteryPercent { return "The battery was at \(percent) %, so Keel let the Mac sleep." }
+            if let percent = batteryPercent { return "The battery was at \(percent)%, so Keel let the Mac sleep." }
             return "The battery was low, so Keel let the Mac sleep."
         case .hot:
             return "The Mac was hot, so Keel let it sleep."

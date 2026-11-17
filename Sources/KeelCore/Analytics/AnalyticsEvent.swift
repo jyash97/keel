@@ -62,7 +62,9 @@ public enum AnalyticsMemoryPauseEnd: String { case recovered, manual, cap }
 /// Why frozen commands were continued: memory eased, the person pressed Resume now, the 90 second cap, the
 /// setting was turned off, or Keel quit.
 public enum AnalyticsFreezeEnd: String { case recovered, manual, cap, off, quit }
-public enum AnalyticsToggleSource: String { case footer, settings, card }
+public enum AnalyticsToggleSource: String { case footer, settings, card, onboarding }
+/// What macOS answered to the notification question.
+public enum AnalyticsPermission: String { case granted, denied }
 public enum AnalyticsAwakeEnd: String { case idle, battery, heat, timeLimit = "time_limit", manual, quit }
 public enum AnalyticsLidResult: String { case approved, cancelled, failed }
 public enum AnalyticsLidEnd: String {
@@ -125,6 +127,9 @@ public enum AnalyticsEventName: String, CaseIterable {
     case onboardingStepViewed = "onboarding_step_viewed"
     case onboardingSkipped = "onboarding_skipped"
     case onboardingCompleted = "onboarding_completed"
+    case onboardingGoalsChosen = "onboarding_goals_chosen"
+    case onboardingApplied = "onboarding_applied"
+    case notificationPermissionResult = "notification_permission_result"
     case accountConnectShown = "account_connect_shown"
     case accountConnected = "account_connected"
     case accountConnectFailed = "account_connect_failed"
@@ -201,6 +206,9 @@ public enum AnalyticsEventName: String, CaseIterable {
         case .onboardingStepViewed: return ["step"]
         case .onboardingSkipped: return ["at_step"]
         case .onboardingCompleted: return ["stats_opt_in"]
+        case .onboardingGoalsChosen: return ["goals"]
+        case .onboardingApplied: return ["results"]
+        case .notificationPermissionResult: return ["result"]
         case .accountConnectShown, .accountConnected, .accountDisconnected, .limitsFirstSeen: return ["tool"]
         case .accountConnectFailed: return ["tool", "code"]
         case .accountSwitched: return ["source"]
@@ -257,9 +265,12 @@ public enum AnalyticsEventName: String, CaseIterable {
         case .notificationShown: return "A notification was shown, and which kind. Never its text."
         case .notificationClicked: return "A notification was clicked, and which kind."
         case .onboardingStarted: return "The first-launch introduction began."
-        case .onboardingStepViewed: return "An introduction step (1 to 6) was shown."
-        case .onboardingSkipped: return "The introduction was skipped, and at which step."
-        case .onboardingCompleted: return "The introduction was finished with Start, and whether stats were switched on there."
+        case .onboardingStepViewed: return "A setup screen (1 to 3) was shown."
+        case .onboardingSkipped: return "The setup was skipped, and at which screen."
+        case .onboardingCompleted: return "The setup was finished with Open Keel, and whether stats were switched on there."
+        case .onboardingGoalsChosen: return "Which setup goals you ticked (limits, needs_you, memory, disk, awake). Nothing else."
+        case .onboardingApplied: return "What each ticked setup goal came to: ok or failed. No error text."
+        case .notificationPermissionResult: return "What macOS answered when Keel asked to send notifications: granted or denied."
         case .accountConnectShown: return "The card that asks before connecting Claude Code or the shell was shown."
         case .accountConnected: return "Claude Code or the shell hook was connected."
         case .accountConnectFailed: return "Connecting failed, with a short reason code. Never the error text."
@@ -387,6 +398,25 @@ public extension AnalyticsEvent {
 
     static func onboardingCompleted(statsOptIn: Bool) -> AnalyticsEvent {
         AnalyticsEvent(.onboardingCompleted, ["stats_opt_in": .bool(statsOptIn)])
+    }
+
+    /// The goals ticked when the person pressed "Set up N things" (or "Skip setup", with none): their fixed ids,
+    /// once each, in the fixed order.
+    static func onboardingGoalsChosen(_ goals: [OnboardingGoal]) -> AnalyticsEvent {
+        let chosen = OnboardingGoal.allCases.filter { goals.contains($0) }.map { $0.rawValue }
+        return AnalyticsEvent(.onboardingGoalsChosen, ["goals": .list(chosen)])
+    }
+
+    /// One token per goal that was set up, "limits:ok" or "needs_you:failed". Never an error text.
+    static func onboardingApplied(_ results: [OnboardingGoalResult]) -> AnalyticsEvent {
+        let sorted = results.sorted { lhs, rhs in
+            (OnboardingGoal.allCases.firstIndex(of: lhs.goal) ?? 0) < (OnboardingGoal.allCases.firstIndex(of: rhs.goal) ?? 0)
+        }
+        return AnalyticsEvent(.onboardingApplied, ["results": .list(sorted.map { $0.analyticsToken })])
+    }
+
+    static func notificationPermissionResult(_ result: AnalyticsPermission) -> AnalyticsEvent {
+        AnalyticsEvent(.notificationPermissionResult, ["result": .text(result.rawValue)])
     }
 
     static func accountConnectShown(_ tool: AnalyticsTool) -> AnalyticsEvent {

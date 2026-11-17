@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The model gets the id and maps it to a kind; the text is never passed on.
         platform.onNotificationShown = { [weak model] id in model?.analyticsNotificationShown(id: id) }
         platform.onNotificationClicked = { [weak model] id in model?.analyticsNotificationClicked(id: id) }
+        platform.onNotificationPermissionAsked = { [weak model] answer in model?.analyticsNotificationPermission(answer) }
 
         model.start()
         openPanelAtLaunchIfNeeded(model: model, controller: controller)

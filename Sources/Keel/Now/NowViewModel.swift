@@ -1,32 +1,11 @@
 // NowViewModel.swift
 // Layer: Features (view model for the "Now" tab).
-// Turns raw state from AppModel into display-ready values: usage-limit rows, session rows, cleanup rows.
+// Turns raw state from AppModel into display-ready values: one card per account (meters, limit controls, daily
+// usage, its sessions), other sessions, and the "Worth a look" lines.
 // All text formatting happens here so the SwiftUI views stay dumb.
 import Foundation
 import Combine
 import KeelCore
-
-struct LimitRowModel: Identifiable {
-    var id: String
-    var title: String
-    /// The same monogram the menu bar shows next to this account's number.
-    var badge: AgentBadge
-    /// Profile colour index, nil for Codex.
-    var colorIndex: Int?
-    /// "resets 2:00 pm", "as of 12 min ago" (when the numbers are old) or "5-hour reset since 2:00 pm".
-    var subtitle: String
-    var weekFraction: Double
-    var fiveFraction: Double
-    /// "41% of 5-hour \u{00B7} 58% of week": the number leads, the word says which window it is. A window
-    /// Keel has no number for is left out. Empty when neither is known.
-    var usageLine: String
-    /// The tighter of the two windows decides the colour of the line (neutral until 70%, amber, red at 90%).
-    var usageTone: Tone
-    var weekTone: Tone
-    var fiveTone: Tone
-    /// "Reset early · today 16:40" for 24 hours after Keel noticed an early reset of this account; else nil.
-    var resetNote: String?
-}
 
 enum SessionDot {
     case needsYou
@@ -38,45 +17,123 @@ struct SessionRowModel: Identifiable {
     var id: Int32
     var pid: Int32
     var name: String
+    /// "feat/login \u{00B7} 2 h 5 m" (branch and age). The host app is in `help`, not here.
     var subtitle: String
+    /// The tooltip of the row's jump button: "Running in iTerm2. Bring its terminal to the front".
+    var help: String
     var dot: SessionDot
-    /// "Needs you" / "Working" / "Idle for 12 min": the word that goes with the dot, so colour never stands alone.
+    /// "Needs you" / "Asking you a question" / "Working" / "Idle for 12 min": the word that goes with the dot, so
+    /// colour never stands alone.
     var statusWord: String
     var contextText: String?
     var contextFraction: Double?
     var contextTone: Tone
-    /// Colour index of the account this session runs under (shown as a small dot before the second
-    /// line). nil with a single account, or when the session belongs to none of them.
-    var accountColorIndex: Int?
+    /// What this conversation has used: "$3.10 of $5" with a bar when a budget is set, else "$3.10" / "1.2M tokens".
+    var amountText: String?
+    var amountFraction: Double?
+    var amountTone: Tone = .neutral
+    /// The id of the pause that holds THIS conversation because it reached its budget (Resume lifts it); nil otherwise.
+    var budgetPauseId: String?
 }
 
-struct CleanupRowModel {
-    /// SF Symbol name for the icon tile.
-    var icon: String
-    var title: String
-    var subtitle: String
-    var buttonLabel: String
+/// One of the two meter lines of an account card: "41%" "5-hour" [bar with a tick] "resets 2:00 pm".
+struct AccountMeterModel: Identifiable {
+    var id: String
+    /// "5-hour" or "week".
+    var window: String
+    /// "41%": the number leads.
+    var percentText: String
+    var fraction: Double
+    /// Neutral until 70 %, amber, red from 90 %.
+    var tone: Tone
+    /// The level Keel pauses at (0 ... 1), nil when pausing is off for this window.
+    var pauseAt: Double?
+    /// "resets 2:00 pm", "back at 2:00 pm" (this window holds a pause), "reset since 2:00 pm", or "".
+    var resetText: String
+    /// What VoiceOver reads for the whole line.
+    var spoken: String
 }
 
-/// One line of the "Memory" block on the Now tab: an issue, with the Memory tab section it opens.
-struct MemoryNoteRowModel: Identifiable {
+/// One account on the Now tab: its meters, the two limit controls, its daily usage and its sessions.
+struct AccountCardModel: Identifiable {
+    /// The pause target id ("claude:/Users/me/.claude", "codex:/Users/me/.codex").
+    var id: String
+    var isCodex: Bool
+    /// "Claude \u{00B7} Work", "Codex".
+    var name: String
+    /// The usage history's key for this account (`UsageHistoryRules.accountKey`: folders that share one login share
+    /// the key), which is the id of its `UsageChartModel`.
+    var usageKey: String
+    var badge: AgentBadge
+    var colorIndex: Int?
+    var meters: [AccountMeterModel]
+    /// "As of 12 min ago" when the numbers are older than 10 minutes.
+    var staleNote: String?
+    /// "Reset early \u{00B7} today 16:40" for 24 hours after an early reset; else nil.
+    var resetNote: String?
+    /// "Claude limits are not shown yet." / "Limits appear after Claude's next reply."; nil when there are meters.
+    var hint: String?
+    /// True with the first hint: the card then shows a "Turn on" button and no controls.
+    var offersTurnOn: Bool
+    /// The pause that holds the whole account (Resume lifts it); nil when it is not paused.
+    var pauseId: String?
+    /// "After Resume, send the agent a message to continue." while paused.
+    var pauseNote: String?
+    var showsControls: Bool
+    var pauseLabel: String
+    var pauseEntries: [InlineMenuEntry]
+    var budgetLabel: String
+    var budgetEntries: [InlineMenuEntry]
+    /// The daily-usage chart of this account (Usage/UsageChartModel.swift), nil when none matches.
+    var usage: UsageChartModel?
+    var showsUsage: Bool
+    var usageExpanded: Bool
+    /// Needs-you and working sessions of this account, then its idle ones (folded under "N idle").
+    var activeRows: [SessionRowModel]
+    var idleRows: [SessionRowModel]
+    var idleOpen: Bool
+    var idleTitle: String
+}
+
+/// Everything under "Your accounts" and "Other sessions".
+struct NowAccountsModel {
+    var cards: [AccountCardModel]
+    /// Sessions with no known account (Gemini, opencode, a folder with no card).
+    var otherActive: [SessionRowModel]
+    var otherIdle: [SessionRowModel]
+    var otherIdleOpen: Bool
+    var otherIdleTitle: String
+    /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session.
+    var summary: String
+    var hasSessions: Bool
+}
+
+/// One line of "Worth a look": the amount first, one line of why, and where it leads.
+struct WorthLookRowModel: Identifiable {
+    enum Action: Equatable {
+        /// Open the Memory tab at this section ("idle", "leftovers", "docker" or "overview").
+        case memory(String)
+        /// Open the Cleanup tab (and scan when it never ran).
+        case cleanup
+    }
     var id: String
     /// SF Symbol name for the icon tile.
     var icon: String
     var title: String
     var subtitle: String
-    /// The Memory tab section to scroll to ("idle", "leftovers" or "overview").
-    var target: String
+    /// "Review" or "Check now".
+    var button: String
+    var action: Action
 }
 
-/// One line of the "Paused near a limit" block: who is paused and why, with a Resume button.
+/// One line of the "Paused for memory" block: who is paused and why, with a Resume button.
 struct LimitPauseRowModel: Identifiable {
     var id: String
-    /// "Claude · Work", "Codex", "Claude · dunder".
+    /// "Agents paused \u{00B7} memory is very tight".
     var title: String
-    /// "5-hour at 91%, back at 2:00 pm", "$5.20 of $5 budget".
+    /// "They carry on by themselves when memory frees up."
     var detail: String
-    /// The button: "Resume" for a limit pause, "Resume now" for a memory pause.
+    /// The button: "Resume now" for a memory pause.
     var action: String = "Resume"
 }
 
@@ -123,16 +180,6 @@ final class NowViewModel: ObservableObject {
     private let app: AppModel
     private var forwarder: ChangeForwarder?
 
-    /// Whether the "N idle sessions" group is open. Stored in `PanelUIState` so it survives the
-    /// panel closing; changing it tells SwiftUI to re-render this screen.
-    var idleExpanded: Bool {
-        get { app.panelUI.idleExpanded }
-        set {
-            objectWillChange.send()
-            app.panelUI.idleExpanded = newValue
-        }
-    }
-
     /// The wording and taps of the "Name this account" card (shared with Settings > Accounts).
     private let naming: SetupNaming
 
@@ -151,182 +198,265 @@ final class NowViewModel: ObservableObject {
     /// The one plain line under the top of the tab.
     var subtitle: String { PanelTab.now.subtitle ?? "" }
 
-    // MARK: - Limits
+    // MARK: - Accounts (limits, controls, daily usage and sessions of each account)
 
-    var limitRows: [LimitRowModel] {
+    /// One account card before its rows are built.
+    private struct CardShell {
+        var id: String
+        var isCodex: Bool
+        var name: String
+        var label: String
+        var badge: AgentBadge
+        var colorIndex: Int?
+        var limits: ProfileLimits?
+        var provider: UsageProvider?
+        /// A Claude folder whose "Show limits and status" is off: no numbers can come until it is turned on.
+        var needsConnect: Bool
+    }
+
+    /// Everything under "Your accounts" and "Other sessions": one card per Claude account and per Codex home
+    /// (limits, the two controls, daily usage, the account's own sessions) and the sessions that belong to no
+    /// account. Cards come from `usageProviders` (same order as the menu bar), then Claude folders that have an
+    /// account or a running session but no numbers yet, then Codex homes that have a running session.
+    var accounts: NowAccountsModel {
         let now = Date()
-        // Same order, names and badges as the menu bar (see UsageProviders).
-        return app.usageProviders.map {
-            makeRow(title: $0.name, badge: $0.badge, colorIndex: $0.colorIndex, limits: $0.limits, now: now,
-                    resetNote: app.limitResetNote(for: $0, now: now))
+        let settings = app.config.sessionLimits
+        let sessions = orderedSessions
+        let shells = cardShells(sessions: sessions)
+        let grouped = NowGrouping.group(sessions: sessions, cardIds: Set(shells.map { $0.id }),
+                                        defaultClaudeDir: app.paths.defaultClaudeDir,
+                                        defaultCodexHome: app.paths.defaultCodexDir)
+        let byPid = Dictionary(sessions.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        func rows(_ pids: [Int32], showTool: Bool) -> [SessionRowModel] {
+            pids.compactMap { byPid[$0] }.map { row(for: $0, showTool: showTool, now: now, settings: settings) }
         }
+        func split(_ all: [SessionRowModel]) -> (active: [SessionRowModel], idle: [SessionRowModel]) {
+            (all.filter { $0.dot == .needsYou } + all.filter { $0.dot == .working }, all.filter { $0.dot == .idle })
+        }
+
+        let charts = shells.isEmpty ? [] : app.usageChartModels
+        // Claude folders signed in to one login are one account in the usage history (same grouping as AppModel's chart models).
+        let sharedFolders = UsageHistoryRules.sharedFolders(
+            groups: AccountRules.sharedLoginGroups(accounts: app.config.accounts, identities: app.accountIdentities)
+                .map { group in group.map { ProfileDiscovery.normalize($0.claudeDir) } })
+        let pauses = app.limitPauses
+
+        var cards: [AccountCardModel] = []
+        for shell in shells {
+            let parts = split(rows(grouped.byCard[shell.id] ?? [], showTool: false))
+            let pause = pauses.first { $0.target.id == shell.id }
+            let meters = shell.limits.map { Self.meters(limits: $0, pause: pause, settings: settings, now: now) } ?? []
+            var hint: String? = nil
+            var offersTurnOn = false
+            if !shell.isCodex && meters.isEmpty {
+                if shell.needsConnect {
+                    hint = "Claude limits are not shown yet."
+                    offersTurnOn = true
+                } else {
+                    hint = "Limits appear after Claude's next reply."
+                }
+            }
+            var staleNote: String? = nil
+            if let limits = shell.limits, now.timeIntervalSince(limits.asOf) > 600 {
+                staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
+            }
+            cards.append(AccountCardModel(
+                id: shell.id, isCodex: shell.isCodex, name: shell.name,
+                usageKey: NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders),
+                badge: shell.badge, colorIndex: shell.colorIndex,
+                meters: meters, staleNote: staleNote,
+                resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
+                hint: hint, offersTurnOn: offersTurnOn,
+                pauseId: pause?.id,
+                pauseNote: pause == nil ? nil : "After Resume, send the agent a message to continue.",
+                showsControls: !offersTurnOn,
+                pauseLabel: NowGrouping.pauseLabel(settings),
+                pauseEntries: NowGrouping.pauseEntries(settings),
+                budgetLabel: NowGrouping.budgetLabel(settings, codex: shell.isCodex),
+                budgetEntries: NowGrouping.budgetEntries(settings, codex: shell.isCodex),
+                usage: Self.chart(key: NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders), name: shell.name,
+                                  in: charts),
+                showsUsage: !offersTurnOn,
+                usageExpanded: app.panelUI.nowOpen.contains("usage:" + shell.id),
+                activeRows: parts.active, idleRows: parts.idle,
+                idleOpen: app.panelUI.nowOpen.contains("idle:" + shell.id),
+                idleTitle: "\(parts.idle.count) idle"))
+        }
+
+        let other = split(rows(grouped.other, showTool: true))
+        return NowAccountsModel(cards: cards, otherActive: other.active, otherIdle: other.idle,
+                                otherIdleOpen: app.panelUI.nowOpen.contains("idle:other"),
+                                otherIdleTitle: "\(other.idle.count) idle",
+                                summary: sessionSummary, hasSessions: !sessions.isEmpty)
     }
 
-    private func makeRow(title: String, badge: AgentBadge, colorIndex: Int?, limits: ProfileLimits,
-                         now: Date, resetNote: String?) -> LimitRowModel {
-        let week = limits.weekly
-        let five = limits.fiveHour
-        let weekPercent = week?.effectivePercent(now: now) ?? 0
-        let fivePercent = five?.effectivePercent(now: now) ?? 0
-
-        var subtitle: String
-        if now.timeIntervalSince(limits.asOf) > 600 {
-            subtitle = "as of \(Fmt.relative(from: limits.asOf, now: now))"
-        } else if let five = five {
-            if five.hasReset(now: now), let at = five.resetsAt {
-                subtitle = "5-hour reset since \(Fmt.clock(at))"
-            } else if let at = five.resetsAt {
-                subtitle = "5-hour resets \(Fmt.clock(at))"
-            } else {
-                subtitle = "5-hour window"
-            }
-            // The weekly reset matters as much: "5-hour resets 2:00 pm · week resets Thu".
-            if let week = week, let at = week.resetsAt, !week.hasReset(now: now) {
-                subtitle += " \u{00B7} week resets \(Fmt.weekday(at))"
-            }
-        } else if let week = week, let at = week.resetsAt {
-            subtitle = week.hasReset(now: now) ? "week reset since \(Fmt.weekday(at))" : "resets \(Fmt.weekday(at))"
-        } else {
-            subtitle = ""
+    private func cardShells(sessions: [AgentSession]) -> [CardShell] {
+        var shells: [CardShell] = []
+        var seen = Set<String>()
+        func add(_ shell: CardShell) {
+            if seen.insert(shell.id).inserted { shells.append(shell) }
+        }
+        let accounts = app.config.accounts
+        let defaultClaude = app.paths.defaultClaudeDir
+        let defaultCodex = app.paths.defaultCodexDir
+        func profile(forDir dir: String) -> ClaudeProfile? {
+            let wanted = ProfileDiscovery.normalize(dir)
+            return app.profiles.first { ProfileDiscovery.normalize($0.dir) == wanted }
+        }
+        func owner(ofClaudeDir dir: String) -> Account? {
+            AccountRules.account(forClaudeDir: dir, accounts: accounts, defaultClaudeDir: defaultClaude)
+        }
+        func label(ofClaudeDir dir: String) -> String {
+            owner(ofClaudeDir: dir)?.label ?? profile(forDir: dir)?.label
+                ?? ProfileDiscovery.defaultLabel(forDir: dir, home: app.paths.home)
+        }
+        func initial(_ label: String) -> String {
+            let letter = label.first.map { String($0).uppercased() } ?? "C"
+            return letter == "X" ? "C" : letter
+        }
+        func claudeShell(dir: String, provider: UsageProvider?) -> CardShell {
+            let name = label(ofClaudeDir: dir)
+            return CardShell(
+                id: NowGrouping.claudeCardId(dir: dir), isCodex: false,
+                name: provider?.name ?? "Claude \u{00B7} \(name)", label: name,
+                badge: provider?.badge ?? AgentBadge(letter: initial(name), style: .filled),
+                colorIndex: provider?.colorIndex ?? owner(ofClaudeDir: dir)?.colorIndex ?? profile(forDir: dir)?.colorIndex,
+                limits: provider?.limits, provider: provider,
+                needsConnect: profile(forDir: dir).map { !$0.isConnected } ?? false)
         }
 
-        var parts: [String] = []
-        if five != nil { parts.append("\(Int(fivePercent.rounded()))% of 5-hour") }
-        if week != nil { parts.append("\(Int(weekPercent.rounded()))% of week") }
-        let weekTone = Tone.forPercent(weekPercent)
-        let fiveTone = Tone.forPercent(fivePercent)
-
-        return LimitRowModel(
-            id: limits.profileDir, title: title, badge: badge, colorIndex: colorIndex, subtitle: subtitle,
-            weekFraction: weekPercent / 100, fiveFraction: fivePercent / 100,
-            usageLine: parts.joined(separator: " \u{00B7} "),
-            usageTone: Self.tighter(fiveTone, weekTone),
-            weekTone: weekTone, fiveTone: fiveTone,
-            resetNote: resetNote)
+        let providers = app.usageProviders
+        for provider in providers where provider.badge.style == .filled {
+            add(claudeShell(dir: provider.limits.profileDir, provider: provider))
+        }
+        let sessionCards = Set(sessions.compactMap {
+            NowGrouping.cardId(for: $0, defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex)
+        })
+        for found in app.profiles {
+            let hasSession = sessionCards.contains(NowGrouping.claudeCardId(dir: found.dir))
+            if hasSession || owner(ofClaudeDir: found.dir) != nil { add(claudeShell(dir: found.dir, provider: nil)) }
+        }
+        // Claude is on this Mac but nothing above matched: one card, so "Turn on" is still offered.
+        if !shells.contains(where: { !$0.isCodex }), !app.profiles.isEmpty {
+            let wanted = app.config.activeAccount?.claudeDir
+            let first = wanted.flatMap { profile(forDir: $0) } ?? app.profiles[0]
+            add(claudeShell(dir: first.dir, provider: nil))
+        }
+        for provider in providers where provider.badge.style == .outlined {
+            add(CardShell(id: NowGrouping.codexCardId(home: provider.limits.profileDir), isCodex: true,
+                          name: provider.name, label: provider.name, badge: provider.badge, colorIndex: nil,
+                          limits: provider.limits, provider: provider, needsConnect: false))
+        }
+        for session in sessions where session.kind == .codex {
+            guard let id = NowGrouping.cardId(for: session, defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex),
+                  !seen.contains(id) else { continue }
+            let name = accounts.count > 1 ? app.account(for: session).map { "Codex \u{00B7} \($0.label)" } ?? "Codex" : "Codex"
+            add(CardShell(id: id, isCodex: true, name: name, label: name,
+                          badge: AgentBadge(letter: "X", style: .outlined), colorIndex: nil,
+                          limits: nil, provider: nil, needsConnect: false))
+        }
+        return shells
     }
 
-    /// Red beats amber beats neutral (the order of the thresholds, so the line is never calmer than its worst number).
-    private static func tighter(_ a: Tone, _ b: Tone) -> Tone {
-        func rank(_ t: Tone) -> Int { t == .crit ? 2 : (t == .warn ? 1 : 0) }
-        return rank(a) >= rank(b) ? a : b
+    /// The two meter lines of a card: only the windows Keel has a number for. A window that holds a pause says
+    /// when it is back ("back at 2:00 pm"), otherwise when it resets. `pauseAt` is where the tick sits.
+    static func meters(limits: ProfileLimits, pause: LimitPause?, settings: SessionLimitSettings,
+                       now: Date) -> [AccountMeterModel] {
+        var result: [AccountMeterModel] = []
+        func add(id: String, window: String, kind: LimitWindowKind, value: LimitWindow?, level: Int, weekly: Bool) {
+            guard let value = value else { return }
+            let percent = value.effectivePercent(now: now)
+            let pauseAt: Double? = settings.enabled && level > 0 ? Double(level) / 100 : nil
+            var reset = ""
+            if let held = pause?.tripped.first(where: { $0.kind == kind }) {
+                reset = held.resetsAt.map { SessionLimitText.back($0, now: now) } ?? "paused"
+            } else if let at = value.resetsAt {
+                let when = weekly ? Fmt.weekday(at) : Fmt.clock(at)
+                reset = value.hasReset(now: now) ? "reset since \(when)" : "resets \(when)"
+            }
+            let percentText = "\(Int(percent.rounded()))%"
+            var spoken = "\(window): \(percentText) used"
+            if !reset.isEmpty { spoken += ", \(reset)" }
+            if pauseAt != nil { spoken += ", agents pause at \(level)%" }
+            result.append(AccountMeterModel(id: id, window: window, percentText: percentText, fraction: percent / 100,
+                                            tone: Tone.forPercent(percent), pauseAt: pauseAt, resetText: reset,
+                                            spoken: spoken))
+        }
+        add(id: "five", window: "5-hour", kind: .fiveHour, value: limits.fiveHour, level: settings.fiveHourPercent, weekly: false)
+        add(id: "week", window: "week", kind: .weekly, value: limits.weekly, level: settings.weeklyPercent, weekly: true)
+        return result
     }
 
-    /// True while Claude Code is on this Mac (a Claude folder exists) and none of its folders has Show limits and
-    /// status on: the hint then comes with a "Turn on" button. A Codex-only Mac has no Claude folder: no button.
-    var limitsHintNeedsTurnOn: Bool {
-        !app.profiles.isEmpty && !app.profiles.contains(where: { $0.isConnected })
-    }
-    /// The label of that button.
-    var limitsHintButton: String { AccountText.turnOn }
-    /// "Turn on": the same confirm card as the account row's switch (what it adds is on that card).
-    func turnOnLimits() { app.requestTurnOnLimitsAndStatus() }
-
-    /// One calm sentence under the limits group, or nil.
-    var limitsHint: String? {
-        let now = Date()
-        // No Claude folder on this Mac (Codex only): there are no Claude limits to wait for.
-        if app.profiles.isEmpty { return nil }
-        if limitsHintNeedsTurnOn {
-            // Also true for a Codex-only user, who already has a row: Claude's limits are what is missing.
-            return "Claude limits are not shown yet."
-        }
-        if app.claudeLimits.isEmpty {
-            return "Limits appear after Claude's next reply."
-        }
-        // The tightest Claude account decides (filled badge = Claude Code), so the hint does not
-        // flip whenever another profile happens to update.
-        let claudeProviders = app.usageProviders.filter { $0.badge.style == .filled }
-        var tightest: (provider: UsageProvider, resets: Date, percent: Double)?
-        for provider in claudeProviders {
-            guard let five = provider.limits.fiveHour, !five.hasReset(now: now), let resets = five.resetsAt else { continue }
-            let percent = five.effectivePercent(now: now)
-            if percent >= 90, tightest == nil || percent > tightest!.percent {
-                tightest = (provider: provider, resets: resets, percent: percent)
-            }
-        }
-        if let tight = tightest {
-            let left = Fmt.duration(tight.resets.timeIntervalSince(now))
-            if claudeProviders.count > 1 {
-                return "\(tight.provider.name): 5-hour limit nearly used; it resets in \(left)."
-            }
-            return "Claude's 5-hour limit is nearly used; it resets in \(left)."
-        }
-        return nil
+    /// The usage chart that belongs to a card: the model whose id is the card's usage key; failing that (a chart
+    /// built for an account the card names differently) the one with the same name.
+    static func chart(key: String, name: String, in models: [UsageChartModel]) -> UsageChartModel? {
+        models.first(where: { $0.id == key }) ?? models.first(where: { $0.accountName == name })
     }
 
     // MARK: - Sessions
 
-    /// The name of the profile a Claude Code session runs in. The account that owns the folder comes
-    /// first (its name is the one the user edits in Settings > Accounts), then the profile's own label.
-    private func profileLabel(for session: AgentSession) -> String? {
-        guard session.kind == .claudeCode else { return nil }
-        let dir = session.configDir ?? app.paths.defaultClaudeDir
-        if let account = app.account(for: session) { return account.label }
-        return app.profiles.first { $0.dir == dir }?.label
-            ?? ProfileDiscovery.defaultLabel(forDir: dir, home: app.paths.home)
+    /// The Keel limit provider a process kind belongs to (its conversation can be budget-paused); nil otherwise.
+    private static func limitProvider(for kind: ProcKind) -> LimitProvider? {
+        switch kind {
+        case .claudeCode: return .claude
+        case .codex: return .codex
+        default: return nil
+        }
     }
 
-    private func row(for session: AgentSession) -> SessionRowModel {
-        var tool = session.kind.label
-        if let profile = profileLabel(for: session) { tool += " · \(profile)" }
-        // With several accounts, the account decides the dot (and names a Codex session, which has no
-        // profile label of its own).
-        var accountColorIndex: Int? = nil
-        var accountName: String? = nil
-        if app.accounts.count > 1, let account = app.account(for: session) {
-            accountColorIndex = account.colorIndex
-            accountName = account.label
-            if session.kind == .codex { tool += " · \(account.label)" }
-        }
-
-        // "Claude Code · Default · iTerm2 · feat/login · 2 h 5 m": the host app, branch and running time
-        // tell apart two sessions in the same folder. When the first line shows the session's name
-        // instead of the folder, the folder leads this line so it is not lost.
+    private func row(for session: AgentSession, showTool: Bool, now: Date, settings: SessionLimitSettings) -> SessionRowModel {
+        // "feat/login · 2 h 5 m": the branch and the running time tell apart two sessions in the same folder (the
+        // account and the host app are not repeated here: the card names the account, the tooltip the host). When
+        // the first line shows the session's name instead of the folder, the folder leads this line so it is not
+        // lost. Sessions under "Other sessions" have no card, so their tool leads.
         let details = app.sessionDetails[SessionActivity.key(pid: session.pid, startSec: session.startSec)]
         let started = Date(timeIntervalSince1970: TimeInterval(session.startSec))
         let lead: String? = details?.title == nil ? nil : session.folderName
-        var subtitle = SessionLabelRules.subtitle([lead, tool, session.host, details?.branch,
-                                                   Fmt.duration(Date().timeIntervalSince(started))])
+        let tool: String? = showTool ? session.kind.label : nil
+        var subtitle = SessionLabelRules.subtitle([lead, tool, details?.branch, Fmt.duration(now.timeIntervalSince(started))])
         var dot = SessionDot.idle
         var word = "Idle"
         switch session.status {
         case .needsYou(let text):
             dot = .needsYou
-            word = "Needs you"
-            // The message replaces the usual line, but the folder stays in front when the first line
-            // shows the session's name instead of it (so two sessions in different folders can be told apart).
-            // The account dot is drawn before this line, so the account's name goes in the text too
-            // (the dot is never the only signal).
-            var front = lead.map { $0 + " \u{00B7} " } ?? ""
-            if let name = accountName { front += name + " \u{00B7} " }
+            word = session.asksQuestion ? "Asking you a question" : "Needs you"
+            // The message replaces the usual line, but the folder stays in front when the first line shows the
+            // session's name instead of it (so two sessions in different folders can be told apart).
+            let lines = SessionLabelRules.subtitle([lead, tool])
+            let front = lines.isEmpty ? "" : lines + " \u{00B7} "
             subtitle = front + Self.shortenAtWord(text, limit: max(40, 160 - front.count))
         case .working:
             dot = .working
             word = "Working"
             // A Codex command that is running says so ("Running a command").
-            if let note = session.statusNote { subtitle = note + " · " + subtitle }
+            if let note = session.statusNote { subtitle = note + " \u{00B7} " + subtitle }
         case .idle:
             dot = .idle
-            word = Self.idleWord(seconds: idleSeconds(for: session, now: Date()))
+            word = Self.idleWord(seconds: idleSeconds(for: session, now: now))
             // A Codex turn that ended says so ("Finished · your turn").
-            if let note = session.statusNote { subtitle = note + " · " + subtitle }
+            if let note = session.statusNote { subtitle = note + " \u{00B7} " + subtitle }
         }
-        // Session limits: a session that Keel has paused says so first (words, no new colour).
-        if app.limitPause(for: session) != nil { subtitle = "Paused near a limit \u{00B7} " + subtitle }
         // A permission request of this session is in the "Waiting for you" block: the row says so instead of the generic line.
         // Not for a question the agent asks: that is answered in the terminal, so the row keeps saying so.
         if case .needsYou = session.status, !session.asksQuestion, app.askPending(forSessionPid: session.pid) != nil {
             subtitle = AskText.rowPointer
         }
+        let amount = NowGrouping.amountText(kind: session.kind, amount: session.conversationAmount, settings: settings)
+        var budgetPause: String? = nil
+        if let provider = Self.limitProvider(for: session.kind), let conversation = session.conversationId, !conversation.isEmpty {
+            budgetPause = app.limitPauses.first { $0.target == .conversation(provider, conversation) }?.id
+        }
+        let help = session.host.map { "Running in \($0). Bring its terminal to the front" } ?? "Bring its terminal to the front"
         return SessionRowModel(
             id: session.pid, pid: session.pid,
             name: Self.shortName(SessionLabelRules.titleLine(name: details?.title, folder: session.folderName)),
-            subtitle: subtitle, dot: dot,
+            subtitle: subtitle, help: help, dot: dot,
             statusWord: word,
             contextText: session.contextPercent.map { "\(Int($0.rounded()))% context" },
             contextFraction: session.contextPercent.map { min(max($0 / 100, 0), 1) },
             contextTone: Tone.forPercent(session.contextPercent ?? 0),
-            accountColorIndex: accountColorIndex)
+            amountText: amount?.text, amountFraction: amount?.fraction, amountTone: amount?.tone ?? .neutral,
+            budgetPauseId: budgetPause)
     }
 
     /// How long a session has been idle: the time of the hook event that said so, else the quiet clock the
@@ -376,93 +506,94 @@ final class NowViewModel: ObservableObject {
         app.sessions.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
     }
 
-    var needsYouRows: [SessionRowModel] {
-        orderedSessions.filter { $0.status.isNeedsYou }.map { row(for: $0) }
-    }
-
-    var workingRows: [SessionRowModel] {
-        orderedSessions.filter { $0.status == .working }.map { row(for: $0) }
-    }
-
-    var idleRows: [SessionRowModel] {
-        orderedSessions.filter { $0.status == .idle }.map { row(for: $0) }
-    }
-
-    var hasSessions: Bool { !app.sessions.isEmpty }
-
-    /// "1 needs you · 2 working · 3 idle" (zero counts are left out).
+    /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session (zero counts are left out).
     var sessionSummary: String {
+        let all = app.sessions
+        return Self.summary(needsYou: all.filter { $0.status.isNeedsYou }.count,
+                            working: all.filter { $0.status == .working }.count,
+                            idle: all.filter { $0.status == .idle }.count)
+    }
+
+    static func summary(needsYou: Int, working: Int, idle: Int) -> String {
         var parts: [String] = []
-        if !needsYouRows.isEmpty { parts.append("\(needsYouRows.count) \(needsYouRows.count == 1 ? "needs" : "need") you") }
-        if !workingRows.isEmpty { parts.append("\(workingRows.count) working") }
-        if !idleRows.isEmpty { parts.append("\(idleRows.count) idle") }
-        return parts.joined(separator: " · ")
+        if needsYou > 0 { parts.append("\(needsYou) \(needsYou == 1 ? "needs" : "need") you") }
+        if working > 0 { parts.append("\(working) working") }
+        if idle > 0 { parts.append("\(idle) idle") }
+        return parts.joined(separator: " \u{00B7} ")
     }
 
-    var idleDisclosureTitle: String {
-        let n = idleRows.count
-        return "\(n) idle \(n == 1 ? "session" : "sessions")"
+    // MARK: - Worth a look (memory and cleanup nudges, at most two lines)
+
+    private static let worktreeIcon = "arrow.triangle.branch"
+
+    /// At most two lines, amount first: the one memory issue worth a look (processes left running by agents, else
+    /// fast growth, else things quiet for a while; the Memory tab lists the rest) and the one cleanup suggestion.
+    /// Nothing here stops anything; each line only opens the tab that explains it. Empty when there is nothing to say.
+    var worthALookRows: [WorthLookRowModel] {
+        Self.worthALook(memory: memoryRows, cleanup: worktreeRow)
     }
 
-    // MARK: - Memory (what needs a look on the Memory tab)
+    /// The memory line that wins (left running, then growth, then quiet) followed by the cleanup line.
+    static func worthALook(memory: [WorthLookRowModel], cleanup: WorthLookRowModel?) -> [WorthLookRowModel] {
+        func rank(_ row: WorthLookRowModel) -> Int {
+            if row.id == "leftovers" { return 0 }
+            if row.id.hasPrefix("leak:") { return 1 }
+            return 2
+        }
+        var rows: [WorthLookRowModel] = []
+        if let best = memory.enumerated().min(by: { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }) {
+            rows.append(best.element)
+        }
+        if let cleanup = cleanup { rows.append(cleanup) }
+        return rows
+    }
 
-    /// One line per issue, only when present: things quiet for a while, processes left running by agents,
+    /// Every memory issue, only when present: things quiet for a while, processes left running by agents,
     /// fast-growing sessions. The amount leads each title. Each opens the Memory tab at the right place.
-    /// Nothing here stops anything, and nothing is listed when there is nothing to say.
-    var memoryRows: [MemoryNoteRowModel] {
-        var rows: [MemoryNoteRowModel] = []
+    private var memoryRows: [WorthLookRowModel] {
+        var rows: [WorthLookRowModel] = []
         let now = Date()
 
         let summary = IdleReportRules.summary(items: app.idleItems, docker: app.docker, now: now)
         if let line = IdleReportRules.summaryLine(summary, thresholdSeconds: app.config.idleThresholdSeconds) {
             // When only containers are quiet, the "quiet" section is empty: open the Docker section instead.
             let onlyContainers = summary.count == summary.containerCount
-            rows.append(MemoryNoteRowModel(
+            rows.append(WorthLookRowModel(
                 id: "idle", icon: "moon.zzz", title: line,
                 subtitle: onlyContainers ? "Containers, doing nothing" : "Still open, but doing nothing",
-                target: onlyContainers ? "docker" : "idle"))
+                button: "Review", action: .memory(onlyContainers ? "docker" : "idle")))
         }
         let stale = app.report.staleLeftovers
         if !stale.isEmpty {
-            rows.append(MemoryNoteRowModel(
+            rows.append(WorthLookRowModel(
                 id: "leftovers", icon: "cpu",
-                title: "\(Fmt.bytes(app.report.staleLeftoverBytes)) \u{00B7} \(stale.count) \(stale.count == 1 ? "process" : "processes") left running by agents",
-                subtitle: "Idle and no longer needed", target: "leftovers"))
+                title: "\(Fmt.bytes(app.report.staleLeftoverBytes)) \u{00B7} \(stale.count) left running by agents",
+                subtitle: "Idle and no longer needed", button: "Review", action: .memory("leftovers")))
         }
         for alert in app.leakAlerts {
-            rows.append(MemoryNoteRowModel(
+            rows.append(WorthLookRowModel(
                 id: "leak:\(alert.pid)", icon: "chart.line.uptrend.xyaxis",
                 title: "\(Fmt.bytes(alert.growthBytes)) \u{00B7} \(alert.kind.label) in \(alert.name) grew in 10 min",
-                subtitle: "Now using \(Fmt.bytes(alert.currentBytes))", target: "overview"))
+                subtitle: "Now using \(Fmt.bytes(alert.currentBytes))", button: "Review", action: .memory("overview")))
         }
         return rows
     }
 
-    // MARK: - Cleanup
-
-    private static let worktreeIcon = "arrow.triangle.branch"
-
-    /// The one cleanup suggestion, as one sentence with the amount first ("1.4 GB · 3 old worktrees you can
-    /// remove"). nil once a scan found nothing old: the block is then left out instead of saying "none".
-    /// Before the first scan it is a row with a button, so the tab can be found and started from here.
-    var worktreeRow: CleanupRowModel? {
+    /// The one cleanup suggestion, as one sentence with the amount first ("1.4 GB \u{00B7} 3 old worktrees"). nil once
+    /// a scan found nothing old: the line is then left out instead of saying "none". Before the first scan it is a
+    /// line with "Check now", so the tab can be found and started from here.
+    private var worktreeRow: WorthLookRowModel? {
         guard app.hasScannedWorktrees else {
-            return CleanupRowModel(icon: Self.worktreeIcon, title: "Old copies of your projects",
-                                   subtitle: "Not checked yet", buttonLabel: "Check now")
+            return WorthLookRowModel(id: "worktrees", icon: Self.worktreeIcon, title: "Old copies of your projects",
+                                     subtitle: "Not checked yet", button: "Check now", action: .cleanup)
         }
         let stale = app.worktrees.stale
         if stale.isEmpty { return nil }
         let bytes = stale.compactMap { $0.sizeBytes }.reduce(UInt64(0), +)
-        let noun = stale.count == 1 ? "old worktree" : "old worktrees"
-        let sentence = "\(stale.count) \(noun) you can remove"
-        let title: String
-        if app.isSizingWorktrees && bytes == 0 {
-            title = sentence
-        } else {
-            title = "\(Fmt.bytes(bytes)) \u{00B7} \(sentence)"
-        }
-        return CleanupRowModel(icon: Self.worktreeIcon, title: title,
-                               subtitle: "Merged, or untouched for a while", buttonLabel: "Review")
+        let sentence = "\(stale.count) old \(stale.count == 1 ? "worktree" : "worktrees")"
+        let title = app.isSizingWorktrees && bytes == 0 ? sentence : "\(Fmt.bytes(bytes)) \u{00B7} \(sentence)"
+        return WorthLookRowModel(id: "worktrees", icon: Self.worktreeIcon, title: title,
+                                 subtitle: "Merged, or untouched for a while", button: "Review", action: .cleanup)
     }
 
     // MARK: - Slept while working
@@ -492,21 +623,6 @@ final class NowViewModel: ObservableObject {
     }
 
     func dismissLidCheck() { app.dismissLidCheckNotice() }
-
-    // MARK: - Paused near a limit (Session limits)
-
-    var limitPauseRows: [LimitPauseRowModel] {
-        app.limitPauses.map { LimitPauseRowModel(id: $0.id, title: $0.title, detail: $0.detail) }
-    }
-
-    /// The heading of the block.
-    var limitPauseTitle: String { "Paused near a limit" }
-
-    /// The one line under the block: the agent already ended its turn, so Resume alone does not restart it.
-    var limitPauseHint: String { "After Resume, send the agent a message to continue." }
-
-    /// Resume: removes the pause, so the agent's next prompt or tool call is allowed again.
-    func resumePause(id: String) { app.resumeLimitPause(id: id) }
 
     // MARK: - Waiting for you (permission requests, "Answer permission prompts in Keel")
 
@@ -553,8 +669,9 @@ final class NowViewModel: ObservableObject {
 
     // MARK: - Name your current setup
 
-    /// The card at the top of the Now tab: the next account whose name Keel chose and the user has not
-    /// decided; nil when there is none (or each was set aside with "Later" until the next launch).
+    /// The "Name this account" card is no longer drawn on the Now tab (Settings > Accounts renames an account).
+    /// The intent stays: the next account whose name Keel chose and the user has not decided; nil when there is
+    /// none (or each was set aside with "Later" until the next launch).
     var nameCard: NameSetupCardModel? { naming.nowCard() }
 
     func saveSetupName(_ id: String, name: String) { naming.save(accountId: id, name: name) }
@@ -566,22 +683,59 @@ final class NowViewModel: ObservableObject {
         app.dismissSleepNotice()
     }
 
-    func toggleIdleExpanded() {
-        idleExpanded.toggle()
+    /// Folds: "idle:<card id>" (an account's idle sessions, "idle:other" for Other sessions) and "usage:<card id>"
+    /// (14 days instead of the compact chart). Kept in `PanelUIState` so they survive the panel closing.
+    func toggleOpen(_ key: String) {
+        objectWillChange.send()
+        if app.panelUI.nowOpen.contains(key) {
+            app.panelUI.nowOpen.remove(key)
+        } else {
+            app.panelUI.nowOpen.insert(key)
+        }
+    }
+
+    /// Resume: lifts a pause (an account's near-a-limit pause or one conversation's budget pause), so the agent's
+    /// next prompt or tool call is allowed again. The agent already ended its turn: the user sends it a message.
+    func resumePause(id: String) { app.resumeLimitPause(id: id) }
+
+    /// True while a change to the limits is being written into the agents' files (the menus wait).
+    var limitControlsBusy: Bool { app.guardBusy }
+
+    /// "Pause at ...": a level for both windows, "Don't pause", or "Different for 5-hour and week..." which opens
+    /// Settings at the limits. The settings are global: every account follows them.
+    func choosePauseAt(_ id: String) {
+        if id == NowGrouping.customPauseId {
+            app.openSettings(section: .limits)
+            return
+        }
+        guard let value = NowGrouping.value(ofMenuId: id) else { return }
+        app.setPauseAt(value == 0 ? nil : value)
+    }
+
+    /// "Budget ... a chat": Off or one of the offered amounts (dollars on a Claude card, tokens on Codex's).
+    func chooseBudget(_ id: String, codex: Bool) {
+        guard let value = NowGrouping.value(ofMenuId: id) else { return }
+        app.setChatBudget(codex ? .codex : .claude, value == 0 ? nil : value)
     }
 
     func jump(pid: Int32) {
         app.jumpToSession(pid: pid)
     }
 
-    /// A Memory line: open the Memory tab at its section.
-    func openMemory(target: String) {
-        app.showMemorySection(target)
+    /// A "Worth a look" line: the Memory tab at its section, or the Cleanup tab (scanning if it never ran).
+    func open(_ row: WorthLookRowModel) {
+        switch row.action {
+        case .memory(let target):
+            app.showMemorySection(target)
+        case .cleanup:
+            app.selectedTab = .workspace
+            if !app.hasScannedWorktrees && !app.isScanningWorktrees { app.scanWorkspace() }
+        }
     }
 
-    /// "Review" / "Check now": switch to the Cleanup tab (the `workspace` case) and scan if it never ran.
-    func openWorkspace() {
-        app.selectedTab = .workspace
-        if !app.hasScannedWorktrees && !app.isScanningWorktrees { app.scanWorkspace() }
-    }
+    /// "Turn on" on an account whose Claude limits are not connected: the confirm card of Show limits and status.
+    func turnOnLimits() { app.requestTurnOnLimitsAndStatus() }
+
+    /// The button's label (the same word as the account row's switch in Settings).
+    var turnOnLabel: String { AccountText.turnOn }
 }

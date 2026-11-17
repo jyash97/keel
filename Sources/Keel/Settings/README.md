@@ -1,7 +1,7 @@
 # Settings
 
 This folder is the **Settings screen** (the sliders icon in the panel header) and the store actions
-behind it: notifications, limits, the Mac switches, appearance, an Advanced fold (scan folders, thresholds
+behind it: alerts and prompts, pausing agents, the Mac switches, appearance, an Advanced fold (reset notices, thresholds
 and the rest), open at login, and "Show limits and status" (Connect or Disconnect of Claude Code's hooks). The saved file and its validation are `Config` and `ConfigStore` in
 `Sources/KeelCore/Core/`. The accounts part of the screen (the list of accounts, terminals, the shell
 hook, editors) is not here: it belongs to `Sources/Keel/Accounts/` (`AccountsSettingsSection`, `AccountSettingsRow`), and
@@ -21,36 +21,37 @@ Advanced):
 1. **Settings** title with a Done button, and a red note when something failed (`settingsError`).
 2. **Accounts** (from `Accounts/`): one row per account that opens in place, Add account, one switch for
    new terminals.
-3. **Notifications**: one list of switches. "An agent finishes" (off by default), "Usage limits reset
-   early" (on by default; "Scheduled resets too" shows only while it is on), "Processes sit idle" (on by
-   default). A quiet line says Keel always tells you when an agent needs you and when memory runs low
-   (those two have no switch), and another when notifications are off in macOS.
-4. **Limits**: "Pause agents near a limit" as **Off / At 90% / Custom**. The mode is derived from the
-   saved values (`SessionLimitSettings.isNearLimitPreset`), not stored. "At 90%" sets the 5-hour and weekly
-   limits to 90 and both budgets off. "Custom" shows the 5-hour and weekly choices and the two budgets.
-   Turning it on from Off shows a one-sentence confirm card with the files under Details. While on, one
-   plain status line ("On for 2 accounts") replaces the per-profile list, with hints such as "Codex needs
-   one approval: run /hooks once" and a Details disclosure that still lists every folder.
-   Right under it: **"Pause agents when memory is tight"** as **Off / Very tight / Getting tight**
-   (`Config.pauseOnMemory`; caption "Working agents wait before their next step and carry on by themselves
-   when memory frees up.", then a note that only working agents are held, that only a memory pause resumes
-   by itself and that it does not free memory they already use). The first time it goes from Off to a level
-   it shows the same confirm card as the limits switch (`AppModel.requestMemoryPause`); a hint says when no
-   agent has the check yet. Under it, only while a level is chosen, the switch **"Also freeze running commands"**
-   (`Config.freezeCommandsOnMemory`, off by default; `MemoryPauseText.freezeCaption`; `AppModel.setFreezeCommands`).
+3. **Alerts and prompts** (scroll id `settings:notifications`): "An agent finishes" (off by default),
+   "Something stays quiet for a while" (on by default), "Answer permission prompts in Keel" and the
+   **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
+   you when an agent needs you (no switch), and another when notifications are off in macOS. The two reset
+   notices are in Advanced.
+4. **Pause agents** (scroll id `settings:limits`; the Memory tab's "Turn on" opens it): two rows.
+   **Near a limit** is **Off / At 90% / Custom**. The mode is derived from the saved values
+   (`SessionLimitSettings.isNearLimitPreset`), not stored. "At 90%" sets the 5-hour and weekly limits to 90
+   and both budgets off. "Custom" adds a closed **"Custom levels and budgets"** disclosure with the 5-hour and
+   weekly choices, the two budgets and the line "You can also change the level and budget on the Now tab."
+   Turning it on from Off shows a one-sentence confirm card with the files under Details.
+   **When memory is tight** is **Off / When very tight / As soon as it gets tight** (`Config.pauseOnMemory`);
+   the first time it goes from Off to a level it shows the same confirm card (`AppModel.requestMemoryPause`).
+   Under it, only while a level is chosen, the switch **"Also freeze running commands"**
+   (`Config.freezeCommandsOnMemory`, off by default; `AppModel.setFreezeCommands`).
+   A hint that asks the person to act ("Turn on", Codex's one-time `/hooks` step, no agent has the check
+   yet) stays visible under the group (`pauseHints`, each once). Everything else is under ONE **Details**
+   disclosure: the status line ("On for 2 accounts"), every folder and what the guard does there, the scope
+   of a memory pause, its limits and what freezing means.
 5. **Mac**: *Open at login* (with the approval and "not in Applications" notes), *Agent Awake battery
-   floor* (10 to 80 %, default 25, step 5), and lid-closed mode on a Mac with a battery (the switch,
+   floor* (10 to 80%, default 25, step 5), and lid-closed mode on a Mac with a battery (the switch,
    *Longest run* while on, a state line and "Restore normal sleep now" while a run is active; the warning
    card stays).
 6. **Appearance**: *Theme* (Match system, Light, Dark; the panel header has no theme control) and *Menu bar shows* (AI limits or Memory).
-7. **Advanced** (one closed row; open or closed is kept in memory only): *Scan folders* with Add and
-   remove (default `~/code`, `~/dev` and the like, never Documents, Desktop or Downloads), *Stale after*
-   (1 to 60 days, default 7), *Removed worktrees* (Delete right away, the default, or Move to Trash;
-   `Config.worktreeRemoval`, set by `setWorktreeRemoval`), *Leak alert* (1 to 8 GB in about 11 minutes, `LeakDetector.windowMinutes`, default 2), *Idle threshold* (30 min,
-   1 hour, 2 hours), *Warn me at* (Elevated or Critical memory pressure), the Accounts extras (Dock follow,
-   "Open terminal in", the shell line and each account's Codex folder), *Check for updates*, *Usage stats*
-   (when the build has a key), *Usage limit resets* with the "Recent resets" list and Clear, and
-   *Show the introduction again*.
+7. **Advanced** (one closed row; open or closed is kept in `PanelUIState`): *Usage limit resets* (the
+   "Usage limits reset early" switch, "Scheduled resets too" while it is on, and the "Recent resets" list
+   with Clear), the Accounts extras (Dock follow, "Open terminal in", the shell line and each account's Codex
+   folder), *Fast-growth alert* (1 to 8 GB in about 11 minutes, `LeakDetector.windowMinutes`, default 2),
+   *Offer to stop after quiet for* (30 min, 1 hour, 2 hours), *Check for updates*, *Usage stats* (when the
+   build has a key) and *Show the introduction again*. (Scan folders, "Counts as old after" and the removal
+   mode are on the Cleanup tab.)
 8. **Support Keel** (only when the build has its links), then the version and **Quit Keel**.
 
 **Why.** Decisions:
@@ -90,7 +91,7 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 | File | What it is |
 | --- | --- |
 | `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders, thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
-| `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Limits values (`limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification and login captions (`alwaysNotifiesNote`, `notificationsOffNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
+| `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification and login captions (`alwaysNotifiesNote`, `notificationsOffNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
 | `SettingRows.swift` | The two row layouts: `SettingRow` (title and caption left, a small control right) and `SettingBlock` (a wide control under the title). Used by `SettingsView` and the Accounts, Analytics and Updates sections. |
 | `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`foldersSection`, `memorySection`, `AccountsAdvancedSection`, `UpdateCheckSection`, `resetsSection`, `AnalyticsSettingsSection`, `introSection`), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
 | Open at login | It shows what the system says (`loginItemOn` = `LoginItemStatus.isOn`), the launch agent line, an "Allow Keel in System Settings > Login Items" row with a button, and, when Keel runs translocated or outside Applications, a note with Show in Finder and Open Applications buttons. |
@@ -144,7 +145,7 @@ swift test --filter ClaudeSettingsEditorTests
 
 ## Answer permission prompts in Keel
 
-In **Notifications**, after "Something stays quiet for a while": a switch (title and caption from `AskText`), disabled while
+In **Alerts and prompts**, after "Something stays quiet for a while": a switch (title and caption from `AskText`), disabled while
 the hook files are being edited (`askBusy`). On opens the confirm card (`AppModel.requestAnswerPrompts`); off removes Keel's entry.
 While it is on: a hint with **Turn on** when no agent can be reached yet (no Connected Claude Code profile and no Codex
 folder), the one-time Codex `/hooks` hint once a Codex entry exists, and a Details line. See [flow](../../../docs/flows/ask.md).

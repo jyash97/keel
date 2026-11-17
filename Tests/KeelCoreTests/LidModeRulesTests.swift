@@ -160,16 +160,16 @@ final class LidModeRulesTests: XCTestCase {
     // MARK: - Words
 
     func testTheFooterSentences() {
-        XCTAssertEqual(LidModeRules.activeLine(untilText: "02:30", floor: 25),
-                       "Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery")
+        XCTAssertEqual(LidModeRules.activeLine(untilText: "2:30 am", floor: 25),
+                       "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery")
         XCTAssertEqual(LidModeRules.line(for: .noAgentWork), "Lid-closed mode starts when an agent works")
         XCTAssertEqual(LidModeRules.line(for: .awakeOff), "Lid-closed mode starts when Agent Awake is on")
-        XCTAssertEqual(LidModeRules.line(for: .lowBattery(20)), "Lid-closed mode waits: battery at 20 %")
+        XCTAssertEqual(LidModeRules.line(for: .lowBattery(20)), "Lid-closed mode waits: battery at 20%")
         XCTAssertEqual(LidModeRules.cancelledNote, "Lid-closed mode not started (password cancelled)")
         XCTAssertEqual(LidModeRules.restoringLine, "Restoring normal sleep…")
     }
 
-    func testTheClockTextIsTwentyFourHour() {
+    func testTheClockTextIsTwelveHour() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current
         var parts = DateComponents()
@@ -181,13 +181,45 @@ final class LidModeRulesTests: XCTestCase {
         let date = calendar.date(from: parts)
         XCTAssertNotNil(date)
         if let date = date {
-            XCTAssertEqual(LidModeRules.clockText(date), "02:30")
+            XCTAssertEqual(LidModeRules.clockText(date), "2:30 am")
         }
+    }
+
+    func testTheClockTextUsesLowerCaseAmAndPmWithoutALeadingZero() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        func date(hour: Int, minute: Int) -> Date? {
+            var parts = DateComponents()
+            parts.year = 2026
+            parts.month = 10
+            parts.day = 22
+            parts.hour = hour
+            parts.minute = minute
+            return calendar.date(from: parts)
+        }
+        XCTAssertEqual(date(hour: 14, minute: 5).map { LidModeRules.clockText($0) }, "2:05 pm")
+        XCTAssertEqual(date(hour: 23, minute: 59).map { LidModeRules.clockText($0) }, "11:59 pm")
+        XCTAssertEqual(date(hour: 0, minute: 10).map { LidModeRules.clockText($0) }, "12:10 am")
+        XCTAssertEqual(date(hour: 12, minute: 0).map { LidModeRules.clockText($0) }, "12:00 pm")
+    }
+
+    func testTheFooterLinesWriteThePercentWithoutASpaceAndTheClockInTwelveHours() {
+        XCTAssertEqual(LidModeRules.activeLine(untilText: "2:30 am", floor: 25),
+                       "Keeping your Mac awake with the lid closed until 2:30 am \u{00B7} stops at 25% battery")
+        XCTAssertEqual(LidModeRules.armedLine, "Lid can close \u{00B7} starts when an agent works")
+        XCTAssertFalse(LidModeRules.line(for: .lowBattery(20)).contains(" %"))
+        XCTAssertFalse(LidModeRules.warningText(floor: 25, hours: 4).contains(" %"))
+        XCTAssertEqual(LidCheckText.reason(.lowBattery, batteryPercent: 18), "The battery was at 18%, so Keel let the Mac sleep.")
+    }
+
+    func testTheFooterTooltipForALaptopNamesWhereLidClosedModeIs() {
+        XCTAssertTrue(AwakeRules.footerHelpLaptop.hasPrefix(AwakeRules.footerHelp))
+        XCTAssertTrue(AwakeRules.footerHelpLaptop.contains("Settings > Mac"))
     }
 
     func testTheWarningCardText() {
         let text = LidModeRules.warningText(floor: 25, hours: 4)
-        XCTAssertEqual(text, "While agents work with the lid closed, your Mac stays fully on, and the Apple menu cannot put it to sleep either. Use this only on a desk with airflow, never in a bag. Keel asks for your password when a run starts. The same prompt adds one small file, /Library/LaunchDaemons/app.keel.lid-restore.plist, that turns normal sleep back on at the next startup if a run is cut short (a crash or a power loss); a normal end removes it. Keel turns normal sleep back on when agents have been idle for 10 minutes, the battery reaches 25 %, the Mac gets hot, Keel quits, or after 4 hours.")
+        XCTAssertEqual(text, "While agents work with the lid closed, your Mac stays fully on, and the Apple menu cannot put it to sleep either. Use this only on a desk with airflow, never in a bag. Keel asks for your password when a run starts. The same prompt adds one small file, /Library/LaunchDaemons/app.keel.lid-restore.plist, that turns normal sleep back on at the next startup if a run is cut short (a crash or a power loss); a normal end removes it. Keel turns normal sleep back on when agents have been idle for 10 minutes, the battery reaches 25%, the Mac gets hot, Keel quits, or after 4 hours.")
         XCTAssertTrue(LidModeRules.warningText(floor: 30, hours: 1).hasSuffix("or after 1 hour."))
     }
 

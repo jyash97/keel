@@ -69,9 +69,10 @@ time it is turned on, a confirm card says: while agents work with the lid closed
 on (and the Apple menu cannot put it to sleep either), use it on a desk with airflow and never in a
 bag, Keel asks for your password when a run starts, the same prompt adds one small startup file that
 turns normal sleep back on if a run is cut short, and normal sleep comes back when agents have been idle
-for 10 minutes, the battery reaches N %, the Mac gets hot, Keel quits, or after N hours. The footer then
-reads "Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery" while it runs, and the reason
-("Lid-closed mode starts when an agent works") while it waits. The whole section is left out on a Mac
+for 10 minutes, the battery reaches N%, the Mac gets hot, Keel quits, or after N hours. The footer then
+reads "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery" while it runs (the clock is the 12-hour "h:mm am/pm" of `LidModeRules.clockText`), and
+"Lid can close · starts when an agent works" (`LidModeRules.armedLine`) while it waits for an agent. With the setting on, Agent Awake
+starts on at every launch and its 4-hour limit starts over instead of switching it off; each run is capped by "Longest run". The whole section is left out on a Mac
 without a battery (no lid).
 
 **Why it is built this way.** The user asked for it and chose the version that asks for the admin

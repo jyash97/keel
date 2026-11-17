@@ -1,13 +1,51 @@
 // OnboardingViewModel.swift
-// Layer: Features (view model for the first-launch introduction).
-// The real values the introduction shows (the user's pause line and their 5-hour usage, when Keel has read
-// it, the current account's Connect state) and the intents behind its buttons (Skip, Start, Turn on, the
-// usage stats switch). The timing and the words are
-// KeelCore's OnboardingModel; views never see AppModel.
+// Layer: Features (view model for the first-launch setup).
+// What the three screens show (what Keel found, the five goal rows with their ticks, the plan's bullets and exact
+// files, the result of each goal, the switches of the last screen) and the intents behind their buttons. The state
+// itself (`onboardingFlow`) lives in AppModel, because the panel's views, and this view model with them, are thrown
+// away whenever the panel closes. The words are KeelCore's (OnboardingModel, OnboardingGoals); views never see AppModel.
 import Foundation
 import AppKit
 import Combine
 import KeelCore
+
+/// One goal row on screen 1.
+struct OnboardingGoalRow: Identifiable, Equatable {
+    let goal: OnboardingGoal
+    let title: String
+    let caption: String
+    let isOn: Bool
+
+    var id: String { goal.id }
+    /// What VoiceOver reads: the title and the caption (the tick is its value).
+    var accessibilityLabel: String { "\(title). \(caption)" }
+}
+
+/// One goal row on screen 3.
+struct OnboardingDoneRow: Identifiable, Equatable {
+    enum State: Equatable {
+        /// Being set up (the macOS notification question can take a while).
+        case working
+        case done
+        case failed
+    }
+
+    let goal: OnboardingGoal
+    let title: String
+    let state: State
+    /// The result's words (or "Setting up..."): what is on, or the cause.
+    let text: String
+    let canRetry: Bool
+
+    var id: String { goal.id }
+    var accessibilityLabel: String {
+        switch state {
+        case .working: return "\(title). \(text)"
+        case .done: return "\(title). Done. \(text)"
+        case .failed: return "\(title). Problem. \(text)"
+        }
+    }
+}
 
 final class OnboardingViewModel: ObservableObject {
     private let app: AppModel
@@ -18,75 +56,125 @@ final class OnboardingViewModel: ObservableObject {
         self.forwarder = ChangeForwarder(from: app, to: objectWillChange)
     }
 
-    // MARK: - Real values
+    // MARK: - Where the person is
 
-    /// The Session limits pause line (90 unless the user chose another).
-    var limit: Int { OnboardingModel.limit(from: app.config.sessionLimits.fiveHourPercent) }
+    var screen: OnboardingModel.Screen { app.onboardingFlow.screen }
+    var eyebrow: String { OnboardingModel.eyebrow(screen) }
 
-    /// The bar in step 2: the first tool in the menu bar's order that has a 5-hour reading (Claude, then Codex),
-    /// as a percent, exactly as the menu bar and the Now tab count it (0 once the window has reset). With no
-    /// reading yet (a fresh install) it is the sample, and the picture says "Example".
-    var limitReading: OnboardingModel.LimitReading {
-        let now = Date()
-        for provider in app.usageProviders {
-            guard let window = provider.limits.fiveHour else { continue }
-            let tool = provider.badge.style == .filled ? LimitProvider.claude : LimitProvider.codex
-            return OnboardingModel.limitReading(provider: tool.displayName, percent: window.effectivePercent(now: now))
-        }
-        return OnboardingModel.limitReading(provider: nil, percent: nil)
-    }
+    /// Skip is in the header of the first two screens; on the last one the setup is done, so Open Keel is the way out.
+    var showsSkip: Bool { screen != .done }
 
-    /// The row on the last step: "Show limits and status" + Turn on, "Limits are on for <account>", or nothing
-    /// when there is no Claude Code profile to connect. Follows the current account (`onboardingProfile`).
-    var connectRow: OnboardingModel.ConnectRow {
-        let profile = app.onboardingProfile
-        return OnboardingModel.connectRow(found: profile != nil, connected: profile?.isConnected ?? false,
-                                          account: profile?.label ?? "")
-    }
-
-    /// Read when the introduction opens: Reduce motion shows every step whole, with a Next button.
+    /// Read when a screen appears: Reduce motion shows the boat as a still picture.
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    /// True while VoiceOver is running: the introduction then waits on every step (read once when it opens).
-    var voiceOverRunning: Bool { NSWorkspace.shared.isVoiceOverEnabled }
-
-    /// Has VoiceOver read the title of the step that just appeared (nothing while VoiceOver is off).
+    /// Has VoiceOver say the title of the screen that just appeared (nothing while VoiceOver is off).
     func announce(_ text: String) { app.platform.announce(text) }
 
-    func copy(step: Int) -> OnboardingModel.Copy {
-        OnboardingModel.copy(step: step, limit: limit)
+    /// The title of a screen, for VoiceOver.
+    func title(of screen: OnboardingModel.Screen) -> String {
+        switch screen {
+        case .goals: return OnboardingModel.goalsTitle
+        case .changes: return OnboardingModel.changesTitle
+        case .done: return OnboardingModel.doneTitle
+        }
     }
 
-    // MARK: - Intents
+    // MARK: - Screen 1: goals
 
-    /// "Start" (last step): the introduction is done, the normal panel shows. The usage stats switch (when this
-    /// build has one) decides the consent: on = opted in, off = declined.
-    func start() {
-        app.completeOnboarding(statsOn: app.hasAnalytics ? app.onboardingStatsOptIn : nil)
+    private var found: OnboardingFound { app.onboardingFound() }
+
+    /// "Found Claude Code (Work, Personal) and Codex, 2 agents running", or the not-found sentence.
+    var foundLine: String { OnboardingGoals.foundLine(found) }
+
+    /// The goals offered (only memory, disk and awake while no agent was found), each with its tick.
+    var goalRows: [OnboardingGoalRow] {
+        let picked = app.onboardingSelection()
+        let floor = app.config.awakeBatteryFloor
+        return OnboardingGoals.offered(found: found).map { goal in
+            OnboardingGoalRow(goal: goal, title: goal.title, caption: goal.caption(batteryFloor: floor),
+                              isOn: picked.contains(goal))
+        }
     }
 
-    /// "Skip" (top right) on step `step` (counted from 0): the consent stays undecided.
-    func skip(atStep step: Int) {
-        app.completeOnboarding(statsOn: nil, skippedAtStep: step + 1)
+    /// "Set up 3 things", or "Skip setup" with nothing ticked.
+    var primaryTitle: String { OnboardingGoals.primaryTitle(count: app.onboardingPlan().goals.count) }
+
+    func toggle(_ goal: OnboardingGoal) { app.toggleOnboardingGoal(goal) }
+    func continueFromGoals() { app.continueOnboardingFromGoals() }
+
+    // MARK: - Screen 2: what changes
+
+    /// One plain line per change.
+    var changeBullets: [String] { app.onboardingPlan().changes.map { $0.text } }
+
+    /// The exact files, behind "Details".
+    var detailGroups: [OnboardingDetailGroup] { app.onboardingConsentDetails(for: app.onboardingPlan()) }
+
+    func back() { app.backOnboardingToGoals() }
+    func turnOn() { app.turnOnOnboardingChanges() }
+
+    // MARK: - Screen 3: you're set
+
+    /// One row per goal that was set up, with its real result (or "Setting up...").
+    var doneRows: [OnboardingDoneRow] {
+        let flow = app.onboardingFlow
+        return flow.shownGoals.map { goal -> OnboardingDoneRow in
+            if flow.applying.contains(goal) {
+                return OnboardingDoneRow(goal: goal, title: goal.title, state: .working,
+                                         text: OnboardingModel.workingWord, canRetry: false)
+            }
+            let result = flow.result(for: goal)
+            return OnboardingDoneRow(goal: goal, title: goal.title, state: result?.ok == true ? .done : .failed,
+                                     text: result?.text ?? "", canRetry: result?.canRetry ?? false)
+        }
     }
 
-    /// "Turn on": the usual confirm card for the account in use (the same one Settings shows). The card is
-    /// the gate; nothing is written until it is confirmed, and the shared connect code sends the analytics.
-    func connectClaude() {
-        guard let profile = app.onboardingProfile else { return }
-        app.requestToggleClaudeConnection(profile: profile)
+    var doneSubtitle: String {
+        doneRows.isEmpty ? OnboardingModel.doneSubtitleNothing : OnboardingModel.doneSubtitleSomething
     }
 
-    // MARK: - Usage stats (opt-in)
+    /// "One more step for Codex ..." once a pause goal that worked is on screen and Codex was found.
+    var codexNote: String? {
+        let flow = app.onboardingFlow
+        guard flow.applying.isEmpty else { return nil }
+        let worked = Set(flow.results.filter { $0.ok }.map { $0.goal })
+        return OnboardingGoals.codexTrustNote(codexFound: found.codex, goals: worked)
+    }
 
-    /// The switch above Start, only in a build with a PostHog key.
-    var showsStatsSwitch: Bool { app.hasAnalytics }
+    func tryAgain(_ goal: OnboardingGoal) { app.retryOnboardingGoal(goal) }
+
+    // Open at login: on at first (a replay shows what it is now), applied when Open Keel is pressed.
+
+    var openAtLoginOn: Bool { app.onboardingFlow.openAtLoginOn(current: app.config.openAtLogin) }
+    func setOpenAtLogin(_ on: Bool) { app.onboardingFlow.openAtLogin = on }
+
+    /// "Keel is not in your Applications folder ..." (or the temporary-location note), nil when the app is in place.
+    var openAtLoginNote: String? { LoginItemText.placeNote(for: app.appLocation) }
+
+    // Usage stats (opt-in): the switch, only in a build with a PostHog key.
+
+    var showsStatsSwitch: Bool { OnboardingModel.showsStatsSwitch(screen: screen, hasAnalytics: app.hasAnalytics) }
     var statsSwitchTitle: String { AnalyticsText.switchTitle }
     var statsSwitchCaption: String { AnalyticsText.onboardingCaption }
     var statsSwitchOn: Bool { app.onboardingStatsOptIn }
     func setStatsSwitch(_ on: Bool) { app.onboardingStatsOptIn = on }
 
-    /// The introduction appeared, and a step is on screen (counted from 0). Each is sent once per showing.
+    // MARK: - Leaving
+
+    /// "Open Keel": Open at login and the stats switch are applied as shown, and the normal panel shows. The stats switch
+    /// (when this build has one) decides the consent: on = opted in, off = declined.
+    func openKeel() {
+        app.finishOnboarding(statsOn: app.hasAnalytics ? app.onboardingStatsOptIn : nil)
+    }
+
+    /// "Skip for now": writes nothing, marks the setup seen, leaves the stats consent undecided.
+    func skip() {
+        app.completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(screen))
+    }
+
+    // MARK: - Usage stats
+
+    /// The setup appeared, and a screen is on screen. Each is sent once per showing.
     func appeared() { app.analyticsOnboardingAppeared() }
-    func stepShown(_ step: Int) { app.analyticsOnboardingStep(index: step) }
+    func screenShown(_ screen: OnboardingModel.Screen) { app.analyticsOnboardingStep(index: screen.rawValue) }
 }

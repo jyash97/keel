@@ -66,6 +66,11 @@ final class PlatformServices: PlatformActions {
         set { notifier.onShown = newValue }
     }
 
+    var onNotificationPermissionAsked: ((NotificationPermission) -> Void)? {
+        get { notifier.onPermissionAsked }
+        set { notifier.onPermissionAsked = newValue }
+    }
+
     var onNotificationClicked: ((String) -> Void)? {
         get { notifier.onClicked }
         set { notifier.onClicked = newValue }
@@ -203,8 +208,12 @@ final class PlatformServices: PlatformActions {
         TerminalTitleReader.read(host: host, completion: completion)
     }
 
-    func requestNotificationPermission() {
-        notifier.requestPermission()
+    func prepareNotifications() {
+        notifier.prepare()
+    }
+
+    func requestNotificationPermission(completion: @escaping (NotificationPermission) -> Void) {
+        notifier.requestAuthorization(completion: completion)
     }
 
     func notificationsDenied(completion: @escaping (Bool) -> Void) {

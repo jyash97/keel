@@ -95,6 +95,44 @@ showed the old numbers, and the first that showed the new ones), never an exact 
 caught at the next look, because the last snapshot per account and window is saved (`limitSnapshots.v1`).
 The README line: "Keel notices a reset the next time Codex or Claude reports usage."
 
+**Daily usage history.**
+
+```
+every tick (AppModel.apply, main thread)
+  Claude profiles' and Codex's weekly + 5-hour used percent, and when the numbers were true
+        -> UsageSample (one UsageSampleAccount per account; folders on one login map to one key first)
+        -> UsageHistoryRules.record(history:sample:now:calendar:)  -> UsageHistory (35 days kept)
+        -> UsageHistoryStore  (usage-history.json, at most once a minute, and on quit)
+chart:  UsageHistoryRules.dailyPoints (14 days) + pace  ->  UsageHistoryText.headline / chartSummary
+```
+
+The metric is the **share of the weekly limit used each day, per account (per login)**: not tokens and not
+dollars, which would need the transcripts (Keel never reads them). `record` keeps, per account and local
+calendar day: `firstWeekly`, `lastWeekly`, `usedPoints`, `hit5hAt90`, `sawReading` (and `sawWeeklyReset`).
+
+- `usedPoints` is the sum of the positive changes of the weekly percent inside one weekly window. The
+  window counts as restarted when its reset time moved by more than `ResetDetector.margin` or the percent
+  fell by more than half a point (an early reset too): the new value then counts as the change, from 0.
+- The first reading of an account counts 0 (nothing to compare with). Usage between two readings that
+  straddle midnight, or while Keel was closed, lands on the day of the later reading; a day Keel did not read
+  has no record and is drawn as "no reading", never as zero.
+- `hit5hAt90` counts crossings of 90% by the 5-hour percent (an earlier reading below, a later one at or
+  above). A first reading above 90 is not counted.
+- Ignored: readings with no weekly window, older or equal numbers than the last kept, a window that had
+  ended 30 minutes before the reading was stamped, a reset time that moved back, a clock more than an hour
+  ahead (the same guards as `ResetTracker`).
+- One login is one account: the app maps the Claude folders that `AccountRules.sharedLoginGroups` finds
+  (same email) to the group's first folder (`UsageHistoryRules.sharedFolders`) before `record`, so two
+  profiles on one login are not added twice. Codex is keyed by its folder (a Codex login cannot be told apart).
+- `pace` looks at the current weekly window: used percent, days left, the even pace for the rest of it
+  (`(100 - used) / days left` points a day) and, at the average of the last three full days with a reading
+  (within the last week), when it would run out. Verdicts: `.plenty` (under 50% used and not running out),
+  `.onPace`, `.ahead(runsOutAt:)` (the limit would be used up before the reset), `.unknown` (no full day
+  of data yet; only today's points so far can still say "ahead", because the real rate is at least that).
+- `UsageHistoryText.headline` is one calm sentence: "58% of week used · on pace", "71% of week used · at
+  this pace you run out Thu around 3 pm", "12% of week used · plenty left", "Tracking since Tue". Fixed
+  English, 12-hour times rounded to the hour; the calendar (time zone) is a parameter.
+
 In React terms: `ProfileDiscovery` is a selector over the file system ("list the profiles"), and
 `CodexLimitsReader` is a polling fetch with a cache the caller owns (`codexCache`) so a failed fetch
 does not blank the UI.
@@ -111,6 +149,10 @@ does not blank the UI.
 | `ResetHistory.swift` | Newest first, 20 early and 5 scheduled at most, never the same reset twice (same account and window within 30 minutes). |
 | `ResetNotice.swift` | `ResetNotice.make` (one notification per account, both windows in one body) and `ResetText` (the lines of the notification, the list in Settings and the note on a usage row; fixed English 24-hour times, the time zone is a parameter). |
 | `LimitResetStore.swift` | `limitSnapshots.v1` and `limitResetHistory.v1` in `UserDefaults`; tolerant decode (unreadable data is an empty result, a bad record is dropped). |
+| `UsageHistory.swift` | The models: `UsageDay`, `AccountUsage`, `UsageHistory` (tolerant `Codable`: a bad account or day is dropped), `UsageSample` and `UsageSampleAccount` (what a tick reports), `UsageDayPoint` (one bar), `UsagePace` and `UsagePaceVerdict`. |
+| `UsageHistoryRules.swift` | `record`, `prune`, `dailyPoints`, `accountKeys`, `trackedSince`, `pace`, `accountKey`, `sharedFolders`, `shouldSave`: the rules above, pure. |
+| `UsageHistoryText.swift` | `headline` (two forms), `runOutPhrase`, `chartSummary` (the VoiceOver sentence), weekday names and initials, `emptyNote`. |
+| `UsageHistoryStore.swift` | `usage-history.json` in Keel's Application Support (`Paths.usageHistoryFile`), 0600, atomic write, tolerant read; `encode` / `decode` for tests. |
 | `MenuBarGlyph.swift` | `MenuBarGlyphRules.glyph(mode:usageCount:)`: what the menu bar item draws, a pure choice. In "AI limits" mode it is the usage badges when at least one limit is known and the Keel mark otherwise; in "Memory" mode the memory blocks. |
 
 ## Permissions, safety and privacy
@@ -123,6 +165,10 @@ does not blank the UI.
   account and window (percent, reset time, time seen, folder, label, plan name, limit id, login tag: a
   12-character hash of the Claude email, or auth.json's modification time) and the last 20 early and 5
   scheduled resets. Never the email itself. No prompts, no log text, nothing else.
+- The daily usage history saves, in `usage-history.json` (0600), per account key (the provider and the
+  folder path) and per day: numbers only (used points, first and last weekly percent, a count of 5-hour
+  crossings), plus the last weekly and 5-hour numbers, a reset time and a time seen. No email, no label
+  (names are looked up when the chart is drawn), no prompt, no log text, no project or file name.
 - No network, no keychain, no new process.
 - A guessed profile is never created on disk; the Accounts folder owns creating and switching accounts.
 
@@ -134,6 +180,12 @@ does not blank the UI.
   and 256 KB per file until one has limits. It runs on the work queue and never on the main thread.
 
 ## Limits and next steps
+
+- The daily history only knows what Keel saw: a day Keel was closed has no bar, and usage between two
+  readings lands on the later reading's day. Percent points are shares of the weekly limit, which the
+  plan sets, so 10 points are not the same work on two plans. Keel keeps 35 days and shows 14.
+- The recent rate averages days when Keel may have run for only part of the day, so it can be low for the
+  first days; "Tracking since ..." is said until one full day has a reading.
 
 - A Codex session that has not yet received a response has no limits line; the reader then falls back
   to older files, and the caller keeps the last value.
@@ -153,6 +205,9 @@ default plus marker folders, a foreign `~/.claude-squad` ignored, a folder seen 
 cases: the newest file across the last day folders, and a fallback when the newest session has no
 limits yet); `CodexFolderChoiceTests` and
 `BadgeLetterTests` (the folder choice and the letters in the Accounts rules that these numbers feed).
+`UsageHistoryRecordTests`, `UsagePaceTests`, `UsageHistoryTextTests` and `UsageHistoryStoreTests`
+(`UsageHistoryTests.swift`: the daily points, a restart mid-day and early, one login counted once, 5-hour
+crossings, pruning, the verdicts, the sentences, the saved file with junk records).
 `ResetDetectorTests` (the rule and every guard, the tracker, stale and wrong-clock readings, the second
 look, another login, dedupe within 30 minutes, history trimmed to 20 early and 5 scheduled, the
 notification and list text, the same server window from two folders, the login tag, the saved copy with
@@ -165,5 +220,9 @@ swift test --filter ProfileAndConfigTests
 swift test --filter IntegrationFilesTests
 swift test --filter CodexFolderChoiceTests
 swift test --filter ResetDetectorTests
+swift test --filter UsageHistoryRecordTests
+swift test --filter UsagePaceTests
+swift test --filter UsageHistoryTextTests
+swift test --filter UsageHistoryStoreTests
 swift test --filter CodexResetReadingTests
 ```

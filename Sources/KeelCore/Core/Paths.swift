@@ -73,6 +73,9 @@ public struct Paths {
     /// The lid check: the last result and a marker that a lid-closed period is open (no names). See
     /// LidCheckStore and Sources/KeelCore/Awake/README.md.
     public var lidCheckFile: String { supportDir + "/lid-check.json" }
+    /// The daily usage history (share of the weekly limit used per day, per account; numbers only). See
+    /// UsageHistoryStore and Sources/KeelCore/Usage/README.md.
+    public var usageHistoryFile: String { supportDir + "/usage-history.json" }
 
     /// The two small files the shell hook sources: the active account's exports (sh / zsh / bash and
     /// fish). They hold folder names only, never a login (see Sources/KeelCore/Accounts/README.md).

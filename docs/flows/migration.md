@@ -1,6 +1,6 @@
 # Flow: migration from Tend and the introduction
 
-The pure rules are in `KeelCore/Migration`, the file work in `LegacyMigration`, and the app side in `AppModel+Migration`. The introduction is the first-launch tour.
+The pure rules are in `KeelCore/Migration`, the file work in `LegacyMigration`, and the app side in `AppModel+Migration`. The introduction is the first-launch setup (three screens, goal-based).
 
 ```
 AppModel.init   LegacyMigration.migrateStorage        (main, before any store loads; quick)
@@ -17,13 +17,16 @@ tick            migrateNewlySeenProfiles: a Claude folder seen late gets its set
 panelDidOpen    offerToRemoveLegacyApp: confirm card to quit Tend.app and move it to the Trash
 panelDidOpen    onboarding not done?  the panel shows OnboardingView (it opens by itself once)
                   done + notice due?  one toast "Tend is now Keel. Your settings came with it."
-OnboardingView  TimelineView -> OnboardingPlayback.advanced(to: now) -> OnboardingModel(t) -> scene
-                  Skip / Start -> Config.onboardingDone = true (updateConfig)
+OnboardingView  AppModel.onboardingFlow (screen, ticks, results) -> GoalsScreen | ChangesScreen | DoneScreen
+                  "Set up N things" -> screen 2 (a goal edits a file) | applyOnboardingGoals (none does) -> screen 3
+                  "Turn on" -> applyOnboardingGoals: config, ONE reconcileGuards, connectProfile per folder, the notification
+                              question, Agent Awake, the scan -> results per goal (DispatchGroup, back on main)
+                  Skip for now / Open Keel -> Config.onboardingDone = true (updateConfig)
 menu bar        MenuBarGlyphRules.glyph(mode, usageCount): usage badges | the Keel mark | memory blocks
 ```
 
 Rules in `MigrationRules`, `OnboardingModel` and `MenuBarGlyphRules` are pure and tested; files, UserDefaults
-and the clock are touched only in `LegacyMigration`, `AppModel+Migration` and `OnboardingView`. See
+and the clock are touched only in `LegacyMigration`, `AppModel+Migration` and `AppModel+Onboarding`. See
 `Sources/KeelCore/Migration/README.md`, `Sources/KeelCore/Onboarding/README.md` and
 `Sources/Keel/Onboarding/README.md`; the decisions are in `docs/DECISIONS.md`, "The rename to Keel and the
 first-launch introduction (v0.9.0)".

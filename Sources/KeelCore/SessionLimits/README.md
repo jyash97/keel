@@ -23,7 +23,7 @@ AppKit.
 **At 90%** (5-hour and weekly at 90%, no budgets: `SessionLimitSettings.isNearLimitPreset` is true) or
 **Custom**, which shows the four choices: the 5-hour and weekly percentage (80, 85, 90, 95 or off) and a budget
 per conversation (Claude Code in dollars, Codex in tokens, or off). When something trips, the agent stops at
-its next step and prints why, the Now tab shows a "Paused near a limit" block with a **Resume** button, and one
+its next step and prints why, the Now tab shows **Paused** and a **Resume** button on that account's card, and one
 notification is sent.
 
 **Why.** A usage limit is easy to run into in the middle of long, unattended runs. Stopping politely

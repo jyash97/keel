@@ -1,9 +1,9 @@
 # Onboarding (app side)
 
-The **first-launch introduction**: the first time the menu bar panel opens (new installs and people
-upgrading from Tend), its content is a six-step introduction (about 30 seconds, 5 per step) instead of the tabs. The model (timings,
-easing, copy, playback) is in `Sources/KeelCore/Onboarding/` (read that README); this folder is the
-SwiftUI that draws it and the glue to the rest of the app.
+The **first-launch setup**: the first time the menu bar panel opens (new installs and people upgrading from Tend), its
+content is a short setup the person moves through at their own pace, instead of the tabs. Nothing advances by itself.
+The rules, words and tests are in `Sources/KeelCore/Onboarding/` (read that README); this folder is the SwiftUI that draws
+them, the view model, and the work (`AppModel+Onboarding.swift`).
 
 **Flow:** how the data moves, step by step: [migration and the introduction](../../../docs/flows/migration.md).
 
@@ -13,44 +13,88 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 | File | What it is |
 |---|---|
-| `OnboardingView.swift` | The header (mark, "Keel", Skip), the six-segment progress bar (click to jump), and a `TimelineView` that redraws each frame from `OnboardingModel`. Pauses the timeline once the last step has settled. |
-| `OnboardingScenes.swift` | The six scenes (Meet, Limit, Needs you, Clean up, More, Ready) and the bottom bar (the stats switch and Start on the last step; Back and Next on every step), and each step's title is announced to VoiceOver. Each picture is built from design-system pieces (`Pill`, `RowGroup`, `StatusDot`, `IconTile`, `Switch`, the button style). |
-| `OnboardingViewModel.swift` | What the scenes need from the app: the real session-limit threshold, the real 5-hour usage for step 2 (the first entry of `usageProviders` that has one, else the sample); Skip / Start / Turn on and the stats switch. |
-| `AppModel+Onboarding.swift` | `showsOnboarding`, `onboardingProfile`, `completeOnboarding()`, `restartOnboarding()` (Settings > Advanced > "Show the introduction again"), and the migration notice that waits until the introduction is done. |
+| `OnboardingView.swift` | The header (Keel mark, "Skip for now") and the switch between the three screens. |
+| `OnboardingScenes.swift` | The three screens: `GoalsScreen`, `ChangesScreen`, `DoneScreen`, with the goal rows, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
+| `OnboardingViewModel.swift` | What the screens read (found line, goal rows, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
+| `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, **`applyOnboardingGoals(_:)`**, Skip / Open Keel (`completeOnboarding`, `finishOnboarding`), `restartOnboarding()` (Settings > Advanced > "Play introduction") and the migration notice that waits until the setup is done. |
+| `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of screens 1 and 3; the boat settles once. |
 
-## The steps
+## The three screens
 
-1. **Meet Keel.** The mark draws in, then six chips (Limits, Alerts, Cleanup, Awake, Accounts, Skills).
-2. **Your limits, always in view.** A usage bar with a marker at the pause line. Real numbers: the Session limits percent and, when Keel has read one, the 5-hour usage ("Your usage now"); otherwise a sample labelled "Example".
-3. **Know when an agent needs you.** An example session row, "api", that turns to "Needs you" with Jump.
-4. **Clean up after agents.** Three example rows that tick to "Stopped".
-5. **And a few more things.** Three one-line rows with a symbol: Agent Awake, accounts, skills.
-6. **You're set.** The ready line, a compact "Show my Claude limits" row, the stats switch (when this build has one) and Start.
+1. **What do you want Keel to do?** (eyebrow "1 of 3") What Keel found in one line ("Found Claude Code (Work, Personal) and Codex ·
+   2 agents running", or "Keel didn't find Claude Code or Codex yet. They'll show up when you start one."), then goal rows. The
+   whole row is a button (a `Checkbox`, the title in `Typo.name`, the line in `Typo.caption`). The primary button reads "Set up N
+   things" and follows the ticks; with none it reads "Skip setup".
+2. **Here's what changes** One plain bullet per change, a closed **Details** with the exact files (the lines the confirm cards
+   already build: `AccountText.connectClaudeDetails` per Claude Code folder, `guardInstallDetails()` for the pause check),
+   **Back** and **Turn on**. Skipped when no ticked goal edits a file (then "Set up N things" applies at once).
+3. **You're set.** One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage
+   stats** (build with a key only), a line of tab hints, "Keel is free and needs no sign-up." and **Open Keel**.
 
-The row on step 6 is how a person connects Claude Code during the tour: **Turn on** calls `AppModel.requestToggleClaudeConnection(profile:)` for `onboardingProfile` (the active account's profile), which opens the usual confirm card (`ConfirmCard.folded`) and, on confirm, the shared connect code (which sends `account_connect_shown` and `account_connected`). Once connected it reads "Limits are on for <account>"; with no Claude Code profile it is not shown.
+Keyboard: Return is the primary button on screens 1 and 3 (not on 2: that screen is the consent, it takes a click). Esc is
+Skip on screen 1 and Back on screen 2. Every row and button has an accessibility label; the goal rows say "Selected" or "Not
+selected"; each screen's title is announced to VoiceOver.
 
-## Usage stats on the last step
+## The batch intent and the confirm cards
 
-In a build with a PostHog key, the last step (6) has a switch above Start, off by default, with the caption "Off by default. No names, paths or code. You can change it in Settings." Start with it on gives consent (`analytics_opted_in`, source `onboarding`), Start with it off declines, Skip leaves the consent undecided (the Now card asks later). The introduction also raises `onboarding_started`, `onboarding_step_viewed` (steps 1 to 6), `onboarding_skipped` (`at_step` 1 to 6) and `onboarding_completed`; they are held in memory until the person decides. The decision is `AppModel.completeOnboarding(statsOn:skippedAtStep:)`.
+There are no confirm cards in the setup. Screen 2 is the one consent for all of them, and **Turn on** (or "Set up N things"
+when no goal edits a file) is the confirmation. `applyOnboardingGoals(_:)` does what the cards' `onConfirm` closures do, by
+calling the same "do it" code, in this order (the file edits run on `actionQueue`, one after another; a `DispatchGroup`
+waits for all of them and the results come back to the main thread):
+
+| Goal | The card it replaces | What the batch calls |
+|---|---|---|
+| Don't run out of usage | Show limits and status (`requestToggleClaudeConnection`); Pause agents near a limit (`requestSessionLimits(on:applyingPreset:)` -> `turnOnSessionLimits`) | `config.sessionLimits.enabled = true` + `applyNearLimitPreset()`, then one `reconcileGuards(completion:)`, then `connectProfile(_:toast:completion:)` for every Claude Code folder not connected (its guard goes in with it because the settings are already on) |
+| Know when an agent needs me | Show limits and status; the macOS question that used to be asked at launch | `connectProfile` as above, and `platform.requestNotificationPermission` |
+| Keep my Mac fast | Pause agents when memory is tight (`requestMemoryPause` -> `turnOnMemoryPause`) | `config.pauseOnMemory = .veryTight` (and `warnAt = .critical` unless alerts are off), then the same single `reconcileGuards` |
+| Free up disk space | none (the scan is a button on Cleanup) | `scanWorkspace(trigger: .auto)` on the worktree queue |
+| Keep the Mac awake on long runs | the footer switch | `setAwake(true, source: .onboarding)` |
+
+`turnOnSessionLimits` and `turnOnMemoryPause` are private to their files and ask the guard to be reconciled each; the batch
+mirrors their config lines and reconciles once for both. Results are worded in KeelCore (`OnboardingGoals.success` and
+`failure`) and stored in `AppModel.onboardingFlow.results`.
+
+## Where the state lives
+
+`AppModel.onboardingFlow` (an `OnboardingFlowState`) holds the screen, the ticks, what is being set up and the results. It is
+in the store, not in the views, because the panel's views and the view model are rebuilt every time the panel opens: the
+macOS notification question can close the panel, and the person finds the setup where they left it. Skip and Open Keel reset
+it. It is not saved: quitting mid-setup starts again at screen 1 (nothing was marked done).
+
+## Notifications
+
+`AppModel.start()` no longer asks for notification permission. It calls `Notifier.prepare()` (the delegate and the button
+sets, which every launch needs). macOS is asked from goal "Know when an agent needs me" (`Notifier.requestAuthorization`), or the first
+time Keel has a notification to send on a Mac that was never asked (`Notifier.deliver` checks the status first, and asks only when
+it is still undecided, then sends the banner if the answer is yes). Macs that already answered, including everyone who was asked
+at launch by an earlier version, are never asked again. `notification_permission_result` is sent only when macOS was really asked.
+
+## Skip, Open Keel and "Play introduction"
+
+- **Skip for now** (header, screens 1 and 2) writes nothing, marks the setup seen (`Config.onboardingDone`), leaves the
+  usage-stats consent undecided and sends `onboarding_skipped` (`at_step` 1 to 3). It is not shown on screen 3: the setup is done.
+- **Open Keel** applies Open at login as the switch shows (the existing login item path, with its "Keel is not in your
+  Applications folder" note) and the stats switch as the person left it, then marks the setup seen and sends `onboarding_completed`.
+- **Play introduction** (Settings > Advanced) shows the screens again. Nothing is ticked, Open at login shows what it is now, and
+  nothing is applied until the person ticks goals and presses the button. People who already saw the setup do not see it again:
+  `Config.onboardingDone` is unchanged (a Bool that old files decode as false, so Tend upgraders see it once).
 
 ## How it fits
 
-- The flag is `Config.onboardingDone` (default false; an old config file without it decodes as false, so
-  upgraders see it once too). Skip and Start both set it.
-- `AppDelegate` opens the panel by itself once (`introductionOpened.v1` in UserDefaults), so the person
-  sees it without having to find the menu bar item. After that it only shows when they open the panel,
-  until Skip or Start.
-- The panel's view tree is rebuilt on every open and discarded on close, so the `@State` here starts fresh
-  and nothing keeps running after the panel closes.
-- It animates, which nothing else in Keel does: recorded as an exception in docs/DECISIONS.md.
+- `AppDelegate` opens the panel by itself once (`introductionOpened.v1` in UserDefaults), so the person sees the setup without
+  having to find the menu bar item.
+- What Keel found is read live (`profiles`, `discoveredCodexHomes`, `codexLimits`, `sessions`): if the panel opens before the first
+  scan, the line and the goal rows fill in a moment later and the ticks follow.
+- The panel's content is the setup, so Settings and the tabs are not reachable (Command-, does nothing) until Skip or Open Keel.
+- It is the one place in Keel that animates: the boat settles once on screen 1 (`OnboardingWaterStrip`, a TimelineView that stops
+  itself after 3 seconds). Recorded in docs/DECISIONS.md.
 
 ## The water and the boat
 
-Along the bottom of every step sits the website's calm water (`OnboardingWater.swift`): a soft blue glow
-fading with depth, four thin wave lines drifting at 7, 9, 10 and 13 seconds per loop, and the website's boat
-(coral hull, cream sails, navy outline, outboard motor) rocking on the surface, its hull and keel faintly
-visible under the water. The boat's shapes are the website's SVG paths converted one to one into native
-`Path`s (`KeelBoat.swift`, viewBox 200 × 172, waterline at y = 110), drawn at half size. Everything is a
-function of the TimelineView's time inside a `Canvas`, so it stops when the introduction's timeline pauses and
-is gone when the panel closes; with Reduce motion it is a still picture. Its colours are the website's palette
-for dark and light (`BoatColors`), the one place outside `Tokens.swift` that holds colour values.
+Along the bottom of screens 1 and 3 sits the website's calm water (`OnboardingWater.swift`): a soft blue glow fading with depth,
+four thin still wave lines, and the website's boat (coral hull, cream sails, navy outline, outboard motor) on the surface, its
+hull and keel faintly visible under the water. The strip is 92 pt high. The boat's shapes are the website's SVG paths converted
+one to one into native `Path`s (`KeelBoat.swift`, viewBox 200 × 172, waterline at y = 110), drawn at half size. On screen 1 the
+boat starts a little low and tilted and settles once (`OnboardingModel.boatSettle`); on screen 3 and with Reduce motion it is a
+still picture. Its colours are the website's palette for dark and light (`BoatColors`), the one place outside `Tokens.swift` that
+holds colour values.

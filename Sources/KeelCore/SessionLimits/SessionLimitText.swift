@@ -93,6 +93,11 @@ public enum SessionLimitText {
         return calendar.isDate(date, inSameDayAs: now) ? "at " + when : when
     }
 
+    /// "back at 2:00 pm" today, else "back Thu 9:00 am": the reset line of a paused window's meter on the Now tab.
+    public static func back(_ date: Date, now: Date, timeZone: TimeZone = .current) -> String {
+        "back " + backAt(date, now: now, timeZone: timeZone)
+    }
+
     private static func format(_ date: Date, _ pattern: String, _ timeZone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

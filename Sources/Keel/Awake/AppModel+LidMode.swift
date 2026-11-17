@@ -57,8 +57,9 @@ extension AppModel {
 
     // MARK: - What the views read
 
-    /// How long Agent Awake itself may stay on: 4 hours, or the lid-closed hours when that is on and
-    /// asks for more (otherwise a 6 hour lid-closed run would end after 4 hours when Agent Awake gave up).
+    /// How long one Agent Awake window lasts: 4 hours, or the lid-closed hours when that is on and asks for more.
+    /// While lid-closed mode is on the window starts over instead of switching Agent Awake off (refreshAwake), so
+    /// the lid-closed "Longest run" is the only cap on a run.
     var awakeLimitHours: Int {
         if config.lidModeEnabled {
             return max(AwakeRules.defaultMaxHours, LidModeRules.clampHours(config.lidModeHours))
@@ -82,9 +83,24 @@ extension AppModel {
         }
     }
 
-    /// One extra footer line while the setting is on but lid-closed mode is waiting: the reason.
+    /// True while lid-closed mode is on, Agent Awake is on and the only thing missing is an agent at work: the
+    /// footer then shows the one short "armed" line.
+    var lidArmed: Bool {
+        config.lidModeEnabled && awakeEnabled && lidMode.phase == .waiting
+            && lidMode.reason == LidModeRules.line(for: .noAgentWork)
+    }
+
+    /// The footer line that replaces the Agent Awake line while lid-closed mode is asking, active, restoring or
+    /// armed (nil otherwise).
+    var lidFooterLineOrArmed: String? {
+        if let line = lidFooterLine { return line }
+        return lidArmed ? LidModeRules.armedLine : nil
+    }
+
+    /// One extra footer line while the setting is on but lid-closed mode is waiting for something other than an
+    /// agent: the reason (heat, battery, ...). Nil in the armed state, whose line says it all.
     var lidFooterExtra: String? {
-        if lidMode.phase == .waiting { return lidMode.reason }
+        if lidMode.phase == .waiting && !lidArmed { return lidMode.reason }
         return nil
     }
 
@@ -140,6 +156,8 @@ extension AppModel {
     private func turnLidModeOn() {
         if !config.lidModeEnabled { trackFeature(.lidMode, on: true, source: .settings) }
         updateConfig { $0.lidModeEnabled = true }
+        // Lid-closed mode needs Agent Awake and keeps it on across launches, so switching it on arms Agent Awake too.
+        armAwakeForLidMode()
         resetLidHold()
         refreshAwake(now: Date())
     }
@@ -310,12 +328,9 @@ extension AppModel {
         }
         let hours = LidModeRules.clampHours(config.lidModeHours)
         let seconds = min(hours * 3600, LidModeCommand.hardCapSeconds)
-        var deadline = now.addingTimeInterval(TimeInterval(seconds))
-        // Agent Awake turns itself off at its own limit, counted from when its switch was turned on.
-        // A run must not outlast that, or the footer's "until" time would be wrong.
-        if let started = awakeEnabledAt {
-            deadline = min(deadline, started.addingTimeInterval(TimeInterval(awakeLimitHours * 3600)))
-        }
+        let deadline = now.addingTimeInterval(TimeInterval(seconds))
+        // Agent Awake's own time limit does not cap a run: while this setting is on, Agent Awake's window starts
+        // over instead of ending (refreshAwake), so "Longest run" is the only limit.
         guard deadline.timeIntervalSince(now) >= TimeInterval(LidModeRules.minRunSeconds) else {
             publishLid(waitingState(reason: LidModeRules.awakeEndsSoonLine))
             return

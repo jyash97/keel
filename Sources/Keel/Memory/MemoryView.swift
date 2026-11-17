@@ -1,7 +1,10 @@
 // MemoryView.swift
-// Layer: UI / Memory. The "Memory" tab: a plain one-line subtitle, the by-owner memory bar, leak alerts,
-// "Left running by agents", "Quiet for a while", AI agents and app groups (all expandable), and a Docker
-// section when Docker is available. A section with nothing in it is not drawn.
+// Layer: UI / Memory. The "Memory" tab, in the order a person needs it: a plain one-line subtitle (first visits),
+// the state line ("Memory · Fine", "62.1 of 64 GB used"), the offer to pause agents when memory is tight (only while
+// that is off), leak alerts, "Left running by agents" and "Quiet for a while" (with their stop buttons), then ONE
+// closed row, "What's using memory", that holds the explorer: the by-owner bar, AI agents, AI apps, Other apps and
+// Docker (all expandable). A section with nothing in it is not drawn. The row is remembered in PanelUIState and
+// opens itself when a link targets something inside it (the Now tab's "Containers, doing nothing" line).
 // Pure rendering from MemoryViewModel.
 // Look (from the design spec): the memory overview sits flat on the panel (space, not a box);
 // lists are raised row groups with the size at the end of each row; amber / red always come with a word.
@@ -14,13 +17,29 @@ struct MemoryView: View {
         VStack(alignment: .leading, spacing: Sp.heading) {
             TabSubtitle(text: vm.subtitle)
             VStack(alignment: .leading, spacing: Sp.section) {
+                stateLine
                 pauseOffer
-                overview
                 ForEach(vm.leakCards) { card in
                     LeakCardView(model: card, onShowTerminal: { vm.showTerminal(pid: card.pid) })
                 }
                 leftoversSection
                 idleSection
+                explorer
+            }
+        }
+    }
+
+    // MARK: - What's using memory (the folded explorer)
+
+    /// One closed row; open, it holds the by-owner bar, AI agents, AI apps, Other apps and Docker. The lists are
+    /// not built while it is closed.
+    private var explorer: some View {
+        VStack(alignment: .leading, spacing: Sp.section) {
+            RowGroup {
+                DisclosureRow(title: "What\u{2019}s using memory", expanded: vm.explorerOpen) { vm.toggleExplorer() }
+            }
+            if vm.explorerOpen {
+                ownerBreakdown
                 agentsSection
                 appsSection(title: "AI apps", groups: vm.aiAppGroups)
                 appsSection(title: "Other apps", groups: vm.otherAppGroups)
@@ -51,14 +70,21 @@ struct MemoryView: View {
         }
     }
 
-    // MARK: - Overview
+    // MARK: - State line and by-owner bar
 
-    private var overview: some View {
+    /// "Memory · Fine" with the plain word in its colour, "62.1 of 64 GB used" at the end. Where the Now tab's
+    /// "grew ... in 10 min" line scrolls to (the leak cards sit right below).
+    private var stateLine: some View {
+        let model = vm.overview
+        return SectionHeader(title: "Memory", trailing: model.usedText,
+                             word: model.pressureWord, wordTone: model.pressureTone)
+            .id("overview")
+    }
+
+    /// The by-owner memory bar and its legend (the first thing inside "What's using memory").
+    private var ownerBreakdown: some View {
         let model = vm.overview
         return VStack(alignment: .leading, spacing: 0) {
-            // "Memory · Fine" with the plain word in its colour, "62.1 of 64 GB used" at the end.
-            SectionHeader(title: "Memory", trailing: model.usedText,
-                          word: model.pressureWord, wordTone: model.pressureTone)
             VStack(alignment: .leading, spacing: Sp.heading) {
                 OwnerBar(segments: model.segments)
                 OwnerLegend(segments: model.segments)
@@ -72,8 +98,6 @@ struct MemoryView: View {
                 }
             }
         }
-        // Where the Now tab's "grew … in 10 min" line scrolls to (the leak cards sit right below).
-        .id("overview")
     }
 
     // MARK: - Left running by agents

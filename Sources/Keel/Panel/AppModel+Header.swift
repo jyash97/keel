@@ -39,3 +39,22 @@ extension AppModel {
         "\(Fmt.gigabytesNumber(memory.used)) of \(Fmt.ramSize(memory.total)) used"
     }
 }
+
+extension AppModel {
+    /// How long the panel must have been closed before it opens on the Now tab again.
+    static let panelAwayLimit: TimeInterval = 5 * 60
+
+    /// A panel opened again after more than 5 minutes starts from the Now tab with Settings closed, not on the
+    /// screen it was left on. It does nothing when something already chose the screen in between (a notification
+    /// action, "Settings…" in the menu, a link into a Memory or Settings section): then the tab or Settings
+    /// differs from what the panel showed when it closed, or a scroll target is waiting.
+    func showNowIfPanelWasAwayLong(now: Date) {
+        guard let closedAt = panelClosedAt, let left = panelClosedScreen else { return }
+        panelClosedAt = nil
+        panelClosedScreen = nil
+        guard now.timeIntervalSince(closedAt) > Self.panelAwayLimit else { return }
+        guard scrollTarget == nil, selectedTab == left.tab, showingSettings == left.settings else { return }
+        if selectedTab != .now { selectedTab = .now }
+        if showingSettings { showingSettings = false }
+    }
+}

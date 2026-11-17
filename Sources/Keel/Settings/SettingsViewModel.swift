@@ -13,7 +13,7 @@ struct FolderRowModel: Identifiable {
     var display: String
 }
 
-/// A quiet hint in Settings > Limits, with a "Turn on" button when it names Show limits and status.
+/// A quiet hint in Settings > Pause agents, with a "Turn on" button when it names Show limits and status.
 struct SettingsHintModel: Identifiable {
     var id: String
     var text: String
@@ -23,7 +23,7 @@ struct SettingsHintModel: Identifiable {
     var turnOnDir: String?
 }
 
-/// One folder in the "Details" of Settings > Limits: "Claude Code · Work", its folder, and what the guard is doing there.
+/// One folder in the "Details" of Settings > Pause agents: "Claude Code · Work", its folder, and what the guard is doing there.
 struct GuardRowModel: Identifiable {
     var id: String
     var name: String
@@ -41,7 +41,7 @@ struct ResetRowModel: Identifiable {
     var text: String
 }
 
-/// Settings > Limits > "Pause agents near a limit".
+/// Settings > Pause agents > "Pause agents near a limit".
 enum LimitsMode: String {
     case off
     case at90
@@ -98,13 +98,13 @@ final class SettingsViewModel: ObservableObject {
     var lidHoursText: String { "\(lidHours) h" }
     var canDecreaseLidHours: Bool { lidHours > LidModeRules.minHours }
     var canIncreaseLidHours: Bool { lidHours < LidModeRules.maxHours }
-    /// "Off", why it waits, "On · lid can close until 02:30 · stops at 25 % battery", or "Restoring ...".
+    /// "Off", why it waits, "On · lid can close until 2:30 am · stops at 25% battery", or "Restoring ...".
     /// Settings shows it only while the switch is on.
     var lidStateLine: String { app.lidSettingsLine }
     /// True while sleep is switched off by a running lid-closed mode (then "Restore normal sleep now" shows).
     var lidCanRestoreNow: Bool { app.lidMode.phase == .active }
     var lidUndoByHand: String { LidModeRules.undoByHand }
-    /// "Last lid-closed run: passed today 14:20 · 1 h 12 min"; nil until a lid-closed period has been checked.
+    /// "Last lid-closed run: passed today 2:20 pm · 1 h 12 min"; nil until a lid-closed period has been checked.
     var lidCheckLine: String? {
         guard let result = app.lastLidCheck else { return nil }
         return LidCheckText.settingsLine(result, now: Date())
@@ -192,7 +192,7 @@ final class SettingsViewModel: ObservableObject {
          ChoiceModel(id: MenuBarMode.memory.rawValue, title: "Memory", isSelected: app.config.menuBarMode == .memory)]
     }
 
-    /// "Off | When very tight | When it gets tight": the memory alert, in Notifications. Ids are the WarnLevel raw values.
+    /// "Off | When very tight | When it gets tight": the memory alert, in Alerts and prompts. Ids are the WarnLevel raw values.
     var warnChoices: [ChoiceModel] {
         [ChoiceModel(id: WarnLevel.off.rawValue, title: "Off", isSelected: app.config.warnAt == .off),
          ChoiceModel(id: WarnLevel.critical.rawValue, title: "When very tight", isSelected: app.config.warnAt == .critical),
@@ -205,7 +205,7 @@ final class SettingsViewModel: ObservableObject {
     func setNotifyIdle(_ on: Bool) { app.setNotifyIdle(on) }
     func setNotifyFinished(_ on: Bool) { app.setNotifyFinished(on) }
 
-    // "Answer permission prompts in Keel" (Notifications). The switch asks first (the confirm card), then adds Keel's entry
+    // "Answer permission prompts in Keel" (Alerts and prompts). The switch asks first (the confirm card), then adds Keel's entry
     // to the files of Claude Code and Codex; off takes it out again.
     var answerPromptsTitle: String { AskText.settingTitle }
     var answerPromptsCaption: String { AskText.settingCaption }
@@ -226,7 +226,7 @@ final class SettingsViewModel: ObservableObject {
     }
     var answerPromptsDetail: String { AskText.settingDetail }
 
-    // MARK: - Limits (Pause agents near a limit)
+    // MARK: - Pause agents (Near a limit)
 
     var sessionLimitsOn: Bool { app.config.sessionLimits.enabled }
     var sessionLimitsBusy: Bool { app.guardBusy }
@@ -310,6 +310,24 @@ final class SettingsViewModel: ObservableObject {
     func chooseWeeklyLimit(_ id: String) { if let v = Int(id) { app.setSessionLimitPercent(window: .weekly, percent: v) } }
     func chooseClaudeBudget(_ id: String) { if let v = Int(id) { app.setSessionLimitClaudeBudget(v) } }
     func chooseCodexBudget(_ id: String) { if let v = Int(id) { app.setSessionLimitCodexBudget(v) } }
+
+    /// The row titles of "Pause agents" (the section header already says "Pause agents").
+    var nearLimitTitle: String { "Near a limit" }
+
+    /// First line of "Custom levels and budgets".
+    var customLimitsNote: String { "You can also change the level and budget on the Now tab." }
+
+    /// The hints of both rows that ask the person to do something (Turn on, the one-time Codex step), each once:
+    /// the limit row's while it is on, the memory row's while it is on. They stay visible, not under Details.
+    var pauseHints: [SettingsHintModel] {
+        var seen = Set<String>()
+        var result: [SettingsHintModel] = []
+        let limits = showsLimitsStatus ? limitsHints : []
+        for hint in limits + memoryPauseHints where seen.insert(hint.id).inserted {
+            result.append(hint)
+        }
+        return result
+    }
 
     /// The caption under the choice (one sentence).
     var sessionLimitsCaption: String {
@@ -396,7 +414,8 @@ final class SettingsViewModel: ObservableObject {
         app.requestMemoryPause(setting)
     }
 
-    var memoryPauseTitle: String { MemoryPauseText.settingTitle }
+    /// The row title ("Pause agents" is the section header); the confirm card keeps the full sentence.
+    var memoryPauseTitle: String { "When memory is tight" }
 
     var memoryPauseCaption: String {
         if app.guardBusy { return "Working\u{2026}" }

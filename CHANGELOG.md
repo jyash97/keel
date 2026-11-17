@@ -5,6 +5,40 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **A shorter, goal-based first run.** The six-step tour that advanced by itself (and said "Every feature is on") is replaced by a
+  setup in three screens at your own pace: pick what helps (Don't run out of usage, Know when an agent needs me, Keep my Mac fast, Free
+  up disk space, Keep the Mac awake on long runs; Keel shows what it found, and ticks the first two, plus the third on a Mac with 16 GB or
+  less), read one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing
+  (or why it did not work, with Try again). Open at login is offered on the last screen. "Skip for now" changes nothing, and
+  Settings > Advanced > Play introduction shows the screens again without turning anything on by itself. macOS is now asked to allow
+  notifications from the setup's "Know when an agent needs me", or the first time Keel has something to tell you, instead of at launch;
+  Macs that already answered are not asked again. Usage stats (opt-in) gain `onboarding_goals_chosen`, `onboarding_applied` and
+  `notification_permission_result`; the introduction's step counts now run 1 to 3.
+
+- **Daily usage.** The Now tab can show how much of each account's weekly limit you used each day over the last 14
+  days, and whether you are on pace for the week ("58% of week used · on pace", or when you would run out at this
+  pace). Two profiles signed in to one account count once. Keel works it out from the usage numbers it already
+  reads and keeps them in a small file on this Mac (`usage-history.json`: numbers only, never prompts, tokens or
+  file names); it needs about a day before it says more than "Tracking since ...".
+
+- **Limits are handled where your sessions are.** The Now tab is one card per account: its 5-hour and weekly meters
+  (the number first, a small tick where Keel pauses agents), a line "Pause at 90% · Budget $5 a chat" with a menu for
+  each (they change the settings for every account), your daily usage, and the account's own sessions under it. When an
+  account is paused near a limit its card says **Paused** with **Resume** and when it is back; a conversation that
+  reached its budget shows the same on its own row, with "$3.10 of $5" against the budget. The separate "Paused near a
+  limit" block, the Usage limits list and the Sessions list are gone, and sessions Keel cannot tie to an account are under
+  **Other sessions**. Memory and cleanup suggestions are at most two lines under **Worth a look**, amount first. The "Name
+  this account" card no longer shows on Now (rename in Settings > Accounts).
+
+- **Simpler Settings, Memory tab and footer.** Settings is five short sections plus a closed Advanced: Accounts, **Alerts and
+  prompts** (was Notifications; the two usage-reset switches moved to Advanced), **Pause agents** (was Limits: two rows,
+  "Near a limit" and "When memory is tight"; the custom levels and budgets, the folders and the notes are under
+  disclosures), Mac and Appearance. The Memory tab shows the state line, what agents left running and what is quiet first;
+  the bar, agents, apps and Docker are one closed row, "What's using memory". The Agent Awake footer is one line and the
+  switch (the lid note is its tooltip). Lid-closed mode now keeps Agent Awake on across launches and the 4-hour limit no
+  longer disarms it; its own "Longest run" is the cap. Clock times read "2:30 am" and percentages "25%". The panel opens on
+  Now after 5 minutes away, the toast clears the Cleanup bar, and tab descriptions show for the first 5 visits only.
+
 - **You hear about questions again.** When Claude Code asks you a multiple-choice question (AskUserQuestion), Keel now
   notifies at once with "Claude Code in <folder> is asking you a question" and Claude's own line when it says something
   more, instead of waiting for Claude's late, generic "needs your permission" notice, which a busy moment could hide for a
@@ -25,7 +59,7 @@ Keel was called Tend before v0.9.0.
   Skills tab is one collapsible section per kind (Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins, Instruction
   files) with a count and a plain line each; Skills starts open, a section with a problem opens itself with "Needs a look",
   security findings sit on their own row, and long lists show 8 rows with "Show all N".
-- **Answer permission prompts in Keel.** Opt-in (Settings > Notifications): when Claude Code or Codex asks permission to run a
+- **Answer permission prompts in Keel.** Opt-in (Settings > Alerts and prompts): when Claude Code or Codex asks permission to run a
   command or edit a file, Keel shows it under "Waiting for you" on the Now tab and in a notification, and you choose Allow, Deny
   or Answer in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the
   agent asks in its terminal as usual. A long command can only be allowed in the panel, where all of it is shown. Requests stay

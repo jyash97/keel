@@ -43,6 +43,16 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
   `SettingsViewModel`, `AccountsViewModel`). Everything in the panel is destroyed when the popover
   closes and rebuilt when it opens, to keep Keel small; state that must survive is in `PanelUIState`
   (see `Store/`).
+- *The panel starts from Now after a long absence.* `panelDidClose` records the time and the screen;
+  `panelDidOpen` calls `AppModel.showNowIfPanelWasAwayLong`, which, when the panel was closed for more than 5
+  minutes, shows the Now tab and closes Settings, unless something chose another screen in between (a
+  notification action, a menu item, a link with a scroll target).
+- *Tab subtitles are for newcomers.* `TabSubtitle` draws the line for the first 5 visits of each tab (KeelCore
+  `TabSubtitleVisits`, a counter per text in UserDefaults); afterwards the same line is only the tab's tooltip
+  (`PanelViewModel.tabChoices`).
+- *The toast and cards clear the Cleanup bar.* `PanelView` measures `WorkspaceActionBar` (a preference key) and
+  adds its height to the overlay's bottom padding while `PanelViewModel.cleanupBarVisible`.
+- *The Agent Awake footer is one line and a switch;* the lid note is its tooltip (`awakeHelp`).
 - *No animations anywhere.* A scroll to a section uses `proxy.scrollTo` without `withAnimation`.
 - *Every button's hit area covers its whole visible shape* (`.contentShape`), e.g. the 30 by 30 header
   icons.
@@ -50,7 +60,8 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
   and so on makes its overlay appear; the panel only renders them. A plain toast ignores hit testing so it
   never blocks a click.
 - *One place for "scroll to a section".* A notification action or a Now tab line sets
-  `app.scrollTarget` (`"leftovers"`, `"idle"`, `"overview"`, `"docker"`); `pendingScrollTarget` exposes
+  `app.scrollTarget` (`"leftovers"`, `"idle"`, `"overview"`, `"docker"`; `"docker"` also opens the Memory
+  tab's folded "What's using memory" row); `pendingScrollTarget` exposes
   it only while the Memory tab is showing; `PanelView` scrolls once and calls `didScroll()` to clear it.
 
 **How.**

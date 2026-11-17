@@ -10,6 +10,8 @@ import SwiftUI
 
 struct PanelView: View {
     @ObservedObject var vm: PanelViewModel
+    /// The measured height of the Cleanup tab's sticky bar; the toast and cards are lifted by it while it shows.
+    @State private var actionBarHeight: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -35,13 +37,16 @@ struct PanelView: View {
             // The Cleanup tab's removal buttons stay in view under the scrolling list (and above the Agent Awake
             // footer). It is outside the ScrollView, so it never covers the last rows; it draws nothing when
             // there is nothing to remove.
-            if vm.selectedTab == .workspace && !vm.showingSettings {
+            if vm.cleanupBarVisible {
                 WorkspaceActionBar(vm: vm.workspace)
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: ActionBarHeightKey.self, value: proxy.size.height)
+                    })
+                    .onPreferenceChange(ActionBarHeightKey.self) { actionBarHeight = $0 }
             }
             Hairline()
             AwakeFooter(isOn: vm.awakeOn, isHolding: vm.awakeHolding, line: vm.awakeLine,
-                        subline: vm.awakeSubline, lidNote: vm.awakeLidNote, lidButton: vm.awakeLidButton,
-                        onChange: { vm.setAwake($0) }, onLidMode: { vm.openLidSettings() })
+                        subline: vm.awakeSubline, help: vm.awakeHelp, onChange: { vm.setAwake($0) })
             // One quiet line, only when a newer version is out.
             if let text = vm.updates.updateFooter {
                 UpdateFooterStrip(text: text, onDetails: { vm.updates.openSettingsForUpdate() })
@@ -182,7 +187,9 @@ struct PanelView: View {
                 Toast(text: text, isError: vm.toastIsError, onDismiss: { vm.dismissToast() })
             }
         }
-        .padding(.bottom, 64)
+        // 64 pt clears the Agent Awake footer; the Cleanup tab's sticky bar sits above that footer, so while it
+        // shows everything lifts by its height.
+        .padding(.bottom, 64 + (vm.cleanupBarVisible ? actionBarHeight : 0))
         if vm.accounts.dropdownOpen {
             AccountDropdown(rows: vm.accounts.dropdownRows,
                             switching: vm.accounts.switchingHelp,
@@ -220,6 +227,12 @@ struct PanelView: View {
                         onConfirm: { vm.acceptConfirm() })
         }
     }
+}
+
+/// Carries the height of the Cleanup tab's sticky bar up to PanelView.
+private struct ActionBarHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// The Now | Memory | Cleanup | Skills tabs (cases now, memory, workspace, library): one full-width segmented control (a pill track, 26 pt segments).

@@ -34,13 +34,13 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`Leftovers`](../Sources/KeelCore/Leftovers/README.md) | Leftovers and quiet processes: classifier, guards, abandon rules, idle clocks, sockets. | Memory |
 | [`Docker`](../Sources/KeelCore/Docker/README.md) | Containers, read only, local engine only. | Memory |
 | [`Workspace`](../Sources/KeelCore/Workspace/README.md) | Git worktrees: discovery, old (stale) rules, sizes, delete or Trash, kept-safe (protected) removal, the scan cache. | Cleanup |
-| [`Ask`](../Sources/KeelCore/Ask/README.md) | Permission requests from agents: reading the request files, summaries, the `PermissionRequest` hook entry, the `ask` folder and heartbeat. | Settings > Notifications, Now |
+| [`Ask`](../Sources/KeelCore/Ask/README.md) | Permission requests from agents: reading the request files, summaries, the `PermissionRequest` hook entry, the `ask` folder and heartbeat. | Settings > Alerts and prompts, Now |
 | [`Awake`](../Sources/KeelCore/Awake/README.md) | Agent Awake rules and assertion, battery and heat; lid-closed mode (rules, root command, `pmset` parsers). | footer, Settings > Mac |
 | [`Library`](../Sources/KeelCore/Library/README.md) | Skills, MCP servers, plugins, commands, hooks: scan, security rules, lockfile, global skills. | Skills |
 | [`Accounts`](../Sources/KeelCore/Accounts/README.md) | Accounts, the shell hook, logins (read only). | pill, Settings > Accounts |
-| [`SessionLimits`](../Sources/KeelCore/SessionLimits/README.md) | Settings, decision rules, guard files, the Codex `hooks.json` editor, resume state. | Settings > Limits, Now |
+| [`SessionLimits`](../Sources/KeelCore/SessionLimits/README.md) | Settings, decision rules, guard files, the Codex `hooks.json` editor, resume state. | Settings > Pause agents, Now |
 | [`Migration`](../Sources/KeelCore/Migration/README.md) | Carrying an install made under the old name, Tend, over to Keel. | none |
-| [`Onboarding`](../Sources/KeelCore/Onboarding/README.md) | The first-launch tour as pure functions of time. | first launch |
+| [`Onboarding`](../Sources/KeelCore/Onboarding/README.md) | The first-launch setup's rules: goals, plan, result words, flow state. | first launch |
 | [`Analytics`](../Sources/KeelCore/Analytics/README.md) | Opt-in anonymous stats: the fixed event list, rules, store, client. | Settings > Advanced |
 | [`Updates`](../Sources/KeelCore/Updates/README.md) | The update notice, `SemanticVersion`, `HTTPTransport` (the only network code, shared with analytics). | Settings, footer |
 
@@ -59,12 +59,12 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`Accounts`](../Sources/Keel/Accounts/README.md) | Account pill, dropdown, Settings > Accounts, switching. | pill, Settings |
 | [`Sessions`](../Sources/Keel/Sessions/README.md) | Tab titles and branches for session rows, Codex wiring. | Now, Memory |
 | [`Usage`](../Sources/Keel/Usage/README.md) | The ordered list of whose usage is shown; the limit-reset hook. | menu bar, Now |
-| [`Ask`](../Sources/Keel/Ask/README.md) | The switch and its card, the folder watcher and heartbeat, the "Waiting for you" rows, answering from the panel or a notification. | Settings > Notifications, Now |
+| [`Ask`](../Sources/Keel/Ask/README.md) | The switch and its card, the folder watcher and heartbeat, the "Waiting for you" rows, answering from the panel or a notification. | Settings > Alerts and prompts, Now |
 | [`Awake`](../Sources/Keel/Awake/README.md) | The Agent Awake switch, sleep notice, footer, lid-closed mode engine. | footer, Settings > Mac |
-| [`SessionLimits`](../Sources/Keel/SessionLimits/README.md) | The tick step, Resume, the switch and its card, installing the guard. | Settings > Limits, Now |
+| [`SessionLimits`](../Sources/Keel/SessionLimits/README.md) | The tick step, Resume, the switch and its card, installing the guard. | Settings > Pause agents, Now |
 | [`Updates`](../Sources/Keel/Updates/README.md) | The update check tick, view model, footer line. | Settings, footer |
 | [`Analytics`](../Sources/Keel/Analytics/README.md) | `AppModel.track`, consent, view model, the ask card. | Settings > Advanced, Now |
-| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The tour view, its six scenes, the AppModel glue. | first launch |
+| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's three screens, its view model, `applyOnboardingGoals`. | first launch |
 | [`DesignSystem`](../Sources/Keel/DesignSystem/README.md) | Tokens, shared components, the Keel mark. | all |
 
 `Tests/KeelCoreTests` (the engine, including real-git tests through `GitFixture`) and `Tests/KeelTests` (the app's pure builders) are flat folders; each README lists its test classes and `swift test --filter` commands.
@@ -118,7 +118,7 @@ Details, with every queue: [flows/tick.md](flows/tick.md). Every flow, one file 
 [leftovers](flows/leftovers.md), [quiet for a while](flows/idle.md), [Docker](flows/docker.md),
 [Codex "Needs you"](flows/codex-needs-you.md), [session details](flows/session-details.md),
 [the Skills tab](flows/library.md), [accounts](flows/accounts.md), [session limits](flows/session-limits.md),
-[memory pause](flows/memory-pause.md), [updates](flows/updates.md), [usage stats](flows/analytics.md), [migration and the tour](flows/migration.md),
+[memory pause](flows/memory-pause.md), [updates](flows/updates.md), [usage stats](flows/analytics.md), [migration and the first-launch setup](flows/migration.md),
 [appearance](flows/appearance.md).
 
 ## Rules for where code goes
@@ -130,7 +130,7 @@ Details, with every queue: [flows/tick.md](flows/tick.md). Every flow, one file 
 5. **Screen copy (the words a person reads) is produced in `KeelCore` `*Text` types and in view models, never inside a view body.** The `*Text` types are `WorkspaceText`, `SessionLimitText`, `SkillsScreenText`, `GlobalSkillsText`, `ResetText`, `UpdateText`, `AnalyticsText`, `LibraryText`, `SupportText` and `LoginItemText`; numbers and sizes go through `Fmt`. Plain words on the main screen; file names and commands only under a Details fold or in Advanced.
 6. **Anything destructive goes through `AppModel.requestConfirm(...)`.** The action closure runs only from the confirm card's button and captures `AppModel` (it lives as long as the app), not a view model (the panel can close while a card is pending). `requestConfirm` refuses a different card while one is open; a card with the same title replaces it.
 7. `KeelCore` never imports SwiftUI or AppKit.
-8. **No animations** (`.animation`, `withAnimation`, `.transition`, tweens). State changes are instant; the popover has `animates = false`.
+8. **No animations** (`.animation`, `withAnimation`, `.transition`, tweens). State changes are instant; the popover has `animates = false`. (One exception: the first-launch setup's boat settles once, a 3 second TimelineView on screen 1.)
 9. **Hit-area rule.** Every `Button` has a `.contentShape` that covers its whole visible shape. `KeelButtonStyle`, `DisclosureRow`, `SegmentedChoice` and the tab bar do this already.
 10. **Views never hold `AppModel`.** `PanelView` talks to `PanelViewModel`, which creates the per-screen view models. Only view models, `StatusItemController` and the App layer know the store.
 11. Secondary lines that explain a reason wrap to two lines; they are never cut with "...".
@@ -158,7 +158,7 @@ Full text, with the reasons: [SAFETY_AND_MEMORY.md](SAFETY_AND_MEMORY.md). Keel 
 1. `KeelCore/Core/Config.swift`: the stored property, an `init` parameter with a default, a case in `CodingKeys`, and a tolerant line in `init(from:)`: `(try? c.decodeIfPresent(T.self, forKey: .x)) ?? d.x`. Clamp numbers (`min(max(v, lo), hi)`) or snap them (`Config.nearestIdleChoice`).
 2. `Keel/Settings/AppModel+Settings.swift`: a setter that calls `updateConfig { $0.x = ... }` and clamps again. Side effects go after it (see `setMenuBarMode`).
 3. `Keel/Settings/SettingsViewModel.swift`: a getter (`notifyIdleOn`) or choices (`idleChoices`, a `[ChoiceModel]`), and the intent that calls the setter.
-4. `Keel/Settings/SettingsView.swift`: a `SettingRow` or `SettingBlock` in one section: Notifications, Limits, Mac, Appearance, or the closed Advanced fold. Copy goes in the view model or a `*Text` type.
+4. `Keel/Settings/SettingsView.swift`: a `SettingRow` or `SettingBlock` in one section: Alerts and prompts, Pause agents, Mac, Appearance, or the closed Advanced fold. Copy goes in the view model or a `*Text` type.
 5. A switch? Add an `AnalyticsFeature` case (`KeelCore/Analytics/AnalyticsEvent.swift`), call `trackFeature(.x, on:, source: .settings)` in the setter when the value changed (see `setNotifyFinished`), and add it to the daily `app_active` event (`AnalyticsEvent.appActive` and the call in `analyticsTick`, `AppModel+Analytics.swift`) if it belongs in the snapshot.
 6. Tests, copying `Tests/KeelCoreTests/AccountConfigTests.swift`: an old file without the key loads the default; a wrong-typed value falls back on its own and the other settings survive; out-of-range values are clamped.
 7. [PRIVACY.md](PRIVACY.md) if the setting reads or writes something new (and the `feature_toggled` and `app_active` rows for a switch). A line in `CHANGELOG.md` under `[Unreleased]`.
@@ -168,8 +168,8 @@ Full text, with the reasons: [SAFETY_AND_MEMORY.md](SAFETY_AND_MEMORY.md). Keel 
 1. Build the id where the event is decided and call `platform.notify(id:title:body:cooldown:)`. Ids in use: `needs:<pid>:<start>`, `finished:<pid>:<start>`, `leak:<pid>`, `pressure-warning`, `pressure-critical`, `idle`, `limitreset:<provider>:<folder>:<time>`, `limitpause:<target>`, `ask:<id>`, `memory-pause`, `update:<version>`, `awake-paused`, `awake-slept`, `lid-leftover`, `account-switch`. They are made in `AppModel+Notifications.swift` (`sendNotifications`), `AppModel+MenuBar.swift` (`pressure-warning`, `pressure-critical`) and in `AppModel+Resets`, `+SessionLimits`, `+MemoryPause`, `+Updates`, `+Awake`, `+LidMode`, `+AccountSwitching`. A body never holds a prompt, code or a terminal title.
 2. Cooldown: the `cooldown` argument. Constants live in `NotificationCooldown` (`App/Notifier.swift`). Pass 0 when the caller already limits it (once per event key: `AgentNoticeRules`; the idle notice: `IdleReportRules`, one per 6 hours).
 3. Click routing: a body click reaches `AppModel.openFromNotification(id:)` (`Store/AppModel+Actions.swift`), which routes with `hasPrefix` or `==`. Add a branch there and say which tab or screen opens.
-4. A button: a category and action in `Notifier.requestPermission` (`KEEL_LEFTOVERS`, `KEEL_IDLE`, `KEEL_SLEPT` and their `KEEL_REVIEW_*` actions), the click in `Notifier.didReceive`, and a `PlatformActions` method (`Store/Presentation.swift`) with its `PlatformServices` body.
-5. A switch: see "Add a setting" (Settings > Notifications).
+4. A button: a category and action in `Notifier.prepare` (`KEEL_LEFTOVERS`, `KEEL_IDLE`, `KEEL_SLEPT` and their `KEEL_REVIEW_*` actions), the click in `Notifier.didReceive`, and a `PlatformActions` method (`Store/Presentation.swift`) with its `PlatformServices` body.
+5. A switch: see "Add a setting" (Settings > Alerts and prompts).
 6. Usage stats: add an `AnalyticsNotification` case and map the id in `AnalyticsRules.notificationKind(forId:)`; `notification_shown` and `notification_clicked` then follow by themselves. Extend the test in `AnalyticsTests.swift` that lists every id.
 7. [PRIVACY.md](PRIVACY.md) (the Notifications row) and a test for the rule that decides when it fires.
 
@@ -200,9 +200,9 @@ Example: "show disk free space on the Now tab".
 | **Kept safe** | protected: `ProtectedRemovalPlan`, `ProtectedWorktreeRemover` |
 | **Left running by agents** | leftovers: `Leftover`, `LeftoverEngine`, `AbandonRules` |
 | **Quiet for a while** | idle: `IdleReportRules`, `IdleItem`, `QuietProcess`, `AppModel.idleItems` |
-| **Pause agents near a limit** (Settings > Limits) | session limits and the guard: `SessionLimitRules`, `GuardFiles`, `keel-guard.sh` |
-| **Pause agents when memory is tight** (Settings > Limits), **Agents paused** (Now) | memory pause: `Config.pauseOnMemory`, `MemoryPauseRules`, the `memory` guard file, `AppModel+MemoryPause` |
-| **Also freeze running commands** (Settings > Limits), "N commands frozen." (Now) | freeze: `Config.freezeCommandsOnMemory`, `FreezeRules`, `FreezeSchedule`, `ProcessFreezer`, `AppModel+Freeze`, `frozen-commands.json` |
+| **Pause agents near a limit** (Settings > Pause agents) | session limits and the guard: `SessionLimitRules`, `GuardFiles`, `keel-guard.sh` |
+| **Pause agents when memory is tight** (Settings > Pause agents), **Agents paused** (Now) | memory pause: `Config.pauseOnMemory`, `MemoryPauseRules`, the `memory` guard file, `AppModel+MemoryPause` |
+| **Also freeze running commands** (Settings > Pause agents), "N commands frozen." (Now) | freeze: `Config.freezeCommandsOnMemory`, `FreezeRules`, `FreezeSchedule`, `ProcessFreezer`, `AppModel+Freeze`, `frozen-commands.json` |
 | **Show limits and status** | Connect: `ClaudeIntegration.connect`, the Claude hooks and `keel-statusline.sh` |
 | **Keep running with the lid closed** | lid mode: `Config.lidModeEnabled`, `LidModeRules`, `AppModel+LidMode` |
 | **New terminals use the selected account** | the shell hook: `ShellHookInstaller`, `ShellHookRules`, `active-account.sh` |

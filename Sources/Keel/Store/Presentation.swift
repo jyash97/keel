@@ -257,7 +257,11 @@ protocol PlatformActions: AnyObject {
     /// called from the work queue, and `completion` runs on a background queue. Titles are for the
     /// panel only: never save them or put them in a notification.
     func terminalTabTitles(host: String, completion: @escaping ([String: TerminalTab]?) -> Void)
-    func requestNotificationPermission()
+    /// At launch: the notification delegate and the button sets. Asks for nothing.
+    func prepareNotifications()
+    /// Asks macOS to allow notifications when it was never asked (the setup's "Know when an agent needs me" goal);
+    /// otherwise answers with what it already said. The completion runs on the main thread.
+    func requestNotificationPermission(completion: @escaping (NotificationPermission) -> Void)
     /// True when notifications are switched off for Keel in System Settings. The completion runs
     /// on the main thread.
     func notificationsDenied(completion: @escaping (Bool) -> Void)

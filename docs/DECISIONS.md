@@ -709,7 +709,7 @@ both READMEs; the decisions are here.
 - **The app icon is made at build time** from `Resources/AppIcon.iconset` with `iconutil`; without it the
   build warns and carries on.
 
-**The first-launch introduction**
+**The first-launch introduction** *(the tour; replaced by "The first-launch setup" below, kept for history)*
 
 - **Shown once, to new installs and upgraders alike**, as the content of the normal panel (not a separate
   window), until Skip or Start sets `Config.onboardingDone` (a tolerant decode: absent means false). The
@@ -729,6 +729,47 @@ both READMEs; the decisions are here.
   in the rest of the app. *(OnboardingModel, OnboardingView)*
 - **Deviations from the design file, on purpose.** The ticks on step 2 are 0.35 s apart (the spec) and the
   meter on step 3 takes 1.2 s (the spec); the design file had 0.56 s and 1.54 s.
+
+**The first-launch setup (Nov 2026, replaces the six-step tour above)**
+
+- **Why.** Three UX reviews and the owner ("we should have better onboarding", "simple to use, not too complicated") agreed: the
+  tour showed features but turned almost nothing on, advanced by itself so people could not read it, and said untrue things
+  ("Every feature is on"). It is replaced by a short, user-paced, goal-based setup.
+- **Three screens, no timer.** 1 "What do you want Keel to do?" (what Keel found, five goals to tick), 2 "Here's what changes" (one
+  consent screen), 3 "You're set." (the real result of each goal). Nothing advances by itself: no playback, no hover hold, no
+  progress bar. Eyebrow "1 of 3". "Skip for now" writes nothing and marks the setup seen.
+- **Goals, not features.** Don't run out of usage, Know when an agent needs me, Keep my Mac fast, Free up disk space, Keep the
+  Mac awake on long runs. The first two are ticked at first (when an agent was found), "Keep my Mac fast" when the Mac has 16 GB or
+  less; disk and awake never. With neither Claude Code nor Codex found, only memory, disk and awake are offered.
+- **One consent screen instead of N confirm cards.** A card per feature (Show limits and status per account, Pause agents near a
+  limit, Pause agents when memory is tight) would be 3 to 6 interruptions in a row. Screen 2 lists one plain bullet per change and the
+  exact files under Details (built from the lines the cards already build), and "Turn on" is the confirmation. It is skipped when no
+  ticked goal edits a file; then "Set up N things" on screen 1 is the confirmation of changes to Keel's own settings. Return is the
+  primary button on screens 1 and 3 but deliberately not on screen 2: the consent takes a click. *(AppModel.applyOnboardingGoals)*
+- **A batch intent, not a copy of the cards.** `applyOnboardingGoals` calls the same "do it" code the cards' `onConfirm` closures call
+  (`connectProfile`, `reconcileGuards`, `setAwake`, `scanWorkspace`), in a fixed order, and collects a result per goal. The two
+  private `turnOn...` functions are mirrored (their config lines), so one `reconcileGuards` serves both pause goals. The cards stay
+  for Settings and the Now tab.
+- **Results are honest.** Screen 3 says what is on ("Limits on for Work and Personal · numbers appear after Claude's next reply") or the
+  cause and "Try again". If Codex was found and a pause goal worked it says what is left to do ("in a Codex session, type /hooks and
+  choose Trust for Keel"). A macOS "no" for notifications has no retry (macOS asks once) and points to System Settings.
+- **The notification question moved out of launch.** `AppModel.start()` only prepares the delegate and button sets. macOS is asked from
+  the "Know when an agent needs me" goal, or the first time Keel has a notification to send on a Mac that was never asked (the status
+  is checked first, so everyone who already answered is never asked again). Reason: asking before the person knows what Keel is for
+  is the lowest-converting moment, and a "no" there is permanent.
+- **State lives in the store.** The panel's views are rebuilt each time it opens, and the macOS question can close it, so the screen,
+  the ticks and the results are `AppModel.onboardingFlow`, not view state. Not saved: quitting mid-setup starts again.
+- **Existing users are not shown it again.** `Config.onboardingDone` (a Bool; absent decodes as false) is unchanged, so no version bump
+  is needed: everyone who finished or skipped the tour has it true. "Play introduction" replays the screens only: nothing is ticked at
+  first, Open at login shows what it is now, and nothing is applied until the person ticks goals and presses the button.
+- **Open at login is on by default on screen 3** and applied by "Open Keel" through the existing login item path (with its
+  "not in Applications" note). Usage stats stay off by default and keep their consent rules (Skip leaves it undecided).
+- **Still the one exception to "no animations".** The water and boat stay as a still 92 pt strip on screens 1 and 3. The boat settles
+  once (a damped rock, `OnboardingModel.boatSettle`, 3 s, then exactly still, no loop); a TimelineView runs only for those 3 seconds.
+  With Reduce motion it is a still picture. The tour's timeline, the easing and the per-step motions are gone.
+- **Usage stats.** New: `onboarding_goals_chosen` (goal ids), `onboarding_applied` (`id:ok` or `id:failed`), `notification_permission_result`
+  (granted or denied; only when macOS was really asked), and `feature_toggled` source `onboarding`. `onboarding_step_viewed` and
+  `onboarding_skipped` now count screens 1 to 3 (they counted steps 1 to 6 before: break funnels at this change).
 
 ## Open at login that survives a restart (v0.9.1)
 

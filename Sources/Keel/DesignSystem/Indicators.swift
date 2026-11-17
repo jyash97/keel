@@ -123,3 +123,28 @@ struct AgentBadgeView: View {
             .accessibilityHidden(true)
     }
 }
+
+/// A fixed-width usage bar for one limit window, with an optional 1.5 x 10 pt tick at the level where Keel
+/// pauses agents (`pauseAt`, 0 ... 1; nil draws no tick). It is a `MiniBar` plus the tick: neutral until 70 %,
+/// amber, red from 90 %, and the number always sits next to it on the screen. The meter itself is hidden from
+/// VoiceOver: the row that uses it reads the number, the window and the pause level in words.
+struct LimitMeter: View {
+    let fraction: Double
+    var tone: Tone = .neutral
+    var pauseAt: Double? = nil
+    var width: CGFloat = 128
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            MiniBar(fraction: fraction, tone: tone, width: width)
+            if let level = pauseAt, level > 0 {
+                RoundedRectangle(cornerRadius: 0.5, style: .continuous)
+                    .fill(Tk.text2)
+                    .frame(width: 1.5, height: 10)
+                    .offset(x: CGFloat(min(max(level, 0), 1)) * width - 0.75)
+            }
+        }
+        .frame(width: width, height: 10)
+        .accessibilityHidden(true)
+    }
+}
