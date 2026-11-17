@@ -1,8 +1,8 @@
-// PrivacySection.tsx: what Keel reads, and what it never does.
+// PrivacySection.tsx: "Safe by design": what Keel asks first, what it reads, and what it never does.
 export function PrivacySection() {
   return (
     <>
-      {/* Privacy */}
+      {/* Safe by design */}
       <section id="privacy" style={{ borderTop: '1px solid var(--line)', background: 'var(--bg2)' }}>
         <div
           style={{
@@ -15,7 +15,7 @@ export function PrivacySection() {
           }}
         >
           <div style={{ flex: '1 1 340px', minWidth: '0' }}>
-            <p className="eyebrow">Privacy</p>
+            <p className="eyebrow">Safe by design</p>
             <h2
               style={{
                 margin: '0',
@@ -25,18 +25,28 @@ export function PrivacySection() {
                 letterSpacing: '-0.03em',
               }}
             >
-              No account. No tracking unless you say so.
+              Nothing changes until you see the list.
             </h2>
             <p style={{ margin: '18px 0 0', color: 'var(--text2)', fontSize: '17px' }}>
-              Keel reads what it needs to show you, in memory, and writes as little as it can. Anything that changes
-              your Mac shows you the list first.
+              Keel reads what it needs to show you, in memory, and writes as little as it can. No account, and no
+              tracking unless you say so.
             </p>
             <a className="btn btn-ghost" href="/privacy/" style={{ marginTop: '28px' }}>
               Everything Keel can touch
             </a>
           </div>
           <div style={{ flex: '1.2 1 460px', minWidth: '0', display: 'flex', flexWrap: 'wrap', gap: '0 40px' }}>
-            <div style={{ flex: '1 1 220px', minWidth: '0' }}>
+            <div style={{ flex: '1 1 200px', minWidth: '0' }}>
+              <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>
+                Asks first
+              </p>
+              <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
+                <li>Anything stopped or removed shows you the list first, and waits for your confirm</li>
+                <li>Never git --force or git branch -D</li>
+                <li>Hooks are added with a backup of the file first, and Disconnect puts it back</li>
+              </ul>
+            </div>
+            <div style={{ flex: '1 1 200px', minWidth: '0' }}>
               <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Reads</p>
               <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
                 <li>Process names, memory and folders, in memory only</li>
@@ -44,12 +54,17 @@ export function PrivacySection() {
                 <li>Which email each account uses, saved only as a hash</li>
               </ul>
             </div>
-            <div style={{ flex: '1 1 220px', minWidth: '0' }}>
-              <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Never</p>
+            <div style={{ flex: '1 1 200px', minWidth: '0' }}>
+              <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>
+                Keeps, and never
+              </p>
               <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
-                <li>Keeps or sends your prompts, code or transcripts</li>
-                <li>Tokens, passwords or the Keychain</li>
-                <li>Usage stats, unless you turn them on</li>
+                <li>The daily usage file holds numbers only: dates and percents, on your Mac</li>
+                <li>
+                  Never keeps or sends your prompts, code or transcripts, and never touches tokens, passwords or the
+                  Keychain
+                </li>
+                <li>Usage stats are opt-in, and off until you say yes</li>
               </ul>
             </div>
           </div>

@@ -1,10 +1,10 @@
-// features.ts: the main features, as text. Features.tsx lays each one out next to its illustration, so
+// features.ts: the main features, as text, one per job (limits, needs you, memory, walk away, cleanup, skills). Features.tsx lays each one out next to its illustration, so
 // adding a feature is one entry here plus one illustration in components/sections/FeatureMockups.tsx.
-export type FeatureId = 'memory' | 'memoryPause' | 'sessions' | 'limits' | 'cleanup' | 'skills' | 'awake';
+export type FeatureId = 'limits' | 'needsYou' | 'memory' | 'awake' | 'cleanup' | 'skills';
 
 export interface Feature {
   id: FeatureId;
-  /** Short name, shown after the number: '01 / 07 · Memory'. */
+  /** Short name, shown after the number: '01 / 06 · Limits'. */
   label: string;
   title: string;
   body: string;
@@ -16,29 +16,56 @@ export interface Feature {
 
 export const features: Feature[] = [
   {
-    id: 'memory',
-    label: 'Memory',
-    title: 'See what your agents left running.',
-    body: 'Every process is grouped by the agent or app that started it. Dev servers show their port and folder, which session started them, and how long they have been quiet.',
+    id: 'limits',
+    label: 'Limits',
+    title: 'Stop at 90%, not at 100%.',
+    body: 'Each account on the Now tab shows how much of its limits is left, number first, with a small tick where Keel pauses your agents. Set the line and a budget per conversation right there. Near the line, an agent finishes the step it is on and stops, with the reason in its own terminal.',
     specs: [
       {
-        term: 'Stop',
-        text: 'One confirm that lists each process. A polite stop first, force quit only if you ask.',
+        term: 'Pause and budget',
+        text: '“Pause at 90% · Budget $5 a chat” sits on the card: a percent for the 5-hour and weekly limits, and a budget per conversation (dollars for Claude Code, tokens for Codex). They apply to every account.',
       },
       {
-        term: 'Protected',
-        text: 'Nothing a live agent uses is offered as a leftover. System processes, terminal multiplexers, supervisors, Docker, databases and the Codex helper while it is in use are kept safe too.',
+        term: 'Resume',
+        text: 'A paused account says so, with Resume and when it is back. A conversation over its budget shows the same on its own row. A pause lifts on its own at the reset, and within 10 minutes if Keel is not running.',
       },
       {
-        term: 'Left running',
-        text: 'Servers whose agent is gone, or that have sat quiet for hours, and installs that got stuck.',
+        term: 'Daily usage',
+        text: 'Fourteen bars: how much of the weekly limit you used each day. It says “58% of week used · on pace”, or when you would run out at this pace.',
+      },
+      {
+        term: 'Needs',
+        text: 'Claude Code needs Show limits and status turned on; Keel offers a Turn on button right on the card.',
       },
     ],
-    mockupLabel: "Keel's Memory tab: the Codex helper with three quiet dev servers it started",
+    mockupLabel:
+      "Keel's Now tab: the Claude Work account card with 5-hour and weekly meters, a pause tick at 90%, Pause at 90% and Budget $5 a chat, and a chart of the last 14 days of weekly limit used, saying 71% of the week used and that at this pace you run out Thursday around 3 pm",
   },
   {
-    id: 'memoryPause',
-    label: 'Memory pause · new',
+    id: 'needsYou',
+    label: 'Needs you',
+    title: 'Know the moment an agent needs you.',
+    body: 'Every Claude Code and Codex session sits under its account with its title, folder, branch and how full its context is. When one waits for approval or asks you a question, you get a notification, and Jump takes you to that terminal. In Terminal and iTerm2 it opens the exact tab.',
+    specs: [
+      {
+        term: 'Questions',
+        text: '“Claude Code in api is asking you a question” arrives at once, with Claude’s own line when it adds one. Codex questions too.',
+      },
+      {
+        term: 'Allow or Deny',
+        text: 'Optional: answer a permission prompt from Keel or its notification. Keel never answers for you; with no answer, the agent asks in its terminal.',
+      },
+      {
+        term: 'Finished',
+        text: 'Optional: a note when an agent finishes its turn. Off until you turn it on.',
+      },
+    ],
+    mockupLabel:
+      "Keel's Now tab: a permission request with Allow and Deny buttons, and two sessions, one asking a question with a Jump button",
+  },
+  {
+    id: 'memory',
+    label: 'Memory',
     title: 'Agents wait when memory runs out.',
     body: 'Run out of memory and the Mac freezes, or restarts on its own. With this on, Keel holds your working agents before their next step and lets them carry on by themselves when memory frees up. Nothing is killed and nothing needs retyping.',
     specs: [
@@ -48,74 +75,54 @@ export const features: Feature[] = [
       },
       {
         term: 'Freeze',
-        text: 'Optional: at Very tight, the builds, tests and servers they started freeze too, and continue where they were.',
+        text: 'Optional: at Very tight, the builds, tests and servers they started freeze too, and continue where they were. A freeze lasts 90 seconds at a time, and everything continues even if Keel quits or crashes.',
       },
       {
-        term: 'Never stuck',
-        text: 'A freeze lasts 90 seconds at a time and a hold 30 minutes at most. Everything continues even if Keel quits or crashes.',
+        term: 'Left running',
+        text: 'Dev servers whose agent is gone or that have sat quiet for hours, and installs that got stuck, each with its port and folder. One confirm lists each process before it stops.',
       },
       {
-        term: 'Needs',
-        text: 'Claude Code and Codex, once Show limits and status is on. In Codex, trust the check once with /hooks.',
+        term: 'Leak alerts',
+        text: 'A note when an agent’s memory grows by 2 GB within about 11 minutes, with the command to pick the conversation up again.',
       },
     ],
     mockupLabel:
-      "Keel's Now tab: agents paused because memory is very tight, two sessions on hold and four commands frozen, with a Resume now button",
+      "Keel's Now tab: agents paused because memory is very tight, two sessions on hold and four commands frozen, with a Resume now button, and 2.1 GB left running by agents",
   },
   {
-    id: 'sessions',
-    label: 'Now',
-    title: 'Know which agent needs you.',
-    body: 'Every Claude Code and Codex session with its title, folder, branch and how full its context is. When one waits for approval you get a notification, and it takes you to that terminal. In Terminal and iTerm2 it opens the exact tab.',
-    specs: [
-      { term: 'Usage limits', text: 'Five-hour and weekly usage for each account, with reset times.' },
-      { term: 'Early resets', text: 'When limits are reset ahead of schedule, Keel tells you.' },
-      {
-        term: 'Accounts',
-        text: 'Switch from the pill in the header or with a right-click, and open a terminal as any account. New terminals follow the one you pick.',
-      },
-      {
-        term: 'Add one',
-        text: 'A new account gets its own folders. Keel copies your commands and instructions over, never sign-ins.',
-      },
-      {
-        term: 'Editors',
-        text: 'VS Code and Cursor offer a restart so they pick up the change, and Dock apps can follow too.',
-      },
-    ],
-    mockupLabel: "Keel's Now tab with usage limits and two agent sessions, one waiting for approval",
-  },
-  {
-    id: 'limits',
-    label: 'Pause near a limit',
-    title: 'Stop at 90%, not at 100%.',
-    body: 'Set a line and Keel holds your agents to it. When the five-hour or weekly limit gets close, or one conversation runs past its budget, the agent finishes the step it is on and stops, with the reason in its own terminal. Claude Code needs Show limits and status turned on.',
+    id: 'awake',
+    label: 'Walk away',
+    title: 'No more “went to sleep mid-response”.',
+    body: 'Turn on Agent Awake in the panel footer and your Mac stays awake while an agent works. Keel lets go 10 minutes after the work is done, when the Mac gets hot, or at 25% battery. Opt in to lid-closed mode and the agents keep going with the lid shut.',
     specs: [
       {
-        term: 'Triggers',
-        text: 'Five-hour and weekly limits at a percent you pick, and a budget per conversation: dollars for Claude Code, tokens for Codex.',
+        term: 'Lid closed',
+        text: 'The footer reads “Lid can close · starts when an agent works” while it waits. macOS asks for your password each time a lid run starts, and normal sleep always comes back, even after a crash.',
       },
-      { term: 'Resume', text: 'One click lifts the pause. Send the agent a message and it carries on.' },
       {
-        term: 'Never stuck',
-        text: 'A pause lifts on its own when the window resets, and within 10 minutes if Keel is not running.',
+        term: 'Lid check',
+        text: 'Open the lid and Keel says whether the Mac stayed awake and the agents kept working, or why it slept.',
       },
+      { term: 'After a wake', text: 'If the Mac slept anyway, Keel tells you which session it interrupted.' },
     ],
     mockupLabel:
-      "Keel's Now tab: Claude Code paused near its five-hour limit at 91% and a Codex conversation paused at its token budget, each with a Resume button",
+      'Keel on the Now tab after a lid-closed run: a Lid check that passed, and Agent Awake with the lid closed until 2:30 am',
   },
   {
     id: 'cleanup',
     label: 'Cleanup',
     title: 'Clear the worktrees agents forgot.',
-    body: 'Agents make a git worktree per task and move on. Keel finds the old ones across your code folders, sizes them, and deletes them in one step, after checking each is still untouched.',
+    body: 'Agents make a git worktree per task and move on. Keel finds the old ones across your code folders, sizes them, and removes them in one step, after checking each is still untouched.',
     specs: [
-      { term: 'Safe', text: 'Uncommitted or unpushed work is protected and never pre-selected.' },
       {
-        term: 'Delete',
-        text: 'Old worktrees are deleted for good and the list updates at once. Prefer the Trash? It is a setting.',
+        term: 'Always in reach',
+        text: 'Delete for good or Move to Trash, and the main button, sit in a bar pinned to the bottom, so they never scroll out of view behind a long list.',
       },
-      { term: 'Just deps', text: 'Or keep the worktree and only remove its node_modules.' },
+      {
+        term: 'Safe',
+        text: 'Uncommitted or unpushed work is kept safe and never pre-selected. Remove one anyway and Keel keeps its commits on a keel-rescue branch and its changes in a stash.',
+      },
+      { term: 'Just deps', text: 'Or keep the worktree and only remove its node_modules, which goes to the Trash.' },
     ],
     mockupLabel: "Keel's Cleanup tab: six old worktrees selected, ready to delete",
   },
@@ -123,8 +130,12 @@ export const features: Feature[] = [
     id: 'skills',
     label: 'Skills',
     title: 'One skill, every agent.',
-    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. Keel lists them all in one place, and one switch makes a skill work everywhere.',
+    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. Keel lists everything your agents can use in one place, one collapsible section per kind, and one switch makes a skill work everywhere.',
     specs: [
+      {
+        term: 'Sections',
+        text: 'Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins and Instruction files, each with a count. A section with a problem says Needs a look.',
+      },
       {
         term: 'Use everywhere',
         text: 'Adds a link so every agent and every account can use a skill. The original stays where it is.',
@@ -138,20 +149,7 @@ export const features: Feature[] = [
         text: 'Save what is installed as names and hashes, then see what changed or went missing, or compare two Macs.',
       },
     ],
-    mockupLabel: "Keel's Skills tab: three skills with where each works, one of them used everywhere",
-  },
-  {
-    id: 'awake',
-    label: 'Agent Awake',
-    title: 'No more “went to sleep mid-response”.',
-    body: 'Turn on the switch in the panel footer and your Mac stays awake while an agent works. Keel lets go 10 minutes after the work is done, when the Mac gets hot, or at 25% battery, and the switch turns itself off after 4 hours.',
-    specs: [
-      {
-        term: 'Lid closed',
-        text: 'Opt in to keep agents running with the lid shut. macOS asks for your password each time a lid run starts, and normal sleep always comes back, even after a crash.',
-      },
-      { term: 'After a wake', text: 'If the Mac slept anyway, Keel tells you which session it interrupted.' },
-    ],
-    mockupLabel: 'Agent Awake on, with lid-closed mode keeping the Mac awake until 02:30',
+    mockupLabel:
+      "Keel's Skills tab: seven collapsible sections with counts, Skills open with three skills and a Use everywhere switch on each",
   },
 ];

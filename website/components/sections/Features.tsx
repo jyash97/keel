@@ -4,24 +4,15 @@
 import type { ReactNode } from 'react';
 import { FeatureBlock } from '@/components/FeatureBlock';
 import { features, type FeatureId } from '@/lib/content/features';
-import {
-  AwakeMockup,
-  CleanupMockup,
-  LimitsMockup,
-  MemoryMockup,
-  MemoryPauseMockup,
-  SessionsMockup,
-  SkillsMockup,
-} from './FeatureMockups';
+import { AwakeMockup, CleanupMockup, LimitsMockup, MemoryMockup, NeedsYouMockup, SkillsMockup } from './FeatureMockups';
 
 const mockups: Record<FeatureId, ReactNode> = {
-  memory: <MemoryMockup />,
-  memoryPause: <MemoryPauseMockup />,
-  sessions: <SessionsMockup />,
   limits: <LimitsMockup />,
+  needsYou: <NeedsYouMockup />,
+  memory: <MemoryMockup />,
+  awake: <AwakeMockup />,
   cleanup: <CleanupMockup />,
   skills: <SkillsMockup />,
-  awake: <AwakeMockup />,
 };
 
 export function Features() {
@@ -41,8 +32,9 @@ export function Features() {
         Quiet until it matters.
       </h2>
       <p style={{ margin: '20px 0 0', fontSize: '18px', color: 'var(--text2)', maxWidth: '600px' }}>
-        Keel stays grey while everything is fine. Colour shows up only when it means something, and always with words:
-        green is fine, amber needs a look, red needs action.
+        Six jobs, in the order they come up: your limits, who needs you, memory, walking away, cleanup and skills. Keel
+        stays grey while everything is fine. Colour shows up only when it means something, and always with words: green
+        is fine, amber needs a look, red needs action.
       </p>
       {features.map((f, i) => (
         <FeatureBlock

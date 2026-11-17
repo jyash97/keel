@@ -56,7 +56,7 @@ version. The other exists only if you turn it on: **Share anonymous usage stats*
 **Settings > Advanced > Usage stats** or on the last introduction step) sends a short list of anonymous events about which
 features are used, with a random id you can delete by switching it off, and never a name, path, prompt or code.
 A build made without a PostHog key has neither the switch nor the code path. The exact events are listed in
-**Settings > Advanced > Usage stats > What's sent** and in [docs/PRIVACY.md](docs/PRIVACY.md). It never reads your transcripts, tokens or the Keychain, and never changes a file of yours without a confirm
+**Settings > Advanced > Usage stats > What's sent** and in [docs/PRIVACY.md](docs/PRIVACY.md). It never keeps or sends your transcripts (for Codex it reads the end of the session log in memory, to see its limits and whether it is waiting, and keeps only those numbers and event types), never reads tokens or the Keychain, and never changes a file of yours without a confirm
 card that lists exactly what will change, with a backup first. The full list of what Keel reads and writes is in
 [docs/PRIVACY.md](docs/PRIVACY.md).
 

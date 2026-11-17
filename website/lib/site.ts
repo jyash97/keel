@@ -13,7 +13,7 @@ export const site = {
   /** The site's own address (for links in previews and the sitemap). Set NEXT_PUBLIC_SITE_URL once a domain is attached. */
   url: withScheme(process.env.NEXT_PUBLIC_SITE_URL || 'https://keel.pages.dev'),
   description:
-    'A quiet macOS menu bar app that keeps your Mac calm while Claude Code and Codex work: limits, leftovers, old worktrees and more. Free and open source.',
+    'A quiet macOS menu bar app that keeps Claude Code and Codex running: see how much of your limits is left, pause agents before they run out, and know the moment one needs you. It also clears the memory and disk they leave behind. Free and open source.',
   repoUrl: `https://github.com/${repo}`,
   /** The release workflow uploads a copy of each disk image as Keel.dmg, so this always downloads the latest. */
   downloadUrl: `https://github.com/${repo}/releases/latest/download/Keel.dmg`,

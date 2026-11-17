@@ -4,217 +4,8 @@
 import { PanelHeader } from '@/components/PanelHeader';
 import { PanelTabs } from '@/components/PanelTabs';
 
+/** The Now tab while memory is very tight: agents on hold, and what they left running. */
 export function MemoryMockup() {
-  return (
-    <>
-      <PanelHeader />
-      <PanelTabs active="memory" />
-      <div style={{ padding: '16px' }}>
-        <div style={{ fontSize: '13px', fontWeight: '600', margin: '0 0 10px' }}>AI apps</div>
-        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
-          <div style={{ padding: '10px 12px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-            <svg
-              aria-hidden="true"
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              style={{ marginTop: '4px', flex: '0 0 auto' }}
-            >
-              <path
-                d="M2 3.5l3 3 3-3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              ></path>
-            </svg>
-            <span
-              style={{
-                width: '7px',
-                height: '7px',
-                marginTop: '5px',
-                borderRadius: '999px',
-                background: 'var(--a-agents)',
-                flex: '0 0 auto',
-              }}
-            ></span>
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Codex helper</div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text3)' }}>Shared by 1 Codex session · 1 open thread</div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text3)' }}>
-                Helper 321 MB · 3 dev servers 9.6 GB (quiet for 3 h)
-              </div>
-              <div style={{ fontSize: '12px', fontWeight: '500', marginTop: '6px' }}>
-                Stop 3 idle dev servers · 9.6 GB
-              </div>
-            </div>
-            <span style={{ fontWeight: '600' }}>9.9 GB</span>
-          </div>
-          <div
-            style={{
-              borderTop: '1px solid var(--a-line)',
-              padding: '10px 12px 10px 40px',
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Dev server · :3241</div>
-              <div
-                style={{
-                  fontSize: '11px',
-                  color: 'var(--a-text2)',
-                  fontFamily: 'ui-monospace, Menlo, monospace',
-                }}
-              >
-                ~/code/orbit
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text3)' }}>3.3 GB · 3 processes · quiet for 3 h</div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text3)' }}>Started by Codex in orbit · Fix login</div>
-            </div>
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--a-text2)"
-              strokeWidth="1.7"
-            >
-              <circle cx="12" cy="12" r="9"></circle>
-              <rect x="9" y="9" width="6" height="6" rx="1" fill="var(--a-text2)" stroke="none"></rect>
-            </svg>
-          </div>
-          <div
-            style={{
-              borderTop: '1px solid var(--a-line)',
-              padding: '10px 12px 10px 40px',
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Dev server · :3242</div>
-              <div
-                style={{
-                  fontSize: '11px',
-                  color: 'var(--a-text2)',
-                  fontFamily: 'ui-monospace, Menlo, monospace',
-                }}
-              >
-                ~/code/orbit-pr-482
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text3)' }}>3.2 GB · 3 processes · quiet for 3 h</div>
-            </div>
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--a-text2)"
-              strokeWidth="1.7"
-            >
-              <circle cx="12" cy="12" r="9"></circle>
-              <rect x="9" y="9" width="6" height="6" rx="1" fill="var(--a-text2)" stroke="none"></rect>
-            </svg>
-          </div>
-          <div
-            style={{
-              borderTop: '1px solid var(--a-line)',
-              padding: '10px 12px 10px 40px',
-              display: 'flex',
-              gap: '10px',
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Package install</div>
-              <div
-                style={{
-                  fontSize: '11px',
-                  color: 'var(--a-text2)',
-                  fontFamily: 'ui-monospace, Menlo, monospace',
-                }}
-              >
-                ~/code/api
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--a-warnText)' }}>
-                Possibly stuck · no CPU or network for 4 h
-              </div>
-            </div>
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--a-text2)"
-              strokeWidth="1.7"
-            >
-              <circle cx="12" cy="12" r="9"></circle>
-              <rect x="9" y="9" width="6" height="6" rx="1" fill="var(--a-text2)" stroke="none"></rect>
-            </svg>
-          </div>
-        </div>
-      </div>
-      <div
-        style={{
-          borderTop: '1px solid var(--a-line)',
-          padding: '12px 16px 6px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-        }}
-      >
-        <svg
-          aria-hidden="true"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="var(--a-text2)"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-        >
-          <rect x="4" y="5" width="16" height="11" rx="1.5"></rect>
-          <path d="M2 19h20"></path>
-        </svg>
-        <div style={{ flex: '1' }}>
-          <div style={{ fontWeight: '500' }}>Agent Awake</div>
-          <div style={{ fontSize: '11px', color: 'var(--a-text3)' }}>Agent Awake is off</div>
-        </div>
-        <span
-          style={{
-            width: '36px',
-            height: '22px',
-            borderRadius: '999px',
-            background: 'var(--a-switchOff)',
-            display: 'flex',
-            padding: '2px',
-            boxSizing: 'border-box',
-          }}
-        >
-          <span
-            style={{
-              width: '18px',
-              height: '18px',
-              borderRadius: '999px',
-              background: '#FFFFFF',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.25)',
-            }}
-          ></span>
-        </span>
-      </div>
-    </>
-  );
-}
-
-/** The memory pause: the Now tab while memory is very tight (agents held, commands frozen). */
-export function MemoryPauseMockup() {
   const button = {
     background: 'var(--a-raise2)',
     borderRadius: '7px',
@@ -272,188 +63,324 @@ export function MemoryPauseMockup() {
   );
 }
 
-export function SessionsMockup() {
+const secondaryButton = {
+  background: 'var(--a-raise2)',
+  borderRadius: '7px',
+  padding: '4px 10px',
+  fontSize: '12px',
+  fontWeight: '500',
+  flex: '0 0 auto',
+} as const;
+
+const statusDot = (color: string) =>
+  ({ width: '8px', height: '8px', borderRadius: '999px', background: color, flex: '0 0 auto' }) as const;
+
+/** The daily usage chart's sample: points of the weekly limit used each day, oldest first (null: not read). */
+const usageDays: { letter: string; points: number | null; hit5h?: boolean; today?: boolean }[] = [
+  { letter: 'W', points: 6 },
+  { letter: 'T', points: 11 },
+  { letter: 'F', points: 9 },
+  { letter: 'S', points: 3 },
+  { letter: 'S', points: 2 },
+  { letter: 'M', points: 10 },
+  { letter: 'T', points: 12 },
+  { letter: 'W', points: 8 },
+  { letter: 'T', points: null },
+  { letter: 'F', points: 13 },
+  { letter: 'S', points: 14 },
+  { letter: 'S', points: 16 },
+  { letter: 'M', points: 18, hit5h: true },
+  { letter: 'T', points: 9, today: true },
+];
+/** The top of the chart's scale and the even-pace line, in points. */
+const usageMax = 20;
+const usagePace = 7;
+const usagePlot = 56;
+
+/** One meter line as on an account card: the number first, the window, a bar with the pause tick, the reset. */
+function MeterLine({
+  percent,
+  window,
+  reset,
+  tone,
+  tick,
+}: {
+  percent: number;
+  window: string;
+  reset: string;
+  tone?: 'warn';
+  tick?: number;
+}) {
   return (
-    <>
-      <PanelHeader />
-      <PanelTabs active="now" />
-      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ fontSize: '13px', fontWeight: '600' }}>Usage limits</div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <span
+        style={{
+          width: '38px',
+          textAlign: 'right',
+          fontWeight: '500',
+          color: tone === 'warn' ? 'var(--a-warnText)' : 'var(--a-text)',
+        }}
+      >
+        {percent}%
+      </span>
+      <span style={{ width: '44px', fontSize: '12px', color: 'var(--a-text2)' }}>{window}</span>
+      <div
+        style={{ position: 'relative', flex: '1', height: '6px', borderRadius: '9px', background: 'var(--a-track)' }}
+      >
         <div
           style={{
-            background: 'var(--a-raise)',
-            borderRadius: '10px',
-            padding: '12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
+            width: `${percent}%`,
+            height: '6px',
+            borderRadius: '9px',
+            background: tone === 'warn' ? 'var(--a-warn)' : 'var(--a-text2)',
           }}
-        >
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-              <span style={{ fontWeight: '500' }}>Claude · Work</span>
-              <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>5-hour resets 2:30 pm</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '7px' }}>
-              <div
-                style={{
-                  flex: '1',
-                  height: '6px',
-                  borderRadius: '9px',
-                  background: 'var(--a-track)',
-                }}
-              >
-                <div
-                  style={{
-                    width: '42%',
-                    height: '6px',
-                    borderRadius: '9px',
-                    background: 'var(--a-text2)',
-                  }}
-                ></div>
-              </div>
-              <span style={{ fontSize: '12px', width: '32px', textAlign: 'right' }}>42%</span>
-            </div>
-          </div>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-              <span style={{ fontWeight: '500' }}>Codex · weekly</span>
-              <span style={{ fontSize: '12px', color: 'var(--a-goodText)', fontWeight: '500' }}>
-                Reset early · today 4:40 pm
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '7px' }}>
-              <div
-                style={{
-                  flex: '1',
-                  height: '6px',
-                  borderRadius: '9px',
-                  background: 'var(--a-track)',
-                }}
-              >
-                <div
-                  style={{
-                    width: '4%',
-                    height: '6px',
-                    borderRadius: '9px',
-                    background: 'var(--a-text2)',
-                  }}
-                ></div>
-              </div>
-              <span style={{ fontSize: '12px', width: '32px', textAlign: 'right' }}>4%</span>
-            </div>
-          </div>
-        </div>
-        <div style={{ fontSize: '13px', fontWeight: '600', marginTop: '6px' }}>Sessions</div>
-        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px' }}>
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '999px',
-                background: 'var(--a-warn)',
-                flex: '0 0 auto',
-              }}
-            ></span>
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>
-                Fix login redirect<span style={{ color: 'var(--a-warnText)' }}> · Needs you</span>
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>
-                orbit · Claude Code · iTerm2 · feat/login · 2 h 5 m · 38% context
-              </div>
-            </div>
-            <span
-              style={{
-                background: 'var(--a-raise2)',
-                borderRadius: '7px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: '500',
-              }}
-            >
-              Jump
-            </span>
-          </div>
-          <div
+        ></div>
+        {tick ? (
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 12px',
-              borderTop: '1px solid var(--a-line)',
+              position: 'absolute',
+              left: `${tick}%`,
+              top: '-2px',
+              width: '2px',
+              height: '10px',
+              borderRadius: '2px',
+              background: 'var(--a-text)',
             }}
-          >
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '999px',
-                background: 'var(--a-good)',
-                flex: '0 0 auto',
-              }}
-            ></span>
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>
-                Retry payments<span style={{ color: 'var(--a-text3)', fontWeight: '400' }}> · Working</span>
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>
-                api · Codex · Terminal · main · 12 m · 21% context
-              </div>
-            </div>
-            <span
-              style={{
-                background: 'var(--a-raise2)',
-                borderRadius: '7px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: '500',
-              }}
-            >
-              Jump
-            </span>
-          </div>
-        </div>
+          ></span>
+        ) : null}
       </div>
-    </>
+      <span style={{ fontSize: '12px', color: 'var(--a-text3)', whiteSpace: 'nowrap' }}>{reset}</span>
+    </div>
   );
 }
 
+/** A small menu as written in a sentence: "Pause at 90% ⌄". */
+function InlineMenu({ label }: { label: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--a-text2)' }}>
+      {label}
+      <svg aria-hidden="true" width="8" height="8" viewBox="0 0 10 10">
+        <path
+          d="M2 3.5l3 3 3-3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        ></path>
+      </svg>
+    </span>
+  );
+}
+
+/** The Now tab's account card: meters with the pause tick, the pause and budget line, 14 days of usage, a session. */
 export function LimitsMockup() {
   return (
     <>
       <PanelHeader />
       <PanelTabs active="now" />
       <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ fontSize: '13px', fontWeight: '600' }}>Paused near a limit</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+          <span style={{ fontSize: '13px', fontWeight: '600', flex: '1' }}>Your accounts</span>
+          <span style={{ fontSize: '12px', color: 'var(--a-text3)' }}>1 working · 1 idle</span>
+        </div>
         <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 12px 8px' }}>
             <span
               style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '999px',
-                background: 'var(--a-warn)',
-                flex: '0 0 auto',
-              }}
-            ></span>
-            <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Claude · Work</div>
-              <div style={{ fontSize: '12px', color: 'var(--a-warnText)', fontWeight: '500' }}>
-                5-hour at 91%, back at 2:30 pm
-              </div>
-            </div>
-            <span
-              style={{
-                background: 'var(--a-raise2)',
-                borderRadius: '7px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: '500',
+                width: '16px',
+                height: '16px',
+                borderRadius: '5px',
+                background: 'var(--a-text)',
+                color: 'var(--a-bg)',
+                fontSize: '10px',
+                fontWeight: '700',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              Resume
+              W
+            </span>
+            <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: '#5B9DFF' }}></span>
+            <span style={{ fontWeight: '500' }}>Claude · Work</span>
+          </div>
+          <div style={{ padding: '0 12px 10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <MeterLine percent={86} window="5-hour" reset="resets 2:30 pm" tone="warn" tick={90} />
+              <MeterLine percent={71} window="week" reset="resets Sat" tone="warn" tick={90} />
+            </div>
+            <div style={{ fontSize: '12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px' }}>
+              <InlineMenu label="Pause at 90%" />
+              <span style={{ color: 'var(--a-text3)' }}>·</span>
+              <InlineMenu label="Budget $5 a chat" />
+            </div>
+          </div>
+          <div style={{ padding: '2px 12px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ flex: '1', fontSize: '12px', color: 'var(--a-warnText)' }}>
+                71% of week used · at this pace you run out Thu around 3 pm
+              </span>
+              <span style={{ fontSize: '12px', color: 'var(--a-text2)', whiteSpace: 'nowrap' }}>Last 14 days</span>
+            </div>
+            <div
+              style={{
+                position: 'relative',
+                height: `${usagePlot + 8}px`,
+                display: 'flex',
+                alignItems: 'flex-end',
+                gap: '4px',
+                borderBottom: '1px solid var(--a-line)',
+              }}
+            >
+              {usageDays.map((d, i) => (
+                <div
+                  key={i}
+                  style={{
+                    flex: '1',
+                    minWidth: '0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    gap: '2px',
+                  }}
+                >
+                  {d.hit5h ? (
+                    <span
+                      style={{ width: '5px', height: '5px', borderRadius: '999px', background: 'var(--a-text2)' }}
+                    ></span>
+                  ) : null}
+                  {d.points === null ? (
+                    <span style={{ width: '100%', height: '1px', background: 'var(--a-text3)', opacity: 0.4 }}></span>
+                  ) : (
+                    <span
+                      style={{
+                        width: '100%',
+                        height: `${Math.max((d.points / usageMax) * usagePlot, 2)}px`,
+                        boxSizing: 'border-box',
+                        borderRadius: '2px',
+                        background: d.today ? 'transparent' : 'var(--a-text3)',
+                        border: d.today ? '1px solid var(--a-text2)' : undefined,
+                      }}
+                    ></span>
+                  )}
+                </div>
+              ))}
+              <span
+                style={{
+                  position: 'absolute',
+                  left: '0',
+                  right: '0',
+                  bottom: `${(usagePace / usageMax) * usagePlot}px`,
+                  borderTop: '1px dashed var(--a-text2)',
+                }}
+              ></span>
+            </div>
+            <div style={{ display: 'flex', gap: '4px', fontSize: '11px', color: 'var(--a-text3)' }}>
+              {usageDays.map((d, i) => (
+                <span key={i} style={{ flex: '1', textAlign: 'center' }}>
+                  {(usageDays.length - 1 - i) % 2 === 0 ? d.letter : ' '}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 12px',
+              borderTop: '1px solid var(--a-line)',
+            }}
+          >
+            <span style={statusDot('var(--a-good)')}></span>
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ fontWeight: '500' }}>
+                Retry payments<span style={{ color: 'var(--a-text3)', fontWeight: '400' }}> · Working</span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>api · main · 12 m</div>
+            </div>
+            <div style={{ textAlign: 'right', fontSize: '12px', color: 'var(--a-text2)' }}>
+              <div>$3.10 of $5</div>
+              <div style={{ color: 'var(--a-text3)' }}>62% context</div>
+            </div>
+          </div>
+        </div>
+        <div style={{ fontSize: '11px', color: 'var(--a-text3)' }}>
+          Bars: the share of the weekly limit used each day. Today is outlined; the dashed line is an even pace.
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The Now tab when agents need you: a permission request to answer, and a session asking a question. */
+export function NeedsYouMockup() {
+  return (
+    <>
+      <PanelHeader />
+      <PanelTabs active="now" />
+      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ fontSize: '13px', fontWeight: '600' }}>Waiting for you</div>
+        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', padding: '12px' }}>
+          <div style={{ fontWeight: '500' }}>Claude Code · api</div>
+          <div style={{ fontSize: '12px', color: 'var(--a-text2)', marginTop: '2px' }}>wants to run a command</div>
+          <div
+            style={{
+              marginTop: '6px',
+              fontFamily: 'ui-monospace, Menlo, monospace',
+              fontSize: '12px',
+              overflowWrap: 'anywhere',
+            }}
+          >
+            npm run db:migrate -- --env staging
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--a-text2)', flex: '1' }}>Answer in terminal</span>
+            <span style={secondaryButton}>Deny</span>
+            <span
+              style={{
+                ...secondaryButton,
+                background: 'var(--a-primary)',
+                color: 'var(--a-primaryLabel)',
+              }}
+            >
+              Allow
+            </span>
+          </div>
+        </div>
+        <div style={{ fontSize: '11px', color: 'var(--a-text3)' }}>
+          Keel never allows anything by itself. Without an answer, the agent asks in its terminal.
+        </div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '6px' }}>
+          <span style={{ fontSize: '13px', fontWeight: '600', flex: '1' }}>Your accounts</span>
+          <span style={{ fontSize: '12px', color: 'var(--a-text3)' }}>2 need you · 1 working</span>
+        </div>
+        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px 6px' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: '#5B9DFF' }}></span>
+            <span style={{ fontWeight: '500' }}>Claude · Work</span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 12px',
+              borderTop: '1px solid var(--a-line)',
+              background: 'color-mix(in srgb, var(--a-warn) 12%, transparent)',
+            }}
+          >
+            <span style={statusDot('var(--a-warn)')}></span>
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ fontWeight: '500' }}>
+                Fix login redirect<span style={{ color: 'var(--a-warnText)' }}> · Asking you a question</span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>orbit · feat/login · 2 h 5 m</div>
+            </div>
+            <span style={{ ...secondaryButton, background: 'var(--a-primary)', color: 'var(--a-primaryLabel)' }}>
+              Jump
             </span>
           </div>
           <div
@@ -465,98 +392,14 @@ export function LimitsMockup() {
               borderTop: '1px solid var(--a-line)',
             }}
           >
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '999px',
-                background: 'var(--a-warn)',
-                flex: '0 0 auto',
-              }}
-            ></span>
+            <span style={statusDot('var(--a-good)')}></span>
             <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Codex · api</div>
-              <div style={{ fontSize: '12px', color: 'var(--a-warnText)', fontWeight: '500' }}>2.1M of 2M tokens</div>
+              <div style={{ fontWeight: '500' }}>
+                Retry payments<span style={{ color: 'var(--a-text3)', fontWeight: '400' }}> · Working</span>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>api · main · 12 m</div>
             </div>
-            <span
-              style={{
-                background: 'var(--a-raise2)',
-                borderRadius: '7px',
-                padding: '4px 10px',
-                fontSize: '12px',
-                fontWeight: '500',
-              }}
-            >
-              Resume
-            </span>
-          </div>
-        </div>
-        <div style={{ fontSize: '11px', color: 'var(--a-text3)' }}>
-          After Resume, send the agent a message to continue.
-        </div>
-        <div style={{ fontSize: '13px', fontWeight: '600', marginTop: '6px' }}>Usage limits</div>
-        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', padding: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-            <span style={{ fontWeight: '500' }}>Claude · Work</span>
-            <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>5-hour resets 2:30 pm</span>
-          </div>
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              marginTop: '7px',
-            }}
-          >
-            <div
-              style={{
-                position: 'relative',
-                flex: '1',
-                height: '6px',
-                borderRadius: '9px',
-                background: 'var(--a-track)',
-              }}
-            >
-              <div
-                style={{
-                  width: '91%',
-                  height: '6px',
-                  borderRadius: '9px',
-                  background: 'var(--a-warn)',
-                }}
-              ></div>
-              <span
-                style={{
-                  position: 'absolute',
-                  left: '90%',
-                  top: '-3px',
-                  width: '2px',
-                  height: '12px',
-                  borderRadius: '2px',
-                  background: 'var(--a-text)',
-                }}
-              ></span>
-            </div>
-            <span style={{ fontSize: '12px', width: '32px', textAlign: 'right' }}>91%</span>
-          </div>
-        </div>
-        <div style={{ fontSize: '13px', fontWeight: '600', marginTop: '6px' }}>In the terminal</div>
-        <div
-          style={{
-            background: '#0C0D0F',
-            color: '#E6E7EA',
-            borderRadius: '10px',
-            padding: '10px 12px',
-            fontFamily: 'ui-monospace, Menlo, monospace',
-            fontSize: '11px',
-            lineHeight: '1.55',
-          }}
-        >
-          <div style={{ color: '#B5B8C0' }}>⏺ Update src/auth/session.ts (+12 −4)</div>
-          <div style={{ color: '#E0A93A' }}>
-            Keel paused Claude Code (Work): the 5-hour limit is at 91%. Resume in Keel or wait until 2:30 pm, then send
-            a message to continue.
+            <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>21% context</span>
           </div>
         </div>
       </div>
@@ -824,29 +667,71 @@ export function CleanupMockup() {
   );
 }
 
-/** The Skills tab: skills from every agent in one list, with the Use everywhere switch. */
+/** The Skills tab: one collapsible section per kind with a count, Skills open with the Use everywhere switch. */
 export function SkillsMockup() {
   const skills = [
     { name: 'write-tests', works: 'Works in: Claude Code (every account), Codex', on: true },
     { name: 'review-pr', works: 'Works in: only Claude Code (Work)', on: false },
     { name: 'deploy', works: 'Works in: only Codex', on: false },
   ];
+  const others: { title: string; line: string; count: number; problem?: boolean }[] = [
+    { title: 'Connected tools (MCP)', line: 'Apps and services your agents can call.', count: 6 },
+    { title: 'Commands', line: 'Shortcuts you type to start a job, like /review.', count: 14 },
+    { title: 'Sub-agents', line: 'Helper agents your main agent can hand work to.', count: 3 },
+    { title: 'Hooks', line: 'Scripts that run at certain moments.', count: 5, problem: true },
+    { title: 'Plugins', line: 'Bundles of skills and tools you installed.', count: 2 },
+    { title: 'Instruction files', line: 'The notes each agent reads first (CLAUDE.md, AGENTS.md).', count: 3 },
+  ];
+  const chevron = (open: boolean) => (
+    <svg
+      aria-hidden="true"
+      width="10"
+      height="10"
+      viewBox="0 0 10 10"
+      style={{ flex: '0 0 auto', transform: open ? undefined : 'rotate(-90deg)', color: 'var(--a-text3)' }}
+    >
+      <path
+        d="M2 3.5l3 3 3-3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      ></path>
+    </svg>
+  );
   return (
     <>
       <PanelHeader />
       <PanelTabs active="skills" />
-      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
           <span style={{ fontSize: '15px', fontWeight: '600', flex: '1' }}>Skills</span>
           <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>Rescan</span>
           <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>Snapshot</span>
         </div>
-        <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>
-          Instructions your agents can use, like 'how we write tests here'.
-        </div>
-        <div style={{ fontSize: '13px', fontWeight: '600', marginTop: '6px' }}>Your skills</div>
         <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
-          {skills.map((skill, i) => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px' }}>
+            {chevron(true)}
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ fontWeight: '500' }}>Skills</div>
+              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>
+                Folders that teach an agent how to do one job.
+              </div>
+            </div>
+            <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>23</span>
+          </div>
+          <div
+            style={{
+              padding: '6px 12px',
+              borderTop: '1px solid var(--a-line)',
+              fontSize: '12px',
+              color: 'var(--a-text2)',
+            }}
+          >
+            Use everywhere is on for 4 of 23 skills.
+          </div>
+          {skills.map((skill) => (
             <div
               key={skill.name}
               style={{
@@ -854,7 +739,7 @@ export function SkillsMockup() {
                 alignItems: 'center',
                 gap: '12px',
                 padding: '10px 12px',
-                borderTop: i === 0 ? 'none' : '1px solid var(--a-line)',
+                borderTop: '1px solid var(--a-line)',
               }}
             >
               <div style={{ flex: '1', minWidth: '0' }}>
@@ -887,7 +772,54 @@ export function SkillsMockup() {
               </span>
             </div>
           ))}
+          <div
+            style={{
+              padding: '8px 12px',
+              borderTop: '1px solid var(--a-line)',
+              fontSize: '12px',
+              color: 'var(--a-text2)',
+            }}
+          >
+            Show all 23
+          </div>
         </div>
+        {others.map((o) => (
+          <div
+            key={o.title}
+            style={{
+              background: 'var(--a-raise)',
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '10px 12px',
+            }}
+          >
+            {chevron(false)}
+            <div style={{ flex: '1', minWidth: '0' }}>
+              <div style={{ fontWeight: '500' }}>
+                {o.title}
+                {o.problem ? (
+                  <span
+                    style={{
+                      marginLeft: '8px',
+                      padding: '1px 7px',
+                      borderRadius: '999px',
+                      background: 'var(--a-raise2)',
+                      color: 'var(--a-warnText)',
+                      fontSize: '11px',
+                      fontWeight: '500',
+                    }}
+                  >
+                    Needs a look
+                  </span>
+                ) : null}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>{o.line}</div>
+            </div>
+            <span style={{ fontSize: '12px', color: 'var(--a-text2)' }}>{o.count}</span>
+          </div>
+        ))}
       </div>
     </>
   );
@@ -896,8 +828,21 @@ export function SkillsMockup() {
 export function AwakeMockup() {
   return (
     <>
+      <PanelHeader />
+      <PanelTabs active="now" />
+      <div style={{ padding: '16px 16px 0' }}>
+        <div style={{ background: 'var(--a-raise)', borderRadius: '10px', padding: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontWeight: '500', flex: '1' }}>Lid check</span>
+            <span style={{ fontSize: '12px', fontWeight: '500', color: 'var(--a-goodText)' }}>Passed</span>
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--a-text2)', marginTop: '2px' }}>
+            Lid closed 1 h 20 min. Your Mac stayed awake and Claude Code in orbit kept working.
+          </div>
+        </div>
+      </div>
       <div style={{ padding: '16px' }}>
-        <div style={{ fontSize: '13px', fontWeight: '600', marginBottom: '10px' }}>Agent Awake</div>
+        <div style={{ fontSize: '13px', fontWeight: '600', marginBottom: '10px' }}>Lid-closed mode</div>
         <div style={{ background: 'var(--a-raise)', borderRadius: '10px', overflow: 'hidden' }}>
           <div style={{ padding: '12px', display: 'flex', gap: '12px', alignItems: 'center' }}>
             <div style={{ flex: '1', minWidth: '0' }}>
@@ -977,7 +922,7 @@ export function AwakeMockup() {
         <div style={{ flex: '1', minWidth: '0' }}>
           <div style={{ fontWeight: '500' }}>Agent Awake</div>
           <div style={{ fontSize: '11px', color: 'var(--a-text3)' }}>
-            Keeping your Mac awake with the lid closed until 02:30 · stops at 25% battery
+            Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery
           </div>
         </div>
         <span

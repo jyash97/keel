@@ -159,7 +159,18 @@ export default function PrivacyPage() {
                 Hooks and a status line in the Claude folders you connect, with a{' '}
                 <span className="mono">.keel-backup</span> of the file first.
               </li>
+              <li>
+                In a Claude folder you have connected, one more hook entry: <span className="mono">PreToolUse</span> for{' '}
+                <span className="mono">AskUserQuestion</span>, added when Keel starts so you hear about questions at
+                once. It saves only the tool's name, never the question, and Keel adds only its own missing entries.
+              </li>
               <li>Codex's hooks.json, when you turn on a pause option.</li>
+              <li>
+                The daily usage history, <span className="mono">usage-history.json</span>, in the folder above: for each
+                account and day, how many points of the weekly limit were used, the first and last weekly percent, and
+                how often the 5-hour limit passed 90%. Numbers and dates only, for 35 days, and it never leaves your
+                Mac. No prompts, tokens, names or file names. Delete it to start over.
+              </li>
               <li>One marked block in your shell startup file, with a backup, when you connect terminals.</li>
               <li>Links for skills you use everywhere.</li>
               <li>New account folders, when you add an account.</li>

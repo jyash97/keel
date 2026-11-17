@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-const title = 'Keel: a calm Mac while AI agents work';
+const title = 'Keel: keep Claude Code and Codex running';
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -42,6 +42,7 @@ export const metadata: Metadata = {
     'git worktrees',
     'memory',
     'usage limits',
+    'usage chart',
     'skills',
     'MCP',
     'Agent Awake',

@@ -1089,19 +1089,19 @@ export function Story({ v }: { v: SceneVals }) {
                         letterSpacing: '-0.04em',
                       }}
                     >
-                      Keep your AI-coding Mac healthy.
+                      Keep Claude Code and Codex running.
                     </h1>
                     <p
                       className="hero-p"
                       style={{
                         margin: '20px auto 0',
-                        maxWidth: '470px',
+                        maxWidth: '520px',
                         fontSize: '18px',
                         color: 'var(--text2)',
                       }}
                     >
-                      A menu bar app for people who run Claude Code and Codex all day. It clears what agents leave
-                      behind and can pause them before they burn through your limits.
+                      See how much of your limits is left, pause agents before they run out, and know the moment one
+                      needs you. Keel also clears the memory and disk they leave behind.
                     </p>
                     <div
                       className="hero-ctas"
@@ -1134,7 +1134,7 @@ export function Story({ v }: { v: SceneVals }) {
                       className="num hero-meta"
                       style={{ margin: '18px 0 0', fontSize: '13px', color: 'var(--text3)' }}
                     >
-                      macOS 13 or later · Apple silicon and Intel · no account
+                      Free · open source · native Swift · never keeps your transcripts
                     </p>
                   </div>
                 </div>

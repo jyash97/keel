@@ -2,6 +2,18 @@
 // page's FAQ structured data (JSON-LD) is built from the same list, so the two can never disagree.
 export const faqItems: { q: string; a: string }[] = [
   {
+    q: 'How is this different from usage trackers?',
+    a: 'A tracker shows you a number. Keel acts on it. It pauses agents before they pass the line you set (a percent of the 5-hour or weekly limit, or a budget per conversation), shows which account is paused with a Resume button, jumps you to the terminal of the agent that needs you, and lets you allow or deny a permission prompt from the menu bar if you opt in. It also shows each account’s limits, the daily usage chart and its sessions in one card.',
+  },
+  {
+    q: 'What does the daily usage chart show?',
+    a: 'For each account, how much of its weekly limit you used on each of the last 14 days, as 14 bars. Today is outlined, a dashed line marks an even pace, and a line above says things like “58% of week used · on pace” or when you would run out at this pace. Keel works it out from the usage numbers it already reads and keeps them in a small file on your Mac (dates and percents, nothing else, 35 days at most). It needs about a day of data before it says more than “Tracking since”.',
+  },
+  {
+    q: 'Does it read my transcripts?',
+    a: 'Not their content, and it keeps none of it. For Claude Code it reads only the status line and hook events that Claude sends it. For Codex it reads the end of the session log in memory, only to find the usage numbers and what kind of event each line is, and drops the rest at once. Your prompts, replies and code are never stored, logged or sent anywhere. It also never reads tokens or the Keychain.',
+  },
+  {
     q: 'Which tools does it work with?',
     a: 'Claude Code and Codex for sessions, limits and accounts. Gemini CLI and opencode sessions show up too. The Skills tab also reads Gemini CLI and Cursor. Jump opens the exact tab in Terminal and iTerm2; in other terminals Keel brings the app to the front. Docker Desktop, OrbStack and Colima containers are listed in Memory.',
   },
@@ -23,7 +35,7 @@ export const faqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Can Keel stop my Mac from freezing when memory runs out?',
-    a: 'It can stop agents from making it worse. Turn on Pause agents when memory is tight and, while memory is that tight, working agents wait before their next step and carry on by themselves once it frees up. With Also freeze running commands, the builds and tests they started freeze too and continue where they were. Pausing does not free memory that is already in use; stopping leftovers in the Memory tab does that.',
+    a: 'It can stop agents from making it worse. Turn on Pause agents when memory is tight and, while memory is that tight, working agents wait before their next step and carry on by themselves once it frees up. With Also freeze running commands, the builds and tests they started freeze too and continue where they were. Pausing does not free memory that is already in use; stopping leftovers in the Memory tab does that. It works with Claude Code (once Show limits and status is on) and Codex (trust the check once with /hooks).',
   },
   {
     q: 'Will freezing a command break it?',
@@ -31,11 +43,11 @@ export const faqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Do I need to set anything up?',
-    a: 'Codex: no. Claude Code: turn on Show limits and status once per account. Keel then adds its status line and hooks, with a backup of the file it changed, and your own status line keeps working. Pausing near a limit uses the same check. In Codex, type /hooks and choose Trust.',
+    a: 'Only three choices. The first time you open Keel it asks what you want it to do: not run out of usage, know when an agent needs you, keep your Mac fast, free up disk space, keep the Mac awake on long runs. One screen then lists every change it will make, and nothing happens until you agree. For Claude Code that includes turning on Show limits and status, which adds Keel’s status line and hooks with a backup of the file it changed; your own status line keeps working. Codex needs nothing, except that you type /hooks and choose Trust if you want it to pause near a limit.',
   },
   {
     q: 'Can I approve what an agent wants to do from Keel?',
-    a: 'Yes, if you turn on Answer permission prompts in Keel (Settings › Notifications). When Claude Code or Codex asks to run a command or edit a file, Keel shows exactly what it wants with Allow, Deny and Answer in terminal, and the notification has Allow and Deny when the whole command fits in it. Keel never answers for you: without an answer within two minutes, or with Keel closed, the agent asks in its terminal as usual. Claude’s multiple-choice questions are still answered in the terminal.',
+    a: 'Yes, if you turn on Answer permission prompts in Keel (Settings › Alerts and prompts). When Claude Code or Codex asks to run a command or edit a file, Keel shows exactly what it wants with Allow, Deny and Answer in terminal, and the notification has Allow and Deny when the whole command fits in it. Keel never answers for you: without an answer within two minutes, or with Keel closed, the agent asks in its terminal as usual. Questions an agent asks you are still answered in the terminal, but Keel notifies you the moment one is asked.',
   },
   {
     q: 'How do I know lid-closed mode really worked?',
@@ -43,7 +55,7 @@ export const faqItems: { q: string; a: string }[] = [
   },
   {
     q: 'What will Keel notify me about?',
-    a: 'Always: an agent needs you, memory getting tight, and memory growing fast. For memory you choose in Settings › Notifications whether to hear at getting tight, only at very tight, or never. Optional: an agent finished (off by default), things quiet for a while (on), limits reset early (on), and new versions.',
+    a: 'Always: an agent needs you or is asking you a question, memory getting tight, and memory growing fast. For memory you choose in Settings › Alerts and prompts whether to hear at getting tight, only at very tight, or never. Optional: an agent finished (off by default), things quiet for a while (on), limits reset early (on), and new versions.',
   },
   {
     q: 'Is Keel open source?',

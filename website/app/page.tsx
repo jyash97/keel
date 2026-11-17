@@ -8,6 +8,7 @@ import { FaqSection } from '@/components/sections/FaqSection';
 import { FeatureGrid } from '@/components/sections/FeatureGrid';
 import { Features } from '@/components/sections/Features';
 import { PrivacySection } from '@/components/sections/PrivacySection';
+import { SetupSection } from '@/components/sections/SetupSection';
 import { SiteFooter } from '@/components/sections/SiteFooter';
 import { WaterSection } from '@/components/sections/WaterSection';
 import { faqItems } from '@/lib/content/faq';
@@ -26,14 +27,15 @@ const softwareApplication = {
   applicationCategory: 'DeveloperApplication',
   operatingSystem: 'macOS 13 or later',
   featureList: [
-    'See which agent needs you, with a notification and a jump to its terminal',
-    'Usage limits for Claude Code and Codex, across accounts',
-    'Pause agents near a usage limit',
+    'Usage limits for Claude Code and Codex, across accounts, with a daily usage chart',
+    'Pause agents near a usage limit or a budget per conversation, and resume with one click',
+    'See which agent needs you or is asking a question, with a notification and a jump to its terminal',
+    'Allow or deny an agent’s permission prompt from the menu bar (optional)',
     'Pause agents when memory runs out',
     'See and stop the dev servers and tools agents leave running',
+    'Keep your Mac awake while agents work, even with the lid closed',
     'Remove old git worktrees agents made',
     'One skill for every agent, with a security check',
-    'Keep your Mac awake while agents work, even with the lid closed',
     'Switch between Claude Code and Codex accounts',
     'Free and open source (MIT)',
   ],
@@ -68,6 +70,7 @@ export default function Home() {
             <Features />
             <FeatureGrid />
             <PrivacySection />
+            <SetupSection />
             <DownloadSection />
             <FaqSection />
             <WaterSection />
