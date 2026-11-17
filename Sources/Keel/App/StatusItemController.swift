@@ -50,7 +50,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // With .transient, macOS closed the panel the instant it opened whenever another app
         // (Chrome, often full screen) was in front: activating Keel counted as "focus moved away".
         popover.behavior = .applicationDefined
-        popover.animates = false           // the panel itself never animates (only the first-launch introduction inside it does)
+        popover.animates = false           // the panel itself opens and closes at once; only content inside it moves (Motion.swift)
         popover.delegate = self
 
         if let button = statusItem.button {

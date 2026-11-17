@@ -13,7 +13,8 @@
 // up to date" and "Use all mine everywhere…", and the closed "Skill files by tool". A security finding is shown on
 // the row it is about. Long lists show their first 8 rows and "Show all N".
 // Technical detail (hashes, lockfile, ~/.agents/skills) lives in "Details", "Learn more" or tooltips.
-// There are no animations: sections open and close instantly.
+// Sections, groups and "Skill files by tool" open with a turning chevron and a fade-in (Motion.animate and
+// `.keelTransition(.reveal)`); 150 ms to close; a plain fade with Reduce Motion.
 import SwiftUI
 
 struct LibraryView: View {
@@ -165,8 +166,11 @@ struct LibraryView: View {
                         LibraryKindHeaderView(model: section,
                                               onToggle: { vm.toggleKindSection(section.id, isOpen: section.isExpanded) })
                         if section.isExpanded {
-                            Hairline()
-                            sectionBody(section, skills: skills)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Hairline()
+                                sectionBody(section, skills: skills)
+                            }
+                            .keelTransition(.reveal)
                         }
                     }
                 }
@@ -236,7 +240,9 @@ struct LibraryView: View {
     /// the Skills card; its groups are built only while it is open.
     private func skillFiles(_ section: LibrarySectionModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: { vm.toggleSection(LibraryContentBuilder.skillFilesId) }) {
+            Button(action: {
+                Motion.animate(opening: !section.filesOpen) { vm.toggleSection(LibraryContentBuilder.skillFilesId) }
+            }) {
                 HStack(spacing: 10) {
                     Text(LibraryContentBuilder.skillFilesTitle)
                         .font(Typo.meta)
@@ -253,8 +259,11 @@ struct LibraryView: View {
             .buttonStyle(.plain)
             .accessibilityValue(section.filesOpen ? "Expanded" : "Collapsed")
             if section.filesOpen {
-                Hairline()
-                groupsBody(section.groups)
+                VStack(alignment: .leading, spacing: 0) {
+                    Hairline()
+                    groupsBody(section.groups)
+                }
+                .keelTransition(.reveal)
             }
         }
     }
@@ -269,19 +278,22 @@ struct LibraryView: View {
                 if index > 0 { Hairline() }
                 LibraryGroupHeaderView(model: group, onToggle: { vm.toggleGroup(group.id) })
                 if group.isExpanded {
-                    Hairline()
-                    DividedList(items: group.rows, inset: Sp.rowH) { row in
-                        LibraryItemRowView(model: row, onReveal: { vm.reveal(path: $0) },
-                                           onToggleFinding: { vm.toggleFinding($0) })
+                    VStack(alignment: .leading, spacing: 0) {
+                        Hairline()
+                        DividedList(items: group.rows, inset: Sp.rowH) { row in
+                            LibraryItemRowView(model: row, onReveal: { vm.reveal(path: $0) },
+                                               onToggleFinding: { vm.toggleFinding($0) })
+                        }
+                        if group.hiddenCount > 0 {
+                            Hairline(inset: Sp.rowH)
+                            DisclosureRow(title: LibraryContentBuilder.showAllTitle(group.rowTotal), expanded: false,
+                                          action: { vm.toggleShowAll(group.id) })
+                        } else if group.canShowFewer {
+                            Hairline(inset: Sp.rowH)
+                            DisclosureRow(title: "Show fewer", expanded: true, action: { vm.toggleShowAll(group.id) })
+                        }
                     }
-                    if group.hiddenCount > 0 {
-                        Hairline(inset: Sp.rowH)
-                        DisclosureRow(title: LibraryContentBuilder.showAllTitle(group.rowTotal), expanded: false,
-                                      action: { vm.toggleShowAll(group.id) })
-                    } else if group.canShowFewer {
-                        Hairline(inset: Sp.rowH)
-                        DisclosureRow(title: "Show fewer", expanded: true, action: { vm.toggleShowAll(group.id) })
-                    }
+                    .keelTransition(.reveal)
                 }
             }
         }

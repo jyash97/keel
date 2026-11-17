@@ -4,14 +4,17 @@
 // Cleanup tab's sticky action bar (Cleanup tab only), the Agent Awake footer (Keel's own memory use moved to the Settings footer), plus the confirm card, the Add account card, survivor card, account dropdown, editor restart card and
 // toast overlays. It only renders PanelViewModel state and forwards taps to its intent methods. The panel's colours come from the tokens, so it
 // follows the Appearance setting (the App layer sets the popover's appearance).
-// There are no animations in the panel: state changes are instant. (The one exception is the first-launch
-// introduction, Sources/Keel/Onboarding, which replaces the tabs until it is finished or skipped.)
+// Motion (DesignSystem/Motion.swift): a tab switch crossfades the content only (150 ms; the header, tab bar and
+// footer stay still), a toast rises and fades in, the confirm card fades in with its scrim while the card rises.
+// The popover itself never animates. With Reduce Motion everything here is a plain fade.
 import SwiftUI
 
 struct PanelView: View {
     @ObservedObject var vm: PanelViewModel
     /// The measured height of the Cleanup tab's sticky bar; the toast and cards are lifted by it while it shows.
     @State private var actionBarHeight: CGFloat = 0
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         ZStack {
@@ -132,9 +135,16 @@ struct PanelView: View {
         // ScrollViewReader lets a notification action (or the Now tab) jump to a Memory section.
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                screen
-                    .padding(EdgeInsets(top: 4, leading: Sp.pad, bottom: Sp.pad, trailing: Sp.pad))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // A ZStack so the old and the new tab overlap while they crossfade (a stack would put one under
+                // the other for those 150 ms).
+                ZStack(alignment: .topLeading) {
+                    screen
+                }
+                .padding(EdgeInsets(top: 4, leading: Sp.pad, bottom: Sp.pad, trailing: Sp.pad))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Only when the tab (or Settings) changes: a short crossfade of the content, never a slide. The same
+                // fade with Reduce Motion, which has no movement to remove.
+                .animation(Motion.fade, value: screenKey)
             }
             // Runs when the panel appears and whenever the flag changes (no onChange: its
             // single-parameter form is deprecated on macOS 14). With the macOS 14 SDK this closure
@@ -150,6 +160,11 @@ struct PanelView: View {
         guard let target = vm.pendingScrollTarget else { return }
         proxy.scrollTo(target, anchor: .top)   // no withAnimation: the jump is instant
         vm.didScroll()
+    }
+
+    /// Which screen the content area shows: a tab, or Settings.
+    private var screenKey: String {
+        vm.showingSettings ? "settings" : vm.selectedTab.rawValue
     }
 
     @ViewBuilder
@@ -189,8 +204,11 @@ struct PanelView: View {
             if let text = vm.toastText {
                 // An error toast can be clicked away (and stays 12 s); a plain one lets clicks through.
                 Toast(text: text, isError: vm.toastIsError, onDismiss: { vm.dismissToast() })
+                    .keelTransition(.rise)
             }
         }
+        // Only when the toast comes, goes or changes: it rises 6 pt as it fades in and fades out in 150 ms.
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.toastText)
         // 64 pt clears the Agent Awake footer; the Cleanup tab's sticky bar sits above that footer, so while it
         // shows everything lifts by its height.
         .padding(.bottom, 64 + (vm.cleanupBarVisible ? actionBarHeight : 0))
@@ -221,15 +239,21 @@ struct PanelView: View {
                              onConfirm: { vm.library.confirmGlobalDraft() })
                 .accessibilityAddTraits(.isModal)
         }
-        if let request = vm.confirm {
-            ConfirmCard(title: request.title,
-                        message: request.message,
-                        details: request.details,
-                        confirmLabel: request.confirmLabel,
-                        isDestructive: request.isDestructive,
-                        onCancel: { vm.cancelConfirm() },
-                        onConfirm: { vm.acceptConfirm() })
+        // The confirm card and its scrim fade in (the card also rises 6 pt) and fade out in 150 ms. The ZStack is
+        // the parent the animation needs; it draws nothing while there is no card.
+        ZStack {
+            if let request = vm.confirm {
+                ConfirmCard(title: request.title,
+                            message: request.message,
+                            details: request.details,
+                            confirmLabel: request.confirmLabel,
+                            isDestructive: request.isDestructive,
+                            onCancel: { vm.cancelConfirm() },
+                            onConfirm: { vm.acceptConfirm() })
+                    .keelTransition(.fade)
+            }
         }
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.confirm != nil)
     }
 }
 

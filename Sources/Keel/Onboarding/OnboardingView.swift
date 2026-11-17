@@ -8,22 +8,31 @@
 //   3 done     the real result of each goal, Open at login, usage stats, Open Keel
 //
 // Screens 1 and 3 end with the website's still water and boat (OnboardingWater); the boat settles once on
-// screen 1 and everything is a still picture with Reduce motion. Which screen is shown is `AppModel.onboardingFlow`
-// (it survives the panel closing); this view only draws it. See OnboardingScenes.swift for the screens.
+// screen 1 and everything is a still picture with Reduce motion. Moving to another screen crossfades with a 4 pt
+// drop (250 ms; a plain fade with Reduce motion), see DesignSystem/Motion.swift. Which screen is shown is
+// `AppModel.onboardingFlow` (it survives the panel closing); this view only draws it. See OnboardingScenes.swift for the screens.
 import SwiftUI
 import KeelCore
 
 struct OnboardingView: View {
     @ObservedObject var vm: OnboardingViewModel
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            switch vm.screen {
-            case .goals: GoalsScreen(vm: vm)
-            case .changes: ChangesScreen(vm: vm)
-            case .done: DoneScreen(vm: vm)
+            // A ZStack so the old and the new screen overlap while they crossfade. Only the screen changes animate:
+            // the header stays still.
+            ZStack(alignment: .top) {
+                switch vm.screen {
+                case .goals: GoalsScreen(vm: vm).keelTransition(.reveal)
+                case .changes: ChangesScreen(vm: vm).keelTransition(.reveal)
+                case .done: DoneScreen(vm: vm).keelTransition(.reveal)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.screen)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Tk.bg)

@@ -86,8 +86,9 @@ at launch by an earlier version, are never asked again. `notification_permission
 - What Keel found is read live (`profiles`, `discoveredCodexHomes`, `codexLimits`, `sessions`): if the panel opens before the first
   scan, the line and the goal rows fill in a moment later and the ticks follow.
 - The panel's content is the setup, so Settings and the tabs are not reachable (Command-, does nothing) until Skip or Open Keel.
-- It is the one place in Keel that animates: the boat settles once on screen 1 (`OnboardingWaterStrip`, a TimelineView that stops
-  itself after 3 seconds). Recorded in docs/DECISIONS.md.
+- The boat settles once on screen 1 (`OnboardingWaterStrip`, a TimelineView that stops itself after 3 seconds): the only motion
+  in Keel that runs for seconds. Moving between screens crossfades with a 4 pt drop (`OnboardingView`, DesignSystem/Motion.swift;
+  a plain fade with Reduce motion). Recorded in docs/DECISIONS.md.
 
 ## The water and the boat
 

@@ -58,7 +58,8 @@ The Now tab also shows a one-line cleanup row ("1.4 GB · 3 old worktrees you ca
 - *Kept-safe ("protected") worktrees are explicit opt-in*: never pre-selected, never in "Select all", a separate red
   button.
 - *The last scan is cached* and shown at launch, then refreshed in the background.
-- *No animations*, and the whole row is clickable (design rules).
+- *Quiet motion* (DesignSystem/Motion.swift): removed rows fade and shrink out, the main button's words crossfade,
+  the folds open with a turning chevron; nothing moves while sizes come in. The whole row is clickable (design rules).
 
 **How (click to screen).**
 

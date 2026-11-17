@@ -32,7 +32,7 @@ AccountPill / AccountDropdown / right-click menu / Settings
         v
    AppModel.config (accounts, activeAccountId)  + accountIdentities / codexStates / shellHookState / shellHookFollows
         |
-   the views re-render        (instant: there are no animations)
+   the views re-render        (instant: switching accounts does not animate)
 ```
 
 In React terms: the `AppModel+Account*` files are the slice with its thunks, `AccountsViewModel` a
@@ -158,7 +158,7 @@ Every status is a word as well as a colour.
   (`/bin/sh` and others) says so instead of typing bash syntax. The limits row for Codex follows the
   Codex that is running (named "Codex · <account>" when that is not the active account's); the badge
   letters follow the profile-list order, so they do not swap when you switch.
-- No timers, no animations.
+- No timers and no animations of its own (the shared folds and the press feedback come from the design system).
 
 ## Limits and next steps
 

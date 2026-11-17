@@ -1,7 +1,9 @@
 // UsageBars.swift
 // Layer: UI / DesignSystem. The daily usage chart: 14 bars, one per day, each the share of the weekly
 // limit used that day. Hand-drawn from plain shapes (no Swift Charts, so no extra framework in memory),
-// fixed size, no GeometryReader, never animated.
+// fixed size, no GeometryReader. The one motion: a bar whose number changes (today's, as the day goes on), or every
+// bar when the scale changes, glides to its new height in 250 ms (Motion.open; instant with Reduce Motion, never on
+// first appear). Nothing else in the chart animates, whatever animation the screen around it runs.
 //
 // Reading it:
 //   - bar height = points of the weekly limit used that day; the scale is 0 ... max(20, the tallest bar or
@@ -24,6 +26,8 @@ struct UsageBars: View {
     var showsLegend: Bool = true
     /// The width of the bars, fixed (a 348 pt panel has room for the default).
     var totalWidth: CGFloat = 300
+    // Not private: a private property would make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     private let dotLane: CGFloat = 7
     private let barGap: CGFloat = 4
@@ -62,6 +66,7 @@ struct UsageBars: View {
             .frame(width: totalWidth, alignment: .leading)
         }
         .frame(width: totalWidth, alignment: .leading)
+        // No animation from outside (a tab crossfade, a list change); a bar's own height change is animated below.
         .transaction { $0.animation = nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.accessibilitySummary)
@@ -105,17 +110,27 @@ struct UsageBars: View {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .strokeBorder(Tk.text2, lineWidth: 1)
                 .frame(width: barWidth, height: barHeight(bar))
+                // Keyed on the bar's share of the scale: a new number or a new scale glides, "Last 14 days"
+                // (a taller chart, same shares) does not.
+                .animation(reduceMotion ? nil : Motion.open, value: barShare(bar))
         } else {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(Tk.text3)
                 .frame(width: barWidth, height: barHeight(bar))
+                // Keyed on the bar's share of the scale: a new number or a new scale glides, "Last 14 days"
+                // (a taller chart, same shares) does not.
+                .animation(reduceMotion ? nil : Motion.open, value: barShare(bar))
         }
     }
 
     /// Height of a bar that has a reading: in proportion, never under 2 pt so a quiet day is still seen.
     private func barHeight(_ bar: UsageDayBar) -> CGFloat {
-        let value = min(max(bar.percent, 0), yMax)
-        return max(CGFloat(value / yMax) * plotHeight, 2)
+        max(CGFloat(barShare(bar)) * plotHeight, 2)
+    }
+
+    /// The bar's share of the scale, 0 ... 1.
+    private func barShare(_ bar: UsageDayBar) -> Double {
+        min(max(bar.percent, 0), yMax) / yMax
     }
 
     @ViewBuilder

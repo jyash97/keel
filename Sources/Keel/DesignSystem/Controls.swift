@@ -5,8 +5,10 @@
 // In React terms these are the Button, Checkbox and Switch components.
 //
 // Two rules apply to every control here and to any new one:
-//  - NO animation. A pressed or hovered control only changes its colour, instantly. A disclosure
-//    chevron is swapped (down / up), never rotated.
+//  - QUIET MOTION (Motion.swift). A pressed KeelButtonStyle button scales to 96 % over 100 ms; hover only
+//    changes colour, instantly. A disclosure chevron turns from right to down (0 to 90 degrees) and the fold's
+//    content fades in as it opens. With Reduce Motion nothing moves or scales (a fold opens at once and its
+//    content only fades in).
 //  - HIT AREA. The whole visible shape is clickable: each Button gets a `.contentShape` that covers
 //    its full padded area, because SwiftUI otherwise ignores clicks on transparent parts.
 import SwiftUI
@@ -67,7 +69,8 @@ private struct KeelButtonBody: View {
             // background, which SwiftUI would otherwise not hit-test).
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .onHover { hovering = $0 }
-            // No animations in Keel: pressing or hovering only changes the background colour.
+            // Press feedback: 96 % while pressed, 100 ms (none with Reduce Motion). Hover stays an instant colour change.
+            .pressFeedback(configuration.isPressed)
     }
 
     private var foreground: Color {
@@ -126,7 +129,7 @@ struct TextButton: View {
 
 /// A small round icon button: the stop icon on a process row, the stop / quit icon on a group
 /// header. 28 x 28 hit area around a 14 pt symbol. Quiet grey until hovered; destructive ones turn
-/// red on hover (no animation). The meaning is always in the tooltip and accessibility label,
+/// red on hover (instantly). The meaning is always in the tooltip and accessibility label,
 /// because an icon alone is not enough.
 struct IconButton: View {
     let systemName: String
@@ -163,7 +166,9 @@ struct IconButton: View {
 // MARK: - Disclosure, checkbox, switch, stepper
 
 /// A full-width row that opens or closes a group ("3 idle sessions"). The whole row is clickable.
-/// The chevron is swapped (down when closed, up when open) instead of rotated: no animation anywhere.
+/// Its action runs inside the fold animation (Motion.animate: 250 ms open, 150 ms close; with Reduce Motion no
+/// animation, only the content's own fade-in), so what the action shows or hides fades in and out; give that content
+/// `.keelTransition(.reveal)` for the small drop into place. The chevron turns from right (closed) to down (open).
 struct DisclosureRow: View {
     /// What sits before the title: nothing, a hollow dot (idle) or an icon (a lock for protected items).
     enum Leading {
@@ -179,7 +184,7 @@ struct DisclosureRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button(action: { Motion.animate(opening: !expanded, action) }) {
             HStack(spacing: 10) {
                 leadingView
                 Text(title)
@@ -221,16 +226,27 @@ struct DisclosureRow: View {
 }
 
 /// The one disclosure chevron every fold uses (DisclosureRow, DetailsDisclosure, the Skills tab's section and group
-/// rows): 10 pt semibold in the second text colour, 12 pt wide so titles beside it line up. It is swapped (down
-/// when closed, up when open), never rotated. Hidden from VoiceOver: the row it sits in says Expanded or Collapsed.
+/// rows, the Memory tab's group and command rows): by default 10 pt semibold in the second text colour, 12 pt wide so
+/// titles beside it line up (the Memory rows pass their smaller look). It points right when closed and turns to point
+/// down when open: 250 ms opening, 150 ms closing, no turn at all with Reduce Motion. Hidden from VoiceOver: the row
+/// it sits in says Expanded or Collapsed.
 struct DisclosureChevron: View {
     let isOpen: Bool
+    var size: CGFloat = 10
+    var weight: Font.Weight = .semibold
+    var color: Color = Tk.text2
+    var width: CGFloat = 12
+    // Not private: a private property would make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
-        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(Tk.text2)
-            .frame(width: 12)
+        Image(systemName: "chevron.right")
+            .font(.system(size: size, weight: weight))
+            .foregroundStyle(color)
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
+            // Scoped to the turn, so it animates however the fold was opened (a click, a link that opens it).
+            .animation(reduceMotion ? nil : (isOpen ? Motion.open : Motion.close), value: isOpen)
+            .frame(width: width)
             .accessibilityHidden(true)
     }
 }
@@ -260,7 +276,8 @@ struct Checkbox: View {
     }
 }
 
-/// An on/off switch, 36 x 22, with a green "on" state. The thumb jumps; it does not slide.
+/// An on/off switch, 36 x 22, with a green "on" state. The thumb jumps; it does not slide (the switch is
+/// clicked often and its colour already confirms the change).
 struct Switch: View {
     let isOn: Bool
     /// What the switch controls, read by VoiceOver ("Keep my Mac awake"). Pass the row's title.
@@ -332,9 +349,10 @@ struct StepperControl: View {
 
 // MARK: - Details
 
-/// "Details" with a swapped chevron: a quiet text button that opens or closes the exact, technical
+/// "Details" with a chevron: a quiet text button that opens or closes the exact, technical
 /// version of what the screen said in one plain sentence (file names, the lines Keel adds, the full
-/// list). Closed by default. The whole line is the button; the chevron is swapped, never rotated.
+/// list). Closed by default. The whole line is the button; the chevron turns and the content fades in with a
+/// small drop (`.keelTransition(.reveal)`), and fades out faster when it closes.
 struct DetailsDisclosure<Content: View>: View {
     let title: String
     private let content: Content
@@ -348,7 +366,7 @@ struct DetailsDisclosure<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { isOpen.toggle() } label: {
+            Button { Motion.animate(opening: !isOpen) { isOpen.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(Typo.label)
@@ -362,7 +380,9 @@ struct DetailsDisclosure<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-            if isOpen { content }
+            if isOpen {
+                content.keelTransition(.reveal)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -389,8 +409,8 @@ struct InlineMenuEntry: Identifiable, Equatable {
 /// A setting written as part of a sentence: "Pause at 90%" with a small chevron, which opens a menu of
 /// choices. Quiet text, no box, so a line of settings reads as words ("Pause at 90% · Budget $5 a chat").
 /// The label is the CURRENT choice; `accessibilityLabel` names the setting ("Pause agents at") and
-/// VoiceOver reads the current choice as its value. `help` is the tooltip. The chevron is a swapped
-/// symbol, nothing animates. The whole padded label is the hit area.
+/// VoiceOver reads the current choice as its value. `help` is the tooltip. The chevron is a fixed symbol (the
+/// system menu opens in its own way). The whole padded label is the hit area.
 struct InlineMenu: View {
     let title: String
     let accessibilityLabel: String

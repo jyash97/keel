@@ -4,7 +4,8 @@
 // close it and Keel remembers: the choice is the UserDefaults key `skillsExplainerCollapsed.v1`, read through the
 // `AppModel.skillsExplainerCollapsed` instance property and written by `setSkillsExplainerCollapsed(_:)` (both in
 // Library/AppModel+Library.swift). Pure rendering of SkillsExplainerModel.
-// House rules: no animation (the chevron is swapped), every Button has a contentShape, no colour.
+// House rules: the box opens and closes like every fold (DisclosureRow: the chevron turns, the lines fade in),
+// every Button has a contentShape, no colour.
 import SwiftUI
 
 struct SkillsExplainerView: View {

@@ -6,7 +6,7 @@
 // startup file of a run removed). When a Keel run did not end normally the card is firm: it has no
 // "Not now" button, because sleep stays off until it is restored.
 // Pure rendering: the text and the taps come from PanelViewModel. Buttons use KeelButtonStyle, which
-// gives each one its full-shape contentShape. No animation.
+// gives each one its full-shape contentShape (and the shared press feedback). Nothing else animates.
 import SwiftUI
 
 struct LidLeftoverCard: View {

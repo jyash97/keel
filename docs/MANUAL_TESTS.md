@@ -53,12 +53,26 @@ README: [DesignSystem](../Sources/Keel/DesignSystem/README.md), [App](../Sources
 
 README: [Settings](../Sources/Keel/Settings/README.md), [DesignSystem](../Sources/Keel/DesignSystem/README.md).
 
-- [ ] Switch Appearance between Light, Dark and Match system with the panel open. The popover changes at once, and nothing animates.
+- [ ] Switch Appearance between Light, Dark and Match system with the panel open. The popover changes at once (only the Appearance choice's selected pill slides).
 - [ ] In both themes, read every screen. The tab bar and the switches are readable in both.
 - [ ] Keyboard focus is visible, and every button works when clicked anywhere on its visible shape.
 - [ ] Settings reads: Accounts, Alerts and prompts, Pause agents, Mac, Appearance, then a closed Advanced (Usage limit resets and Recent resets, Terminals and apps, Codex folder per account, Thresholds: Fast-growth alert, Offer to stop after quiet for and Counts as stuck after, Updates, Usage stats, Play introduction). Alerts and prompts starts with the notification status row, which carries a **Send test** button while notifications are on (a separate "Send a test notification" row shows only while the status needs a fix), then has the switches "An agent finishes", "Something stays quiet for a while", "Tell me when a subagent may be stuck" and "Answer permission prompts in Keel", and the "Memory alert" choice.
 - [ ] Pause agents has two rows. "Near a limit": Custom shows a closed "Custom levels and budgets" disclosure (with "You can also change the level and budget on the Now tab."); an unwatched account shows its "Turn on" hint outside Details. "When memory is tight": the freeze switch shows under it only while a level is chosen. One "Details" holds the folders and scope notes. The Memory tab's "Turn on" and the footer lid tooltip's Settings > Mac link land on the right sections.
 - [ ] Press Connect on a profile that already has a status line and a Stop hook, then Disconnect. Compare `settings.json` with its `.keel-backup` copy: they match.
+
+## Motion
+
+README: [DesignSystem, Motion](../Sources/Keel/DesignSystem/README.md#motion). Every movement is short (250 ms in, 150 ms out) and never bounces.
+
+- [ ] **Folds.** Open and close "What's using memory", a Memory group, a "Details" fold, "Folders and age" on Cleanup and a Skills section. The chevron turns from right to down (and back), the content fades in with a small drop and fades out faster. Nothing jumps or overshoots.
+- [ ] **Tab switch.** Click through Now, Memory, Cleanup, Skills and the Settings button. The content crossfades quickly; the header, the tab bar and the footer stay still, and the tab bar's selected pill slides to the new tab.
+- [ ] **Ask card.** With "Answer permission prompts in Keel" on and the panel open, trigger a permission prompt: the "Waiting for you" block fades in with a small drop. Press Allow (then Deny on another): the row fades and shrinks out, and the rows below move up smoothly.
+- [ ] **Sessions.** With the Now tab open, start and quit an agent: its row arrives and leaves the same way. When a session starts needing you, its dot, word and amber background crossfade. Leave the panel open for a minute with agents working: nothing moves on its own except a bar gliding when its number changes. With "What's using memory" open, processes that come and go there change at once (no fading row over its neighbours).
+- [ ] **Cleanup removal.** Remove some old worktrees: after the confirm card the rows fade and shrink out and the list closes up. Tick and untick rows: the main button's words ("Remove 5 · 12.1 GB") crossfade.
+- [ ] **Stop.** Stop a leftover or a quiet process from the Memory tab: when it is gone its row fades and shrinks out.
+- [ ] **Toast and confirm card.** A toast rises a few points as it fades in and fades out. The confirm card fades in with its dimmed background while the card rises a few points; Cancel fades it out.
+- [ ] **Press.** Press and hold a primary, secondary and ghost button: it shrinks slightly (96 %) and returns on release. Hovering only changes the colour.
+- [ ] **Reduce Motion on** (System Settings > Accessibility > Display > Reduce motion), panel reopened: repeat the steps above. Nothing moves, slides or scales; changes are short crossfades only. A fold opens and closes at once (the rows below jump, they do not slide) and only its content fades in. The chevron and bars change at once, a pressed button only changes colour, the tab pill crossfades instead of sliding, and the first-launch boat is still.
 
 ## Notifications
 

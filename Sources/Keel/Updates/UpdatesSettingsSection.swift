@@ -3,7 +3,7 @@
 //   UpdateBanner      "Keel X is out" with Download (opens the browser). It sits at the very top of Settings
 //                     and draws nothing at all when no newer version was found.
 //   UpdateCheckSection  the "Check for updates" switch, inside Settings > Advanced.
-// Nothing animates; the button is a KeelButtonStyle button.
+// The button is a KeelButtonStyle button (its press feedback is the only motion here).
 import SwiftUI
 
 struct UpdateBanner: View {

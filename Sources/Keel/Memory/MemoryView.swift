@@ -8,12 +8,20 @@
 // Pure rendering from MemoryViewModel.
 // Look (from the design spec): the memory overview sits flat on the panel (space, not a box);
 // lists are raised row groups with the size at the end of each row; amber / red always come with a word.
+// Motion (DesignSystem/Motion.swift): folds open with a turning chevron and a fade-in; when the rows of "Left running
+// by agents" or "Quiet for a while" change (after a Stop, or when something new is left running), they leave with
+// a quick fade and shrink and arrive with a small drop. An ordinary refresh, which only changes numbers, does not
+// animate (the bars glide on their own). Reduce Motion: fades only.
 import SwiftUI
 
 struct MemoryView: View {
     @ObservedObject var vm: MemoryViewModel
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
+        let leftovers = vm.leftovers
+        let idle = vm.idleSection
         VStack(alignment: .leading, spacing: Sp.heading) {
             TabSubtitle(text: vm.subtitle)
             VStack(alignment: .leading, spacing: Sp.section) {
@@ -22,11 +30,25 @@ struct MemoryView: View {
                 ForEach(vm.leakCards) { card in
                     LeakCardView(model: card, onShowTerminal: { vm.showTerminal(pid: card.pid) })
                 }
-                leftoversSection
-                idleSection
+                leftoversSection(leftovers)
+                idleSection(idle)
                 explorer
             }
         }
+        // Animate a refresh only when the stoppable rows change (see `rowKey`).
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: rowKey(leftovers, idle: idle))
+    }
+
+    /// The rows of "Left running by agents" (groups, and the processes of an open group) and "Quiet for a while".
+    /// It changes when a row arrives or leaves, not when a size or a CPU number changes.
+    private func rowKey(_ leftovers: LeftoversModel, idle: IdleSectionModel?) -> [String] {
+        var key: [String] = []
+        for group in leftovers.groups {
+            key.append("group:" + group.id)
+            key += group.rows.map { row -> String in "proc:\(row.id)" }
+        }
+        key += (idle?.rows ?? []).map { "idle:" + $0.id }
+        return key
     }
 
     // MARK: - What's using memory (the folded explorer)
@@ -39,11 +61,14 @@ struct MemoryView: View {
                 DisclosureRow(title: "What\u{2019}s using memory", expanded: vm.explorerOpen) { vm.toggleExplorer() }
             }
             if vm.explorerOpen {
-                ownerBreakdown
-                agentsSection
-                appsSection(title: "AI apps", groups: vm.aiAppGroups)
-                appsSection(title: "Other apps", groups: vm.otherAppGroups)
-                dockerSection
+                VStack(alignment: .leading, spacing: Sp.section) {
+                    ownerBreakdown
+                    agentsSection
+                    appsSection(title: "AI apps", groups: vm.aiAppGroups)
+                    appsSection(title: "Other apps", groups: vm.otherAppGroups)
+                    dockerSection
+                }
+                .keelTransition(.reveal)
             }
         }
     }
@@ -104,8 +129,7 @@ struct MemoryView: View {
 
     /// Not drawn at all when nothing was left running.
     @ViewBuilder
-    private var leftoversSection: some View {
-        let model = vm.leftovers
+    private func leftoversSection(_ model: LeftoversModel) -> some View {
         if !model.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: model.title, trailing: model.trailing)
@@ -121,7 +145,9 @@ struct MemoryView: View {
                             GroupRowView(model: group, isStopping: vm.isStopping,
                                          onToggle: { vm.toggleExpanded(group.id) },
                                          onStopProcess: { vm.requestStopProcess(pid: $0) },
-                                         onAction: { vm.requestGroupAction(groupId: group.id) })
+                                         onAction: { vm.requestGroupAction(groupId: group.id) },
+                                         animatesRows: true)
+                                .keelTransition(.listItem)
                         }
                         if let note = model.recentNote {
                             Hairline(inset: Sp.rowH)
@@ -138,6 +164,7 @@ struct MemoryView: View {
                 leftoverButtons(model).padding(.top, 12)
             }
             .id("leftovers")
+            .keelTransition(.reveal)
         }
     }
 
@@ -162,8 +189,8 @@ struct MemoryView: View {
     /// Things with a live parent that have done nothing for the idle threshold and hold a lot of
     /// memory. Only drawn when there are some. No "stop all": each row has its own stop icon.
     @ViewBuilder
-    private var idleSection: some View {
-        if let model = vm.idleSection {
+    private func idleSection(_ section: IdleSectionModel?) -> some View {
+        if let model = section {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: model.title, trailing: model.trailing)
                 Text(model.subtitle)
@@ -178,6 +205,7 @@ struct MemoryView: View {
                             if index > 0 { Hairline(inset: Sp.rowH) }
                             IdleRowView(model: row, isStopping: vm.isStopping,
                                         onStop: { vm.requestStopIdle(id: row.id) })
+                                .keelTransition(.listItem)
                         }
                     }
                 }
@@ -196,6 +224,7 @@ struct MemoryView: View {
                 }
             }
             .id("idle")
+            .keelTransition(.reveal)
         }
     }
 

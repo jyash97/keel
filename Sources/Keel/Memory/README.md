@@ -60,7 +60,9 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
   stop show a lock, or a disabled stop icon with the tooltip "Protected: Keel will not stop this".
 - *Docker is read-only and polite* (see `AppModel+Docker.swift` below): only while this tab is on
   screen, at most every 30 seconds, only if a container VM process already runs.
-- *No animations; every button has a full hit area and buttons are never nested.*
+- *Quiet motion; every button has a full hit area and buttons are never nested.* Folds turn their chevron and fade
+  in; stoppable rows fade and shrink out when they go (the view keys the animation on row ids, so an ordinary refresh
+  never animates).
 
 **How (tick to screen, click to action).**
 

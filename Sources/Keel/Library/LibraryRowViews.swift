@@ -1,8 +1,9 @@
 // LibraryRowViews.swift
 // Layer: UI (SwiftUI rows for the Library tab). They draw display models from LibraryRows.swift and
 // call closures; they know nothing about the AppModel or KeelCore.
-// House rules: no animation (the chevron is swapped, never rotated), every Button covers its whole
-// visible area with a contentShape, no Button inside a Button, a colour is always next to a word.
+// House rules: a fold's toggle runs inside Motion.animate (the chevron turns, the content fades in), nothing else
+// animates; every Button covers its whole visible area with a contentShape, no Button inside a Button, a colour is
+// always next to a word.
 import SwiftUI
 
 // MARK: - A group row ("Claude Code · Work  24")
@@ -17,7 +18,7 @@ struct LibraryGroupHeaderView: View {
             // The only group of its list: a plain label, nothing to open or close.
             line
         } else {
-            Button(action: onToggle) { line }
+            Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) { line }
                 .buttonStyle(.plain)
                 .accessibilityValue(model.isExpanded ? "Expanded" : "Collapsed")
         }
@@ -59,7 +60,7 @@ struct LibraryKindHeaderView: View {
     let onToggle: () -> Void
 
     var body: some View {
-        Button(action: onToggle) {
+        Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {

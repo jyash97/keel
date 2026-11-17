@@ -12,7 +12,7 @@
 // popover from the Appearance setting (Settings > Appearance), so flipping the setting re-themes
 // every view at once. Nothing in the views has to know which theme is active.
 //
-// There are no animations in Keel: state changes are instant (pressed buttons only change colour).
+// Motion has its own tokens in Motion.swift (250 ms open, 150 ms close, one ease-out curve, Reduce Motion fades).
 import SwiftUI
 import AppKit
 

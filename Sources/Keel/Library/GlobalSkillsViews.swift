@@ -4,8 +4,8 @@
 // back through a closure to LibraryViewModel (no KeelCore, no AppModel here).
 // Plain words on the surface (Use everywhere, Works in, Needs a fix, Fix, Details); the technical lines and every
 // other action sit inside a row's Details.
-// House rules: no animation, every Button covers its whole visible area with a contentShape, no Button
-// inside a Button, a colour is always next to a word.
+// House rules: only the shared folds animate (DisclosureRow), every Button covers its whole visible area with a
+// contentShape, no Button inside a Button, a colour is always next to a word.
 import SwiftUI
 
 // MARK: - The section

@@ -42,7 +42,7 @@ that is already on changes nothing and is reported as already on. A replay ("Pla
 
 | File | What it is |
 |---|---|
-| `OnboardingModel.swift` | The three screens (`Screen`), the eyebrow, the fixed words, the rule "show the stats switch on the last screen only", the rule "skip screen 2", and `boatSettle(at:)`, the one animation left (the boat settles once in `boatSettleSeconds`, then is exactly still). |
+| `OnboardingModel.swift` | The three screens (`Screen`), the eyebrow, the fixed words, the rule "show the stats switch on the last screen only", the rule "skip screen 2", and `boatSettle(at:)`, the boat's one-time settle (once in `boatSettleSeconds`, then exactly still; the only motion in Keel that runs for seconds). |
 | `OnboardingGoals.swift` | `OnboardingGoal` (id, title, caption), `OnboardingFound` and `OnboardingFacts` (what the app reads), `OnboardingGoals` (offered, default ticks by memory size, the found line, the primary button's count, `plan(goals:facts:)`, `codexTrustNote`, the words of each result), `OnboardingPlan`, `OnboardingChange`, `OnboardingDetailGroup`, `OnboardingGoalResult`. |
 | `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, and whether it is a replay. |
 

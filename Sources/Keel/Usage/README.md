@@ -129,7 +129,7 @@ colours are looked up when a chart is built, never saved.
 
 The history adds a few comparisons per tick (only when an account reported new numbers) and one write of a
 few kilobytes at most once a minute, on its own queue, and one on quit. `UsageBars` is plain shapes: no
-Swift Charts, no animation.
+Swift Charts; the only motion is a bar growing to a new value (250 ms, once per change).
 
 A computed property over a handful of items, called when the menu bar state is updated (once per tick
 that changes something) and when the Now tab renders. No caching needed.

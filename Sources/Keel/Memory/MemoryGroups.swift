@@ -12,6 +12,9 @@
 // group, or a session whose host is unknown), and the rows inside it leave the same room. The idle and
 // Docker rows leave it too, so every size on the Memory tab ends at the same place.
 // Every stop still opens a confirm card that lists exactly what will be stopped.
+// Motion: opening or closing a group turns its chevron and fades its rows in (a 4 pt drop) or out; in "Left running
+// by agents" (`animatesRows`) a process that leaves an open group (after a Stop) fades and shrinks out. Reduce
+// Motion: fades only.
 //
 // Hit-area rule: every Button has a .contentShape covering its whole visible shape, and buttons
 // are never nested (the header's toggle area and its icon button sit side by side).
@@ -40,6 +43,10 @@ struct GroupRowView: View {
     var onStopTree: ((String) -> Void)?
     /// The text button under the header ("Stop 3 idle dev servers · 9.6 GB").
     var onBulk: (() -> Void)?
+    /// A process that leaves or arrives fades (and shrinks) out or in: on for "Left running by agents", whose row
+    /// changes run inside MemoryView's row animation. Off in "What's using memory", where rows change on ordinary
+    /// refreshes with no animation (a leaving row would fade over the rows that moved up into its place).
+    var animatesRows = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -52,9 +59,7 @@ struct GroupRowView: View {
                         Hairline()
                             .padding(.leading, index == 0 ? Sp.rowH : nameIndent)
                             .padding(.trailing, Sp.rowH)
-                        ProcessRowView(model: row, isStopping: isStopping,
-                                       onStop: { onStopProcess(row.id) },
-                                       extraTrailing: jumpExtra)
+                        processRow(row)
                     }
                     ForEach(Array(model.treeRows.enumerated()), id: \.element.id) { index, tree in
                         Hairline()
@@ -75,7 +80,20 @@ struct GroupRowView: View {
                     }
                 }
                 .padding(.bottom, 6)
+                .keelTransition(.reveal)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func processRow(_ row: ProcessRowModel) -> some View {
+        let view = ProcessRowView(model: row, isStopping: isStopping,
+                                  onStop: { onStopProcess(row.id) },
+                                  extraTrailing: jumpExtra)
+        if animatesRows {
+            view.keelTransition(.listItem)
+        } else {
+            view
         }
     }
 
@@ -95,12 +113,9 @@ struct GroupRowView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
-            Button(action: onToggle) {
+            Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) {
                 HStack(spacing: 10) {
-                    Image(systemName: model.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Tk.text3)
-                        .frame(width: 10)
+                    DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
                     // Owner colour, the same as this owner's swatch in the legend.
                     SwatchDot(swatch: model.swatch)
                     VStack(alignment: .leading, spacing: 2) {

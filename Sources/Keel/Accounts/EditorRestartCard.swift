@@ -3,7 +3,7 @@
 // is running: "VS Code and Cursor keep their account until restarted", with one "Restart Cursor"
 // button per editor. A button does not restart anything by itself: it opens the confirm card
 // ("Cursor will quit and reopen; unsaved work prompts as usual") first.
-// Same look as the "didn't stop" card, with a neutral border. Instant, no animation.
+// Same look as the "didn't stop" card, with a neutral border. It appears at once (only its buttons' press feedback moves).
 import SwiftUI
 
 struct EditorRestartCard: View {

@@ -65,7 +65,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`Updates`](../Sources/Keel/Updates/README.md) | The update check tick, view model, footer line. | Settings, footer |
 | [`Analytics`](../Sources/Keel/Analytics/README.md) | `AppModel.track`, consent, view model, the ask card. | Settings > Advanced, Now |
 | [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's three screens, its view model, `applyOnboardingGoals`. | first launch |
-| [`DesignSystem`](../Sources/Keel/DesignSystem/README.md) | Tokens, shared components, the Keel mark. | all |
+| [`DesignSystem`](../Sources/Keel/DesignSystem/README.md) | Tokens (colour, type, spacing, motion), shared components, the Keel mark. | all |
 
 `Tests/KeelCoreTests` (the engine, including real-git tests through `GitFixture`) and `Tests/KeelTests` (the app's pure builders) are flat folders; each README lists its test classes and `swift test --filter` commands.
 
@@ -130,7 +130,7 @@ Details, with every queue: [flows/tick.md](flows/tick.md). Every flow, one file 
 5. **Screen copy (the words a person reads) is produced in `KeelCore` `*Text` types and in view models, never inside a view body.** The `*Text` types are `WorkspaceText`, `SessionLimitText`, `SkillsScreenText`, `GlobalSkillsText`, `ResetText`, `UpdateText`, `AnalyticsText`, `LibraryText`, `SupportText` and `LoginItemText`; numbers and sizes go through `Fmt`. Plain words on the main screen; file names and commands only under a Details fold or in Advanced.
 6. **Anything destructive goes through `AppModel.requestConfirm(...)`.** The action closure runs only from the confirm card's button and captures `AppModel` (it lives as long as the app), not a view model (the panel can close while a card is pending). `requestConfirm` refuses a different card while one is open; a card with the same title replaces it.
 7. `KeelCore` never imports SwiftUI or AppKit.
-8. **No animations** (`.animation`, `withAnimation`, `.transition`, tweens). State changes are instant; the popover has `animates = false`. (One exception: the first-launch setup's boat settles once, a 3 second TimelineView on screen 1.)
+8. **Motion only through `DesignSystem/Motion.swift`.** Use its tokens (`Motion.open` 250 ms, `Motion.close` 150 ms, `Motion.press`, `Motion.fade`) and pieces (`Motion.animate(opening:)` for a fold's toggle, `.keelTransition(.reveal / .listItem / .rise / .fade)`, `.pressFeedback`, `DisclosureChevron`); never a raw duration, a spring or a repeating animation. Animate only position, scale and opacity (and a fold's height or a bar's fill through SwiftUI). Attach list animations in the view, keyed on row ids (`.animation(Motion.opening(reduceMotion:), value: ids)`), never with `withAnimation` around the store's 2-second refresh, so numbers never animate. Every animation has a Reduce Motion path (a 150 ms fade or nothing): views read `@Environment(\.accessibilityReduceMotion)`, button actions read `Motion.reduceMotion`. The popover keeps `animates = false`. The first-launch boat (a 3 second TimelineView on screen 1) is the only longer motion. Why: [DECISIONS.md, "Motion (unreleased)"](DECISIONS.md#motion-unreleased).
 9. **Hit-area rule.** Every `Button` has a `.contentShape` that covers its whole visible shape. `KeelButtonStyle`, `DisclosureRow`, `SegmentedChoice` and the tab bar do this already.
 10. **Views never hold `AppModel`.** `PanelView` talks to `PanelViewModel`, which creates the per-screen view models. Only view models, `StatusItemController` and the App layer know the store.
 11. Secondary lines that explain a reason wrap to two lines; they are never cut with "...".
@@ -143,7 +143,7 @@ Full text, with the reasons: [SAFETY_AND_MEMORY.md](SAFETY_AND_MEMORY.md). Keel 
 - Native AppKit and SwiftUI only: no web views, no packages, no database. Settings and caches are small JSON files.
 - One timer. The SwiftUI tree exists only while the popover is open; screen view models are made on first use.
 - Only file tails are read (Codex logs, 64 KB or 256 KB); transcripts never. Caches and clocks are pruned to live pids every tick.
-- No timers, animations or `GeometryReader` inside views. Background work is `qos: .utility`.
+- No timers, repeating animations or `GeometryReader` inside views (the short transitions of `Motion.swift` run only when something changes, then stop). Background work is `qos: .utility`.
 - An unchanged tick result is not written back, so nothing re-renders for nothing. Screen-only data is dropped when the panel closes.
 - Every destructive action has a confirm card that lists exactly what will happen. Old worktrees are deleted for good by default (after the safety re-checks; a setting moves them to the Trash), while `node_modules` and protected worktrees go to the Trash; `rm -rf` runs only on a folder Keel renamed itself, behind a path guard; branches only with `git branch -d`; no `--force`.
 - Processes: SIGTERM first, then a separate Force quit; pid, start time, owner and name are re-checked right before each signal. Nothing is stopped from a notification.

@@ -10,7 +10,8 @@
 // and the one switch "New terminals use the selected account".
 //
 // Pure rendering of AccountsSettingsModel (AccountRows.swift); every action goes to AccountsViewModel.
-// Every button is a KeelButtonStyle button or has its own .contentShape. Nothing animates.
+// Every button is a KeelButtonStyle button or has its own .contentShape. Only the shared folds and the press
+// feedback move (DesignSystem/Motion.swift).
 import SwiftUI
 import KeelCore
 

@@ -5,7 +5,8 @@
 // The picture is still. The only movement is the boat settling ONCE when the first screen appears (a damped
 // rock that comes to rest after `OnboardingModel.boatSettleSeconds`; no loop). `OnboardingWaterStrip` runs a
 // TimelineView only for those few seconds and then stops; with Reduce motion (or on the last screen) it is
-// a still picture from the start. docs/DECISIONS.md records this as the one remaining animation.
+// a still picture from the start. It is the only motion in Keel that runs for more than a fraction of a second
+// (docs/DECISIONS.md); everything else follows DesignSystem/Motion.swift.
 import SwiftUI
 import KeelCore
 

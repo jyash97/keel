@@ -46,7 +46,8 @@ swift test             # run the KeelCore tests
   with an error rather than guess when the file has a shape Keel does not understand.
 - **Privacy**: if your change reads or writes something new, update [docs/PRIVACY.md](docs/PRIVACY.md).
 - **Low memory**: keep to the rules in [docs/SAFETY_AND_MEMORY.md](docs/SAFETY_AND_MEMORY.md) (no timers or
-  animations in views, only read file tails, prune caches).
+  repeating animations in views, only read file tails, prune caches). Motion goes through
+  `Sources/Keel/DesignSystem/Motion.swift` (its README says how).
 - **No new `Tend` names.** CI has a step "No new Tend names" that fails on any
   identifier starting with `Tend` or `tend`. A line that must read an old name (a file or key written by an
   old install) carries the comment `// old name, kept so files from Tend still load`.

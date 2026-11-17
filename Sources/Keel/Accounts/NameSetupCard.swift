@@ -5,7 +5,7 @@
 // The field is the only state here (@State, started from the model's prefill). A chip fills the field
 // and the user can still edit it. "Save" is off while the field is empty. The card draws no
 // background of its own: the Now tab puts it in a row group, "Found on this Mac" draws it inside the row.
-// Every button is a KeelButtonStyle button or has its own .contentShape. Nothing animates.
+// Every button is a KeelButtonStyle button or has its own .contentShape. Only the press feedback moves.
 import SwiftUI
 
 struct NameSetupCard: View {

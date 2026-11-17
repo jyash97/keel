@@ -53,7 +53,9 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
 - *The toast and cards clear the Cleanup bar.* `PanelView` measures `WorkspaceActionBar` (a preference key) and
   adds its height to the overlay's bottom padding while `PanelViewModel.cleanupBarVisible`.
 - *The Agent Awake footer is one line and a switch;* the lid note is its tooltip (`awakeHelp`).
-- *No animations anywhere.* A scroll to a section uses `proxy.scrollTo` without `withAnimation`.
+- *Quiet motion* (DesignSystem/Motion.swift): a tab switch crossfades the content only (150 ms), the toast rises and
+  fades, the confirm card fades in while it rises. The popover itself, the header and the footer never move. A scroll to a
+  section uses `proxy.scrollTo` without `withAnimation` (an instant jump).
 - *Every button's hit area covers its whole visible shape* (`.contentShape`), e.g. the 30 by 30 header
   icons.
 - *Overlays are driven by store state.* Whatever sets `app.confirm`, `app.survivorCard`, `app.toast`

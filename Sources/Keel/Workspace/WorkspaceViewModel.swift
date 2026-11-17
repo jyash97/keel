@@ -158,6 +158,8 @@ final class WorkspaceViewModel: ObservableObject {
 
     /// True when the scan found old worktrees (the big number is then drawn; otherwise "Nothing to clean up").
     var hasStale: Bool { !staleWorktrees.isEmpty }
+    /// The old worktrees' ids in list order. The tab animates when this changes (a row removed or put back), and only then.
+    var staleIds: [String] { staleWorktrees.map { $0.id } }
 
     /// "4.2 GB", or "Measuring sizes…" while the sizes are still coming in.
     var bigNumber: String {

@@ -1,7 +1,8 @@
 // Indicators.swift
 // Layer: UI / DesignSystem. Small read-only shapes that show a value: status dots, thin bars,
 // the two usage rings and the little label pills. Everything is drawn with SwiftUI shapes (no
-// image files), has a fixed size and never animates.
+// image files) and has a fixed size. The one motion here: a bar's fill glides to its new length when the
+// number behind it changes (250 ms, Motion.open; never on first appear, instant with Reduce Motion).
 //
 // Colour rule (from the spec): rings and bars are neutral until 70 % (amber) and 90 % (red), and a
 // colour never appears alone; screens always put a word or number next to it. The view models decide
@@ -39,6 +40,8 @@ struct MiniBar: View {
     var width: CGFloat = 56
     /// Overrides the tone colour (a quieter neutral in the Memory group rows, for example).
     var color: Color? = nil
+    // Not private: a private property would make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let clamped = CGFloat(min(max(fraction, 0), 1))
@@ -49,6 +52,8 @@ struct MiniBar: View {
             Capsule()
                 .fill(color ?? Tk.fill(tone))
                 .frame(width: max(clamped * width, clamped > 0 ? 3 : 0), height: 4)
+                // Only the fill, only when the number changes (not on first appear, not on a redraw).
+                .animation(reduceMotion ? nil : Motion.open, value: fraction)
         }
         .frame(width: width, height: 4)
     }

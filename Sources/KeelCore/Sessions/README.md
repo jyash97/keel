@@ -44,7 +44,8 @@ connected. Decisions from `docs/DECISIONS.md` and the code comments that live he
   idleness (`idle_prompt`) and `auth_success` mean Idle.
 - *A guess is never a notification.* Anything the resolver cannot be sure of shows calmly and does not
   notify (the Codex side follows the same rule).
-- *No animations, stable order*: sessions are listed by `(start time, pid)`, not by status or memory.
+- *Stable order*: sessions are listed by `(start time, pid)`, not by status or memory, so rows do not jump about
+  (the Now tab animates a row only when it arrives, leaves or changes list).
 
 **How (disk and processes to a status).**
 

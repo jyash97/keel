@@ -7,9 +7,9 @@
 //   2 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
 //   3 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
 //
-// This file holds the screen list, the fixed words of the screens and the one tiny animation left (the boat
-// settling once). The goals, the plan and the result words are in OnboardingGoals.swift; the state of the
-// flow is in OnboardingFlowState.swift. The views are in Sources/Keel/Onboarding/ (read that README).
+// This file holds the screen list, the fixed words of the screens and the boat's timing (the boat settles
+// once; the app's other motion is in Sources/Keel/DesignSystem/Motion.swift). The goals, the plan and the
+// result words are in OnboardingGoals.swift; the state of the flow is in OnboardingFlowState.swift. The views are in Sources/Keel/Onboarding/ (read that README).
 import Foundation
 
 public enum OnboardingModel {

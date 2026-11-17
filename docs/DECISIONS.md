@@ -31,9 +31,14 @@ Format: **Decision**: why. *(where it lives)*
   5 s closed under pressure, 15 s closed otherwise; caches are bounded and pruned. *(App, AppModel)*
 - **Quiet until it matters.** Graphite and white; colour only for meaning and always paired with a word.
   *(DesignSystem)*
-- **No animations at all**: the user asked for none. State changes are instant; pressed buttons only
-  change colour. *(UI, popover.animates = false)* One exception, decided for v0.9.0: the first-launch
-  introduction (see "The rename to Keel and the first-launch introduction").
+- **Quiet motion** (replaces "No animations at all", see "Motion (unreleased)"): motion only where it says
+  something (where a thing came from or went, that a press landed, that a state changed), short (250 ms in,
+  150 ms out), one ease-out curve with no bounce, only position, scale and opacity, and a plain fade with Reduce
+  Motion. Nothing loops and nothing moves on an ordinary refresh. The popover itself still opens at once.
+  *(DesignSystem/Motion.swift, popover.animates = false)* *Changed (unreleased):* until then the rule was "No
+  animations at all: the user asked for none. State changes are instant; pressed buttons only change colour", with
+  the first-launch introduction as the one exception. The owner asked for animations, so the rule became the
+  motion rules below.
 - **Whole visible shape is clickable**: every Button has a `.contentShape` (the user found tabs that only
   reacted on the text). No nested buttons. *(UI)*
 - **Architecture**: KeelCore (rules + services, no UI frameworks, unit tested) → Features (view models,
@@ -766,7 +771,9 @@ both READMEs; the decisions are here.
   "not in Applications" note). Usage stats stay off by default and keep their consent rules (Skip leaves it undecided).
 - **Still the one exception to "no animations".** The water and boat stay as a still 92 pt strip on screens 1 and 3. The boat settles
   once (a damped rock, `OnboardingModel.boatSettle`, 3 s, then exactly still, no loop); a TimelineView runs only for those 3 seconds.
-  With Reduce motion it is a still picture. The tour's timeline, the easing and the per-step motions are gone.
+  With Reduce motion it is a still picture. The tour's timeline, the easing and the per-step motions are gone. *Changed (unreleased):* the boat
+  is no longer the only motion (see "Motion (unreleased)"); it is still the only one that runs for seconds, and
+  moving between the three screens now crossfades.
 - **Usage stats.** New: `onboarding_goals_chosen` (goal ids), `onboarding_applied` (`id:ok` or `id:failed`), `notification_permission_result`
   (granted or denied; only when macOS was really asked), and `feature_toggled` source `onboarding`. `onboarding_step_viewed` and
   `onboarding_skipped` now count screens 1 to 3 (they counted steps 1 to 6 before: break funnels at this change).
@@ -1098,6 +1105,41 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   has a **Send test** button on that row; failures are logged (kind and reason, never the text).
 - **A held "needs you" is not lost.** With "Answer permission prompts in Keel" on, the banner for a prompt is held
   while Keel waits for your answer. Turning that setting off releases the held banner on the next tick.
+
+## Motion (unreleased)
+
+- **Why the change.** The owner asked for animations ("Please add animations"). Instant changes also hid what
+  happened: a row that vanished after Stop, a question card that appeared, a fold whose content simply popped in.
+  Motion now carries that information, and nothing else. The earlier rule ("No animations at
+  all") is kept above as history.
+- **Productivity-tool restraint.** Keel is opened many times a day for a few seconds, so motion is short and
+  quiet: opening or arriving 250 ms, closing or leaving 150 ms, a press 100 ms, all on cubic-bezier(0.22, 1,
+  0.36, 1) (fast start, soft landing). No springs, no bounce, no overshoot, no loops, no pulsing dots or spinners.
+  *(Motion.open, Motion.close, Motion.press)*
+- **Only position, scale and opacity.** Content moves 4 pt (folds, rows) or 6 pt (toasts, the confirm card); a
+  pressed button scales to 96 %; a leaving row shrinks to 98 %. Folds also grow in height through SwiftUI's own
+  transition, and a bar's fill length glides to a new value. Nothing else animates. *(Motion.swift)*
+- **Where it moves.** Buttons (press), folds (the chevron turns from right to down, the content fades in with a
+  small drop), the tab switch (the content crossfades in 150 ms; the panel and the tab bar do not slide, only the
+  selected pill moves to the new tab), rows that come and go while you look (sessions, the "Waiting for you"
+  question, worktrees removed by Cleanup, rows removed after a Stop), the toast and the confirm card, the main
+  Cleanup button's words, a session's state word and dot, bar fills, and the screens of the first-launch setup.
+- **Never on an ordinary refresh.** The panel refreshes every 2 s. A list animates only when its rows change (a
+  key of row ids, compared by the view: `.animation(..., value: ids)`), never when only numbers change; a bar's
+  fill animates only when its own value changes and never on first appear. The animation is attached in the
+  view, not with `withAnimation` around the store's refresh, so it cannot leak into the rest of the panel.
+  Rows that change on ordinary refreshes ("What's using memory") get no transition at all: they change at once.
+  *(NowView, MemoryView, WorkspaceView rowKey / staleIds; GroupRowView.animatesRows)*
+- **Reduce Motion.** With System Settings > Accessibility > Display > Reduce motion on, nothing moves or scales:
+  each change is a 150 ms crossfade (the chevron and the bars change at once, the press only changes colour). A
+  fold opens and closes at once, with no animation around it, because a crossfade would still animate the height
+  and slide the rows below; only the fold's content fades in (its transition carries its own 150 ms fade).
+  Views read `@Environment(\.accessibilityReduceMotion)`; button actions read
+  `NSWorkspace.shared.accessibilityDisplayShouldReduceMotion` (`Motion.reduceMotion`). *(Motion.swift)*
+- **What stays still, on purpose.** The popover opening, hover (an instant colour change), the switch thumb, menus,
+  scroll jumps to a section, the account dropdown and the other floating cards (Add account, compare, global
+  skills). The first-launch boat keeps its own one-time settle (a TimelineView) and is still the only motion that
+  runs longer than a fraction of a second.
 
 ## Not built yet (decided order)
 

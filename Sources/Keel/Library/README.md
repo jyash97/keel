@@ -267,7 +267,8 @@ profile label is only for display: renaming it in Settings keeps the lockfile ma
 - `~/.claude.json` is read inside an `autoreleasepool` and its Data is released as soon as the servers are
   sliced out; the whole-tree fallback parse runs only for files up to 2 MB.
 - The snapshot is plain structs; nothing keeps a file's text.
-- No animations, so there is no timer or display link while the tab is open.
+- No timer or display link while the tab is open: the only motion is a fold opening or closing (a few hundred ms, then
+  nothing runs).
 
 ## Limits and next steps
 

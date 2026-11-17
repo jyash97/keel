@@ -1,8 +1,8 @@
 // AnalyticsSettingsSection.swift
 // Layer: UI / Analytics. Settings > Advanced > Usage stats: the switch (off unless the user opted in), one plain line,
 // and a "What's sent" row that opens the exact list of event names with one short line each. Pure rendering
-// of AnalyticsViewModel. Drawn only in a build with a PostHog key. Nothing animates; the disclosure chevron
-// is swapped, not rotated (DisclosureRow).
+// of AnalyticsViewModel. Drawn only in a build with a PostHog key. "What's sent" opens like every fold
+// (DisclosureRow: the chevron turns, the list fades in).
 import SwiftUI
 
 struct AnalyticsSettingsSection: View {

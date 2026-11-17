@@ -4,7 +4,9 @@
 // toast. Think of them as the Modal, Alert and Snackbar components of a React library.
 //
 // Only these floating surfaces cast a shadow (the card and the toast); rows and groups are flat.
-// Nothing here animates: cards and toasts appear and disappear instantly.
+// Motion (Motion.swift): the toast rises 6 pt as it fades in and fades out (PanelView gives it
+// `.keelTransition(.rise)`); the confirm card fades in with its scrim while the card itself rises 6 pt, and fades
+// out. With Reduce Motion both only fade.
 import SwiftUI
 
 // MARK: - Empty states
@@ -113,6 +115,9 @@ struct ConfirmCard: View {
 
     /// VoiceOver lands on the title when the card opens (see `body`).
     @AccessibilityFocusState private var titleFocused: Bool
+    /// False for the first frame: the card starts 6 pt low and rises into place while the whole card fades in.
+    @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Explicit init: the private focus state would make the memberwise init private.
     init(title: String, message: String, details: [String], confirmLabel: String, isDestructive: Bool = false,
@@ -135,11 +140,20 @@ struct ConfirmCard: View {
                 .onTapGesture { onCancel() }
                 .accessibilityHidden(true)
             card
+                // Only the card rises; the scrim behind it just fades (PanelView's transition).
+                .offset(y: settled || reduceMotion ? 0 : Motion.riseDistance)
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
         }
-        // Moves the VoiceOver cursor to the card's title once it is on screen (no-op when VoiceOver is off).
-        .onAppear { titleFocused = true }
+        .onAppear {
+            // Moves the VoiceOver cursor to the card's title once it is on screen (no-op when VoiceOver is off).
+            titleFocused = true
+            if reduceMotion {
+                settled = true
+            } else {
+                withAnimation(Motion.open) { settled = true }
+            }
+        }
     }
 
     private var card: some View {

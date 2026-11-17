@@ -8,22 +8,29 @@
 // account's own sessions), "Other sessions" (no known account), at most one question card (the usage stats
 // question), and "Worth a look" (memory and cleanup, amount first).
 // Look (from the design spec): every block is a heading over one raised row group; numbers lead each row; bars
-// are neutral until 70 % / 90 %; a state colour always has a word next to it; no animation, no GeometryReader.
+// are neutral until 70 % / 90 %; a state colour always has a word next to it; no GeometryReader.
+// Motion (DesignSystem/Motion.swift): only when the rows themselves change (a session starts, ends or changes
+// list, a question arrives or is answered) does the tab animate: rows arrive with a 4 pt drop and fade, and leave
+// with a quick fade and shrink. A session's state word and dot crossfade when the state changes. The numbers that
+// change on every refresh never animate (the bars glide on their own, see MiniBar). Reduce Motion: fades only.
 import SwiftUI
 import KeelCore
 
 struct NowView: View {
     @ObservedObject var vm: NowViewModel
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let accounts = vm.accounts
+        let asks = vm.askRows
         VStack(alignment: .leading, spacing: Sp.heading) {
             TabSubtitle(text: vm.subtitle)
             VStack(alignment: .leading, spacing: Sp.section) {
                 // What needs you now comes first. One Group (its children are still separate rows of this
                 // stack) keeps the builder small.
                 Group {
-                    askSection
+                    askSection(asks)
                     memoryPauseSection
                     noticeSection
                 }
@@ -34,6 +41,22 @@ struct NowView: View {
                 worthALookSection
             }
         }
+        // Animate a refresh only when the rows change (see `rowKey`), never for the numbers of an ordinary refresh.
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: rowKey(accounts, asks: asks))
+    }
+
+    /// The questions and session rows on the tab, in order, each tagged with its list ("a" active, "i" idle). It
+    /// changes when a row arrives, leaves or moves to another list, and not when only a number or a word changes.
+    private func rowKey(_ accounts: NowAccountsModel, asks: [AskRowModel]) -> [String] {
+        var key = asks.map { "ask:" + $0.id }
+        for card in accounts.cards {
+            key.append("card:" + card.id)
+            key += card.activeRows.map { row -> String in "a:\(row.id)" }
+            key += card.idleRows.map { row -> String in "i:\(row.id)" }
+        }
+        key += accounts.otherActive.map { row -> String in "a:\(row.id)" }
+        key += accounts.otherIdle.map { row -> String in "i:\(row.id)" }
+        return key
     }
 
     // MARK: - Notices (one slot)
@@ -53,9 +76,9 @@ struct NowView: View {
 
     /// One row per permission request an agent is waiting on (only with "Answer permission prompts in Keel").
     /// Allow is the one primary button; nothing here answers by itself and no key is bound to it.
+    /// The block arrives with a small drop and fade; an answered row fades out (the body's row animation).
     @ViewBuilder
-    private var askSection: some View {
-        let rows = vm.askRows
+    private func askSection(_ rows: [AskRowModel]) -> some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: vm.askHeading)
@@ -65,6 +88,7 @@ struct NowView: View {
                                    onAllow: { vm.allowAsk(id: row.id) },
                                    onDeny: { vm.denyAsk(id: row.id) },
                                    onTerminal: { vm.answerAskInTerminal(id: row.id) })
+                            .keelTransition(.listItem)
                     }
                 }
                 Text(vm.askHint)
@@ -74,6 +98,7 @@ struct NowView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Sp.heading)
             }
+            .keelTransition(.reveal)
         }
     }
 
@@ -112,6 +137,7 @@ struct NowView: View {
                 VStack(alignment: .leading, spacing: Sp.heading) {
                     ForEach(accounts.cards) { card in
                         AccountCardView(model: card, vm: vm)
+                            .keelTransition(.listItem)
                     }
                 }
             }
@@ -138,6 +164,7 @@ struct NowView: View {
                                 idleOpen: accounts.otherIdleOpen, idleTitle: accounts.otherIdleTitle, vm: vm)
                 }
             }
+            .keelTransition(.reveal)
         }
     }
 
@@ -365,6 +392,7 @@ private struct SessionList: View {
         VStack(spacing: 0) {
             DividedList(items: active) { row in
                 SessionRowView(model: row, vm: vm)
+                    .keelTransition(.listItem)
             }
             if !idle.isEmpty {
                 if !active.isEmpty { Hairline() }
@@ -372,10 +400,14 @@ private struct SessionList: View {
                     vm.toggleOpen("idle:" + idleKey)
                 }
                 if idleOpen {
-                    Hairline()
-                    DividedList(items: idle) { row in
-                        SessionRowView(model: row, vm: vm)
+                    VStack(spacing: 0) {
+                        Hairline()
+                        DividedList(items: idle) { row in
+                            SessionRowView(model: row, vm: vm)
+                                .keelTransition(.listItem)
+                        }
                     }
+                    .keelTransition(.reveal)
                 }
             }
         }
@@ -617,6 +649,10 @@ private struct SessionRowView: View {
             }
         }
         .background(model.dot == .needsYou ? Tk.warnSoft : Color.clear)
+        // A state change (Working, Needs you, a subagent that may be stuck) crossfades the dot, the word, the colour
+        // and the amber background in 150 ms instead of snapping. Nothing else on the row animates.
+        .animation(Motion.fade, value: model.dot)
+        .animation(Motion.fade, value: model.subagentStuck)
         .accessibilityElement(children: .contain)
     }
 

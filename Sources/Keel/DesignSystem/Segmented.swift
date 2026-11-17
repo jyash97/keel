@@ -1,6 +1,7 @@
 // Segmented.swift
 // Layer: UI / DesignSystem. A segmented choice control ("Dark | Light | Match system", and the
-// Now | Memory | Workspace tab bar). Instant state changes, no animation. Each segment's whole area
+// Now | Memory | Cleanup | Skills tab bar). The selected pill slides to the chosen segment (250 ms, Motion.open; one
+// shared matchedGeometryEffect id); with Reduce Motion it crossfades instead. Each segment's whole area
 // is clickable. The display value it renders, ChoiceModel, lives in Store/Presentation.swift.
 // In React terms: a radio group styled as a pill switcher.
 import SwiftUI
@@ -21,6 +22,19 @@ struct SegmentedChoice: View {
     /// What the control chooses, read by VoiceOver ("Appearance", "Tabs"). Pass the row's title.
     var label: String = ""
     let onSelect: (String) -> Void
+    /// Where the selected pill's geometry is shared between the segments.
+    @Namespace private var pillSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // Explicit init: the private namespace and environment would make the memberwise init private.
+    init(choices: [ChoiceModel], style: Style = .inset, fullWidth: Bool = false, label: String = "",
+         onSelect: @escaping (String) -> Void) {
+        self.choices = choices
+        self.style = style
+        self.fullWidth = fullWidth
+        self.label = label
+        self.onSelect = onSelect
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -34,15 +48,9 @@ struct SegmentedChoice: View {
                         .padding(.horizontal, fullWidth ? 4 : 10)
                         .frame(maxWidth: fullWidth ? .infinity : nil)
                         .frame(height: style == .bar ? 26 : 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: Rad.segment, style: .continuous)
-                                .fill(choice.isSelected ? Tk.segOn : Color.clear)
-                        )
-                        // The chosen segment gets a 1 px outline so it does not rely on a small fill difference.
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Rad.segment, style: .continuous)
-                                .strokeBorder(choice.isSelected ? Tk.line : Color.clear, lineWidth: 1)
-                        )
+                        .background {
+                            if choice.isSelected { selectedPill(choice.id) }
+                        }
                         // Hit area rule: the whole segment, not just the text.
                         .contentShape(Rectangle())
                 }
@@ -51,12 +59,31 @@ struct SegmentedChoice: View {
                 .accessibilityAddTraits(choice.isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }
+        // Only when the choice changes: the pill slides and the label colours follow (a crossfade with Reduce Motion).
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: selectedId)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label.isEmpty ? "Choices" : label)
         .padding(3)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: Rad.track, style: .continuous)
             .fill(style == .bar ? Tk.segTrack : Tk.segInset))
+    }
+}
+
+private extension SegmentedChoice {
+    var selectedId: String? { choices.first(where: { $0.isSelected })?.id }
+
+    /// The chosen segment's raised pill, with a 1 px outline so it does not rely on a small fill difference.
+    /// One shared id moves it from segment to segment; with Reduce Motion every segment has its own id, so the old
+    /// pill fades out and the new one fades in.
+    func selectedPill(_ id: String) -> some View {
+        RoundedRectangle(cornerRadius: Rad.segment, style: .continuous)
+            .fill(Tk.segOn)
+            .overlay(
+                RoundedRectangle(cornerRadius: Rad.segment, style: .continuous)
+                    .strokeBorder(Tk.line, lineWidth: 1)
+            )
+            .matchedGeometryEffect(id: reduceMotion ? id : "selectedPill", in: pillSpace)
     }
 }
 

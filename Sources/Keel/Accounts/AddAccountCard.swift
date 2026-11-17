@@ -6,8 +6,8 @@
 // Everything else is folded under "Details" (closed to start with): what happens, the individual copy
 // rows (a row with nothing is not drawn; skills are not offered), that the copy happens once, what happens
 // to global skills, what is never copied, and "How switching works". Nothing is removed, only folded.
-// Pure rendering of AddAccountCardModel; taps go to AccountsViewModel. No animation: the disclosures
-// open at once and their chevrons are swapped.
+// Pure rendering of AddAccountCardModel; taps go to AccountsViewModel. The card itself appears at once; its
+// "Details" disclosures open like every DetailsDisclosure (the chevron turns, the lines fade in).
 import SwiftUI
 
 struct AddAccountCard: View {

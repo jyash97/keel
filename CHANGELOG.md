@@ -26,6 +26,11 @@ Keel was called Tend before v0.9.0.
   only for apps with Apple's time-sensitive entitlement, which Keel's builds do not have yet, so allow Keel in your Focus.
   Banners show while the panel is open, the first notification on a Mac that was never asked goes out after you allow
   it, and a notification macOS refuses is written to the system log (`app.keel.mac`, category `notifications`).
+- **Quiet animations.** Keel now shows what changed instead of snapping: folds open with a turning chevron and a
+  short fade, tabs crossfade, rows (sessions, permission questions, worktrees you remove, processes you stop) fade in
+  and out, toasts and the confirm card rise a few points, buttons shrink slightly while pressed and bars glide to a
+  new value. Everything takes a quarter of a second or less, never bounces and never moves on its own; with Reduce
+  motion on (System Settings > Accessibility > Display) it is a short crossfade only.
 - **A shorter first run.** The panel opens with a setup in three screens at your own pace: pick what helps (Don't run
   out of usage, Know when an agent needs me, Keep my Mac fast, Free up disk space, Keep the Mac awake on long runs), read
   one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing

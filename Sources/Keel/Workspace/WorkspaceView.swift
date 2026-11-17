@@ -9,10 +9,15 @@
 // Under the results a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
 // a worktree counts as old (the one home of both). The removal mode, "Delete for good | Move to Trash", is a
 // segmented choice right above the main button; deleting for good draws that button in the destructive colour.
+// Motion (DesignSystem/Motion.swift): removed worktrees fade and shrink out of the list (and come back with a small
+// drop if a removal skipped them); the main button's words crossfade when the selection changes; "Folders and age"
+// and "Kept safe" open with a turning chevron and a fade. Reduce Motion: fades only.
 import SwiftUI
 
 struct WorkspaceView: View {
     @ObservedObject var vm: WorkspaceViewModel
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Sp.heading) {
@@ -30,6 +35,8 @@ struct WorkspaceView: View {
                 }
             }
         }
+        // Only when worktree rows arrive or leave (a removal, a row put back); sizes coming in do not animate.
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.staleIds)
     }
 
     // MARK: - Empty and in-progress states
@@ -185,6 +192,7 @@ struct WorkspaceView: View {
                         .padding(.horizontal, Sp.rowH)
                     ForEach(rows) { row in
                         StaleRowView(model: row, onToggle: { vm.toggle(row.id) })
+                            .keelTransition(.listItem)
                     }
                 }
                 // What the buttons in the sticky bar (WorkspaceActionBar, pinned under the list by PanelView) do.
@@ -236,13 +244,16 @@ struct WorkspaceView: View {
                     }
                     // Only build the rows when open, to keep the view tree small.
                     if vm.protectedExpanded {
-                        Hairline()
-                        DividedList(items: rows, inset: Sp.rowH) { row in
-                            ProtectedRowView(model: row,
-                                             onToggle: { vm.toggleProtected(row.id) },
-                                             onReveal: { vm.reveal(path: row.path) },
-                                             onTerminal: { vm.openInTerminal(path: row.path) })
+                        VStack(spacing: 0) {
+                            Hairline()
+                            DividedList(items: rows, inset: Sp.rowH) { row in
+                                ProtectedRowView(model: row,
+                                                 onToggle: { vm.toggleProtected(row.id) },
+                                                 onReveal: { vm.reveal(path: row.path) },
+                                                 onTerminal: { vm.openInTerminal(path: row.path) })
+                            }
                         }
+                        .keelTransition(.reveal)
                     }
                 }
                 // Separate from the normal Trash button, never pre-selected, never part of "Select all".
@@ -287,6 +298,10 @@ struct WorkspaceActionBar: View {
                     Button(vm.trashButtonLabel) { vm.requestTrash() }
                         .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
                                                      fullWidth: true))
+                        // A new count or amount ("Remove 5 · 12.1 GB") and the red / neutral switch crossfade in
+                        // 150 ms instead of snapping, so the change is noticed. Nothing moves.
+                        .animation(Motion.fade, value: vm.trashButtonLabel)
+                        .animation(Motion.fade, value: vm.removalIsDestructive)
                         .disabled(!vm.canTrash)
                     Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
                         .buttonStyle(KeelButtonStyle(kind: .ghost))

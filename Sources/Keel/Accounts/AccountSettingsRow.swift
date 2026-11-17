@@ -91,10 +91,8 @@ struct AccountSettingsRow: View {
                     .accessibilityLabel(Text("Use " + model.label))
             }
             Button(action: onToggle) {
-                Image(systemName: model.isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Tk.text2)
-                    .frame(width: 20, height: 28)
+                DisclosureChevron(isOpen: model.isExpanded, width: 20)
+                    .frame(height: 28)
                     // Hit area rule: the whole 20 x 28 box.
                     .contentShape(Rectangle())
             }

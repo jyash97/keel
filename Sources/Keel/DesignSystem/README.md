@@ -14,6 +14,8 @@ Written for a senior React/TypeScript developer who is new to Swift.
 **What is in it.**
 
 - *Tokens* (`Tokens.swift`): `Tk` colours, `Typo` text styles, `Sp` spacing, `Rad` corner radii.
+- *Motion* (`Motion.swift`): the timing tokens `Motion.open`, `close`, `press` and `fade`, the distances, and the
+  pieces built on them: `Motion.animate(opening:)`, `.keelTransition(_:)`, `.pressFeedback(_:)` (see "Motion" below).
 - *Controls*: `KeelButtonStyle`, `TextButton`, `IconButton`, `DisclosureRow`, `DisclosureChevron` (the one chevron
   every fold uses), `Checkbox`, `Switch`, `StepperControl` (pass `label:` so VoiceOver names the setting and its two
   buttons), `InlineMenu` (a setting written inside a sentence: "Pause at 90%" with a chevron, which opens a menu;
@@ -21,7 +23,7 @@ Written for a senior React/TypeScript developer who is new to Swift.
 - *Layout*: `SectionHeader`, `RowGroup`, `Hairline`, `DividedList`, `IconTile`.
 - *Indicators*: `StatusDot`, `HollowDot`, `MiniBar`, `LimitMeter` (a fixed-width `MiniBar` with a 1.5 x 10 pt tick at the
   pause level), `UsageRings`, `Pill`, `AgentBadgeView`.
-- *Daily usage chart* (`UsageBars.swift`): `UsageBars` (14 hand-drawn bars from a `UsageChartModel`, no Swift Charts, no animation) and `EmptyUsageNote`.
+- *Daily usage chart* (`UsageBars.swift`): `UsageBars` (14 hand-drawn bars from a `UsageChartModel`, no Swift Charts; a bar whose number changes grows to its new height) and `EmptyUsageNote`.
 - *Memory bar*: `OwnerBar`, `OwnerLegend`, `HatchedFill`, and the swatch shapes.
 - *Feedback*: `EmptyNote`, `ConfirmCard`, `SurvivorCardView`, `Toast`.
 
@@ -40,9 +42,10 @@ components".
   and no view has to know the theme.
 - *The view model decides the tone.* A `Tone` (neutral, good, warn, crit) goes in; the design system
   maps it to a colour (`Tk.fill`, `Tk.swatch`). Rings and bars are neutral until 70 % and red from 90 %.
-- *No animations.* A pressed or hovered control changes colour instantly. A disclosure chevron is
-  swapped (down or up), never rotated. Cards and toasts appear and disappear instantly. Only the
-  floating surfaces (confirm card, toast) cast a shadow; rows and groups are flat.
+- *Quiet motion.* Motion only says something: where a thing came from or went, that a press landed, that a
+  state changed. Short (250 ms in, 150 ms out), one curve with no bounce, only position, scale and opacity, a
+  plain fade with Reduce Motion, nothing that loops or runs on every refresh. Hover changes colour instantly.
+  Only the floating surfaces (confirm card, toast) cast a shadow; rows and groups are flat.
 - *Accessible by default.* Names, values and traits are set inside the components, so a screen only passes the
   words. `Switch(label:)` and `SegmentedChoice(label:)` take the row's title (VoiceOver reads it with On or Off, or
   the chosen segment as selected); `Checkbox` says Selected, Not selected or Some selected; `DisclosureRow` and
@@ -71,14 +74,54 @@ NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / UsageRi
 
 | File | What it is |
 | --- | --- |
+| `Motion.swift` | `Motion` (the timing tokens, distances, `reduceMotion`, `opening(reduceMotion:)`, `closing(reduceMotion:)`, `animate(opening:)`), `KeelTransition` with `.keelTransition(_:)`, and `PressFeedback` with `.pressFeedback(_:)`. |
 | `Tokens.swift` | The colour helpers (private), then `Tk` (surfaces `bg`, `raise`, `raise2`, `raise3`, `pressed`, lines, scrim, text steps, good, warn and crit fills and soft backgrounds, owner colours, `fill(tone)`, `swatch(_:)`, `profileColor(_:)`), `Typo` (big 28, title 15, section 13, body 13, name 13, label 12, meta 12, caption 11, mono), `Sp` (panel 380 by 600, padding 16, rows 12 and 10, section 20, heading 10) and `Rad`. |
 | `Layout.swift` | `SectionHeader` (title, quiet note or coloured word or text button on the right), `RowGroup` (the raised box), `Hairline`, `DividedList`, `IconTile`. |
 | `KeelMark.swift` | `KeelMark`, the SwiftUI `Shape` of the Keel mark (all four parts, or one with `part:`), drawn from `KeelCore/Core/KeelMarkData` so it matches the menu bar image. |
-| `Controls.swift` | The button style and the buttons (`IconButton`: stop and quit icons, the meaning is in the tooltip and the accessibility label), `DisclosureRow`, `Checkbox`, `Switch`, `StepperControl` ("- 7 +"), `InlineMenu` (a setting inside a sentence; a menu of `InlineMenuEntry` choices, the label is the current one) and `DetailsDisclosure` (a closed "Details" fold; plain words stay on the screen, file names and commands go inside). |
-| `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. |
+| `Controls.swift` | The button style (with the press feedback) and the buttons (`IconButton`: stop and quit icons, the meaning is in the tooltip and the accessibility label), `DisclosureRow` (animates its own action), `DisclosureChevron` (turns from right to down; the Memory rows pass a smaller look), `Checkbox`, `Switch`, `StepperControl` ("- 7 +"), `InlineMenu` (a setting inside a sentence; a menu of `InlineMenuEntry` choices, the label is the current one) and `DetailsDisclosure` (a closed "Details" fold; plain words stay on the screen, file names and commands go inside). |
+| `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. The selected pill slides to a new choice (`matchedGeometryEffect`), or crossfades with Reduce Motion. |
 | `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), the two usage rings, pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; matches `MenuBarIcon`). |
 | `OwnerBar.swift` | The by-owner memory bar and legend and the hatched fill for Leftovers. Owners keep distinct hues (indigo, blue, violet and teal for the 4 largest apps, orange for AI agents, grey for the rest, striped red for Leftovers), always next to the owner's name. |
 | `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones are red), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it). |
+
+## Motion
+
+The tokens (all on one curve, cubic-bezier(0.22, 1, 0.36, 1): fast start, soft landing, no overshoot):
+
+| Token | Time | For |
+| --- | --- | --- |
+| `Motion.open` | 250 ms | something opening or arriving (a fold, a row, a toast, a bar's new length) |
+| `Motion.close` | 150 ms | something closing or leaving |
+| `Motion.press` | 100 ms | a button press and release (`.pressFeedback`, scale 0.96) |
+| `Motion.fade` | 150 ms | the Reduce Motion stand-in for any movement, and the tab switch crossfade |
+
+Distances: `revealDistance` 4 pt (fold content, rows), `riseDistance` 6 pt (toast, confirm card); `pressScale` 0.96,
+`leaveScale` 0.98.
+
+How to use them:
+
+- **A button.** Nothing to do: `KeelButtonStyle` already scales to 96 % while pressed. A new button style adds
+  `.pressFeedback(configuration.isPressed)`.
+- **A fold.** `DisclosureRow` and `DetailsDisclosure` animate themselves. A row of your own: put
+  `DisclosureChevron(isOpen:)` in it, wrap the toggle in `Motion.animate(opening: !isOpen) { ... }`, and give the
+  content `.keelTransition(.reveal)` (wrap several views in one `VStack` first).
+- **Rows that come and go.** Give each row `.keelTransition(.listItem)` and put
+  `.animation(Motion.opening(reduceMotion: reduceMotion), value: rowIds)` on a parent, where `rowIds` is the list of
+  ids (not the rows themselves, so a refresh that only changes numbers does not animate). See `NowView.rowKey`.
+- **A toast or a floating card.** `.keelTransition(.rise)`, with the `.animation(..., value:)` on its parent.
+- **A bar.** `.animation(reduceMotion ? nil : Motion.open, value: fraction)` on the fill only (see `MiniBar`;
+  `UsageBars` keys on each bar's share of the scale, so a rescale glides and "Last 14 days" does not).
+- **Reduce Motion.** In a view: `@Environment(\.accessibilityReduceMotion) var reduceMotion` (not `private` in a
+  view that uses the memberwise init) and the `opening(reduceMotion:)` / `closing(reduceMotion:)` helpers. In a
+  button action: `Motion.animate` already reads `Motion.reduceMotion`, and with Reduce Motion it runs the change with
+  no animation (a fold opens and closes at once, so nothing below it slides). `.keelTransition` and `.pressFeedback`
+  pick the fallback themselves: with Reduce Motion `.keelTransition` fades in by itself (150 ms) and fades out only with
+  the change's animation.
+- **Rows that change on ordinary refreshes** (the Memory explorer's processes) get no transition: with no
+  animation around the change, a leaving row would fade over the rows that moved up. `GroupRowView` animates its
+  process rows only with `animatesRows: true` ("Left running by agents").
+
+Do not: use a spring, a bounce or a raw duration; animate on every refresh; loop anything; animate hover.
 
 ## Permissions, safety and privacy
 
@@ -87,16 +130,18 @@ action is reachable only through `AppModel.requestConfirm` (see `Store/`).
 
 ## Performance and memory
 
-Everything is a small value type; no images are loaded and no animation timers exist. Fixed widths are
+Everything is a small value type; no images are loaded and no animation timers exist (the transitions run once
+when something changes, then stop). Fixed widths are
 used instead of `GeometryReader` where possible (the owner bar).
 
 ## Limits and next steps
 
-- The design system imports AppKit only in `Tokens.swift` (for `NSColor` pairs); everything else is
-  SwiftUI.
+- The design system imports AppKit for `NSColor` pairs (`Tokens.swift`, `Indicators.swift`) and for the Reduce
+  Motion setting read by button actions (`Motion.swift`); everything else is SwiftUI.
 - A new component belongs here only if it knows nothing about Keel's data; otherwise it goes in the
   feature folder that uses it (for example `MemoryGroups.swift` is in `Memory/`).
-- Check that needs a Mac (Light, Dark and Match system, and nothing animates): [Manual tests](../../../docs/MANUAL_TESTS.md#settings-and-appearance).
+- Check that needs a Mac (Light, Dark and Match system): [Manual tests](../../../docs/MANUAL_TESTS.md#settings-and-appearance); the motion
+  and Reduce Motion: [Manual tests, Motion](../../../docs/MANUAL_TESTS.md#motion).
 
 ## Tests
 

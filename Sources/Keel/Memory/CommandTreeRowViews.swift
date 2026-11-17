@@ -10,7 +10,7 @@
 //
 // Clicking the text opens or closes the tree (its processes appear as ordinary process rows); the stop
 // icon sits beside the toggle, never inside it, so buttons are not nested. Every Button has a
-// .contentShape. Nothing animates.
+// .contentShape. Opening or closing turns the chevron and fades the processes in or out (Motion.swift).
 import SwiftUI
 
 struct CommandTreeRowView: View {
@@ -25,12 +25,10 @@ struct CommandTreeRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 6) {
-                Button(action: onToggle) {
+                Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) {
                     HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: model.isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Tk.text3)
-                            .frame(width: 10, height: 18)
+                        DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
+                            .frame(height: 18)
                         details
                         Spacer(minLength: 0)
                     }
@@ -66,6 +64,7 @@ struct CommandTreeRowView: View {
                             .padding(.bottom, 10)
                     }
                 }
+                .keelTransition(.reveal)
             }
         }
     }
