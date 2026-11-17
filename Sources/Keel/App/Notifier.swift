@@ -85,6 +85,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var onPermissionAsked: ((NotificationPermission) -> Void)?
 
     private var lastSent: [String: Date] = [:]
+    /// While macOS shows its notification question: the completions waiting for the answer. Main queue only.
+    private var waitingForAnswer: [(NotificationPermission) -> Void]?
 
     private var isAvailable: Bool {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app")
@@ -138,11 +140,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.getNotificationSettings { [weak self] settings in
             switch settings.authorizationStatus {
             case .notDetermined:
-                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    let answer: NotificationPermission = granted ? .granted : .denied
-                    DispatchQueue.main.async {
-                        self?.onPermissionAsked?(answer)
-                        completion(answer)
+                // One question at a time: a second ask while macOS is still waiting for the person (the setup and a
+                // first notification at once) waits for the same answer, so it is asked and counted once.
+                DispatchQueue.main.async {
+                    if self?.waitingForAnswer != nil {
+                        self?.waitingForAnswer?.append(completion)
+                        return
+                    }
+                    self?.waitingForAnswer = [completion]
+                    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                        let answer: NotificationPermission = granted ? .granted : .denied
+                        DispatchQueue.main.async {
+                            let waiting = self?.waitingForAnswer ?? [completion]
+                            self?.waitingForAnswer = nil
+                            self?.onPermissionAsked?(answer)
+                            for done in waiting { done(answer) }
+                        }
                     }
                 }
             case .denied:

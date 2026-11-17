@@ -235,10 +235,9 @@ final class NowViewModel: ObservableObject {
         }
 
         let charts = shells.isEmpty ? [] : app.usageChartModels
-        // Claude folders signed in to one login are one account in the usage history (same grouping as AppModel's chart models).
-        let sharedFolders = UsageHistoryRules.sharedFolders(
-            groups: AccountRules.sharedLoginGroups(accounts: app.config.accounts, identities: app.accountIdentities)
-                .map { group in group.map { ProfileDiscovery.normalize($0.claudeDir) } })
+        // Claude folders signed in to one login are one account in the usage history (the same map AppModel's chart
+        // models use, so a card always finds its chart by key).
+        let sharedFolders = app.usageSharedFolders()
         let pauses = app.limitPauses
 
         var cards: [AccountCardModel] = []

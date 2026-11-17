@@ -45,7 +45,7 @@ extension AppModel {
         for limits in r.claudeLimits where limits.weekly != nil {
             let folder = resetAccountKey(forClaudeDir: limits.profileDir)
             entries.append(UsageSampleAccount(
-                key: UsageHistoryRules.accountKey(provider: .claude, folder: shared[folder] ?? folder),
+                key: UsageHistoryRules.accountKey(provider: .claude, folder: folder, shared: shared),
                 provider: .claude, fiveHour: limits.fiveHour, weekly: limits.weekly, observedAt: limits.asOf))
         }
         // Only Codex's default limit bucket, like the reset detection.
@@ -75,8 +75,9 @@ extension AppModel {
     }
 
     /// Claude folders that are signed in to one account, each mapped to the group's first folder (the
-    /// same grouping Settings > Accounts warns about), so one login is one account in the history.
-    private func usageSharedFolders() -> [String: String] {
+    /// same grouping Settings > Accounts warns about), so one login is one account in the history. The Now tab's
+    /// cards use the same map (NowGrouping.usageKey).
+    func usageSharedFolders() -> [String: String] {
         let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
         return UsageHistoryRules.sharedFolders(groups: groups.map { group in
             group.map { ProfileDiscovery.normalize($0.claudeDir) }
@@ -109,8 +110,9 @@ extension AppModel {
                 key = UsageHistoryRules.accountKey(provider: .codex,
                                                    folder: ProfileDiscovery.normalize(provider.limits.profileDir))
             } else {
-                let folder = resetAccountKey(forClaudeDir: provider.limits.profileDir)
-                key = UsageHistoryRules.accountKey(provider: .claude, folder: shared[folder] ?? folder)
+                key = UsageHistoryRules.accountKey(provider: .claude,
+                                                   folder: resetAccountKey(forClaudeDir: provider.limits.profileDir),
+                                                   shared: shared)
             }
             add(key: key, name: provider.name, colorIndex: provider.colorIndex, isCodex: isCodex)
         }

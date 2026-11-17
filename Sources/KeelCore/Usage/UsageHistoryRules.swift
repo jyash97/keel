@@ -44,6 +44,14 @@ public enum UsageHistoryRules {
         "\(provider.rawValue):\(folder)"
     }
 
+    /// The key of an account with the folders that share one login mapped first (`shared`, from `sharedFolders`).
+    /// The one place the app's charts and the Now tab's cards build the key, so the two can never drift apart. Only
+    /// Claude folders are ever shared; a Codex home is its own account.
+    public static func accountKey(provider: LimitProvider, folder: String, shared: [String: String]) -> String {
+        let account = provider == .claude ? (shared[folder] ?? folder) : folder
+        return accountKey(provider: provider, folder: account)
+    }
+
     /// For groups of Claude folders that are signed in to one account (the groups
     /// `AccountRules.sharedLoginGroups` finds, as folder paths): each folder to the group's first folder, so
     /// the group counts as one account and its usage is not added twice. Folders in no group are absent.

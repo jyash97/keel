@@ -34,7 +34,7 @@ private final class OnboardingRun {
     var notifications: NotificationPermission?
 
     func fail(_ goals: [OnboardingGoal], subject: String?, cause: String) {
-        for goal in goals where failures[goal] == nil { failures[goal] = (subject, cause) }
+        for goal in goals where failures[goal] == nil { failures[goal] = (subject: subject, cause: cause) }
     }
 }
 
@@ -136,7 +136,7 @@ extension AppModel {
 
     /// "Try again" on a goal that failed.
     func retryOnboardingGoal(_ goal: OnboardingGoal) {
-        applyOnboardingGoals([goal])
+        applyOnboardingGoals([goal], retry: true)
     }
 
     // MARK: - The batch
@@ -145,7 +145,9 @@ extension AppModel {
     /// last screen say "Setting up..." until the whole batch has come back; then each has its result in
     /// `onboardingFlow.results`. Goals that are not offered (no agent found) are ignored; a goal that is already on
     /// is left alone and reported as such.
-    func applyOnboardingGoals(_ goals: Set<OnboardingGoal>) {
+    /// - retry: "Try again" on a pause goal whose setting the first attempt already turned on: the pause check is put
+    ///   into the files again (the part that failed), instead of reporting "already on".
+    func applyOnboardingGoals(_ goals: Set<OnboardingGoal>, retry: Bool = false) {
         dispatchPrecondition(condition: .onQueue(.main))
         let facts = onboardingFacts()
         let plan = OnboardingGoals.plan(goals: goals, facts: facts)
@@ -178,8 +180,13 @@ extension AppModel {
         let group = DispatchGroup()
 
         // 2. The pause check into the files that are already connected and every Codex folder (one pass for both goals).
-        if newLimits || newMemory {
-            let blamed = chosen.filter { ($0 == .limits && newLimits) || ($0 == .memory && newMemory) }
+        //    On "Try again" it runs again for a pause goal whose setting is on (the first attempt turned it on).
+        let retryLimits = retry && chosen.contains(.limits) && config.sessionLimits.enabled
+        let retryMemory = retry && chosen.contains(.memory) && config.pauseOnMemory != .off
+        if newLimits || newMemory || retryLimits || retryMemory {
+            let blamed = chosen.filter {
+                ($0 == .limits && (newLimits || retryLimits)) || ($0 == .memory && (newMemory || retryMemory))
+            }
             group.enter()
             reconcileGuards { problem in
                 if let problem = problem { run.fail(blamed, subject: nil, cause: problem) }
@@ -236,7 +243,8 @@ extension AppModel {
                 }
                 switch goal {
                 case .limits:
-                    results.append(OnboardingGoals.success(.limits, context(alreadyOn: !newLimits && connectsNothing)))
+                    results.append(OnboardingGoals.success(.limits,
+                                                           context(alreadyOn: !newLimits && !retry && connectsNothing)))
                 case .needsYou:
                     if run.notifications == .denied {
                         results.append(OnboardingGoals.notificationsOff())
@@ -244,7 +252,8 @@ extension AppModel {
                         results.append(OnboardingGoals.success(.needsYou, context(alreadyOn: false)))
                     }
                 case .memory:
-                    results.append(OnboardingGoals.success(.memory, context(alreadyOn: !newMemory && connectsNothing)))
+                    results.append(OnboardingGoals.success(.memory,
+                                                           context(alreadyOn: !newMemory && !retry && connectsNothing)))
                 case .disk:
                     results.append(OnboardingGoals.success(.disk, context(alreadyOn: false)))
                 case .awake:

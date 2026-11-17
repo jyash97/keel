@@ -34,7 +34,7 @@ private func reading(_ percent: Double, resets: Date?, at: Date, five: LimitWind
                                               weekly: weekly(percent, resets: resets), observedAt: at)])
 }
 
-private func run(_ readings: [(sample: UsageSample, now: Date)]) -> UsageHistory {
+private func replay(_ readings: [(sample: UsageSample, now: Date)]) -> UsageHistory {
     var history = UsageHistory()
     for item in readings {
         history = UsageHistoryRules.record(history: history, sample: item.sample, now: item.now, calendar: utc)
@@ -64,7 +64,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     private let friReset = t(20, 9)
 
     func testFirstReadingCountsZeroThenPositiveChangesAdd() {
-        let history = run([
+        let history = replay([
             (reading(10, resets: friReset, at: t(16, 9)), t(16, 9)),
             (reading(14, resets: friReset, at: t(16, 11)), t(16, 11)),
             (reading(20, resets: friReset, at: t(16, 15)), t(16, 15)),
@@ -78,7 +78,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testUsageBetweenDaysLandsOnTheDayOfTheLaterReading() {
-        let history = run([
+        let history = replay([
             (reading(20, resets: friReset, at: t(16, 22)), t(16, 22)),
             (reading(31, resets: friReset, at: t(17, 8)), t(17, 8)),
         ])
@@ -88,7 +88,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testTheSameNumbersTwiceAndSmallNoiseAddNothing() {
-        let history = run([
+        let history = replay([
             (reading(20, resets: friReset, at: t(16, 9)), t(16, 9)),
             (reading(20, resets: friReset, at: t(16, 9)), t(16, 10)),
             (reading(19.8, resets: friReset, at: t(16, 10)), t(16, 10)),
@@ -99,7 +99,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testOlderNumbersNeverChangeAnything() {
-        let history = run([
+        let history = replay([
             (reading(40, resets: friReset, at: t(16, 12)), t(16, 13)),
             (reading(10, resets: friReset, at: t(16, 9)), t(16, 13)),
         ])
@@ -109,7 +109,7 @@ final class UsageHistoryRecordTests: XCTestCase {
 
     func testScheduledResetMidDayCountsTheNewValueFromZero() {
         let nextWeek = t(27, 9)
-        let history = run([
+        let history = replay([
             (reading(70, resets: t(19, 9), at: t(19, 7)), t(19, 7)),
             (reading(80, resets: t(19, 9), at: t(19, 8, 30)), t(19, 8, 30)),
             (reading(5, resets: nextWeek, at: t(19, 9, 30)), t(19, 9, 30)),
@@ -125,7 +125,7 @@ final class UsageHistoryRecordTests: XCTestCase {
 
     func testEarlyResetWithANewResetTimeCountsTheNewValue() {
         // Due Fri 09:00, reset on Tue: usage falls from 60 to 3 and the new window ends a week later.
-        let history = run([
+        let history = replay([
             (reading(60, resets: friReset, at: t(17, 9)), t(17, 9)),
             (reading(3, resets: t(24, 12), at: t(17, 13)), t(17, 13)),
         ])
@@ -134,7 +134,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testAFallWithTheSameResetTimeIsAlsoARestart() {
-        let history = run([
+        let history = replay([
             (reading(60, resets: friReset, at: t(17, 9)), t(17, 9)),
             (reading(20, resets: friReset, at: t(17, 13)), t(17, 13)),
         ])
@@ -142,7 +142,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testAResetTimeThatMovesBackIsOlderDataAndIgnored() {
-        let history = run([
+        let history = replay([
             (reading(30, resets: t(24, 9), at: t(17, 9)), t(17, 9)),
             (reading(35, resets: t(20, 9), at: t(17, 10)), t(17, 10)),
         ])
@@ -150,7 +150,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testSmallResetTimeJitterIsNotARestart() {
-        let history = run([
+        let history = replay([
             (reading(30, resets: t(24, 9), at: t(17, 9)), t(17, 9)),
             (reading(34, resets: t(24, 9, 2), at: t(17, 10)), t(17, 10)),
         ])
@@ -168,12 +168,12 @@ final class UsageHistoryRecordTests: XCTestCase {
 
     func testAWindowThatHadAlreadyEndedIsIgnored() {
         // Stamped Fri 12:00 but its window ended Fri 09:00: a re-rendered status line.
-        let history = run([(reading(55, resets: t(20, 9), at: t(20, 12)), t(20, 12))])
+        let history = replay([(reading(55, resets: t(20, 9), at: t(20, 12)), t(20, 12))])
         XCTAssertTrue(history.isEmpty)
     }
 
     func testAClockFarAheadIsIgnored() {
-        let history = run([(reading(55, resets: t(24, 9), at: t(17, 20)), t(17, 9))])
+        let history = replay([(reading(55, resets: t(24, 9), at: t(17, 20)), t(17, 9))])
         XCTAssertTrue(history.isEmpty)
     }
 
@@ -197,7 +197,7 @@ final class UsageHistoryRecordTests: XCTestCase {
                                    weekly: weekly(percent, resets: friReset), observedAt: at.addingTimeInterval(-30)),
             ])
         }
-        let history = run([(both(10, t(16, 9)), t(16, 9)), (both(15, t(16, 12)), t(16, 12))])
+        let history = replay([(both(10, t(16, 9)), t(16, 9)), (both(15, t(16, 12)), t(16, 12))])
         XCTAssertEqual(history.accounts.count, 1)
         XCTAssertEqual(dayOf(history, 16, account: "claude:/a/.claude")?.usedPoints ?? -1, 5, accuracy: 0.001)
     }
@@ -209,9 +209,18 @@ final class UsageHistoryRecordTests: XCTestCase {
                           UsageHistoryRules.accountKey(provider: .codex, folder: "/a"))
     }
 
+    func testTheSharedKeyMapsOnlyClaudeFolders() {
+        let shared = ["/a/.claude-work": "/a/.claude", "/a/.codex": "/elsewhere"]
+        XCTAssertEqual(UsageHistoryRules.accountKey(provider: .claude, folder: "/a/.claude-work", shared: shared),
+                       "claude:/a/.claude")
+        XCTAssertEqual(UsageHistoryRules.accountKey(provider: .claude, folder: "/b", shared: shared), "claude:/b")
+        XCTAssertEqual(UsageHistoryRules.accountKey(provider: .codex, folder: "/a/.codex", shared: shared),
+                       "codex:/a/.codex", "a Codex home is never shared")
+    }
+
     func testFiveHourCrossingsOf90AreCountedOncePerCrossing() {
         func five(_ percent: Double) -> LimitWindow { LimitWindow(usedPercent: percent, resetsAt: t(17, 23)) }
-        let history = run([
+        let history = replay([
             (reading(10, resets: friReset, at: t(17, 8), five: five(95)), t(17, 8)),    // first look: not counted
             (reading(11, resets: friReset, at: t(17, 9), five: five(40)), t(17, 9)),
             (reading(12, resets: friReset, at: t(17, 10), five: five(92)), t(17, 10)),  // crossing 1
@@ -247,7 +256,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testDailyPointsAreFourteenDaysOldestFirstTodayLast() {
-        let history = run([
+        let history = replay([
             (reading(10, resets: friReset, at: t(16, 9)), t(16, 9)),
             (reading(18, resets: friReset, at: t(16, 15), five: LimitWindow(usedPercent: 20, resetsAt: t(16, 20))), t(16, 15)),
         ])
@@ -264,7 +273,7 @@ final class UsageHistoryRecordTests: XCTestCase {
     }
 
     func testTrackedSinceIsTheOldestDayWithAReading() {
-        let history = run([
+        let history = replay([
             (reading(10, resets: friReset, at: t(16, 9)), t(16, 9)),
             (reading(18, resets: friReset, at: t(17, 9)), t(17, 9)),
         ])

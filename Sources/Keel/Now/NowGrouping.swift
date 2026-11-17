@@ -29,14 +29,14 @@ enum NowGrouping {
             .first?.id
     }
 
-    /// The usage history's key for a card: `UsageHistoryRules.accountKey` of the card's provider and folder, with
-    /// Claude folders that share one login mapped to the group's first folder (`shared`, from
-    /// `UsageHistoryRules.sharedFolders`). This is the id of the account's `UsageChartModel`.
+    /// The usage history's key for a card: `UsageHistoryRules.accountKey(provider:folder:shared:)` of the card's
+    /// provider and folder (Claude folders that share one login map to the group's first folder; `shared` comes from
+    /// `AppModel.usageSharedFolders`). The same helper builds the id of the account's `UsageChartModel`.
     static func usageKey(cardId: String, shared: [String: String]) -> String {
         guard let colon = cardId.firstIndex(of: ":") else { return cardId }
         let folder = String(cardId[cardId.index(after: colon)...])
-        if cardId.hasPrefix("codex:") { return UsageHistoryRules.accountKey(provider: .codex, folder: folder) }
-        return UsageHistoryRules.accountKey(provider: .claude, folder: shared[folder] ?? folder)
+        let provider: LimitProvider = cardId.hasPrefix("codex:") ? .codex : .claude
+        return UsageHistoryRules.accountKey(provider: provider, folder: folder, shared: shared)
     }
 
     // MARK: - Grouping
