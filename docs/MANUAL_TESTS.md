@@ -56,9 +56,23 @@ README: [Settings](../Sources/Keel/Settings/README.md), [DesignSystem](../Source
 - [ ] Switch Appearance between Light, Dark and Match system with the panel open. The popover changes at once, and nothing animates.
 - [ ] In both themes, read every screen. The tab bar and the switches are readable in both.
 - [ ] Keyboard focus is visible, and every button works when clicked anywhere on its visible shape.
-- [ ] Settings reads: Accounts, Alerts and prompts, Pause agents, Mac, Appearance, then a closed Advanced (reset notices and Recent resets, terminals and Dock, Codex folders, Fast-growth alert, Offer to stop after quiet for, updates, usage stats, Play introduction). Alerts and prompts has the two switches, "Answer permission prompts in Keel" and "Memory alert".
+- [ ] Settings reads: Accounts, Alerts and prompts, Pause agents, Mac, Appearance, then a closed Advanced (reset notices and Recent resets, terminals and Dock, Codex folders, Fast-growth alert, Offer to stop after quiet for, updates, usage stats, Play introduction). Alerts and prompts starts with the notification status row and "Send a test notification", then has the two switches, "Answer permission prompts in Keel" and "Memory alert".
 - [ ] Pause agents has two rows. "Near a limit": Custom shows a closed "Custom levels and budgets" disclosure (with "You can also change the level and budget on the Now tab."); an unwatched account shows its "Turn on" hint outside Details. "When memory is tight": the freeze switch shows under it only while a level is chosen. One "Details" holds the folders and scope notes. The Memory tab's "Turn on" and the footer lid tooltip's Settings > Mac link land on the right sections.
 - [ ] Press Connect on a profile that already has a status line and a Stop hook, then Disconnect. Compare `settings.json` with its `.keel-backup` copy: they match.
+
+## Notifications
+
+README: [App](../Sources/Keel/App/README.md) (Notifier), flow: [needs-you.md, Delivery](flows/needs-you.md#delivery-from-notify-to-a-banner-on-screen).
+Watch the log while testing: `log stream --predicate 'subsystem == "app.keel.mac" && category == "notifications"'`.
+
+- [ ] **Test notification.** Settings > Alerts and prompts reads "Notifications are on". Press **Send**: a banner "Keel test: notifications work" with the default sound appears, even with the panel open, and the row says "Sent. If you didn't see it, check Focus or Notification settings." Press it again: a second banner shows (not only swapped in Notification Center), and Notification Center keeps both tests (each has its own id). Clicking the banner opens the panel.
+- [ ] **Not asked yet.** Start from a Mac that was never asked (macOS keeps the answer per bundle id; a fresh macOS user account is the reliable way), open Keel and skip the setup. Settings reads "Notifications: not asked yet" with **Allow**. Allow: the macOS question shows; say Allow and the row reads "Notifications are on" (at once if the panel stayed open, else at the next open).
+- [ ] **First need, never asked.** In the same never-asked state, trigger a "needs you" (ask Claude Code for a command it has no permission for). The macOS question shows; after Allow the "needs you" banner appears (it is not lost), within a second.
+- [ ] **Denied.** System Settings > Notifications > Keel > Allow notifications off. Reopen the panel and Settings: "Notifications are off for Keel" with **Open System Settings**, which opens Notifications (at Keel on macOS 13 and later) and closes the panel. **Send** says "Not sent: notifications are off for Keel ...". The log says "Not sent (test): notifications are off". Switch them back on, click Keel's menu bar icon: the row says "Notifications are on" again.
+- [ ] **Style None.** Set Keel's alert style to None: the row reads "Notifications are on without banners"; a test lands in Notification Center only. Set it back to Banners.
+- [ ] **Focus on.** Turn on Do Not Disturb (Control Center > Focus). Send a test and trigger a "needs you": with Keel not in the Focus's allowed apps no banner shows (they are in Notification Center afterwards, and "time-sensitive" does not break through because Keel's builds have no time-sensitive entitlement). Add Keel to the Focus's Allowed Apps: both show at once. Turn Focus off: banners show normally.
+- [ ] **Two prompts, two banners.** Two permission prompts in a row in one Claude Code session (panel closed): each shows a banner; Notification Center holds only the latest "needs you" of that session.
+- [ ] **Bare executable.** `swift run Keel`: Settings reads "Notifications are unavailable" (no button) and Send says "Not sent: notifications only work when Keel runs as Keel.app."; nothing crashes; the log says "No app bundle".
 
 ## Now tab
 
@@ -185,7 +199,7 @@ README: [Sessions (engine)](../Sources/KeelCore/Sessions/README.md), [Sessions (
 - [ ] With **Answer permission prompts in Keel** on, the same question still gets its banner, and the row does not say "Waiting for your answer, above."
 - [ ] A profile connected with an older Keel: after updating and relaunching, its `settings.json` has one more group under `PreToolUse`, `"matcher": "AskUserQuestion"`, running `keel-hook.sh PreToolUse`, and nothing else changed (compare with the file before; no new `.keel-backup`). With Session limits on, the guard's own `PreToolUse` group is still there.
 - [ ] While a question is open, `cat ~/Library/Application\ Support/Keel/events/<session>.json`: `"event":"PreToolUse","tool":"AskUserQuestion"`, then after the Notification `"q":<number>`. Neither holds the question's text or options. Record the `notification_type` Claude sent for the question (today `permission_prompt`) in DECISIONS.
-- [ ] Two permission prompts in a row in one session (panel closed): each gets a banner, and the second is shown as a new banner (not only swapped in Notification Center).
+- [ ] Two permission prompts in a row in one session (panel closed): each gets a banner, and the second is shown as a new banner (not only swapped in Notification Center); the first one is gone from Notification Center.
 - [ ] Approve a permission prompt in Claude Code (no hook fires). The row reads "Needs you" until the approved command starts, then Working. Deny one, or press Esc: the row stays as it was until the next prompt or `idle_prompt`.
 - [ ] Terminal.app (`custom title`) and iTerm2 (`name`, `profile name`): the raw tab list reads like `/dev/ttys003<TAB>✳ Fix login<LF>`.
 

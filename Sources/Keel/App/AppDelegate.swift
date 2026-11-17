@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// item (an Apple event property, read once at launch).
     private var openedByLink = false
     private var launchedAsLoginItem = false
+    /// "Keel became the active app": the notification status is read again (see applicationDidFinishLaunching).
+    private var becameActiveObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         launchedAsLoginItem = AppDelegate.detectLoginItemLaunch()
@@ -71,7 +73,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The model gets the id and maps it to a kind; the text is never passed on.
         platform.onNotificationShown = { [weak model] id in model?.analyticsNotificationShown(id: id) }
         platform.onNotificationClicked = { [weak model] id in model?.analyticsNotificationClicked(id: id) }
-        platform.onNotificationPermissionAsked = { [weak model] answer in model?.analyticsNotificationPermission(answer) }
+        // macOS was just asked (the setup, the first notification, or Allow in Settings): count the answer and read
+        // the status again, so Settings > Alerts and prompts shows it.
+        platform.onNotificationPermissionAsked = { [weak model] answer in
+            model?.analyticsNotificationPermission(answer)
+            model?.refreshNotificationStatus()
+        }
+        // Back from System Settings (or any other app): the notification status may have changed there.
+        becameActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: OperationQueue.main
+        ) { [weak model] _ in
+            model?.refreshNotificationStatus()
+        }
 
         model.start()
         openPanelAtLaunchIfNeeded(model: model, controller: controller)
@@ -136,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let token = becameActiveObserver { NotificationCenter.default.removeObserver(token) }
         model?.shutdown()
     }
 }

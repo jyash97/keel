@@ -21,11 +21,15 @@ Advanced):
 1. **Settings** title with a Done button, and a red note when something failed (`settingsError`).
 2. **Accounts** (from `Accounts/`): one row per account that opens in place, Add account, one switch for
    new terminals.
-3. **Alerts and prompts** (scroll id `settings:notifications`): "An agent finishes" (off by default),
+3. **Alerts and prompts** (scroll id `settings:notifications`): first what macOS says about Keel's notifications
+   (`NotificationStatus`: "Notifications are on", "Notifications are on without banners" and "Notifications are off
+   for Keel" with **Open System Settings**, "Notifications: not asked yet" with **Allow**, or "Notifications are
+   unavailable" without an app bundle; the row is left out until the first read answers), then **Send a test
+   notification** with its result under it (`NotificationTestResult`: "Sent. If you didn't see it, check Focus or
+   Notification settings.", off, unavailable, or macOS's error), then "An agent finishes" (off by default),
    "Something stays quiet for a while" (on by default), "Answer permission prompts in Keel" and the
    **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
-   you when an agent needs you (no switch), and another when notifications are off in macOS. The two reset
-   notices are in Advanced.
+   you when an agent needs you (no switch). The two reset notices are in Advanced.
 4. **Pause agents** (scroll id `settings:limits`; the Memory tab's "Turn on" opens it): two rows.
    **Near a limit** is **Off / At 90% / Custom**. The mode is derived from the saved values
    (`SessionLimitSettings.isNearLimitPreset`), not stored. "At 90%" sets the 5-hour and weekly limits to 90
@@ -68,8 +72,11 @@ Advanced):
   says "Showing limits and status for Work. Limits appear after Claude's next reply.", and `markProfilesDirty`
   makes the next tick re-read profiles. Disconnect restores the old settings.
 - *System status is asked once, not per redraw.* `refreshSystemStatus` reads the login item state and
-  whether notifications are denied at launch, when the panel opens and after the switch is used;
-  Settings only shows the stored values.
+  the notification status at launch, when the panel opens and after the switch is used;
+  `refreshNotificationStatus` also runs when Settings appears (`SettingsView.onAppear` ->
+  `settingsAppeared`), when Keel becomes the active app (AppDelegate) and after a permission answer. The
+  platform layer keeps the last answer (`PlatformActions.lastNotificationStatus`); a change that does not flip
+  `notificationsDenied` redraws through `objectWillChange`. Settings only shows the stored values.
 
 **How.**
 
@@ -90,8 +97,8 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 
 | File | What it is |
 | --- | --- |
-| `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders, thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
-| `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification and login captions (`alwaysNotifiesNote`, `notificationsOffNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
+| `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders, thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `notificationStatus`, `refreshNotificationStatus`, `performNotificationStatusAction` (Open System Settings / Allow), `sendTestNotification`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
+| `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification status row and test (`notificationStatusTitle`, `notificationStatusCaption`, `notificationStatusActionTitle`, `notificationStatusAction`, `settingsAppeared`, `testNotificationCaption`, `sendTestNotification`; the test result lives in the view model while the panel is open), the notification and login captions (`alwaysNotifiesNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
 | `SettingRows.swift` | The two row layouts: `SettingRow` (title and caption left, a small control right) and `SettingBlock` (a wide control under the title). Used by `SettingsView` and the Accounts, Analytics and Updates sections. |
 | `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`foldersSection`, `memorySection`, `AccountsAdvancedSection`, `UpdateCheckSection`, `resetsSection`, `AnalyticsSettingsSection`, `introSection`), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
 | Open at login | It shows what the system says (`loginItemOn` = `LoginItemStatus.isOn`), the launch agent line, an "Allow Keel in System Settings > Login Items" row with a button, and, when Keel runs translocated or outside Applications, a note with Show in Finder and Open Applications buttons. |

@@ -147,9 +147,52 @@ extension AppModel {
     func refreshSystemStatus() {
         let status = platform.loginItemStatus
         if loginItemStatus != status { loginItemStatus = status }
-        platform.notificationsDenied { [weak self] denied in
-            guard let self = self, self.notificationsDenied != denied else { return }
-            self.notificationsDenied = denied
+        refreshNotificationStatus()
+    }
+
+    /// What macOS said about Keel's notifications the last time it was asked (nil before the first answer). The
+    /// first row of Settings > Alerts and prompts. The platform layer keeps it; `refreshNotificationStatus` reads it
+    /// again and redraws when it changed.
+    var notificationStatus: NotificationStatus? { platform.lastNotificationStatus }
+
+    /// Reads the notification status again (main thread): at launch, when the panel or Settings opens, when Keel
+    /// becomes the active app (back from System Settings) and after a permission answer.
+    func refreshNotificationStatus() {
+        let before = platform.lastNotificationStatus
+        platform.notificationStatus { [weak self] now in
+            guard let self = self else { return }
+            let denied = now == .off
+            if self.notificationsDenied != denied {
+                self.notificationsDenied = denied           // a published change: the screens redraw
+            } else if before != now {
+                self.objectWillChange.send()                // not asked -> on, banners off -> on, ...
+            }
+        }
+    }
+
+    /// The status row's button (Settings > Alerts and prompts).
+    func performNotificationStatusAction(_ action: NotificationStatusAction) {
+        switch action {
+        case .openSystemSettings:
+            platform.openNotificationSettings()
+            platform.closePanel()
+        case .allow:
+            // The same question as the setup's goal; the answer is counted by the platform layer's callback.
+            platform.requestNotificationPermission { [weak self] answer in
+                guard let self = self else { return }
+                let denied = answer == .denied
+                if self.notificationsDenied != denied { self.notificationsDenied = denied }
+                self.refreshNotificationStatus()
+            }
+        }
+    }
+
+    /// "Send a test notification": one real banner through the normal path. `completion` (main thread) gets the
+    /// result; the status row is read again afterwards (the test may have asked macOS for the first time).
+    func sendTestNotification(completion: @escaping (NotificationTestResult) -> Void) {
+        platform.sendTestNotification { [weak self] result in
+            completion(result)
+            self?.refreshNotificationStatus()
         }
     }
 

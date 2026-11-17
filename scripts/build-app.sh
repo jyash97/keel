@@ -62,6 +62,9 @@ cp "$BIN_DIR/Keel" "$APP/Contents/MacOS/Keel"
 #   CFBundleIconFile        -> AppIcon (made below from Resources/AppIcon.iconset)
 #   NSAppleEventsUsageDescription -> shown when macOS asks to let Keel control Terminal or iTerm2
 #                                    (Jump and Open terminal).
+#   Notifications need no key of their own: a .app with CFBundleIdentifier and a signature (ad hoc is enough for a
+#   build you made yourself). Settings are kept per bundle id, so build/Keel.app and /Applications/Keel.app share
+#   them. Time-sensitive delivery needs an entitlement with a provisioning profile: see Resources/Keel.entitlements.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

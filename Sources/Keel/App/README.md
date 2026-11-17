@@ -53,8 +53,9 @@ Written for a senior React/TypeScript developer who is new to Swift.
   message, and is called only with a string built by `LidModeCommand` (or the constant restore command).
   The custom prompt text is tried first; if osascript reports a syntax error (-2740 or -2741), it runs
   again without the `with prompt` clause.
-- *Notifications are quiet and de-duplicated.* `Notifier` keeps a per-id cooldown, replaces a banner
-  with the same id instead of stacking, and does nothing at all when run as a bare executable
+- *Notifications are quiet and de-duplicated, but never silently swallowed.* `Notifier` keeps a per-id cooldown, gives each
+  event a fresh identifier (macOS may swap a reused one in without a banner) and removes the older banner of the same
+  id instead of stacking, logs every request macOS refuses, and does nothing at all when run as a bare executable
   (`swift run`) because notifications need a real `.app` with a bundle id. The "limits were reset early"
   notice needs nothing new here: it is a plain `notify` with the id `limitreset:<provider>:<folder>:<time>`, and
   its click arrives in `onOpen`, which opens the panel on the Now tab.
@@ -81,7 +82,7 @@ StatusItemController
 PlatformServices (implements PlatformActions)
    folder and file pickers, Finder, openFolderInTerminal (NSWorkspace, no Automation permission),
    quit an app (bundleIdentifier(atPath:), runningAppPid(bundleId:bundlePath:) for the Memory tab's choice of the main process, then askToQuit / isRunning / forceQuit by that exact pid only, answering sent / notFound / refused; terminate() only asks, forceTerminate() only after the Memory tab's check and confirm), hasExternalDisplay, sleep and wake observers, clipboard,
-   login item, notify* (-> Notifier), terminalTabTitles (-> TerminalTitleReader), activateTerminal
+   login item, notify* / notificationStatus / sendTestNotification / openNotificationSettings (-> Notifier), terminalTabTitles (-> TerminalTitleReader), activateTerminal
    (-> TerminalLauncher)
 ```
 
@@ -100,7 +101,7 @@ window opens and closes.
 | `MenuBarIcon.swift` | Draws the item (and writes its spoken summary, `accessibilitySummary(for:)`): the "AI limits" badges with percentages (the Keel mark when no limit is known yet; the "C" and "X" letters are strokes, `BadgeSymbol`, centred in a 14 x 14 box), or the three memory blocks; template image normally, explicit colours when a number passes 70 % or 90 % or something needs attention. |
 | `PlatformServices.swift` | The `PlatformActions` implementation (see above) and the sleep and wake observers on the workspace notification centre. |
 | `PrivilegedRunner.swift` | The admin password prompt: `run(command:prompt:completion:)` and `cancel()` for lid-closed mode (a child `osascript` with a clean environment), `AdminError` results (cancelled, busy, failed), no password handling of its own. |
-| `Notifier.swift` | `NotificationCooldown` (the cooldown constants), then `UNUserNotificationCenter` wrapper: `prepare()` at launch (the delegate and the button sets; it asks for nothing), `requestAuthorization` (asks macOS only while the answer is still undecided: from the first-launch setup's "Know when an agent needs me" goal, or from `deliver` the first time a banner is to be sent on a Mac never asked; `NotificationPermission`, `onPermissionAsked`), the categories `KEEL_LEFTOVERS`, `KEEL_IDLE` and `KEEL_SLEPT` with a "Review" button each (actions `KEEL_REVIEW_LEFTOVERS`, `KEEL_REVIEW_IDLE`, `KEEL_REVIEW_SLEPT`) and `KEEL_LIMITPAUSE` (ids `limitpause:<target>`) with a "Resume" button (`KEEL_RESUME_LIMITPAUSE`, `onResumeLimitPause`, which calls `AppModel.resumeLimitPause(id:)` without opening the panel), `notify` with cooldown, `checkDenied`, the delegate that routes clicks (a body click of any other notification goes to `onOpen` with its id). |
+| `Notifier.swift` | `NotificationCooldown` (the cooldown constants), then `UNUserNotificationCenter` wrapper: `prepare()` at launch (the delegate and the button sets; it asks for nothing), `requestAuthorization` (asks macOS only while the answer is still undecided: from the first-launch setup's "Know when an agent needs me" goal, or from `deliver` the first time a banner is to be sent on a Mac never asked; `NotificationPermission`, `onPermissionAsked`), the categories `KEEL_LEFTOVERS`, `KEEL_IDLE` and `KEEL_SLEPT` with a "Review" button each (actions `KEEL_REVIEW_LEFTOVERS`, `KEEL_REVIEW_IDLE`, `KEEL_REVIEW_SLEPT`) and `KEEL_LIMITPAUSE` (ids `limitpause:<target>`) with a "Resume" button (`KEEL_RESUME_LIMITPAUSE`, `onResumeLimitPause`, which calls `AppModel.resumeLimitPause(id:)` without opening the panel), `notify` with cooldown, then `post` (a fresh identifier `<id>#e<serial>` per event, `NotificationIds`; the interruption level, sound and relevance from the id, `NotificationUrgency`: time-sensitive for `needs:`, `ask:`, `stuck:`, `test:` and `pressure-critical`), `deliver` (asks first when never asked and adds after a yes; off: logged and dropped), `add` (only while still the latest request of its id; errors go to the unified log, subsystem `app.keel.mac`, category `notifications`, and a time-sensitive request is retried once as active; once in, older banners of the id are removed), `remove(id:)`, `checkStatus` (`NotificationStatus`: on, banners off, off, not asked, unavailable; kept as `lastStatus`), `sendTest` (the Settings test, `NotificationTestResult`), and the delegate: clicks are routed by the id without the suffix (`NotificationIds.base`; a body click of any other notification goes to `onOpen`), `willPresent` shows `[.banner, .sound, .list]` even while the panel is open. |
 | `TerminalLauncher.swift` | Jump (find the app with `TerminalLocator`, activate it, then select the right tab in Terminal or iTerm2), Open terminal for an account (a new window with the account's environment typed in), the Automation grant bookkeeping, the AppleScript runner with its timeouts. |
 | `TerminalTitleReader.swift` | One AppleScript per host to read every tab's title and terminal device, under the rules above. |
 | `Activation.swift` | Bring Keel or another app to the front, wrapping the macOS 14 API change. |
@@ -112,7 +113,7 @@ window opens and closes.
 - **Automation** (Terminal, iTerm2): asked by macOS the first time a Jump or Open terminal runs a
   script, naming Keel. Declined means the app is still brought forward, only the exact tab is not
   selected.
-- **Notifications**: requested at start (alerts and sound). Settings shows a note if they are off.
+- **Notifications** (alerts and sound): asked from the setup's "Know when an agent needs me", Allow in Settings > Alerts and prompts, or the first time Keel has something to say, never at launch. Settings shows the status (on, off, banners off, not asked) and a test button. Time-sensitive delivery would need the `com.apple.developer.usernotifications.time-sensitive` entitlement and a provisioning profile, which the builds do not have (see `Resources/Keel.entitlements`); macOS then delivers those as active.
 - **Login item**: macOS may require approval in System Settings.
 - No accessibility permission, no screen recording, no full disk access. Opening a folder in Terminal
   uses a plain "open with" and needs no Automation.

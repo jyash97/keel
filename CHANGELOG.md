@@ -5,6 +5,19 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Notifications you can check, and that arrive.** Settings > Alerts and prompts now starts with what macOS says about
+  Keel's notifications ("Notifications are on", "Notifications are off for Keel" with **Open System Settings**,
+  "Notifications are on without banners" when the style is None, or "Not asked yet" with **Allow**), read again when
+  Settings opens and when you come back from System Settings, and a **Send a test notification** button that posts a
+  real banner and says whether macOS took it (or its error). A second "needs you" from the same session now shows a new
+  banner instead of being swapped in silently (every event gets its own identifier; the older one leaves Notification
+  Center). "Needs you", questions, permission prompts, "Memory is very tight" and stuck-agent alerts are marked
+  time-sensitive with a sound (macOS lets them through a Focus only for an app with Apple's time-sensitive entitlement,
+  which Keel's builds do not have yet; allow Keel in the Focus instead), banners also show while Keel's panel is open
+  and stay in Notification Center, the first notification on a Mac that was never asked goes out after you allow it,
+  and a notification macOS refuses is written to the system log (`app.keel.mac`, category `notifications`) instead of
+  disappearing.
+
 - **A shorter, goal-based first run.** The six-step tour that advanced by itself (and said "Every feature is on") is replaced by a
   setup in three screens at your own pace: pick what helps (Don't run out of usage, Know when an agent needs me, Keep my Mac fast, Free
   up disk space, Keep the Mac awake on long runs; Keel shows what it found, and ticks the first two, plus the third on a Mac with 16 GB or

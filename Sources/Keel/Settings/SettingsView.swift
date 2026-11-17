@@ -3,8 +3,9 @@
 //   top        "Keel X is out" with Download, only when an update exists (Updates/UpdatesSettingsSection.swift)
 //   Accounts   one row per account that opens in place, the Add form, one switch for new terminals
 //              (see Accounts/AccountsSettingsSection.swift)
-//   Alerts and prompts   "An agent finishes", "Something stays quiet for a while", "Answer permission prompts in
-//              Keel" and the memory alert choice
+//   Alerts and prompts   the notification status (on / off / banners off / not asked, with Open System Settings or
+//              Allow), "Send a test notification", "An agent finishes", "Something stays quiet for a while",
+//              "Answer permission prompts in Keel" and the memory alert choice
 //   Pause agents   two rows: "Near a limit" (Off / At 90% / Custom; the custom levels and budgets are under a
 //              "Custom levels and budgets" disclosure) and "When memory is tight" (Off / When very tight / As soon
 //              as it gets tight, and the freeze switch while it is on). Folder details and scope notes are under
@@ -102,12 +103,33 @@ struct SettingsView: View {
 
     // MARK: - Alerts and prompts
 
-    /// Three switches and the memory alert choice. "An agent needs me" always notifies (there is no switch for
-    /// it in the config), so a quiet line says so. (The two usage-limit reset switches are in Advanced.)
+    /// What macOS says about Keel's notifications (with "Open System Settings" or "Allow" when something is to be
+    /// done), "Send a test notification" with its result, three switches and the memory alert choice. "An agent
+    /// needs me" always notifies (there is no switch for it in the config), so a quiet line says so. (The two
+    /// usage-limit reset switches are in Advanced.)
     private var notificationsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Alerts and prompts")
             RowGroup {
+                // Grouped only to stay within the ten children a ViewBuilder block takes.
+                Group {
+                    if let title = vm.notificationStatusTitle {
+                        SettingRow(title: title, caption: vm.notificationStatusCaption) {
+                            if let action = vm.notificationStatusActionTitle {
+                                Button(action) { vm.notificationStatusAction() }
+                                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                            }
+                        }
+                        Hairline(inset: Sp.rowH)
+                    }
+                    SettingRow(title: vm.testNotificationTitle, caption: vm.testNotificationCaption) {
+                        Button("Send") { vm.sendTestNotification() }
+                            .buttonStyle(KeelButtonStyle(kind: .secondary))
+                            .disabled(vm.testNotificationBusy)
+                            .accessibilityLabel(vm.testNotificationTitle)
+                    }
+                    Hairline(inset: Sp.rowH)
+                }
                 SettingRow(title: "An agent finishes",
                            caption: "When Claude Code or Codex ends a turn and waits for you.") {
                     Switch(isOn: vm.notifyFinishedOn, label: "An agent finishes", onChange: { vm.setNotifyFinished($0) })
@@ -143,16 +165,10 @@ struct SettingsView: View {
                 }
                 .padding(.top, 2)
             }
-            if let note = vm.notificationsOffNote {
-                Text(note)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Sp.heading)
-            }
             footnote(vm.alwaysNotifiesNote)
         }
+        // Read again each time Settings shows: the person may have changed it in System Settings meanwhile.
+        .onAppear { vm.settingsAppeared() }
     }
 
     // MARK: - Pause agents

@@ -12,7 +12,9 @@ extension AppModel {
         // "Needs you" comes from a hook event (Claude Code) or from the rollout log (Codex). Each
         // event has its own name (AgentNoticeRules.needsYouKey), so a session is announced once per
         // event: a second prompt later is a new event and notifies again, while a session that
-        // just keeps waiting stays quiet.
+        // just keeps waiting stays quiet. Nothing here can mute a later event for good: `announcedNeeds`
+        // holds only the last event key of each live session, and every map below forgets a session once it
+        // is gone.
         var liveKeys = Set<String>()
         for session in r.sessions {
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
@@ -36,8 +38,11 @@ extension AppModel {
                 }
             } else if let held = askRuntime.heldNeeds[key] {
                 let current = AgentNoticeRules.needsYouKey(session)
+                // With "Answer permission prompts in Keel" switched off, Keel's request and its banner are gone and
+                // the prompt waits in the terminal: a banner still held for it goes out now.
+                let released = askRuntime.released.contains(session.pid) || !config.answerPromptsInKeel
                 if AskRules.sendsHeldNeedsYou(heldKey: held, currentKey: current,
-                                              released: askRuntime.released.contains(session.pid),
+                                              released: released,
                                               stillAsking: asking) {
                     askRuntime.heldNeeds[key] = nil
                     askRuntime.released.remove(session.pid)
@@ -94,8 +99,10 @@ extension AppModel {
 
     /// One "needs you" banner: "orbit needs you" over the agent's message, or for a question "Claude Code in
     /// orbit is asking you a question" over its one-line message (AgentNoticeRules). The id names the session
-    /// (pid + start time), not the folder, so two sessions in one folder get separate banners; a later event of
-    /// the same session replaces the earlier banner. No cooldown: the per-event check is the limiter.
+    /// (pid + start time), not the folder, so two sessions in one folder get separate banners. A later event of
+    /// the same session is a new banner (the Notifier gives every event a fresh identifier, `NotificationIds`, so
+    /// macOS cannot swap it in silently) and the earlier one leaves Notification Center. Time-sensitive with sound
+    /// (`NotificationUrgency`). No cooldown: the per-event check is the limiter.
     private func sendNeedsYou(_ session: AgentSession) {
         platform.notify(id: "needs:\(session.pid):\(session.startSec)",
                         title: AgentNoticeRules.needsYouTitle(session),

@@ -216,8 +216,23 @@ final class PlatformServices: PlatformActions {
         notifier.requestAuthorization(completion: completion)
     }
 
-    func notificationsDenied(completion: @escaping (Bool) -> Void) {
-        notifier.checkDenied(completion: completion)
+    func notificationStatus(completion: @escaping (NotificationStatus) -> Void) {
+        notifier.checkStatus(completion: completion)
+    }
+
+    var lastNotificationStatus: NotificationStatus? { notifier.lastStatus }
+
+    func sendTestNotification(completion: @escaping (NotificationTestResult) -> Void) {
+        notifier.sendTest(completion: completion)
+    }
+
+    /// System Settings > Notifications. `?id=` asks for Keel's own page (macOS 13 and later open it; an older or
+    /// unknown answer still lands on the Notifications list).
+    func openNotificationSettings() {
+        var address = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+        if let id = Bundle.main.bundleIdentifier, !id.isEmpty { address += "?id=" + id }
+        guard let url = URL(string: address) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func notify(id: String, title: String, body: String, cooldown: TimeInterval) {

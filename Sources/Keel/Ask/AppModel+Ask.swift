@@ -213,7 +213,8 @@ extension AppModel {
         for id in rt.known.keys { platform.removeNotification(id: AskRules.notificationId(for: id)) }
         rt.known = [:]
         rt.answered = []
-        rt.heldNeeds = [:]
+        // heldNeeds stays: a "needs you" held for a prompt that still waits goes out on the next tick
+        // (sendNotifications treats it as released while the setting is off).
         rt.released = []
         askRequests = []
         rt.queue.async {

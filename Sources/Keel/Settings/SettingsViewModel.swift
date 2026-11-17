@@ -130,10 +130,50 @@ final class SettingsViewModel: ObservableObject {
     var loginItemApprovalLine: String { LoginItemText.approval }
     /// The note when Keel runs from a temporary location or outside Applications; nil when all is well.
     var loginItemPlaceNote: String? { LoginItemText.placeNote(for: app.appLocation) }
-    /// A quiet line when notifications are switched off for Keel (Needs you, leaks, pressure).
-    var notificationsOffNote: String? {
-        app.notificationsDenied ? "Notifications are off for Keel. Turn them on in System Settings > Notifications." : nil
+
+    // MARK: - Notification status and the test (the first rows of Alerts and prompts)
+
+    /// nil until macOS has answered the first status read (a moment after the panel opens): the row is left out.
+    var notificationStatus: NotificationStatus? { app.notificationStatus }
+    var notificationStatusTitle: String? { notificationStatus?.title }
+    var notificationStatusCaption: String? { notificationStatus?.caption }
+    /// "Open System Settings" or "Allow"; nil when there is nothing to do.
+    var notificationStatusActionTitle: String? { notificationStatus?.action?.title }
+
+    func notificationStatusAction() {
+        guard let action = notificationStatus?.action else { return }
+        app.performNotificationStatusAction(action)
     }
+
+    /// Settings appeared: read the status again (the person may have changed it in System Settings).
+    func settingsAppeared() {
+        app.refreshNotificationStatus()
+    }
+
+    let testNotificationTitle = "Send a test notification"
+    /// The result of the last test while this panel is open, or what the button does.
+    var testNotificationCaption: String {
+        testNotificationResult?.line ?? "Sends one banner the way \u{201C}an agent needs you\u{201D} does."
+    }
+    var testNotificationBusy: Bool { testInFlight }
+
+    private var testNotificationResult: NotificationTestResult? = nil {
+        willSet { objectWillChange.send() }
+    }
+    private var testInFlight = false {
+        willSet { objectWillChange.send() }
+    }
+
+    func sendTestNotification() {
+        guard !testInFlight else { return }
+        testInFlight = true
+        testNotificationResult = nil
+        app.sendTestNotification { [weak self] result in
+            self?.testInFlight = false
+            self?.testNotificationResult = result
+        }
+    }
+
     /// What Keel tells you whatever the switches say (memory alerts have their own Off choice).
     var alwaysNotifiesNote: String { "Keel always tells you when an agent needs you." }
     var errorText: String? { app.settingsError }

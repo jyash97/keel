@@ -5,6 +5,14 @@
   on the hardened runtime. Keel is not sandboxed.
     automation.apple-events: Jump and Open terminal script Terminal and iTerm2, and lid-closed mode runs
                              its admin prompt through osascript. Without it the hardened runtime blocks them.
+  Notifications need no entitlement (Keel is not sandboxed).
+  NOT here on purpose: com.apple.developer.usernotifications.time-sensitive. A com.apple.developer.* entitlement must
+  be backed by a provisioning profile embedded in the app (Contents/embedded.provisionprofile, made for app.keel.mac
+  with the Time Sensitive Notifications capability); scripts/build-app.sh embeds none, and without one macOS refuses
+  to launch the app. Keel still marks "needs you", questions, permission requests, "Memory is very tight" and stuck
+  agents as time-sensitive (Notifier.swift, NotificationUrgency); without the entitlement macOS delivers them as
+  ordinary (active) notifications, so a Focus that blocks Keel holds them back. To add it: create the profile, copy
+  it to Contents/embedded.provisionprofile before codesign, and add the key here.
 -->
 <plist version="1.0">
 <dict>

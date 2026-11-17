@@ -72,6 +72,52 @@ Codex has no hooks for this; its rollout log has the tool call. `request_user_in
 Needs you "Waiting for your answer", `asksQuestion` -> "Codex in orbit is asking you a question" (one per call id).
 `request_permissions` and `request_plugin_install` -> the same Needs you, titled "orbit needs you".
 
+## Delivery: from `notify` to a banner on screen
+
+Every notification Keel sends (not only "needs you") takes this one path, in `App/Notifier.swift`:
+
+```
+AppModel                 platform.notify(id: "needs:<pid>:<start>", title, body, cooldown 0)
+Notifier.notify          no app bundle (swift run) -> nothing (logged once at launch)
+                         cooldown per id (`lastSent`; 0 for needs you: the per-event key is the limiter)
+Notifier.post            identifier = "<id>#e<serial>"  (NotificationIds.fresh: a new one for EVERY event)
+                         NotificationUrgency.forId(id):
+                           needs:, ask:, stuck:, test:, pressure-critical -> .timeSensitive, sound, relevance 1
+                           everything else                                -> .active, no sound, relevance 0.5
+                         latest[id] = identifier
+Notifier.deliver         getNotificationSettings
+                           not asked yet -> requestAuthorization (one question; other banners wait for the same
+                                            answer) -> yes: add / no: logged, dropped
+                           off           -> logged ("notifications are off for Keel"), dropped
+                           style None    -> logged, added (it reaches Notification Center without a banner)
+Notifier.add (main)      still latest[id]? (not removed by remove(id:), no newer event meanwhile) -> center.add
+                           error -> os_log error (domain, code, text); a time-sensitive request is tried once
+                                    more as .active; the Settings test shows macOS's words
+                           ok    -> onShown(id) (usage stats), then the older banners of the same id are taken
+                                    out of Notification Center (NotificationIds.stale)
+willPresent              [.banner, .sound, .list]: shown even while Keel's panel is open
+click                    the identifier without "#e<serial>" (NotificationIds.base) -> onOpen / onAnswerAsk / ...
+```
+
+Why a fresh identifier per event: macOS swaps a delivered notification whose identifier is reused in place, often
+without a new banner. "needs:<pid>:<start>" is the same for every prompt of one session, so the second prompt could
+arrive silently. Everything Keel does with ids (cooldowns, clicks, `remove(id:)`, usage stats) uses the base id.
+
+**Focus.** Time-sensitive notifications can break through a Focus that allows them, but only for an app signed with
+the `com.apple.developer.usernotifications.time-sensitive` entitlement, which needs a provisioning profile. Keel's
+builds (ad hoc from `run-dev.sh`, Developer ID from `build-app.sh` with `SIGN_IDENTITY`) carry no profile, so macOS
+delivers them as active: a Focus that does not allow Keel holds "needs you" back until it ends. Allowing Keel in that
+Focus (System Settings > Focus > the Focus > Allowed Apps) lets it through. See `Resources/Keel.entitlements`.
+
+**The log.** `log stream --predicate 'subsystem == "app.keel.mac" && category == "notifications"'` shows every
+notification that was not added and why (the kind, such as `needs`, never its text, folder or pid).
+
+**Status and test.** Settings > Alerts and prompts shows what macOS says (on, off, banners off, not asked yet) with
+Open System Settings or Allow, read when Keel starts, when the panel or Settings opens, when Keel becomes the active
+app and after a permission answer. **Send a test notification** posts "Keel test: notifications work" through the
+same path (time-sensitive like "needs you") and says "Sent. If you didn't see it, check Focus or Notification
+settings." or macOS's error.
+
 ## What can go wrong
 
 | What | What happens |
@@ -80,4 +126,8 @@ Needs you "Waiting for your answer", `asksQuestion` -> "Codex in orbit is asking
 | Claude asks in plain text and ends its turn | That is a finished turn, not a question Keel can see: turn on "Tell me when an agent finishes". |
 | You press Esc on a question | The row says Needs you until Claude's idle prompt (about a minute) or your next message. No second banner. |
 | A limit pause stops Claude exactly at a question | The question entry has already written "question"; the pause notification says what happened. |
-| Two prompts in one session | Each is its own event and its own banner; a later one replaces the earlier banner (same id). |
+| Two prompts in one session | Each is its own event and its own banner (a fresh identifier each time, so macOS shows it); the earlier one leaves Notification Center. |
+| Notifications are off for Keel, or its style is None | Nothing on screen (or only in Notification Center). Settings > Alerts and prompts says so, with Open System Settings; the log says "Not sent (needs)". |
+| A Focus is on | Held back unless the Focus allows Keel (time-sensitive needs an entitlement Keel's builds do not have, see above). |
+| Never asked yet (skipped the setup's goal) | The first notification asks macOS; that banner is added after Allow, not before. |
+| "Answer permission prompts in Keel" is switched off while a request waits | The request's banner is taken away. `sendNotifications` treats a held "needs you" as released while the setting is off, but `turnOffAsk` (`Ask/AppModel+Ask.swift`) still clears `heldNeeds`, so today that one prompt gets no banner; the next prompt notifies as usual. Keeping `heldNeeds` in `turnOffAsk` closes it. |

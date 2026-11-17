@@ -259,12 +259,21 @@ protocol PlatformActions: AnyObject {
     func terminalTabTitles(host: String, completion: @escaping ([String: TerminalTab]?) -> Void)
     /// At launch: the notification delegate and the button sets. Asks for nothing.
     func prepareNotifications()
-    /// Asks macOS to allow notifications when it was never asked (the setup's "Know when an agent needs me" goal);
-    /// otherwise answers with what it already said. The completion runs on the main thread.
+    /// Asks macOS to allow notifications when it was never asked (the setup's "Know when an agent needs me" goal,
+    /// or Allow in Settings > Alerts and prompts); otherwise answers with what it already said. The completion
+    /// runs on the main thread.
     func requestNotificationPermission(completion: @escaping (NotificationPermission) -> Void)
-    /// True when notifications are switched off for Keel in System Settings. The completion runs
-    /// on the main thread.
-    func notificationsDenied(completion: @escaping (Bool) -> Void)
+    /// Reads what macOS says about Keel's notifications now (on, off, banners off, not asked, or unavailable without
+    /// an app bundle) and remembers it in `lastNotificationStatus`. The completion runs on the main thread.
+    func notificationStatus(completion: @escaping (NotificationStatus) -> Void)
+    /// The answer of the last `notificationStatus` read; nil before the first one.
+    var lastNotificationStatus: NotificationStatus? { get }
+    /// Settings > Alerts and prompts > "Send a test notification": one real banner through the same path as every
+    /// other notification ("Keel test: notifications work", time-sensitive like "needs you"). Asks macOS first when
+    /// it was never asked. The completion (main thread) says whether macOS took it.
+    func sendTestNotification(completion: @escaping (NotificationTestResult) -> Void)
+    /// Opens System Settings > Notifications (at Keel where macOS supports it).
+    func openNotificationSettings()
     func notify(id: String, title: String, body: String, cooldown: TimeInterval)
     /// Like `notify`, with a "Review leftovers" action button. Choosing it opens the panel.
     func notifyLeftovers(id: String, title: String, body: String, cooldown: TimeInterval)
@@ -343,6 +352,94 @@ protocol PlatformActions: AnyObject {
     /// Closes the password prompt that `runAdminShell` opened (the child process is ended), if any. The
     /// completion of that call then answers `.cancelled`. Safe to call when nothing is open.
     func cancelAdminShell()
+}
+
+/// What macOS says about Keel's notifications, as Settings > Alerts and prompts shows it (the first row). Read when
+/// Keel starts, when the panel or Settings opens, when Keel becomes the active app and after a permission answer.
+enum NotificationStatus: Equatable {
+    /// Allowed, with banners or alerts.
+    case on
+    /// Allowed, but the style is None (or quiet delivery): they reach Notification Center without a banner.
+    case bannersOff
+    /// Switched off for Keel in System Settings.
+    case off
+    /// macOS has not been asked yet (it is asked from the setup's goal, the first notification, or Allow here).
+    case notAsked
+    /// No app bundle (`swift run`): notifications cannot work at all.
+    case unavailable
+
+    /// The row's title.
+    var title: String {
+        switch self {
+        case .on: return "Notifications are on"
+        case .bannersOff: return "Notifications are on without banners"
+        case .off: return "Notifications are off for Keel"
+        case .notAsked: return "Notifications: not asked yet"
+        case .unavailable: return "Notifications are unavailable"
+        }
+    }
+
+    /// The quiet line under it; nil when the title says it all.
+    var caption: String? {
+        switch self {
+        case .on:
+            return nil
+        case .bannersOff:
+            return "Keel's alert style is None, so alerts only land in Notification Center. Choose Banners or Alerts for Keel in System Settings."
+        case .off:
+            return "Keel can't tell you when an agent needs you. Turn them on for Keel in System Settings > Notifications."
+        case .notAsked:
+            return "macOS asks the first time Keel has something to tell you. Allow now so that first alert isn't missed."
+        case .unavailable:
+            return "They only work when Keel runs as Keel.app, not as a bare executable (swift run)."
+        }
+    }
+
+    /// The button next to it; nil when there is nothing to do.
+    var action: NotificationStatusAction? {
+        switch self {
+        case .off, .bannersOff: return .openSystemSettings
+        case .notAsked: return .allow
+        case .on, .unavailable: return nil
+        }
+    }
+}
+
+/// The button of the notification status row.
+enum NotificationStatusAction: Equatable {
+    /// Opens System Settings > Notifications.
+    case openSystemSettings
+    /// Asks macOS now (the same question as the setup's "Know when an agent needs me").
+    case allow
+
+    var title: String {
+        switch self {
+        case .openSystemSettings: return "Open System Settings"
+        case .allow: return "Allow"
+        }
+    }
+}
+
+/// How "Send a test notification" went.
+enum NotificationTestResult: Equatable {
+    /// macOS took the banner. Whether it showed is up to Focus and the notification style, which Keel cannot see.
+    case sent
+    /// Notifications are off for Keel (or the person just said no to the macOS question).
+    case off
+    /// No app bundle (`swift run`).
+    case unavailable
+    /// `UNUserNotificationCenter.add` failed: its error, in macOS's words.
+    case failed(String)
+
+    /// The line under the button.
+    var line: String {
+        switch self {
+        case .sent: return "Sent. If you didn't see it, check Focus or Notification settings."
+        case .off: return "Not sent: notifications are off for Keel. Turn them on in System Settings."
+        case .unavailable: return "Not sent: notifications only work when Keel runs as Keel.app."
+        case .failed(let reason): return "Not sent. macOS said: \(reason)"
+        }
+    }
 }
 
 /// Why an admin command did not run to the end.

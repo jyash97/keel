@@ -163,7 +163,19 @@ Or open Activity Monitor and look at the Memory column for Keel. Open the panel 
 
 - **`No such module 'XCTest'`** when running `swift test`: install full Xcode (the Command Line Tools do not include XCTest), then `sudo xcode-select -s /Applications/Xcode.app`.
 - **"Keel cannot be opened" / "cannot be verified"**: see [Installing](#installing), step 3. An app you built on your own Mac is not quarantined and opens without this.
-- **No notifications**: they only work from `Keel.app` (not from `swift run`). Check System Settings > Notifications > Keel.
+- **No notifications** (or some go missing): open Settings > **Alerts and prompts**. The first row says what macOS says:
+  - "Notifications are off for Keel": press **Open System Settings** and switch **Allow notifications** on for Keel.
+  - "Notifications are on without banners": Keel's alert style is None, so they only land in Notification Center. Choose **Banners** (they go away by themselves) or **Alerts** (they stay until you close them) for Keel.
+  - "Notifications: not asked yet": press **Allow** and answer the macOS question.
+  - "Notifications are unavailable": you are running the bare executable (`swift run`); notifications only work from `Keel.app` (`./scripts/run-dev.sh` builds and opens it).
+
+  Then press **Send** next to **Send a test notification**. "Sent" means macOS took it; if no banner showed, something on the Mac held it back:
+  - **Focus or Do Not Disturb.** A Focus holds back every app it does not allow. "Needs you", questions, permission prompts and "Memory is very tight" are marked time-sensitive, but macOS only lets an app's time-sensitive notifications through a Focus when the app is signed with Apple's time-sensitive entitlement, which Keel's builds do not have yet. Add Keel to the Focus's allowed apps (System Settings > Focus > your Focus > Allowed Apps) to get its alerts during that Focus.
+  - **Screen sharing or mirroring.** macOS can be set to hide notifications while the display is mirrored or shared (System Settings > Notifications, at the top).
+  - **Two copies of Keel.** `build/Keel.app` and `/Applications/Keel.app` share one bundle id and one notification setting; quit the one you are not using.
+  - "Not sent. macOS said: ..." is macOS's own error (the log below has its code). With a build of your own, rebuild with `./scripts/run-dev.sh` and try again.
+
+  To see why a notification did not go out, run `log stream --predicate 'subsystem == "app.keel.mac" && category == "notifications"'` in Terminal while it happens: it names the kind (such as `needs`) and the reason, never the text.
 - **Limits show nothing**: check that the profile says Connected in Settings, then send one message in Claude Code. Limits come from Claude Code's status line, which only runs while a session is active.
 - **Codex limits missing**: they are read best-effort from the most recent logs in `$CODEX_HOME/sessions` (`~/.codex/sessions` by default; the folder of a running Codex, or of the active account). Run Codex once, and make sure it is recent.
 - **"Keel could not read config.json"**: Keel started with defaults and kept your file as `config.json.bad` in `~/Library/Application Support/Keel`. Fix or compare it, then copy the values back through Settings.
