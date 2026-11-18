@@ -22,7 +22,8 @@
 //     and also while the near-limit feature is off. A resume at a lower line does not cover it (the 100 line is
 //     higher), so an account resumed at 90% pauses again when the limit is used up; Resume at 100% then lets
 //     it carry on with credits until the window resets. The sentence says the limit is used up and that
-//     agents would start using credits.
+//     agents would start using credits. An account known to have no credits (`canContinueOnCredits == false`,
+//     Codex's `credits`) is not paused for it: it stops at the limit by itself.
 //   - Nothing is paused when both switches are off.
 //
 // Not here: reading files, writing guard files, notifications, the buttons. Those are in the services
@@ -96,8 +97,11 @@ public enum SessionLimitRules {
             if line > 0 && window.usedPercent.rounded() >= Double(line) { threshold = line }
             // Pause before credits: the limit itself is used up (the same test as SpendRules.windowAtLimit, not
             // rounded: 99.6% still has room). Its line is higher than any pause line, so a resume at a lower line
-            // does not cover it.
-            if pauseBeforeCredits && window.usedPercent >= SpendRules.limitPercent { threshold = creditsThreshold }
+            // does not cover it. Not for an account known to have no credits (Codex: no credits, not unlimited): it
+            // stops at the limit by itself, so there is nothing to prevent.
+            if pauseBeforeCredits && window.usedPercent >= SpendRules.limitPercent && input.canContinueOnCredits != false {
+                threshold = creditsThreshold
+            }
             guard threshold > 0 else { continue }
             let resume = resumes.windows[ResumeState.windowKey(target, kind)]
             if isResumed(resume, window: window, threshold: threshold, now: now) { continue }

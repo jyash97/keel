@@ -14,8 +14,11 @@
 //     of an account has nothing to compare with, so it counts 0; usage between two readings that
 //     straddle midnight lands on the day of the later reading.
 //   - Folders that share one login are one account (`sharedFolders`); the caller maps them before `record`.
-//   - A weekly window counts as restarted when its reset time moved by more than `ResetDetector.margin`
-//     or the percent fell: the new value then counts from 0 (an early reset is handled the same way).
+//   - A weekly window counts as restarted when its reset time moved by more than `ResetDetector.margin`,
+//     or the percent fell by `ResetDetector.minimumDrop` (10) points or more, or to under 2%: the new value
+//     then counts from 0 (an early reset is handled the same way). A smaller fall with the same reset time is
+//     older numbers with a newer stamp (each Claude Code process writes its own last reply's numbers) and the
+//     reading is ignored (`ResetDetector.fallIsRestart`).
 //   - Numbers that are older than ones already kept, whose window had already ended, or that come from
 //     a clock far ahead are ignored (the same guards as ResetTracker).
 import Foundation
@@ -148,8 +151,14 @@ public enum UsageHistoryRules {
             if let was = account.lastWeeklyResetsAt, let next = weekly.resetsAt {
                 timeMoved = abs(next.timeIntervalSince(was)) > ResetDetector.margin
             }
-            let dropped = percent < previous - noise
-            if timeMoved || dropped {
+            if timeMoved {
+                restarted = true
+                delta = percent
+            } else if percent < previous - noise {
+                // A fall within the same window is a restart only when it is large or ends near 0; any other fall
+                // is older numbers with a newer stamp (another session's last reply): ignore this reading.
+                guard ResetDetector.fallIsRestart(from: previous, previousResetsAt: account.lastWeeklyResetsAt,
+                                                  to: percent, currentResetsAt: weekly.resetsAt) else { return nil }
                 restarted = true
                 delta = percent
             } else {

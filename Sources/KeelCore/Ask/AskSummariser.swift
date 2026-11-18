@@ -9,8 +9,12 @@
 //   mcp__<server>__<tool>     -> "wants to use" + "<server>: <tool>"
 //   anything else             -> "wants to use" + the tool name
 //   AskUserQuestion           -> "is asking you a question" (never answerable from Keel)
-// The text is cleaned first: control characters and the invisible characters that reverse text direction
-// are dropped, so a command cannot hide what it does. Nothing here reads a file or the clock.
+// Characters that do not show on screen (control characters such as the escape that starts an ANSI colour code,
+// zero-width and text-direction characters such as U+202E, other invisible format characters and unusual spaces) are
+// never dropped silently: each is shown as a marker such as "<U+202E>" and the summary says so
+// (`hiddenCharacters`), so a command cannot hide what it does. A line break stays, a tab becomes a space. A summary
+// that was cut (`cut`) or has hidden characters is never allowed from Keel (`AskRules.canAllowInKeel`).
+// Nothing here reads a file or the clock.
 import Foundation
 
 public enum AskSummariser {
@@ -18,6 +22,8 @@ public enum AskSummariser {
     public static let commandLimit = 300
     /// The most characters a notification body may hold for Allow to be offered there (see `AskSummary.fitsNotification`).
     public static let notificationLimit = 120
+    /// Put after a command that was cut.
+    public static let ellipsis = "\u{2026}"
 
     public static func summary(toolName: String, toolInput: [String: Any], cwd: String?) -> AskSummary {
         let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -27,7 +33,7 @@ public enum AskSummariser {
                               fitsNotification: false)
         }
         if let parts = mcpParts(name) {
-            return plain(kind: .mcp, action: "wants to use", detail: "\(parts.server): \(parts.tool)")
+            return plain(kind: .mcp, action: "wants to use", raw: "\(parts.server): \(parts.tool)")
         }
         let lower = name.lowercased()
         if lower == "applypatch" || lower == "apply_patch" {
@@ -40,16 +46,16 @@ public enum AskSummariser {
         if lower == "webfetch" {
             let url = firstString(toolInput, ["url"]) ?? ""
             let host = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines))?.host
-            return plain(kind: .web, action: "wants to fetch", detail: host ?? singleLine(url))
+            return plain(kind: .web, action: "wants to fetch", raw: host ?? url)
         }
         if lower == "websearch" {
             let query = firstString(toolInput, ["query"]) ?? ""
-            return plain(kind: .web, action: "wants to search the web", detail: singleLine(query))
+            return plain(kind: .web, action: "wants to search the web", raw: query)
         }
         if shellNames.contains(lower) || commandText(toolInput) != nil {
             return run(commandText(toolInput) ?? "")
         }
-        return plain(kind: .other, action: "wants to use", detail: singleLine(name.isEmpty ? "a tool" : name))
+        return plain(kind: .other, action: "wants to use", raw: name.isEmpty ? "a tool" : name)
     }
 
     // MARK: - The parts
@@ -69,10 +75,12 @@ public enum AskSummariser {
     }
 
     private static func run(_ raw: String) -> AskSummary {
-        let text = clean(raw).trimmingCharacters(in: .whitespacesAndNewlines)
-        let shown = text.count > commandLimit ? String(text.prefix(commandLimit)) + "\u{2026}" : text
+        let marked = visible(raw)
+        let text = marked.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cut = text.count > commandLimit
+        let shown = cut ? String(text.prefix(commandLimit)) + ellipsis : text
         return AskSummary(kind: .run, action: "wants to run", detail: shown, monospaced: true,
-                          fitsNotification: fits(text))
+                          fitsNotification: fits(text), cut: cut, hiddenCharacters: marked.hidden)
     }
 
     private static func edit(path: String?, cwd: String?, more: Int) -> AskSummary {
@@ -80,12 +88,12 @@ public enum AskSummariser {
             return AskSummary(kind: .edit, action: "wants to edit a file", detail: "", monospaced: false,
                               fitsNotification: false)
         }
-        let full = singleLine(raw)
-        let fileName = URL(fileURLWithPath: full).lastPathComponent
-        var detail = relativePath(full, cwd: cwd)
+        let full = line(raw)
+        let fileName = URL(fileURLWithPath: full.text).lastPathComponent
+        var detail = relativePath(full.text, cwd: cwd)
         if more > 0 { detail += " and \(more) more" }
         return AskSummary(kind: .edit, action: "wants to edit \(fileName)", detail: detail, monospaced: false,
-                          fitsNotification: fits(detail))
+                          fitsNotification: fits(detail), hiddenCharacters: full.hidden)
     }
 
     /// Codex's apply_patch: the patch text names its files on "*** Add File:", "*** Update File:" and
@@ -110,8 +118,11 @@ public enum AskSummariser {
         return edit(path: first, cwd: cwd, more: files.count - 1)
     }
 
-    private static func plain(kind: AskKind, action: String, detail: String) -> AskSummary {
-        AskSummary(kind: kind, action: action, detail: detail, monospaced: false, fitsNotification: fits(detail))
+    /// A summary whose detail is `raw` on one line (hidden characters marked).
+    private static func plain(kind: AskKind, action: String, raw: String) -> AskSummary {
+        let shown = line(raw)
+        return AskSummary(kind: kind, action: action, detail: shown.text, monospaced: false,
+                          fitsNotification: fits(shown.text), hiddenCharacters: shown.hidden)
     }
 
     // MARK: - Text helpers
@@ -152,25 +163,84 @@ public enum AskSummariser {
         return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : path
     }
 
-    /// Cleaned text on one line (line breaks become spaces), trimmed.
+    /// Cleaned text on one line (line breaks become spaces), trimmed; hidden characters are marked.
     static func singleLine(_ text: String) -> String {
-        clean(text).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        line(text).text
     }
 
-    /// Drops control characters (line breaks stay, a tab becomes a space) and the characters that reverse or
-    /// isolate text direction (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069).
+    /// `singleLine`, and whether the text had hidden characters.
+    static func line(_ text: String) -> (text: String, hidden: Bool) {
+        let marked = visible(text)
+        let one = marked.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (one, marked.hidden)
+    }
+
+    /// The text as Keel shows it: `visible(text).text`.
     static func clean(_ text: String) -> String {
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        visible(text).text
+    }
+
+    /// The text with every character that does not show on screen replaced by a visible marker ("<U+202E>"), and
+    /// whether there was any. A line break stays and a tab becomes a space; a carriage return is marked too (a
+    /// terminal uses it to write over what came before).
+    static func visible(_ text: String) -> (text: String, hidden: Bool) {
         var out = ""
-        for scalar in normalized.unicodeScalars {
+        var hidden = false
+        for scalar in text.unicodeScalars {
             switch scalar.value {
-            case 0x0A, 0x0D: out.append("\n")
+            case 0x0A: out.append("\n")
             case 0x09: out.append(" ")
-            case 0x00...0x1F, 0x7F: continue
-            case 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: continue
-            default: out.unicodeScalars.append(scalar)
+            default:
+                if isHidden(scalar) {
+                    hidden = true
+                    out += marker(scalar)
+                } else {
+                    out.unicodeScalars.append(scalar)
+                }
             }
         }
-        return out
+        return (out, hidden)
+    }
+
+    /// True for a character that does not show on screen, or shows as something it is not: control characters (C0
+    /// such as ESC and CR, DEL, C1 such as the one-byte CSI), the line and paragraph separators, the default-ignorable
+    /// characters (zero-width spaces and joiners, the text-direction marks, embeddings, overrides and isolates such
+    /// as U+202E, the byte order mark, the soft hyphen, variation selectors, tag characters, Hangul fillers), any
+    /// other format character, private-use and unassigned code points, and every space other than the plain one.
+    /// A line break and a tab are handled before this is asked.
+    static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x00...0x1F, 0x7F...0x9F, 0x2028, 0x2029: return true
+        default: break
+        }
+        let properties = scalar.properties
+        if properties.isDefaultIgnorableCodePoint { return true }
+        switch properties.generalCategory {
+        case .format, .control, .privateUse, .unassigned, .surrogate:
+            return true
+        case .spaceSeparator:
+            return scalar.value != 0x20
+        default:
+            return false
+        }
+    }
+
+    /// "<U+202E>": what is shown in place of a hidden character (at least four hex digits, upper case).
+    static func marker(_ scalar: Unicode.Scalar) -> String {
+        let hex = String(scalar.value, radix: 16, uppercase: true)
+        return "<U+" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex + ">"
+    }
+
+    /// True when the text holds a marker of a hidden character ("<U+" with 4 to 6 hex digits and ">"). A command
+    /// that has such text of its own counts too: Keel then also does not offer Allow, which is the safe side.
+    public static func containsMarker(_ text: String) -> Bool {
+        var rest = Substring(text)
+        while let start = rest.range(of: "<U+") {
+            let after = rest[start.upperBound...]
+            let hex = after.prefix(while: { $0.isHexDigit })
+            if (4...6).contains(hex.count), after.dropFirst(hex.count).first == ">" { return true }
+            rest = after
+        }
+        return false
     }
 }

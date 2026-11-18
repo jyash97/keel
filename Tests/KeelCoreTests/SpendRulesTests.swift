@@ -40,8 +40,8 @@ final class SpendRulesTests: XCTestCase {
 
     /// One tick: observe, then the verdict for the same input.
     private func step(_ book: inout SpendBook, _ input: SpendAccountInput, now m: Double,
-                      pause: Double? = nil) -> (events: [SpendEvent], plan: PlanState) {
-        let o = SpendRules.observe(book: book, inputs: [input], now: at(m))
+                      pause: Double? = nil, paused: Set<String> = []) -> (events: [SpendEvent], plan: PlanState) {
+        let o = SpendRules.observe(book: book, inputs: [input], now: at(m), paused: paused)
         book = o.book
         return (o.events, SpendRules.planState(book.accounts[input.key], input: input, pauseLine: pause, now: at(m)))
     }
@@ -198,6 +198,63 @@ final class SpendRulesTests: XCTestCase {
         XCTAssertEqual(book.accounts[claudeKey]?.inEpisode, false)
     }
 
+    func testAStaleDipWithTheSameResetTimeKeepsTheEpisode() {
+        var book = SpendBook()
+        _ = step(&book, claude(100, observed: 0, sessions: [("a", 5, 0)]), now: 0)
+        XCTAssertEqual(step(&book, claude(100, observed: 5, sessions: [("a", 6, 5)]), now: 5).events.count, 1)
+        // Another session redraws with the 99% of its own last reply: same reset time, older numbers.
+        let dip = step(&book, claude(99, observed: 6, sessions: [("a", 6.5, 6)]), now: 6)
+        XCTAssertTrue(dip.plan.isOnCredits)
+        XCTAssertTrue(dip.events.isEmpty)
+        XCTAssertEqual(book.accounts[claudeKey]?.limitSince, at(0), "the same episode")
+        XCTAssertEqual(book.accounts[claudeKey]?.usdSinceLimit ?? 0, 1.5, accuracy: 1e-9, "the estimate goes on")
+        let back = step(&book, claude(100, observed: 7, sessions: [("a", 7, 7)]), now: 7)
+        XCTAssertTrue(back.events.isEmpty, "no second \"now using credits\"")
+        XCTAssertEqual(book.accounts[claudeKey]?.usdSinceLimit ?? 0, 2, accuracy: 1e-9)
+        // Ten points or more under the limit with the same reset time: the window restarted early.
+        XCTAssertEqual(step(&book, claude(88, observed: 8), now: 8).plan, .plan)
+        XCTAssertEqual(book.accounts[claudeKey]?.inEpisode, false)
+    }
+
+    func testAWindowWithoutAResetTimeEndsItsEpisodeAfterItsLength() {
+        func noReset(_ m: Double, amount: Double, at seen: Double) -> SpendAccountInput {
+            SpendAccountInput(key: claudeKey, provider: .claude, fiveHour: LimitWindow(usedPercent: 100, resetsAt: nil),
+                              weekly: LimitWindow(usedPercent: 40, resetsAt: weeklyResets), observedAt: at(m),
+                              sessions: [SpendSessionReading(id: "a", amount: amount, at: at(seen))])
+        }
+        var book = SpendBook()
+        _ = step(&book, noReset(0, amount: 5, at: 0), now: 0)
+        XCTAssertEqual(book.accounts[claudeKey]?.inEpisode, true)
+        XCTAssertTrue(step(&book, noReset(0, amount: 6, at: 10), now: 10).plan.isOnCredits)
+        XCTAssertTrue(step(&book, noReset(0, amount: 6, at: 10), now: 299).plan.isOnCredits, "under 5 hours")
+        // Nothing new for 5 hours (an idle or paused account sends nothing): that window has reset by now.
+        let r = step(&book, noReset(0, amount: 6, at: 10), now: 300)
+        XCTAssertEqual(r.plan, .plan, "not on credits, and not at the limit either")
+        XCTAssertEqual(book.accounts[claudeKey]?.inEpisode, false)
+        let stale = LimitWindow(usedPercent: 100, resetsAt: nil)
+        XCTAssertNil(SpendRules.windowAtLimit(fiveHour: stale, weekly: nil, observedAt: at(0), now: at(300)))
+        XCTAssertNotNil(SpendRules.windowAtLimit(fiveHour: stale, weekly: nil, observedAt: at(0), now: at(299)))
+        XCTAssertNotNil(SpendRules.windowAtLimit(fiveHour: nil, weekly: stale, observedAt: at(0), now: at(300)),
+                        "the weekly window lasts 7 days")
+    }
+
+    func testNothingIsAnnouncedWhileKeelPausesTheAccount() throws {
+        var book = SpendBook()
+        let paused: Set<String> = [claudeKey]
+        _ = step(&book, claude(100, observed: 0, sessions: [("a", 5, 0)]), now: 0, paused: paused)
+        // The agent made one more call after Keel's deny.
+        let held = step(&book, claude(100, observed: 5, sessions: [("a", 5.6, 5)]), now: 5, paused: paused)
+        XCTAssertTrue(held.events.isEmpty)
+        XCTAssertEqual(held.plan, atLimit(), "not on credits: Keel holds it")
+        XCTAssertEqual(book.accounts[claudeKey]?.creditsAnnounced, false)
+        XCTAssertEqual(book.accounts[claudeKey]?.sessionAmounts["a"], 5.6, "only the baseline moved")
+        // Resumed at the limit: work goes on with credits, and that is news.
+        let resumed = step(&book, claude(100, observed: 9, sessions: [("a", 6, 9)]), now: 9)
+        guard case .onCredits(let info) = resumed.plan else { return XCTFail("\(resumed.plan)") }
+        XCTAssertEqual(info.estimatedUSD ?? 0, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(resumed.events, [.creditsStarted(key: claudeKey, info: info)])
+    }
+
     func testTheSameWindowAtItsLimitAgainIsANewEpisode() {
         var book = SpendBook()
         _ = step(&book, claude(100, observed: 0, sessions: [("a", 5, 0)]), now: 0)
@@ -340,6 +397,24 @@ final class SpendRulesTests: XCTestCase {
         XCTAssertNil(BlockReason(codexReachedType: "  ", window: .weekly))
     }
 
+    func testAWorkspaceStopUnderTheLimitNotifiesOncePerReasonAndWindow() {
+        var book = SpendBook()
+        let member = "workspace_member_usage_limit_reached"
+        let r = step(&book, codex(80, observed: 0, reached: member), now: 0)
+        XCTAssertEqual(r.plan, .blocked(.workspaceLimit(.member), resetsAt: nil))
+        XCTAssertEqual(r.events, [.blocked(key: codexKey, provider: .codex, reason: .workspaceLimit(.member), resetsAt: nil)])
+        XCTAssertTrue(step(&book, codex(81, observed: 1, reached: member), now: 1).events.isEmpty, "once")
+        // Another reason is news; so is the same one in the next 5-hour window.
+        XCTAssertEqual(step(&book, codex(81, observed: 2, reached: "workspace_member_credits_depleted"), now: 2).events.count, 1)
+        var next = codex(5, observed: 400, reached: "workspace_member_credits_depleted")
+        next.fiveHour = LimitWindow(usedPercent: 5, resetsAt: at(600))
+        XCTAssertEqual(step(&book, next, now: 400).events.count, 1)
+        // Keel holds the account: nothing.
+        var held = SpendBook()
+        XCTAssertTrue(step(&held, codex(80, observed: 0, reached: member), now: 0, paused: [codexKey]).events.isEmpty)
+        XCTAssertNil(held.accounts[codexKey]?.outsideBlockCode)
+    }
+
     // MARK: - The book
 
     func testUnchangedInputIsNoChangeAndOldAccountsAreForgotten() {
@@ -367,10 +442,23 @@ final class SpendRulesTests: XCTestCase {
         XCTAssertEqual(decoded.accounts["b"]?.inEpisode, false, "half an episode is none")
         XCTAssertEqual(decoded.accounts["b"]?.usdSinceLimit, 0)
 
+        var marked = SpendAccountState(provider: .codex)
+        marked.outsideBlockCode = "workspace-member"
+        marked.outsideBlockWindow = at(60)
+        let kept = SpendStore.decode(SpendStore.encode(SpendBook(accounts: ["c": marked])))
+        XCTAssertEqual(kept.accounts["c"]?.outsideBlockCode, "workspace-member", "a relaunch does not announce it again")
+        XCTAssertEqual(kept.accounts["c"]?.outsideBlockWindow, at(60))
+
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "keel-spend-\(UUID().uuidString)"))
         let store = SpendStore(defaults: defaults)
         store.save(book)
         XCTAssertEqual(store.load(), book)
+
+        // Token burn's "already announced" marks: kept until their window ends.
+        store.saveBurnAnnounced(["t1": at(60), "t2": at(-1)])
+        XCTAssertEqual(store.loadBurnAnnounced(now: at(0)), ["t1": at(60)])
+        store.saveBurnAnnounced([:])
+        XCTAssertEqual(store.loadBurnAnnounced(now: at(0)), [:])
     }
 
     func testBlockReasonCodesRoundTrip() {
@@ -421,6 +509,18 @@ final class SpendTextTests: XCTestCase {
         let unlimited = CreditsInfo(provider: .codex, window: .fiveHour, since: at(10), resetsAt: resets, unlimited: true)
         XCTAssertEqual(SpendText.creditsLine(unlimited, now: now, calendar: calendar),
                        "On credits \u{00B7} unlimited \u{00B7} resets 3:45 pm")
+        var unlimitedUse = unlimited
+        unlimitedUse.tokensSinceLimit = 1_234_000
+        XCTAssertEqual(SpendText.creditsLine(unlimitedUse, now: now, calendar: calendar),
+                       "On credits \u{00B7} unlimited \u{00B7} 1.2M tokens since the limit")
+        // A balance Codex sent more than 10 minutes ago says when it was true.
+        var oldBalance = quiet
+        oldBalance.balanceAsOf = at(-10)
+        XCTAssertEqual(SpendText.creditsLine(oldBalance, now: now, calendar: calendar),
+                       "On credits \u{00B7} 412 left as of 1:50 pm \u{00B7} resets 3:45 pm")
+        oldBalance.balanceAsOf = at(12)
+        XCTAssertEqual(SpendText.creditsLine(oldBalance, now: now, calendar: calendar),
+                       "On credits \u{00B7} 412 left \u{00B7} resets 3:45 pm", "8 minutes old: fresh enough")
 
         XCTAssertEqual(SpendText.cardLine(.blocked(.limit(.weekly), resetsAt: weeklyResets), now: now, calendar: calendar),
                        "Stopped at the weekly limit \u{00B7} resets Sat")

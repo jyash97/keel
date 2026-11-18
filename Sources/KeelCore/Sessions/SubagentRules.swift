@@ -5,21 +5,24 @@
 // `keel-subagent.sh` keeps one small state file per running subagent (SubagentModels.swift); these rules decide
 // from those files whether one MAY be stuck. They are heuristics: the word on screen is "may be stuck".
 //
-//   last progress = the latest of: the subagent's last hook event, its own log file's last change, and the last
-//                   time the Mac woke from sleep. Time asleep never counts.
+//   last progress = the latest of: the subagent's last hook event, its own log file's last change, the last
+//                   time the Mac woke from sleep and the last time Keel held its parent session
+//                   (`SubagentClock`). Time asleep or held never counts.
 //   may be stuck  (a) no tool is running and there was no progress for longer than the threshold
 //                     (Settings: 5, 10, 20 or 30 minutes, 10 by default); or
 //                 (b) a Bash tool has been running for more than 12 minutes (Claude's own limit for a command is
 //                     10 minutes at most); or
 //                 (c) any other tool has been running for more than 35 minutes (an MCP tool may take 30).
 //   never stuck   while the parent session waits for the person (a permission or a question: the subagent's own
-//                 tool may be what is asked about), while Keel holds agents (memory pause, frozen commands, a
-//                 limit pause; the time held counts like time asleep), and, for rule (a) only, while the parent
+//                 tool may be what is asked about), while Keel holds the parent session (the memory pause or
+//                 frozen commands hold every session; a limit pause holds only the sessions it applies to; the
+//                 time held counts like time asleep), and, for rule (a) only, while the parent
 //                 session's turn has ended (a Stop or idle hook event, a Codex task_complete: silence then proves
 //                 nothing). An Idle that only comes from a quiet CPU does not count: a parent waiting for a hung
 //                 subagent looks exactly like that.
-//   one notice per episode: an episode is announced once. It can be announced again only after progress resumed
-//                 and the subagent then stalled again (`SubagentEpisodes`).
+//   one notice per episode: an episode is announced once. It can be announced again only after REAL progress
+//                 (a hook event, the log changing, a tool starting) and a new stall (`SubagentEpisodes`). A wake or
+//                 a hold only puts the judgement off: it never starts a new episode.
 //   clean-up      a state file whose parent process is gone, or whose last event is older than 24 hours, is removed.
 import Foundation
 
@@ -76,10 +79,11 @@ public enum SubagentStatus: Equatable {
 /// What the rules need besides the subagent itself.
 public struct SubagentContext: Equatable {
     public var thresholdSeconds: TimeInterval
-    /// The last time the Mac woke from sleep (the time asleep never counts as no progress). nil: not since launch.
+    /// The last time the Mac woke from sleep, or the last tick at which Keel held the parent session, whichever is
+    /// later (the time asleep or held never counts as no progress). nil: none since launch.
     public var lastWake: Date?
     public var parent: SubagentParent
-    /// Keel itself holds agents: the memory pause, frozen commands or a limit pause.
+    /// Keel itself holds the parent session: the memory pause, frozen commands, or a limit pause that applies to it.
     public var holdActive: Bool
 
     public init(thresholdSeconds: TimeInterval, lastWake: Date? = nil, parent: SubagentParent = .working,
@@ -99,7 +103,8 @@ public struct SubagentReport: Equatable, Identifiable {
     public var sessionKey: String
     public var sessionPid: Int32
     public var sessionStartSec: UInt64
-    /// The latest of the last hook event, the log's last change and the last wake (never in the future).
+    /// The latest of the last hook event, the log's last change and the last wake or hold (never in the future).
+    /// What the screen counts from; the episode memory uses `activity.lastRealProgress` instead.
     public var lastProgress: Date
     /// Seconds since `lastProgress`.
     public var noProgressSeconds: Int
@@ -205,17 +210,26 @@ public enum SubagentRules {
     /// Every subagent with its verdict, grouped by its parent session's key (`SessionActivity.key`). A subagent
     /// with no live parent session is left out. Inside a session: oldest first, then by agent id, so rows never
     /// trade places.
-    /// - holdActive: Keel holds agents (memory pause, frozen commands, a limit pause).
+    /// - lastWake: the last wake, or the last tick that held every agent (`SubagentClock.lastResume`).
+    /// - holdActive: Keel holds every agent now (the memory pause or frozen commands).
+    /// - heldSessions: the session keys a limit pause holds now (`limitHeldSessionKeys`). Only their subagents are
+    ///   held: a pause on one account says nothing about the subagents of another.
+    /// - heldUntil: session key -> the last tick that session was held (`SubagentClock.heldSessions`); counts like
+    ///   a wake for that session's subagents only.
     public static func reports(activities: [SubagentActivity], sessions: [AgentSession], thresholdMinutes: Int,
-                               lastWake: Date?, holdActive: Bool, now: Date) -> [String: [SubagentReport]] {
+                               lastWake: Date?, holdActive: Bool, heldSessions: Set<String> = [],
+                               heldUntil: [String: Date] = [:], now: Date) -> [String: [SubagentReport]] {
         let threshold = TimeInterval(nearestThreshold(thresholdMinutes) * 60)
         var grouped: [String: [SubagentReport]] = [:]
         for activity in activities {
             guard let session = owner(of: activity, in: sessions) else { continue }
-            let context = SubagentContext(thresholdSeconds: threshold, lastWake: lastWake,
-                                          parent: SubagentParent(session: session), holdActive: holdActive)
-            let progress = lastProgress(activity, lastWake: lastWake, now: now)
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            // The latest wake or hold that applies to this session: silence and a tool's age start again from it.
+            let resume = [lastWake, heldUntil[key]].compactMap { $0 }.max()
+            let context = SubagentContext(thresholdSeconds: threshold, lastWake: resume,
+                                          parent: SubagentParent(session: session),
+                                          holdActive: holdActive || heldSessions.contains(key))
+            let progress = lastProgress(activity, lastWake: resume, now: now)
             let report = SubagentReport(
                 activity: activity,
                 status: status(of: activity, context: context, now: now),
@@ -223,7 +237,7 @@ public enum SubagentRules {
                 lastProgress: progress,
                 noProgressSeconds: max(0, Int(now.timeIntervalSince(progress))),
                 runningSeconds: max(0, Int(now.timeIntervalSince(min(activity.startedAt, now)))),
-                toolSeconds: toolSeconds(activity, lastWake: lastWake, now: now).map { Int($0) })
+                toolSeconds: toolSeconds(activity, lastWake: resume, now: now).map { Int($0) })
             grouped[key, default: []].append(report)
         }
         for key in grouped.keys {
@@ -233,6 +247,21 @@ public enum SubagentRules {
             }
         }
         return grouped
+    }
+
+    /// The keys (`SessionActivity.key`) of the sessions a limit pause applies to: the pause of its Claude profile
+    /// or Codex folder, or of its own conversation (`SessionLimitRules.pause(for:in:)`, the same rule as the
+    /// "Paused by Keel" row). Empty when there is no pause.
+    public static func limitHeldSessionKeys(sessions: [AgentSession], pauses: [LimitPause], defaultClaudeDir: String,
+                                            defaultCodexHome: String) -> Set<String> {
+        guard !pauses.isEmpty else { return [] }
+        var keys = Set<String>()
+        for session in sessions where SessionLimitRules.pause(for: session, in: pauses,
+                                                               defaultClaudeDir: defaultClaudeDir,
+                                                               defaultCodexHome: defaultCodexHome) != nil {
+            keys.insert(SessionActivity.key(pid: session.pid, startSec: session.startSec))
+        }
+        return keys
     }
 
     /// True when any subagent of any session may be stuck (the menu bar goes to its warning colour).
@@ -253,25 +282,31 @@ public enum SubagentRules {
 }
 
 /// Which episodes were announced. An episode is announced once: while a subagent stays stuck for the same reason
-/// (the same silence, or the same tool call) nothing more is sent. It is announced again only after progress resumed
-/// (a tick that finds the subagent working clears it) and it then stalled again, or when the reason is a different
-/// one (a new silence, a new tool call).
+/// (the same silence, or the same tool call) nothing more is sent. It is announced again only after REAL progress (a
+/// hook event, the log changing, a new tool call) and a new stall. A wake from sleep or a hold by Keel is not
+/// progress: it makes the subagent look working for a while (time asleep or held never counts as silence), but the
+/// episode stays announced, so a subagent that stays hung is not announced again after every wake or memory hold.
 public struct SubagentEpisodes: Equatable {
     /// Subagent id -> the episode that was announced.
     public private(set) var announced: [String: String] = [:]
 
     public init() {}
 
-    /// The name of the episode a stuck report is in.
-    static func episode(of report: SubagentReport) -> String {
-        switch report.status {
-        case .maybeStuck(.noProgress):
-            return "quiet:\(Int(report.lastProgress.timeIntervalSince1970))"
-        case .maybeStuck:
-            return "tool:\(report.activity.toolUseId ?? ""):\(Int((report.activity.toolStartedAt ?? .distantPast).timeIntervalSince1970))"
-        default:
-            return ""
+    /// Where the subagent's real progress stands: "tool:<tool id>:<start>" while a tool runs, else
+    /// "quiet:<last real progress>" (`SubagentActivity.lastRealProgress`). It changes only with real progress, never
+    /// with a wake or a hold.
+    static func mark(of activity: SubagentActivity) -> String {
+        if activity.toolName != nil, let start = activity.toolStartedAt {
+            return "tool:\(activity.toolUseId ?? ""):\(Int(start.timeIntervalSince1970))"
         }
+        return "quiet:\(Int(activity.lastRealProgress.timeIntervalSince1970))"
+    }
+
+    /// The name of the episode a stuck report is in ("" for one that is not stuck). Rule (a) only fires with no tool
+    /// in flight and rules (b) and (c) only with one, so a silence is named by its last real progress and a long
+    /// tool by its call.
+    static func episode(of report: SubagentReport) -> String {
+        report.status.isStuck ? mark(of: report.activity) : ""
     }
 
     /// Looks at one tick. Returns the reports to announce now (the ones that entered a new episode).
@@ -284,7 +319,11 @@ public struct SubagentEpisodes: Equatable {
             live.insert(report.id)
             switch report.status {
             case .working:
-                announced[report.id] = nil          // progress resumed: the next stall is a new episode
+                // Real progress since the announcement: the next stall is a new episode. Working only because of a
+                // wake or a hold (the same mark as announced): the episode stays announced.
+                if let name = announced[report.id], name != Self.mark(of: report.activity) {
+                    announced[report.id] = nil
+                }
             case .held:
                 break                               // not judged now: whatever was announced stays announced
             case .maybeStuck:

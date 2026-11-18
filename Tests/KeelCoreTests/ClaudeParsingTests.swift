@@ -113,6 +113,36 @@ final class ClaudeStatusParserTests: XCTestCase {
         XCTAssertEqual(limits[0].weekly?.usedPercent, 20)
         XCTAssertEqual(limits[1].profileDir, "/p2")
     }
+
+    /// Each Claude Code process writes the numbers of its own last reply: with two sessions, the one that redrew last
+    /// can show an older, lower percent. Within one window the highest percent is the truth.
+    func testLimitsTakeTheHighestPercentOfOneWindowAcrossSessions() {
+        let reset = Date(timeIntervalSince1970: 10_000)
+        func snap(_ id: String, _ five: Double, resets: Date, at t: Double, week: Double = 40) -> StatusSnapshot {
+            StatusSnapshot(sessionId: id, cwd: nil, model: nil, contextPercent: nil,
+                           fiveHour: LimitWindow(usedPercent: five, resetsAt: resets),
+                           weekly: LimitWindow(usedPercent: week, resetsAt: Date(timeIntervalSince1970: 500_000)),
+                           capturedAt: Date(timeIntervalSince1970: t), configDir: "/p")
+        }
+        // b saw 62% a minute ago; a redraws now with the 61% of its own last reply (its reset time a minute off).
+        let merged = ClaudeStatusParser.limits(from: [snap("b", 62, resets: reset, at: 100, week: 41),
+                                                      snap("a", 61, resets: reset.addingTimeInterval(60), at: 160)])
+        XCTAssertEqual(merged.count, 1)
+        XCTAssertEqual(merged[0].fiveHour?.usedPercent, 62)
+        XCTAssertEqual(merged[0].fiveHour?.resetsAt, reset.addingTimeInterval(60), "the newest reading's reset time")
+        XCTAssertEqual(merged[0].weekly?.usedPercent, 41)
+        XCTAssertEqual(merged[0].asOf, Date(timeIntervalSince1970: 160), "the newest time")
+
+        // A reading of the window before a reset never raises the new one.
+        let before = snap("c", 95, resets: Date(timeIntervalSince1970: 5_000), at: 90)
+        XCTAssertEqual(ClaudeStatusParser.limits(from: [before, snap("a", 3, resets: reset, at: 160)]).first?.fiveHour?.usedPercent, 3)
+
+        // The newest reading still shows the old window while another session already saw the new one: the new one.
+        let stale = snap("c", 95, resets: Date(timeIntervalSince1970: 5_000), at: 200)
+        let picked = ClaudeStatusParser.limits(from: [stale, snap("a", 3, resets: reset, at: 160)]).first
+        XCTAssertEqual(picked?.fiveHour?.usedPercent, 3)
+        XCTAssertEqual(picked?.fiveHour?.resetsAt, reset)
+    }
 }
 
 final class HookEventParserTests: XCTestCase {

@@ -79,7 +79,9 @@ Details worth knowing:
   (100), with the sentence "Keel paused Claude Code: the 5-hour limit is used up, so agents would start using credits.
   Resume in Keel to keep going on credits, or wait until 4:10 pm." (Codex: "Keel paused Codex: ..."). Budgets stay with
   Near a limit. A Resume at 90% does not cover 100% (`WindowResume.threshold`), so a resumed account pauses again when
-  the limit is used up; Resume at 100% lets it carry on with credits until the window resets.
+  the limit is used up; Resume at 100% lets it carry on with credits until the window resets. The Codex input carries
+  `canContinueOnCredits` from the Codex reading's `credits` (`evaluateSessionLimits(..., codexCredits:)`): a Codex
+  account without credits is not paused for this.
 - `applySessionLimits` shows pauses while `limitPausesWanted` (either switch). The Now card's Paused state, the
   notification ("Claude Code paused by Keel" with the sentence; its notify key ends in `|credits`, so it is announced
   even after a near-limit pause of the same window), expiry and the guard files are the ordinary ones.

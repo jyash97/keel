@@ -10,14 +10,18 @@
 //      notifies once per session and 5-hour window ("Tell me when a session uses tokens fast").
 //
 // Tick     tick (work queue) -> spendSources: the status snapshots, the stop events, the Codex conversations with
-//          their rollout times, the Codex folder read -> TickResult.spend
-//          apply (main) -> observeSpend: SpendInputBuilder.build -> SpendRules.observe -> planStates, notices, save
-//                                        -> BurnRules.observe -> burnFlags, notices
-// Saved    spendState.v1 (SpendStore, UserDefaults): at launch, when it changed (at most once a minute), and on quit.
-//          The burn history lives in memory only.
+//          their rollout times, the Codex folder read, whether Claude folders without rate limits have a Claude login
+//          -> TickResult.spend
+//          apply (main) -> observeSpend (only once the accounts' logins are known: `usageKeysReady`):
+//                          SpendInputBuilder.build -> SpendRules.observe (with the accounts Keel itself pauses)
+//                          -> planStates, notices, save -> BurnRules.observe -> burnFlags, notices
+// Saved    spendState.v1 (SpendStore, UserDefaults): at launch, when it changed (at once when it announced something,
+//          otherwise at most once a minute), and on quit. The burn history lives in memory only; the red burn notices
+//          already sent (`burnAnnounced.v1`, conversation id -> window end) are saved when they change.
 //
-// Threading: `spendBook`, `spendDirty`, `spendSavedAt`, `burnBook`, `planStates` and `burnFlags` are main thread only;
-// `workCodexRolloutTimes` is work queue only (set in AppModel+Codex.swift).
+// Threading: `spendBook`, `spendDirty`, `spendSavedAt`, `burnBook`, `burnAnnounced`, `spendKeysWithWindows`,
+// `planStates` and `burnFlags` are main thread only; `workCodexRolloutTimes` is work queue only (set in
+// AppModel+Codex.swift).
 import Foundation
 import KeelCore
 
@@ -28,7 +32,9 @@ extension AppModel {
     /// Reads the saved credits state (called once from `init`), so an episode that began before a relaunch keeps its
     /// start, its baselines and its "already announced" marks.
     func loadSpend() {
-        spendBook = SpendStore().load()
+        let store = SpendStore()
+        spendBook = store.load()
+        burnAnnounced = store.loadBurnAnnounced(now: Date())
         spendDirty = false
         spendSavedAt = nil
     }
@@ -44,14 +50,26 @@ extension AppModel {
 
     /// What the main thread needs from this tick, copied on the work queue: every status snapshot (costs and a
     /// gateway's spend limit), the hook events that are stop signs, each live Codex conversation that surely belongs to
-    /// its session (with the rollout's last change), and the Codex folder whose limits are read.
+    /// its session (with the rollout's last change), the Codex folder whose limits are read, and for each Claude folder
+    /// with a live session but no rate limits whether its `.claude.json` holds a Claude login ("without plan limits"
+    /// needs that evidence; a stat while the file is unchanged, see AccountIdentityReader).
     func spendSources(statuses: [StatusSnapshot], events: [SessionEvent], sessions: [AgentSession],
-                      codexReadFolder: String?) -> SpendTickSources {
+                      codexReadFolder: String?, claudeLimits: [ProfileLimits] = []) -> SpendTickSources {
         dispatchPrecondition(condition: .onQueue(workQueue))
         var sources = SpendTickSources()
         sources.claudeStatuses = statuses
         sources.claudeStopEvents = events.filter { SpendInputs.stopSignal(for: $0) != nil }
         sources.codexReadFolder = codexReadFolder.map(ProfileDiscovery.normalize)
+        let defaultClaude = ProfileDiscovery.normalize(paths.defaultClaudeDir)
+        let withLimits = Set(claudeLimits.map { SpendInputBuilder.claudeFolder($0.profileDir, defaultDir: paths.defaultClaudeDir) })
+        var asked = Set<String>()
+        for session in sessions where session.kind == .claudeCode {
+            let folder = SpendInputBuilder.claudeFolder(session.configDir, defaultDir: paths.defaultClaudeDir)
+            guard !withLimits.contains(folder), asked.insert(folder).inserted else { continue }
+            if let known = identityReader.hasLogin(forClaudeDir: folder, isDefault: folder == defaultClaude) {
+                sources.claudeHasLogin[folder] = known
+            }
+        }
         let defaultHome = paths.defaultCodexDir
         for session in sessions where session.kind == .codex {
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
@@ -67,15 +85,27 @@ extension AppModel {
 
     // MARK: - Every tick: the main thread's part
 
-    /// Called from `apply` on the main thread, after the usage history.
+    /// Called from `apply` on the main thread, after the usage history. Waits until the accounts' logins are known
+    /// (`usageKeysReady`): before that, a second folder on one login would be keyed as an account of its own.
     func observeSpend(_ r: TickResult) {
         dispatchPrecondition(condition: .onQueue(.main))
+        guard usageKeysReady else {
+            loadAccountIdentitiesIfNeeded()
+            return
+        }
+        let shared = usageSharedFolders()
         let inputs = SpendInputBuilder.build(sources: r.spend, claudeLimits: r.claudeLimits, codexReading: r.codexReading,
                                              sessions: r.sessions, defaultClaudeDir: paths.defaultClaudeDir,
-                                             shared: usageSharedFolders(), now: r.now)
+                                             shared: shared,
+                                             keysWithWindows: spendKeysWithWindows.union(usageHistory.accounts.keys),
+                                             now: r.now)
+        for input in inputs.spend where input.fiveHour != nil || input.weekly != nil {
+            spendKeysWithWindows.insert(input.key)
+        }
 
-        // 1. Usage credits.
-        let observation = SpendRules.observe(book: spendBook, inputs: inputs.spend, now: r.now)
+        // 1. Usage credits. An account Keel itself holds announces nothing (its pause has its own notification).
+        let observation = SpendRules.observe(book: spendBook, inputs: inputs.spend, now: r.now,
+                                             paused: pausedAccountKeys(r.limitPauses, shared: shared))
         spendBook = observation.book
         if observation.changed { spendDirty = true }
         var states: [String: PlanState] = [:]
@@ -85,8 +115,11 @@ extension AppModel {
                                                      now: r.now)
         }
         if planStates != states { planStates = states }
-        announceSpend(observation.events, pauses: r.limitPauses, now: r.now)
-        if spendDirty, spendSavedAt.map({ r.now.timeIntervalSince($0) >= 60 || r.now < $0 }) ?? true {
+        announceSpend(observation.events, now: r.now)
+        // Saved at once when something was announced (a quit or crash right after must not announce it again),
+        // otherwise at most once a minute.
+        if spendDirty, !observation.events.isEmpty
+            || (spendSavedAt.map({ r.now.timeIntervalSince($0) >= 60 || r.now < $0 }) ?? true) {
             SpendStore().save(spendBook)
             spendDirty = false
             spendSavedAt = r.now
@@ -94,10 +127,30 @@ extension AppModel {
 
         // 2. Sessions using the 5-hour limit fast.
         let burn = BurnRules.observe(book: burnBook, inputs: inputs.burn, settings: BurnSettings(config: config),
-                                     now: r.now)
+                                     now: r.now, announced: burnAnnounced)
         burnBook = burn.book
         if burnFlags != burn.flags { burnFlags = burn.flags }
+        if burn.announced != burnAnnounced {
+            burnAnnounced = burn.announced
+            SpendStore().saveBurnAnnounced(burnAnnounced)
+        }
         announceBurn(burn.events, sessions: r.sessions, now: r.now)
+    }
+
+    /// The account keys Keel's own pauses hold this tick (Session limits near a limit, pause before credits), keyed
+    /// like the credits book. A paused conversation is not an account.
+    func pausedAccountKeys(_ pauses: [LimitPause], shared: [String: String]) -> Set<String> {
+        Set(pauses.compactMap { pause -> String? in
+            switch pause.target {
+            case .claudeProfile(let dir):
+                return UsageHistoryRules.accountKey(provider: .claude, folder: resetAccountKey(forClaudeDir: dir),
+                                                    shared: shared)
+            case .codexHome(let dir):
+                return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(dir))
+            case .conversation:
+                return nil
+            }
+        })
     }
 
     /// The near line for the plan verdict: the lower Session limits pause line while that feature is on, else nil
@@ -111,22 +164,11 @@ extension AppModel {
     // MARK: - Notifications
 
     /// One notification per account and limit window when work moves to credits, and one when it stops ("Stopped at
-    /// the weekly limit"), both under "Tell me when an account starts using credits". Not for a stop of an account
-    /// Keel paused itself (pause before credits): that pause has its own notification.
-    private func announceSpend(_ events: [SpendEvent], pauses: [LimitPause], now: Date) {
+    /// the weekly limit"), both under "Tell me when an account starts using credits". An account Keel paused itself
+    /// (Session limits, pause before credits) has no events at all: SpendRules leaves them out (`paused`), as that
+    /// pause has its own notification.
+    private func announceSpend(_ events: [SpendEvent], now: Date) {
         guard config.notifyCredits, !events.isEmpty else { return }
-        let shared = usageSharedFolders()
-        let pausedKeys = Set(pauses.compactMap { pause -> String? in
-            switch pause.target {
-            case .claudeProfile(let dir):
-                return UsageHistoryRules.accountKey(provider: .claude, folder: resetAccountKey(forClaudeDir: dir),
-                                                    shared: shared)
-            case .codexHome(let dir):
-                return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(dir))
-            case .conversation:
-                return nil
-            }
-        })
         for event in events {
             switch event {
             case .creditsStarted(let key, let info):
@@ -136,7 +178,6 @@ extension AppModel {
                                                                     windowStart: spendWindowStart(key, fallback: info.since)),
                                 title: notice.title, body: notice.body, cooldown: 0)
             case .blocked(let key, let provider, let reason, let resetsAt):
-                if pausedKeys.contains(key) { continue }
                 let notice = SpendText.blockedNotice(provider: provider, reason: reason, resetsAt: resetsAt,
                                                      accountLabel: spendAccountLabel(key: key), now: now,
                                                      calendar: .current)

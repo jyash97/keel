@@ -423,6 +423,23 @@ final class PauseBeforeCreditsRulesTests: XCTestCase {
         XCTAssertTrue(evaluate(off, [account(five: window(100, resetsIn: -60))]).isEmpty, "a window that reset is stale")
     }
 
+    func testAnAccountKnownToHaveNoCreditsIsNotPausedBeforeCredits() {
+        var broke = account(five: window(100), provider: .codex)
+        broke.canContinueOnCredits = false
+        XCTAssertTrue(evaluate(off, [broke]).isEmpty, "Codex stops at the limit by itself: nothing to prevent")
+        var funded = broke
+        funded.canContinueOnCredits = true
+        XCTAssertEqual(evaluate(off, [funded]).first?.threshold, 100)
+        var unknown = broke
+        unknown.canContinueOnCredits = nil
+        XCTAssertEqual(evaluate(off, [unknown]).first?.threshold, 100, "unknown (Claude Code): pause, as before")
+        // The near-limit pause still holds the account at its own line.
+        let near = evaluate(SessionLimitSettings(enabled: true, fiveHourPercent: 90, weeklyPercent: 90), [broke])
+        XCTAssertEqual(near.count, 1)
+        XCTAssertEqual(near.first?.threshold, 90)
+        XCTAssertFalse(near.first?.reason.contains("credits") ?? true)
+    }
+
     func testBudgetsStayOffWithOnlyTheCreditsSwitch() {
         let settings = SessionLimitSettings(enabled: false, claudeBudgetUSD: 5)
         let over = ConversationInput(provider: .claude, sessionId: "abc", amount: 9)

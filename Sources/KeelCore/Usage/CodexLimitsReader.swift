@@ -103,16 +103,58 @@ public final class CodexLimitsReader {
         readDetailed(codexHome: codexHome)?.limits
     }
 
+    /// Other rollouts written this close to the newest one count as sessions running at the same time.
+    static let parallelSpan: TimeInterval = 15 * 60
+    /// At most this many of them are read as well.
+    static let parallelFiles = 3
+
     /// Like `read`, with the plan, the limit id and the window lengths of the same line.
+    /// The numbers are those of the newest file that has any, raised to the highest percent of the same window
+    /// (`merged`) in up to `parallelFiles` other rollouts written within `parallelSpan` of it: each Codex session
+    /// writes the limits of its own last turn, so the newest file can hold older, lower numbers.
     public func readDetailed(codexHome: String? = nil) -> CodexUsageReading? {
         let home = codexHome ?? paths.codexHome
-        for (file, modified) in recentSessionFiles(in: home + "/sessions") {
-            if var result = reading(in: file, modified: modified, home: home) {
-                result.loginTag = CodexLimitsReader.loginTag(codexHome: home, numbersAt: result.limits.asOf)
-                return result
+        let files = recentSessionFiles(in: home + "/sessions")
+        for (index, entry) in files.enumerated() {
+            guard var result = reading(in: entry.url, modified: entry.date, home: home) else { continue }
+            var others: [CodexUsageReading] = []
+            for other in files.dropFirst(index + 1).prefix(CodexLimitsReader.parallelFiles)
+            where entry.date.timeIntervalSince(other.date) <= CodexLimitsReader.parallelSpan {
+                if let found = reading(in: other.url, modified: other.date, home: home) { others.append(found) }
             }
+            result = CodexLimitsReader.merged(result, with: others, loginAt: CodexLimitsReader.authModified(codexHome: home))
+            result.loginTag = CodexLimitsReader.loginTag(codexHome: home, numbersAt: result.limits.asOf)
+            return result
         }
         return nil
+    }
+
+    /// `primary` (the newest file's numbers) with each window raised to the highest percent of the same window
+    /// (`LimitMerge`) among `others`, the readings of rollouts written at about the same time. Only readings of the
+    /// same limit bucket and plan count, and none from before the current login (`loginAt`, auth.json's time): those
+    /// may be another account's. `asOf` becomes the newest time of the readings that share a window with the result.
+    /// The plan, limit id, credits and `rate_limit_reached_type` stay the primary's.
+    public static func merged(_ primary: CodexUsageReading, with others: [CodexUsageReading],
+                              loginAt: Date?) -> CodexUsageReading {
+        let same = others.filter { other in
+            (other.limitId ?? "codex") == (primary.limitId ?? "codex")
+                && (other.planType == nil || primary.planType == nil || other.planType == primary.planType)
+                && (loginAt.map { other.limits.asOf >= $0 } ?? true)
+        }
+        guard !same.isEmpty else { return primary }
+        var out = primary
+        out.limits.fiveHour = LimitMerge.window(base: primary.limits.fiveHour, others: same.compactMap { $0.limits.fiveHour })
+        out.limits.weekly = LimitMerge.window(base: primary.limits.weekly, others: same.compactMap { $0.limits.weekly })
+        for other in same where LimitMerge.sameWindow(other.limits.fiveHour, out.limits.fiveHour)
+            || LimitMerge.sameWindow(other.limits.weekly, out.limits.weekly) {
+            if other.limits.asOf > out.limits.asOf { out.limits.asOf = other.limits.asOf }
+        }
+        return out
+    }
+
+    /// auth.json's modification time (a stat only), nil when unknown.
+    static func authModified(codexHome: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: codexHome + "/auth.json"))?[.modificationDate] as? Date
     }
 
     /// auth.json's modification time as whole seconds, when it is not later than the numbers. A stat

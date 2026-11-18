@@ -91,17 +91,28 @@ public enum ClaudeStatusParser {
         return (try? JSONSerialization.jsonObject(with: repaired)) as? [String: Any]
     }
 
-    /// For each profile, the most recent snapshot that carries any rate limit data.
+    /// For each profile, its usage windows from every snapshot that carries rate limit data. The newest snapshot
+    /// decides which windows there are, its time is `asOf` and its spend limit is kept; each window's percent is the
+    /// HIGHEST of the snapshots whose reset time is within `ResetDetector.margin` of it (`LimitMerge`): every Claude
+    /// Code process writes the numbers of its own last reply, so the session that redrew last can show an older,
+    /// lower percent than another one, and that dip is not a reset.
     /// Result is sorted by profile folder, so the order never changes when another profile updates.
     public static func limits(from snapshots: [StatusSnapshot]) -> [ProfileLimits] {
-        var best: [String: StatusSnapshot] = [:]
+        var byFolder: [String: [StatusSnapshot]] = [:]
+        var newest: [String: StatusSnapshot] = [:]
         for s in snapshots where s.fiveHour != nil || s.weekly != nil {
-            if let current = best[s.configDir], current.capturedAt >= s.capturedAt { continue }
-            best[s.configDir] = s
+            byFolder[s.configDir, default: []].append(s)
+            if let current = newest[s.configDir], current.capturedAt >= s.capturedAt { continue }
+            newest[s.configDir] = s
         }
-        return best.values
-            .map { ProfileLimits(profileDir: $0.configDir, fiveHour: $0.fiveHour, weekly: $0.weekly, asOf: $0.capturedAt,
-                                 spendLimit: $0.spendLimit) }
+        return newest.values
+            .map { base -> ProfileLimits in
+                let all = byFolder[base.configDir] ?? []
+                return ProfileLimits(profileDir: base.configDir,
+                                     fiveHour: LimitMerge.window(base: base.fiveHour, others: all.compactMap { $0.fiveHour }),
+                                     weekly: LimitMerge.window(base: base.weekly, others: all.compactMap { $0.weekly }),
+                                     asOf: base.capturedAt, spendLimit: base.spendLimit)
+            }
             .sorted { $0.profileDir < $1.profileDir }
     }
 

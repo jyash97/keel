@@ -143,6 +143,48 @@ final class BurnRulesTests: XCTestCase {
                         .book.accounts.isEmpty, "forgotten after 6 hours")
     }
 
+    func testAStaleDipInTheSameWindowIsIgnoredAndAFallToNearZeroStartsOver() throws {
+        var book = BurnBook()
+        XCTAssertNotNil(amber(&book).flags["api"])
+        // Another session redraws with the 47% of its own last reply: older numbers, not a reset.
+        let o = run(&book, input(47, observed: 11, [("api", 2.1), ("web", 0.4)]), now: 11)
+        XCTAssertEqual(book.accounts[key]?.percents.map { $0.percent }, [40, 44, 48], "the dip is not kept")
+        let flag = try XCTUnwrap(o.flags["api"])
+        XCTAssertEqual(flag.level, .usingFast)
+        XCTAssertEqual(flag.pointsPerHour ?? 0, 48 * 2.1 / 2.5, accuracy: 1e-9, "still measured, not merely held")
+
+        // Under 2% with the same reset time: the window restarted.
+        run(&book, input(1, observed: 12, [("api", 2.2), ("web", 0.4)]), now: 12)
+        XCTAssertEqual(book.accounts[key]?.percents.map { $0.percent }, [1])
+    }
+
+    func testARedNoticeSentBeforeARelaunchIsNotSentAgain() throws {
+        var book = BurnBook()
+        run(&book, input(60, observed: 0, [("api", 0)]), now: 0)
+        run(&book, input(66, observed: 5, [("api", 0)]), now: 5)
+        let first = run(&book, input(72, observed: 10, [("api", 2)]), now: 10)
+        XCTAssertEqual(first.events.count, 1)
+        XCTAssertEqual(first.announced, ["api": resets], "what the app saves")
+
+        // Relaunch: the book is gone, the saved marks are not.
+        var fresh = BurnBook()
+        let saved = first.announced
+        func again(_ percent: Double, _ m: Double, _ weight: Double) -> BurnRules.Observation {
+            let o = BurnRules.observe(book: fresh, inputs: [input(percent, observed: m, [("api", weight)])],
+                                      settings: BurnSettings(), now: at(m), announced: saved)
+            fresh = o.book
+            return o
+        }
+        _ = again(73, 12, 2.2)
+        _ = again(78, 17, 2.4)
+        let later = again(84, 22, 3.4)
+        XCTAssertEqual(later.flags["api"]?.level, .runningOutSoon)
+        XCTAssertTrue(later.events.isEmpty, "announced before the relaunch")
+        // Marks whose window ended are dropped.
+        XCTAssertTrue(BurnRules.observe(book: BurnBook(), inputs: [], settings: BurnSettings(),
+                                        now: resets.addingTimeInterval(60), announced: saved).announced.isEmpty)
+    }
+
     func testIncreaseCountsRisesOnly() {
         let samples = [BurnSample(at: at(0), weight: 5, amount: 5), BurnSample(at: at(5), weight: 6, amount: 6),
                        BurnSample(at: at(7), weight: 1, amount: 1), BurnSample(at: at(9), weight: 2, amount: 2)]

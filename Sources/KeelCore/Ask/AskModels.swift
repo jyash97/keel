@@ -44,20 +44,41 @@ public struct AskSummary: Equatable {
     /// "wants to fetch", "wants to use".
     public var action: String
     /// What it is about: the command (cut to 300 characters), the path, the host, "server: tool". May be empty.
+    /// A character that does not show on screen is in it as a marker such as "<U+202E>".
     public var detail: String
     /// True for a command: it is shown in a monospaced font.
     public var monospaced: Bool
     /// True when the WHOLE of `detail` fits in a notification body: not empty, at most 120 characters, no line
     /// break and nothing cut off. Only then does a notification offer Allow: nobody approves what they could not read.
     public var fitsNotification: Bool
+    /// True when `detail` was cut (a command longer than 300 characters ends in "\u{2026}"): Keel cannot show all of it,
+    /// so Allow is never offered (`AskRules.canAllowInKeel`).
+    public var cut: Bool
+    /// True when the text had characters that do not show on screen (control characters, ANSI escapes, zero-width
+    /// or text-direction characters ...), now marked in `detail`: Allow is never offered.
+    public var hiddenCharacters: Bool
 
-    public init(kind: AskKind, action: String, detail: String, monospaced: Bool, fitsNotification: Bool) {
+    public init(kind: AskKind, action: String, detail: String, monospaced: Bool, fitsNotification: Bool,
+                cut: Bool = false, hiddenCharacters: Bool = false) {
         self.kind = kind
         self.action = action
         self.detail = detail
         self.monospaced = monospaced
         self.fitsNotification = fitsNotification
+        self.cut = cut
+        self.hiddenCharacters = hiddenCharacters
     }
+}
+
+/// How much of a request Keel can show. Allow is offered (in the panel or a notification) only for `whole`: nobody
+/// approves what they could not read. See `AskRules.visibility`.
+public enum AskVisibility: Equatable {
+    /// Everything is on screen.
+    case whole
+    /// Cut off: longer than Keel shows (300 characters) or more lines than it shows (`AskRules.maxLinesInKeel`).
+    case cut
+    /// It has characters that do not show on screen; Keel shows each as a marker such as "<U+202E>".
+    case hidden
 }
 
 /// One request file, read.

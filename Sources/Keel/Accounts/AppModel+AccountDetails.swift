@@ -250,6 +250,33 @@ extension AppModel {
         }
     }
 
+    /// The Claude login of every account, read once soon after launch even while the panel stays closed (the
+    /// periodic refresh above runs only while it is open): the usage history and the credits and burn steps must know
+    /// which folders share one login before they key anything (`accountIdentitiesLoaded`). Only `.claude.json`
+    /// (cached by size and date), no `codex` process. With fewer than two accounts no folders can share a login.
+    func loadAccountIdentitiesIfNeeded() {
+        if accountIdentitiesLoaded || accountRefreshBusy { return }
+        let list = config.accounts
+        if list.count < 2 {
+            accountIdentitiesLoaded = true
+            return
+        }
+        accountRefreshBusy = true
+        let reader = identityReader
+        accountQueue.async { [weak self] in
+            var identities: [String: ClaudeIdentity] = [:]
+            for account in list {
+                if let found = reader.identity(forClaudeDir: account.claudeDir, isDefault: account.isDefault) {
+                    identities[account.id] = found
+                }
+            }
+            let foundIdentities = identities
+            DispatchQueue.main.async {
+                self?.applyAccountDetails(identities: foundIdentities, hook: nil, follows: nil, codexFolders: nil)
+            }
+        }
+    }
+
     /// `codex login status` for every paired folder, on its own queue. Started when `force` is set or
     /// the interval has passed; one round at a time (a request that arrives meanwhile is kept for the
     /// next periodic refresh).
@@ -289,6 +316,7 @@ extension AppModel {
         let ids = Set(config.accounts.map { $0.id })
         let keptIdentities = identities.filter { ids.contains($0.key) }
         if keptIdentities != accountIdentities { accountIdentities = keptIdentities }
+        accountIdentitiesLoaded = true
         if let hook = hook, hook != shellHookState { shellHookState = hook }
         if let follows = follows, follows != shellHookFollows { shellHookFollows = follows }
         if let folders = codexFolders, folders != discoveredCodexHomes { discoveredCodexHomes = folders }

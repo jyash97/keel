@@ -109,7 +109,7 @@ extension AppModel {
     /// "Codex", or "Codex · Work" when the numbers come from a running session's folder that is not
     /// the active account's (so the row never looks like the active account's usage).
     private func codexName(for limits: ProfileLimits) -> String {
-        let activeHome = ProfileDiscovery.normalize(config.activeAccount?.codexHome ?? paths.codexHome)
+        let activeHome = ProfileDiscovery.normalize(config.activeAccount?.codexHome ?? paths.defaultCodexDir)
         let shown = ProfileDiscovery.normalize(limits.profileDir)
         guard shown != activeHome, config.accounts.count > 1,
               let owner = AccountRules.account(forCodexHome: shown, accounts: config.accounts,

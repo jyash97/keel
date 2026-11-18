@@ -7,6 +7,22 @@ import XCTest
 
 final class ResetDetectorTests: XCTestCase {
 
+    // MARK: - A fall: restart or older numbers
+
+    func testAFallIsARestartOnlyWhenItIsLargeEndsNearZeroOrTheResetTimeMoved() {
+        let due = Date(timeIntervalSince1970: 1_800_000_000)
+        // Another session's older numbers: one point lower, same window.
+        XCTAssertFalse(ResetDetector.fallIsRestart(from: 61, previousResetsAt: due, to: 60, currentResetsAt: due))
+        XCTAssertFalse(ResetDetector.fallIsRestart(from: 100, previousResetsAt: due, to: 90.5,
+                                                   currentResetsAt: due.addingTimeInterval(240)), "jitter is no move")
+        XCTAssertFalse(ResetDetector.fallIsRestart(from: 61, previousResetsAt: nil, to: 55, currentResetsAt: due))
+        // Ten points or more, under 2%, or a reset time that moved more than 5 minutes.
+        XCTAssertTrue(ResetDetector.fallIsRestart(from: 61, previousResetsAt: due, to: 51, currentResetsAt: due))
+        XCTAssertTrue(ResetDetector.fallIsRestart(from: 5, previousResetsAt: due, to: 1.5, currentResetsAt: due))
+        XCTAssertTrue(ResetDetector.fallIsRestart(from: 61, previousResetsAt: due, to: 60,
+                                                  currentResetsAt: due.addingTimeInterval(5 * 3_600)))
+    }
+
     // MARK: - Helpers
 
     private let utc = TimeZone(identifier: "UTC")!

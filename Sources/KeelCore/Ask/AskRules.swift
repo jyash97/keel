@@ -5,7 +5,8 @@
 //   - which requests are still live (not older than their wait cap, the agent still running);
 //   - which running session a request belongs to, and the folder name to show;
 //   - how an unanswered request ended (the person answered in the terminal, or it timed out);
-//   - what the notification says and which buttons it gets;
+//   - whether Allow may be offered at all (only for what Keel can show whole: not cut, not more lines than it
+//     shows, no hidden characters), and what the notification says and which buttons it gets;
 //   - whether the plain "needs you" notification of a session is left out because Keel asks instead.
 // The request file is written by `keel-ask.sh`:
 //   {"t": <unix seconds>, "id": "<hex>", "tool": "claude"|"codex", "pid": <parent>, "gpid": <grandparent>,
@@ -134,6 +135,54 @@ public enum AskRules {
         now.timeIntervalSince(request.time) >= Double(request.capSeconds) - 3 ? .timeout : .terminal
     }
 
+    // MARK: - May Allow be offered?
+
+    /// The most lines of a command the panel shows with Allow (it shows them all then, unclipped). A command with more
+    /// lines could push a part out of sight, so it is treated as cut.
+    public static let maxLinesInKeel = 8
+
+    /// How much of a request's shown detail is really on screen, judged from the text alone (the Now row has only
+    /// that): a hidden-character marker ("<U+202E>") means hidden; an ending ellipsis (a command cut at 300
+    /// characters) or more than `maxLinesInKeel` lines means cut. Text that only looks like a marker or ends in
+    /// an ellipsis of its own counts too: Allow is then not offered, which is the safe side.
+    public static func visibility(detail: String) -> AskVisibility {
+        if AskSummariser.containsMarker(detail) { return .hidden }
+        if detail.hasSuffix(AskSummariser.ellipsis) { return .cut }
+        if detail.components(separatedBy: "\n").count > maxLinesInKeel { return .cut }
+        return .whole
+    }
+
+    /// The same for a summary: what the summariser knows (it cut the text, or found hidden characters, perhaps past
+    /// the cut) and what the text shows. Never `whole` when `visibility(detail:)` is not.
+    public static func visibility(of summary: AskSummary) -> AskVisibility {
+        if summary.hiddenCharacters { return .hidden }
+        if summary.cut { return .cut }
+        return visibility(detail: summary.detail)
+    }
+
+    /// True when Keel may offer Allow for this request at all (the panel, and the notification when it also fits
+    /// there): everything it would allow is on screen. Otherwise only Deny and "Answer in terminal". Keel never
+    /// answers by itself either way.
+    public static func canAllowInKeel(summary: AskSummary) -> Bool {
+        summary.kind != .question && visibility(of: summary) == .whole
+    }
+
+    /// True when Allow may be given from this place: `canAllowInKeel`, and from a notification only when the
+    /// whole summary is in its body (`AskSummary.fitsNotification`). `answerAsk` checks this before it writes Allow.
+    public static func mayAllow(summary: AskSummary, fromNotification: Bool) -> Bool {
+        canAllowInKeel(summary: summary) && (!fromNotification || summary.fitsNotification)
+    }
+
+    /// The line under a request Keel cannot show whole, which says why there is no Allow; nil for `whole`.
+    /// - isCommand: a shell command (the words say "command"; otherwise "request").
+    public static func caption(for visibility: AskVisibility, isCommand: Bool) -> String? {
+        switch visibility {
+        case .whole: return nil
+        case .cut: return isCommand ? AskText.cutCaption : AskText.cutCaptionRequest
+        case .hidden: return isCommand ? AskText.hiddenCaption : AskText.hiddenCaptionRequest
+        }
+    }
+
     // MARK: - Notifications
 
     /// The id of a request's notification, "ask:<id>".
@@ -165,23 +214,27 @@ public enum AskRules {
     }
 
     /// The notification of a new request: "Claude Code in api wants to run" over the command. Allow is offered only
-    /// when the whole summary is in the body (`AskSummary.fitsNotification`).
+    /// when the whole summary is in the body (`AskSummary.fitsNotification`) and Keel can show all of it
+    /// (`mayAllow`). A request Keel cannot show whole (cut, too many lines, hidden characters) gets the reason and
+    /// the way out (the terminal) instead of "Review it in Keel".
     public static func notice(for pending: AskPending) -> Notice {
         let summary = pending.request.summary
+        let canAllow = mayAllow(summary: summary, fromNotification: true)
         let body: String
         if summary.detail.isEmpty {
             body = AskText.reviewHint
-        } else if summary.fitsNotification {
+        } else if canAllow {
             body = summary.detail
         } else {
-            // Too long, or several lines: the start of it, and the way to read it all.
+            // Too long, several lines, or hidden characters: the start of it, and where to answer it.
             let first = summary.detail.components(separatedBy: "\n").first ?? summary.detail
             let cut = first.count > 100 ? String(first.prefix(100)) + "\u{2026}" : first
-            body = cut + "\n" + AskText.reviewHint
+            let hint = caption(for: visibility(of: summary), isCommand: summary.kind == .run) ?? AskText.reviewHint
+            body = cut + "\n" + hint
         }
         return Notice(id: notificationId(for: pending.id),
                       title: "\(pending.agentLabel) in \(pending.folder) \(summary.action)",
-                      body: body, canAllow: summary.fitsNotification)
+                      body: body, canAllow: canAllow)
     }
 
     /// True when the plain "needs you" notification of this session is left out: Keel is asking about it instead

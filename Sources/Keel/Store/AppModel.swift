@@ -61,11 +61,19 @@ final class AppModel: ObservableObject {
     @Published var planStates: [String: PlanState] = [:]
     /// Sessions using the 5-hour limit fast, keyed by conversation id (Claude session id, Codex thread id). Main thread.
     @Published var burnFlags: [String: BurnFlag] = [:]
-    /// The kept credits state (`spendState.v1`) and its save bookkeeping; the burn history (memory only). Main thread.
+    /// The kept credits state (`spendState.v1`) and its save bookkeeping; the burn history (memory only) and the red
+    /// burn notices already sent (`burnAnnounced.v1`, saved). Main thread.
     var spendBook = SpendBook()
     var spendDirty = false
     var spendSavedAt: Date?
     var burnBook = BurnBook()
+    var burnAnnounced: [String: Date] = [:]
+    /// Account keys seen with a 5-hour or weekly window during this run (with the usage history: "has plan limits").
+    var spendKeysWithWindows = Set<String>()
+    /// True once `accountIdentities` has been read at least once (AppModel+AccountDetails). Until then two folders
+    /// on one login are not known to be one account, so the usage history and the credits and burn steps wait (they
+    /// would key the second folder on its own and leave an orphan entry). Main thread.
+    var accountIdentitiesLoaded = false
     @Published var profiles: [ClaudeProfile] = []
     @Published var config: Config
     /// Session limits: the pauses that hold right now (see SessionLimits/AppModel+SessionLimits.swift).
@@ -369,9 +377,9 @@ final class AppModel: ObservableObject {
     // MARK: - Work-queue private state (touch only on workQueue)
 
     var workConfig: Config
-    /// When the Mac last woke, or the last tick while Keel held agents (time asleep or held never counts as a
-    /// subagent's silence). workQueue only.
-    var workLastWake: Date?
+    /// When the Mac last woke and when Keel last held each session (time asleep or held never counts as a
+    /// subagent's silence; see KeelCore `SubagentClock`). workQueue only.
+    var workSubagentClock = SubagentClock()
     private var leakDetector = LeakDetector()
     private var codexCache: CodexUsageReading?
     private var lastCodexRead = Date.distantPast
@@ -840,7 +848,7 @@ final class AppModel: ObservableObject {
             sessionHomes: processReport.agents.filter { $0.kind == .codex }.map { $0.codexHome },
             defaultHome: paths.defaultCodexDir)
         let codexHome = AccountRules.codexFolderToRead(
-            running: runningHomes, activeHome: cfg.activeAccount?.codexHome ?? paths.codexHome)
+            running: runningHomes, activeHome: cfg.activeAccount?.codexHome ?? paths.defaultCodexDir)
         if now.timeIntervalSince(lastCodexRead) >= 60 || codexHome != lastCodexHome {
             // Keep the last known numbers when nothing newer is found (they show "as of …").
             if let fresh = codexReader.readDetailed(codexHome: codexHome) {
@@ -890,16 +898,18 @@ final class AppModel: ObservableObject {
                                                  codexConversations: workCodexConversations, now: now)
         // Session limits: decide what to pause and keep the guard files in step.
         let limitPauses = evaluateSessionLimits(claudeLimits: claudeLimits, codexLimits: codexCache?.limits,
+                                                codexCredits: codexCache?.credits,
                                                 sessions: sessions, config: cfg, now: now)
         // Memory pause: hold the working agents while the polled pressure is tight (after the limit step, so
         // the memory guard file is written last).
         let memoryPauseTick = evaluateMemoryPause(pressure: memorySample.pressure, config: cfg, now: now)
         // Frozen commands: only while that hold is active and the pressure is Critical (reads the step above).
         let freezeTick = evaluateFreeze(pressure: memorySample.pressure, sessions: sessions, config: cfg, now: now)
-        // Subagents that may be stuck (Sessions/AppModel+Subagents.swift). Not judged while Keel itself holds agents.
+        // Subagents that may be stuck (Sessions/AppModel+Subagents.swift). Not judged while Keel holds their session:
+        // the memory pause and frozen commands hold all, a limit pause only the sessions it applies to.
         let subagentReports = evaluateSubagents(
             sessions: sessions, config: cfg,
-            holdActive: memoryPauseTick.status != nil || freezeTick.frozenCount > 0 || !limitPauses.isEmpty, now: now)
+            holdActive: memoryPauseTick.status != nil || freezeTick.frozenCount > 0, limitPauses: limitPauses, now: now)
         // Session name and branch: only while the panel is open (see AppModel+Details.swift).
         updateSessionDetails(sessions: sessions, now: now)
 
@@ -935,7 +945,7 @@ final class AppModel: ObservableObject {
                                 memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
         // Usage credits and token burn (Usage/AppModel+Spend.swift): what the main thread needs, copied here.
         result.spend = spendSources(statuses: files.statuses, events: files.events, sessions: sessions,
-                                    codexReadFolder: codexHome)
+                                    codexReadFolder: codexHome, claudeLimits: claudeLimits)
         DispatchQueue.main.async { [weak self, result] in self?.apply(result) }
 
         // Docker, on its own queue so a slow `docker` never delays the numbers above. Only does

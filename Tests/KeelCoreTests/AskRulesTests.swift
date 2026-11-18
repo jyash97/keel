@@ -122,6 +122,76 @@ final class AskRulesTests: XCTestCase {
         XCTAssertLessThan(n.body.count, 200)
     }
 
+    // MARK: Allow only for what Keel shows whole
+
+    private func bash(_ command: String) -> AskSummary {
+        AskSummariser.summary(toolName: "Bash", toolInput: ["command": command], cwd: nil)
+    }
+
+    func testACutCommandCannotBeAllowedInKeel() {
+        let long = bash(String(repeating: "a", count: 301))
+        XCTAssertTrue(long.cut)
+        XCTAssertEqual(AskRules.visibility(of: long), .cut)
+        XCTAssertEqual(AskRules.visibility(detail: long.detail), .cut, "the row, which has only the text, agrees")
+        XCTAssertFalse(AskRules.canAllowInKeel(summary: long))
+        XCTAssertFalse(AskRules.mayAllow(summary: long, fromNotification: false))
+        XCTAssertEqual(AskRules.caption(for: .cut, isCommand: true),
+                       "This command is longer than Keel shows. Answer it in the terminal to read all of it.")
+        let full = bash(String(repeating: "a", count: 300))
+        XCTAssertFalse(full.cut)
+        XCTAssertTrue(AskRules.canAllowInKeel(summary: full), "300 characters are shown whole")
+        XCTAssertTrue(AskRules.mayAllow(summary: full, fromNotification: false))
+        XCTAssertFalse(AskRules.mayAllow(summary: full, fromNotification: true), "but not from a notification")
+        XCTAssertNil(AskRules.caption(for: .whole, isCommand: true))
+    }
+
+    func testMoreLinesThanThePanelShowsCountAsCut() {
+        let eight = bash((1...8).map { "echo \($0)" }.joined(separator: "\n"))
+        XCTAssertTrue(AskRules.canAllowInKeel(summary: eight))
+        let nine = bash((1...9).map { "echo \($0)" }.joined(separator: "\n"))
+        XCTAssertEqual(AskRules.visibility(of: nine), .cut)
+        XCTAssertFalse(AskRules.canAllowInKeel(summary: nine))
+        let blank = bash("echo hi" + String(repeating: "\n", count: 20) + "rm -rf ~")
+        XCTAssertFalse(AskRules.canAllowInKeel(summary: blank), "blank lines cannot push a line out of sight")
+    }
+
+    func testHiddenCharactersMeanNoAllowAndAMarker() {
+        let s = bash("echo hi\u{202E} ; rm -rf ~")
+        XCTAssertTrue(s.hiddenCharacters)
+        XCTAssertTrue(s.fitsNotification, "short and one line")
+        XCTAssertEqual(AskRules.visibility(of: s), .hidden)
+        XCTAssertEqual(AskRules.visibility(detail: s.detail), .hidden)
+        XCTAssertFalse(AskRules.mayAllow(summary: s, fromNotification: true))
+        XCTAssertFalse(AskRules.mayAllow(summary: s, fromNotification: false))
+        XCTAssertEqual(AskRules.caption(for: .hidden, isCommand: true),
+                       "This command has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal.")
+        XCTAssertEqual(AskRules.caption(for: .hidden, isCommand: false),
+                       "This request has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal.")
+        // A hidden character past the cut still means no Allow, in the summary and on the row.
+        let late = bash(String(repeating: "a", count: 310) + "\u{200B}")
+        XCTAssertTrue(late.hiddenCharacters)
+        XCTAssertEqual(AskRules.visibility(of: late), .hidden)
+        XCTAssertEqual(AskRules.visibility(detail: late.detail), .cut)
+    }
+
+    func testTheNotificationOfAHiddenOrCutCommandHasNoAllowAndSaysWhy() {
+        let hidden = AskRules.notice(for: pending("echo \u{1B}[2J ok"))
+        XCTAssertFalse(hidden.canAllow)
+        XCTAssertEqual(hidden.body, "echo <U+001B>[2J ok\n" + AskText.hiddenCaption)
+        let long = AskRules.notice(for: pending(String(repeating: "y", count: 400)))
+        XCTAssertFalse(long.canAllow)
+        XCTAssertTrue(long.body.hasSuffix("\n" + AskText.cutCaption))
+        XCTAssertFalse(long.body.contains(AskText.reviewHint), "Keel cannot show it either: the terminal, not Keel")
+    }
+
+    func testTextThatOnlyLooksLikeAMarkerIsTheSafeSide() {
+        XCTAssertEqual(AskRules.visibility(detail: "echo <U+0041>"), .hidden)
+        XCTAssertEqual(AskRules.visibility(detail: "echo <U+41>"), .whole, "too few digits")
+        XCTAssertEqual(AskRules.visibility(detail: "echo <U+0041"), .whole)
+        XCTAssertEqual(AskRules.visibility(detail: ""), .whole)
+        XCTAssertEqual(AskRules.visibility(detail: "wait\u{2026}"), .cut, "an ending ellipsis reads as cut")
+    }
+
     func testNotificationIdsRoundTrip() {
         XCTAssertEqual(AskRules.requestId(fromNotificationId: "ask:ab12"), "ab12")
         XCTAssertNil(AskRules.requestId(fromNotificationId: "ask:../x"))

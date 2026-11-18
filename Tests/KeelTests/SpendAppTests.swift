@@ -40,9 +40,9 @@ final class SpendInputBuilderTests: XCTestCase {
 
     private func build(_ sources: SpendTickSources = SpendTickSources(), claude: [ProfileLimits] = [],
                        codex: CodexUsageReading? = nil, sessions: [AgentSession] = [],
-                       shared: [String: String] = [:]) -> SpendTickInputs {
+                       shared: [String: String] = [:], hadWindows: Set<String> = []) -> SpendTickInputs {
         SpendInputBuilder.build(sources: sources, claudeLimits: claude, codexReading: codex, sessions: sessions,
-                                defaultClaudeDir: defaultClaude, shared: shared, now: now)
+                                defaultClaudeDir: defaultClaude, shared: shared, keysWithWindows: hadWindows, now: now)
     }
 
     func testTwoClaudeFoldersOnOneLoginAreOneAccountWithTheNewestNumbers() {
@@ -100,6 +100,39 @@ final class SpendInputBuilderTests: XCTestCase {
         XCTAssertEqual(result.burn.count, 1)
         XCTAssertNil(result.burn.first?.fiveHour)
         XCTAssertEqual(result.burn.first?.observedAt, now)
+    }
+
+    func testWithoutPlanLimitsNeedsEvidenceThatTheAccountHasNoPlan() {
+        var sources = SpendTickSources()
+        sources.claudeStatuses = [status("k", folder: work, cost: 0.4)]
+        let live = [claudeSession(11, folder: work, conversation: "k", cost: 0.4)]
+        // A Claude login in the folder's .claude.json: a plan, even though this Claude Code sends no rate limits.
+        sources.claudeHasLogin = [work: true]
+        XCTAssertTrue(build(sources, sessions: live).burn.isEmpty, "no \"spending fast · about $X an hour\" on a plan")
+        // The file was read whole and has no login: an API key, Bedrock or Vertex.
+        sources.claudeHasLogin = [work: false]
+        let api = build(sources, sessions: live, hadWindows: ["claude:" + work])
+        XCTAssertEqual(api.burn.count, 1, "the login file wins over an older history")
+        XCTAssertNil(api.burn.first?.fiveHour)
+        // The file said nothing: only an account that never had windows counts.
+        sources.claudeHasLogin = [:]
+        XCTAssertTrue(build(sources, sessions: live, hadWindows: ["claude:" + work]).burn.isEmpty)
+        XCTAssertEqual(build(sources, sessions: live).burn.count, 1)
+    }
+
+    func testCodexWithoutNumbersCountsAsNoPlanOnlyWhenItNeverHadAny() {
+        var sources = SpendTickSources()
+        sources.codexReadFolder = codexHome
+        sources.codexConversations = [conversation("t1", home: codexHome, tokens: 50_000)]
+        XCTAssertTrue(build(sources, hadWindows: ["codex:" + codexHome]).burn.isEmpty, "it had windows: a plan")
+        // A reading kept from another folder says nothing about the folder read now.
+        let elsewhere = CodexUsageReading(
+            limits: ProfileLimits(profileDir: "/Users/me/.codex-work", fiveHour: LimitWindow(usedPercent: 10, resetsAt: nil),
+                                  weekly: nil, asOf: now),
+            planType: "plus", limitId: "codex", fiveMinutes: 300, weekMinutes: nil)
+        let result = build(sources, codex: elsewhere)
+        XCTAssertEqual(result.burn.map { $0.key }, ["codex:/Users/me/.codex-work"], "only the folder the numbers belong to")
+        XCTAssertNotNil(result.burn.first?.fiveHour)
     }
 
     func testCodexCreditsAndConversationsOfTheFolderRead() {

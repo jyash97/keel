@@ -106,11 +106,13 @@ extension AppModel {
         guard AskRules.isValidId(id) else { return }
         let rt = askRuntime
         let pending = rt.known[id]
-        // Allow is only ever given for a request Keel is showing, and from a banner only when the whole command
-        // is in the banner (a long one is reviewed in the panel).
+        // Allow is only ever given for a request Keel is showing, never for one it cannot show whole (cut, more lines
+        // than the panel shows, hidden characters: those are answered in the terminal), and from a banner only
+        // when the whole command is in the banner (a long one is reviewed in the panel).
         if answer == .allow {
-            guard let shown = pending else { return }
-            if place == .notification && !shown.request.summary.fitsNotification { return }
+            guard let shown = pending,
+                  AskRules.mayAllow(summary: shown.request.summary, fromNotification: place == .notification)
+            else { return }
         }
         rt.answered.insert(id)
         rt.known[id] = nil

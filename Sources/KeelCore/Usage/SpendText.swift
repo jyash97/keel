@@ -7,6 +7,8 @@
 //   On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm      Claude (estimate, list price)
 //   On usage credits · $42.10 of $50 · resets 3:45 pm                      Claude behind a gateway (exact)
 //   On credits · 412 left · 38 used this hour                              Codex
+//   On credits · 412 left as of 2:10 pm · resets 3:45 pm                   Codex, balance older than 10 minutes
+//   On credits · unlimited · 1.2M tokens since the limit                   Codex, unlimited credits
 //   Stopped at the weekly limit · resets Sat
 //   Credits used up
 //   Near the 5-hour limit · 92% used
@@ -26,6 +28,8 @@ public struct SpendNotice: Equatable {
 public enum SpendText {
     static let dot = " \u{00B7} "
     static let approx = "\u{2248}"
+    /// A Codex balance older than this is shown with its time ("412 left as of 2:10 pm").
+    public static let balanceStaleAfter: TimeInterval = 10 * 60
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
     // MARK: - Card line
@@ -64,9 +68,20 @@ public enum SpendText {
             parts.append(resets)
             return join(parts)
         case .codex:
-            if info.unlimited { return join(["On credits", "unlimited", resets]) }
+            if info.unlimited {
+                // No balance moves: the tokens since the limit say how much ran on credits.
+                if let tokens = info.tokensSinceLimit, tokens >= 1 {
+                    return join(["On credits", "unlimited", "\(BurnText.tokens(tokens)) tokens since the limit"])
+                }
+                return join(["On credits", "unlimited", resets])
+            }
             guard let balance = info.balance else { return join(["On credits", resets]) }
-            var parts: [String?] = ["On credits", "\(count(balance)) left"]
+            var left = "\(count(balance)) left"
+            // Codex sends the balance only with a reply; an old one says when it was true.
+            if let asOf = info.balanceAsOf, now.timeIntervalSince(asOf) > balanceStaleAfter {
+                left += " as of " + when(asOf, now: now, calendar: calendar)
+            }
+            var parts: [String?] = ["On credits", left]
             if let hour = info.creditsUsedThisHour, hour > 0 {
                 parts.append("\(count(hour)) used this hour")
             } else {

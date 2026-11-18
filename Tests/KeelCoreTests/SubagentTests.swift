@@ -1,6 +1,7 @@
 // SubagentTests.swift
 // Tests for "Tell me when a subagent may be stuck": the state-file parser, the three stuck rules and the cases
-// where nothing is judged, orphans and old files, one notice per episode, the words, the hook entries
+// where nothing is judged (including a limit pause that holds only its own sessions), orphans and old files, one notice
+// per episode (a wake or a hold is not a new one), the sleep and hold clock, the words, the hook entries
 // (Claude Code and Codex), Connect and Disconnect, the script text and the two settings. Nothing here touches
 // your real files: the file tests use a throw-away home folder.
 import XCTest
@@ -290,13 +291,14 @@ final class SubagentRulesTests: XCTestCase {
 
     // MARK: One notice per episode
 
-    private func report(_ a: SubagentActivity, parent: SubagentParent = .working, hold: Bool = false) -> SubagentReport {
-        let context = SubagentContext(thresholdSeconds: 600, lastWake: nil, parent: parent, holdActive: hold)
-        let progress = SubagentRules.lastProgress(a, lastWake: nil, now: now)
+    private func report(_ a: SubagentActivity, parent: SubagentParent = .working, hold: Bool = false,
+                        wake: Date? = nil) -> SubagentReport {
+        let context = SubagentContext(thresholdSeconds: 600, lastWake: wake, parent: parent, holdActive: hold)
+        let progress = SubagentRules.lastProgress(a, lastWake: wake, now: now)
         return SubagentReport(activity: a, status: SubagentRules.status(of: a, context: context, now: now),
                               sessionKey: "10:510", sessionPid: 10, sessionStartSec: 510, lastProgress: progress,
                               noProgressSeconds: Int(now.timeIntervalSince(progress)), runningSeconds: 3600,
-                              toolSeconds: SubagentRules.toolSeconds(a, lastWake: nil, now: now).map { Int($0) })
+                              toolSeconds: SubagentRules.toolSeconds(a, lastWake: wake, now: now).map { Int($0) })
     }
 
     func testAnEpisodeIsAnnouncedOnce() {
@@ -339,6 +341,145 @@ final class SubagentRulesTests: XCTestCase {
         var other = activity(last: 20, tool: "Bash", toolAge: 25)
         other.toolUseId = "t2"
         XCTAssertEqual(episodes.step([report(other)], announce: true).count, 1)
+    }
+
+    func testAWakeOrAHoldDoesNotStartANewEpisode() {
+        var episodes = SubagentEpisodes()
+        let hung = activity(last: 30)
+        XCTAssertEqual(episodes.step([report(hung)], announce: true).count, 1)
+        // The Mac woke a minute ago: working for now (the time asleep does not count), but nothing moved.
+        XCTAssertEqual(episodes.step([report(hung, wake: ago(1))], announce: true).count, 0)
+        // Still silent 11 minutes after the wake: the same episode, not announced again.
+        XCTAssertEqual(report(hung, wake: ago(11)).status, .maybeStuck(.noProgress))
+        XCTAssertEqual(episodes.step([report(hung, wake: ago(11))], announce: true).count, 0)
+        // A memory hold on, then off (its end counts like a wake): the same.
+        XCTAssertEqual(episodes.step([report(hung, hold: true)], announce: true).count, 0)
+        XCTAssertEqual(episodes.step([report(hung, wake: ago(2))], announce: true).count, 0)
+        XCTAssertEqual(episodes.step([report(hung)], announce: true).count, 0)
+        // Real progress (a hook event), then a new stall: announced again.
+        var moved = hung
+        moved.lastEventAt = ago(3)
+        XCTAssertEqual(episodes.step([report(moved)], announce: true).count, 0, "working")
+        XCTAssertEqual(episodes.step([report(activity(last: 20))], announce: true).count, 1, "a new stall")
+    }
+
+    func testAWakeDuringALongCommandDoesNotAnnounceTheSameCallAgain() {
+        var episodes = SubagentEpisodes()
+        let long = activity(last: 20, tool: "Bash", toolAge: 20)
+        XCTAssertEqual(episodes.step([report(long)], announce: true).count, 1)
+        XCTAssertEqual(report(long, wake: ago(5)).status, .working, "the tool's age starts again at the wake")
+        XCTAssertEqual(episodes.step([report(long, wake: ago(5))], announce: true).count, 0)
+        XCTAssertEqual(episodes.step([report(long, wake: ago(13))], announce: true).count, 0, "the same call, still running")
+    }
+
+    func testLastRealProgressLeavesOutWakesAndHolds() {
+        let a = activity(last: 10, tool: "Read", toolAge: 4, log: 7)
+        XCTAssertEqual(a.lastRealProgress, ago(4), "the tool's start is a hook event")
+        XCTAssertEqual(activity(last: 10, log: 7).lastRealProgress, ago(7))
+        XCTAssertEqual(activity(last: 10).lastRealProgress, ago(10))
+    }
+
+    // MARK: Holds per session
+
+    private func limitPause(_ target: PauseTarget) -> LimitPause {
+        LimitPause(target: target, provider: target.provider, kind: .weekly, value: 95, threshold: 90, resetsAt: nil,
+                   tripped: [], title: "", detail: "", reason: "", notifyKey: target.id)
+    }
+
+    func testALimitPauseHoldsOnlyTheSessionsItAppliesTo() {
+        var work = session(pid: 10)
+        work.configDir = "/Users/me/.claude-work"
+        let home = session(pid: 20)
+        let codexA = session(pid: 30, kind: .codex, conversation: "conv-a")
+        let codexB = session(pid: 40, kind: .codex, conversation: "conv-b")
+        let pauses = [limitPause(.claudeProfile("/Users/me/.claude-work")), limitPause(.conversation(.codex, "conv-a"))]
+        let keys = SubagentRules.limitHeldSessionKeys(sessions: [work, home, codexA, codexB], pauses: pauses,
+                                                      defaultClaudeDir: "/Users/me/.claude",
+                                                      defaultCodexHome: "/Users/me/.codex")
+        XCTAssertEqual(keys, [SessionActivity.key(pid: 10, startSec: 510), SessionActivity.key(pid: 30, startSec: 530)],
+                       "the paused profile, and the one conversation with a budget pause")
+        XCTAssertTrue(SubagentRules.limitHeldSessionKeys(sessions: [work], pauses: [], defaultClaudeDir: "/c",
+                                                         defaultCodexHome: "/x").isEmpty)
+
+        let a = activity(last: 30, pids: [10])
+        var b = activity(last: 30, pids: [20])
+        b.agentId = "a2"
+        let reports = SubagentRules.reports(activities: [a, b], sessions: [work, home], thresholdMinutes: 10,
+                                            lastWake: nil, holdActive: false, heldSessions: keys, now: now)
+        XCTAssertEqual(reports[SessionActivity.key(pid: 10, startSec: 510)]?.first?.status, .held)
+        XCTAssertEqual(reports[SessionActivity.key(pid: 20, startSec: 520)]?.first?.status, .maybeStuck(.noProgress),
+                       "a pause on another account holds nothing here")
+    }
+
+    func testTheTimeASessionWasHeldCountsLikeSleepForItsOwnSubagentsOnly() {
+        let one = session(pid: 10), two = session(pid: 20)
+        let a = activity(last: 30, pids: [10])
+        var b = activity(last: 30, pids: [20])
+        b.agentId = "a2"
+        let keyOne = SessionActivity.key(pid: 10, startSec: 510)
+        let reports = SubagentRules.reports(activities: [a, b], sessions: [one, two], thresholdMinutes: 10,
+                                            lastWake: nil, holdActive: false, heldUntil: [keyOne: ago(2)], now: now)
+        XCTAssertEqual(reports[keyOne]?.first?.status, .working, "its pause lifted two minutes ago")
+        XCTAssertEqual(reports[keyOne]?.first?.noProgressSeconds, 120)
+        XCTAssertEqual(reports[SessionActivity.key(pid: 20, startSec: 520)]?.first?.status, .maybeStuck(.noProgress))
+    }
+}
+
+final class SubagentClockTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_700_100_000)
+    private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
+
+    func testASleepIsWhenTheWallClockOutrunsTheUptime() {
+        XCTAssertFalse(SubagentClock.slept(previousWall: nil, previousUptime: nil, wall: t0, uptime: 100), "first reading")
+        XCTAssertFalse(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(2), uptime: 102), "an ordinary tick")
+        XCTAssertFalse(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(90), uptime: 190),
+                       "a late tick moves both alike")
+        XCTAssertFalse(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(32), uptime: 102),
+                       "30 seconds more is not over the gap")
+        XCTAssertTrue(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(33), uptime: 102))
+        XCTAssertTrue(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(3600), uptime: 102), "an hour asleep")
+        XCTAssertFalse(SubagentClock.slept(previousWall: t0, previousUptime: 100, wall: at(-600), uptime: 102),
+                       "a clock set back")
+    }
+
+    func testTheTickDueBeforeASleepDoesNotCountTheSleepAsSilence() {
+        // The subagent's last step was 2 minutes before the Mac slept for an hour. The first tick after the wake runs
+        // before the wake notification has reached the work queue.
+        var clock = SubagentClock()
+        XCTAssertFalse(clock.noteTick(wall: t0, uptime: 1000))
+        let afterWake = at(3600)
+        XCTAssertTrue(clock.noteTick(wall: afterWake, uptime: 1002))
+        XCTAssertEqual(clock.lastWake, afterWake)
+        let a = SubagentActivity(sessionId: "s", agentId: "a", startedAt: at(-600), lastEventAt: at(-120))
+        XCTAssertEqual(SubagentRules.status(of: a, context: SubagentContext(thresholdSeconds: 600, lastWake: clock.lastResume),
+                                            now: afterWake), .working)
+        XCTAssertEqual(SubagentRules.status(of: a, context: SubagentContext(thresholdSeconds: 600), now: afterWake),
+                       .maybeStuck(.noProgress), "what it would have said without the wake")
+        // The next ordinary tick is not another wake.
+        XCTAssertFalse(clock.noteTick(wall: at(3602), uptime: 1004))
+        // The wake notification that arrives afterwards, with an earlier time, changes nothing; a later one moves it.
+        clock.noteWake(at: at(3599))
+        XCTAssertEqual(clock.lastWake, afterWake)
+        clock.noteWake(at: at(3605))
+        XCTAssertEqual(clock.lastWake, at(3605))
+    }
+
+    func testHoldsAreKeptPerSessionAndForgottenWhenTheSessionEnds() {
+        var clock = SubagentClock()
+        clock.noteHolds(all: false, sessionKeys: ["1:1"], liveKeys: ["1:1", "2:2"], now: t0)
+        XCTAssertEqual(clock.heldSessions, ["1:1": t0])
+        XCTAssertNil(clock.lastResume, "a limit pause is not a hold of every session")
+        XCTAssertEqual(clock.resume(forSessionKey: "1:1"), t0)
+        XCTAssertNil(clock.resume(forSessionKey: "2:2"))
+        clock.noteHolds(all: true, sessionKeys: [], liveKeys: ["1:1", "2:2"], now: at(60))
+        XCTAssertEqual(clock.lastResume, at(60))
+        XCTAssertEqual(clock.resume(forSessionKey: "2:2"), at(60), "the memory pause holds every session")
+        XCTAssertEqual(clock.resume(forSessionKey: "1:1"), at(60))
+        XCTAssertEqual(clock.heldSessions, ["1:1": t0], "the earlier limit hold stays recorded")
+        clock.noteHolds(all: false, sessionKeys: [], liveKeys: ["2:2"], now: at(62))
+        XCTAssertTrue(clock.heldSessions.isEmpty, "a session that ended is forgotten")
+        clock.noteWake(at: at(100))
+        XCTAssertEqual(clock.resume(forSessionKey: "2:2"), at(100))
     }
 }
 

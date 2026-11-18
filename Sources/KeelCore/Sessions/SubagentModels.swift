@@ -40,6 +40,17 @@ public struct SubagentActivity: Equatable, Identifiable {
 
     public var id: String { sessionId + ":" + agentId }
 
+    /// The latest REAL sign of life: the last hook event, the log's last change or the start of the tool in flight.
+    /// A wake from sleep or a hold by Keel is never part of it: those only put the judgement off, so they must not
+    /// make a still-hung subagent look like a new stall (`SubagentEpisodes`). Not held back to `now`, so it stays
+    /// the same from tick to tick while nothing happens.
+    public var lastRealProgress: Date {
+        var latest = lastEventAt
+        if let modified = transcriptModifiedAt { latest = max(latest, modified) }
+        if let toolStart = toolStartedAt { latest = max(latest, toolStart) }
+        return latest
+    }
+
     public init(source: String = "claude", sessionId: String, agentId: String, agentType: String = "",
                 cwd: String? = nil, transcriptPath: String? = nil, pids: [Int32] = [],
                 startedAt: Date, lastEventAt: Date, toolName: String? = nil, toolUseId: String? = nil,

@@ -53,8 +53,10 @@ applyAsk (main)     AskRules.live (younger than cap + 5 s, a pid still exists) -
 ```
 Allow / Deny / Answer in terminal (Now tab)  or  Allow / Deny on the notification (AppDelegate -> answerAsk)
 answerAsk (main)    row and banner go at once; ask_answered(answer, where, seconds range)
-                    Allow is refused unless Keel is showing that request, and from a banner unless the whole
-                    command is in the banner (at most 120 characters, one line)
+                    Allow is refused unless Keel is showing that request and can show ALL of it
+                    (AskRules.mayAllow / canAllowInKeel: not cut at 300 characters, at most 8 lines, no hidden
+                    characters), and from a banner unless the whole command is in the banner (at most 120
+                    characters, one line). The row and the notification offer no Allow in those cases either.
 askQueue            write <id>.answer (0600, temp + rename, only inside Keel/ask), then delete <id>.json
 keel-ask.sh         allow -> prints {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}
                     deny  -> same with {"behavior":"deny","message":"Denied in Keel."}
@@ -75,4 +77,6 @@ the agent shows its own permission dialog.
 | The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
 | Nobody answers, and the terminal's own prompt was already showing | Keel's banner goes with the request; the session's "needs you" banner, held until then, is sent now. |
 | The agent asks a question (AskUserQuestion) | `keel-ask.sh` exits at once; the question gets its own banner, "... is asking you a question" ([needs-you.md](needs-you.md)). |
-| A command is long or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, where the first 300 characters of the command are shown (a longer one ends in an ellipsis). |
+| A command is over 120 characters or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, which shows the whole command, every line of it. |
+| A command is longer than Keel shows (over 300 characters, or more than 8 lines) | Keel shows the start of it (a cut command ends in an ellipsis) and never offers Allow: the row has "This command is longer than Keel shows. Answer it in the terminal to read all of it." with Deny and Answer in terminal only; the notification has Deny only and the same line. |
+| A command (or a path, host or query) has characters that do not show on screen: control characters such as the escape of an ANSI colour code or a carriage return, zero-width characters, text-direction characters such as U+202E, a byte order mark, spaces other than the plain one | Nothing is dropped silently: each is shown as a marker such as `<U+202E>`, Allow is never offered, and the row and the notification say "This command has hidden characters, shown as <U+…>. Answer it in the terminal." (An emoji with a variation selector counts too: the safe side.) |

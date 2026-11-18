@@ -321,7 +321,8 @@ public final class CodexRolloutReader {
     /// The fallback: a recent rollout whose `session_meta` cwd is this process's cwd.
     private func searchRecentFiles(_ request: CodexRolloutRequest) -> String? {
         guard let cwd = request.cwd, !cwd.isEmpty else { return nil }
-        let home = request.codexHome ?? paths.codexHome
+        // A session started without CODEX_HOME uses ~/.codex (Keel's own environment says nothing about it).
+        let home = request.codexHome ?? paths.defaultCodexDir
         let root = home + "/sessions"
         let started = Date(timeIntervalSince1970: TimeInterval(request.startSec))
         // Files other sessions already use are not offered again.

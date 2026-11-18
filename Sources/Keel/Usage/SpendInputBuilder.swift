@@ -12,12 +12,18 @@
 //           `spend_limit` uses `ClaudeStatusParser.spendLimits(from:)`. Conversations: `SpendInputs.claudeSessions`
 //           (every status file of the folders, the newest cost each). Stops: `SpendInputs.claudeStops`.
 //           Burn: the LIVE sessions of the folders (weight = amount = cost, at = the status file's time).
-//           No windows but a conversation that already cost something (a reply came back without rate limits: an API
-//           key, Bedrock): burn without plan limits (Config.burnDollarsPerHour).
+//           No windows but a conversation that already cost something: burn without plan limits
+//           (Config.burnDollarsPerHour), only with positive evidence that the account HAS no plan limits, because a
+//           Claude Code that sends no rate_limits looks the same: the folders' `.claude.json` has no Claude login
+//           (`claudeHasLogin` false: an API key, Bedrock, Vertex); a login there means a plan, whatever the status line
+//           says. When that file says nothing (missing, being saved), the account must never have had windows
+//           (`keysWithWindows`: the usage history and what this run has seen).
 //   Codex   windows, credits, `rate_limit_reached_type` from `CodexUsageReading` (the default `codex` bucket only).
 //           Conversations: the live sessions whose rollout surely belongs to them (thread id, blended tokens, the
-//           rollout's last change). Burn weight: `CodexTokenUsage.weight`. A folder Keel reads that has no rate limits
-//           at all while its conversations have token counts: burn without plan limits (Config.burnTokensPerHour).
+//           rollout's last change). Burn weight: `CodexTokenUsage.weight`. Burn without plan limits
+//           (Config.burnTokensPerHour) only when the folder Keel reads found no rate limits at all (no reading, not
+//           one kept from another folder), its conversations have token counts, and it never had windows
+//           (`keysWithWindows`). Keel never opens auth.json, so the login mode itself is not known.
 import Foundation
 import KeelCore
 
@@ -49,6 +55,9 @@ struct SpendTickSources {
     var codexConversations: [CodexConversationReading] = []
     /// The Codex folder Keel reads the limits of this tick (cleaned), nil when unknown.
     var codexReadFolder: String? = nil
+    /// Claude folders (cleaned) that have a live session but no rate limits this tick -> whether their `.claude.json`
+    /// holds a Claude login (`AccountIdentityReader.hasLogin`). A folder whose file said nothing is absent.
+    var claudeHasLogin: [String: Bool] = [:]
 }
 
 /// The inputs of one tick.
@@ -65,21 +74,34 @@ enum SpendInputBuilder {
         return folder.isEmpty ? ProfileDiscovery.normalize(defaultDir) : folder
     }
 
+    /// - keysWithWindows: account keys known to have had a 5-hour or weekly window (the usage history, and every
+    ///   account this run saw with one): such an account has plan limits even when this tick shows none.
     static func build(sources: SpendTickSources, claudeLimits: [ProfileLimits], codexReading: CodexUsageReading?,
                       sessions: [AgentSession], defaultClaudeDir: String, shared: [String: String],
-                      now: Date) -> SpendTickInputs {
+                      keysWithWindows: Set<String> = [], now: Date) -> SpendTickInputs {
         var out = SpendTickInputs()
         buildClaude(into: &out, sources: sources, claudeLimits: claudeLimits, sessions: sessions,
-                    defaultClaudeDir: defaultClaudeDir, shared: shared, now: now)
-        buildCodex(into: &out, sources: sources, codexReading: codexReading, now: now)
+                    defaultClaudeDir: defaultClaudeDir, shared: shared, keysWithWindows: keysWithWindows, now: now)
+        buildCodex(into: &out, sources: sources, codexReading: codexReading, keysWithWindows: keysWithWindows, now: now)
         return out
+    }
+
+    /// Whether a Claude account with no windows this tick surely has no plan limits (see the file comment): a folder's
+    /// `.claude.json` with a login says it has a plan; files that were read whole without one say it has none;
+    /// with no answer from the files, only an account that never had windows counts.
+    static func claudeWithoutPlanLimits(folders: [String], hasLogin: [String: Bool], accountKey: String,
+                                        keysWithWindows: Set<String>) -> Bool {
+        let answers = folders.compactMap { hasLogin[$0] }
+        if answers.contains(true) { return false }
+        if !answers.isEmpty { return true }
+        return !keysWithWindows.contains(accountKey)
     }
 
     // MARK: - Claude
 
     private static func buildClaude(into out: inout SpendTickInputs, sources: SpendTickSources,
                                     claudeLimits: [ProfileLimits], sessions: [AgentSession], defaultClaudeDir: String,
-                                    shared: [String: String], now: Date) {
+                                    shared: [String: String], keysWithWindows: Set<String>, now: Date) {
         func folder(_ dir: String?) -> String { claudeFolder(dir, defaultDir: defaultClaudeDir) }
         func key(_ folder: String) -> String {
             UsageHistoryRules.accountKey(provider: .claude, folder: folder, shared: shared)
@@ -133,8 +155,10 @@ enum SpendInputBuilder {
                     out.burn.append(BurnAccountInput(key: accountKey, provider: .claude, fiveHour: five,
                                                      observedAt: limits.asOf, sessions: burnSessions))
                 }
-            } else if !burnSessions.isEmpty, readings.contains(where: { $0.amount > 0 }) {
-                // A reply came back with a cost but no rate limits: an API key or Bedrock.
+            } else if !burnSessions.isEmpty, readings.contains(where: { $0.amount > 0 }),
+                      claudeWithoutPlanLimits(folders: folders, hasLogin: sources.claudeHasLogin, accountKey: accountKey,
+                                              keysWithWindows: keysWithWindows) {
+                // A reply came back with a cost but no rate limits, and the account has no plan: an API key or Bedrock.
                 out.burn.append(BurnAccountInput(key: accountKey, provider: .claude, fiveHour: nil, observedAt: now,
                                                  sessions: burnSessions))
             }
@@ -144,7 +168,7 @@ enum SpendInputBuilder {
     // MARK: - Codex
 
     private static func buildCodex(into out: inout SpendTickInputs, sources: SpendTickSources,
-                                   codexReading: CodexUsageReading?, now: Date) {
+                                   codexReading: CodexUsageReading?, keysWithWindows: Set<String>, now: Date) {
         func started(_ c: CodexConversationReading) -> Date? {
             c.resumed ? nil : Date(timeIntervalSince1970: TimeInterval(c.startSec))
         }
@@ -155,13 +179,11 @@ enum SpendInputBuilder {
                                           at: c.modified, startedAt: started(c))
             }
         }
-        var readFolderHasNumbers = false
         let readFolder = sources.codexReadFolder.map(ProfileDiscovery.normalize)
         // Only Codex's default limit bucket, like the reset detection and the usage history.
         if let reading = codexReading, (reading.limitId ?? "codex") == "codex" {
             let folder = ProfileDiscovery.normalize(reading.limits.profileDir)
             if !folder.isEmpty {
-                readFolderHasNumbers = folder == readFolder
                 let accountKey = UsageHistoryRules.accountKey(provider: .codex, folder: folder)
                 let conversations = sources.codexConversations.filter { $0.home == folder }
                 let spendSessions = conversations.compactMap { c -> SpendSessionReading? in
@@ -179,15 +201,16 @@ enum SpendInputBuilder {
                                                      sessions: burnSessions(conversations)))
                 }
             }
-        } else if codexReading != nil {
-            readFolderHasNumbers = true   // another bucket: numbers exist, they are just not the default ones
         }
-        // The folder Keel reads has no rate limits at all, yet its conversations count tokens: an API key.
-        if let folder = readFolder, !folder.isEmpty, !readFolderHasNumbers {
+        // The folder Keel reads found no rate limits at all (no reading: a reading kept from another folder, or one of
+        // another bucket, says nothing about this one), it never had windows, yet its conversations count tokens: an
+        // API key.
+        if codexReading == nil, let folder = readFolder, !folder.isEmpty {
+            let key = UsageHistoryRules.accountKey(provider: .codex, folder: folder)
             let sessions = burnSessions(sources.codexConversations.filter { $0.home == folder })
-            if !sessions.isEmpty {
-                out.burn.append(BurnAccountInput(key: UsageHistoryRules.accountKey(provider: .codex, folder: folder),
-                                                 provider: .codex, fiveHour: nil, observedAt: now, sessions: sessions))
+            if !sessions.isEmpty && !keysWithWindows.contains(key) {
+                out.burn.append(BurnAccountInput(key: key, provider: .codex, fiveHour: nil, observedAt: now,
+                                                 sessions: sessions))
             }
         }
     }

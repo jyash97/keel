@@ -14,7 +14,9 @@ Keel was called Tend before v0.9.0.
   because a long command and a hang look the same. It counts as stuck after 10 minutes with no tool running and no
   progress (you can choose 5, 10, 20 or 30 under Settings > Advanced > Thresholds > **Counts as stuck after**), after a
   Bash command has run for over 12 minutes, or after any other tool has run for over 35 minutes. It is never reported
-  while the session waits for you, while agents are paused, or for time the Mac was asleep. **Tell me when a subagent may
+  while the session waits for you or Keel pauses it (the memory pause holds every session, a limit or budget pause only
+  the sessions it pauses), or for time the Mac was asleep or paused; a subagent that stays stuck is announced once, not
+  again after every wake or pause. **Tell me when a subagent may
   be stuck** (Settings > Alerts and prompts, on) turns off the notification and keeps the line. Keel keeps one tiny file
   for each running subagent (ids, times, the tool's name and the first 80 characters of a Bash command) and deletes it
   when the subagent stops; it never stores a prompt or an answer. Connect adds the hooks it needs to Claude Code's
@@ -58,14 +60,18 @@ Keel was called Tend before v0.9.0.
   Mac, not your bill; behind a Claude apps gateway the exact spend limit is shown. A stop is red ("Stopped at the weekly
   limit · resets Sat", "Credits used up"), and "Near the 5-hour limit · 92% used" comes first. The menu bar turns amber while
   an account is on credits and its tooltip names it. One notification per account and limit window ("Claude · Work is now
-  using usage credits"), or when work stops; **Tell me when an account starts using credits** (Settings > Alerts and
-  prompts, on) turns them off. **Pause agents instead of using credits** (Settings > Pause agents, off) pauses an account's
-  agents when a limit is used up, with the same Paused card and **Resume** (carry on with credits) as a near-limit pause;
-  for Claude Code it matters only with usage credits turned on.
+  using usage credits"), or when work stops (a Codex workspace limit too), never while Keel itself has paused that
+  account; **Tell me when an account starts using credits** (Settings > Alerts and prompts, on) turns them off. With
+  several sessions at work, Keel uses the highest usage of the same window they report, so a quiet session's older
+  number is never taken for a reset. **Pause agents instead of using credits** (Settings > Pause agents, off) pauses an
+  account's agents when a limit is used up, with the same Paused card and **Resume** (carry on with credits) as a
+  near-limit pause; for Claude Code it matters only with usage credits turned on, and a Codex account without credits
+  is not paused for it.
 - **Sessions using tokens fast.** The session behind most of an account's 5-hour use in the last 15 minutes says so on its
   row when, at that pace, the limit would run out before it resets: "Using your 5-hour limit fast · 18% in 15 min" (amber),
   or "At this pace the 5-hour limit runs out around 3:40 pm" (red, with one notification that jumps to the session; **Tell
-  me when a session uses tokens fast**, on). Without plan limits (an API key, Bedrock) it is a pace instead, $15 or 1M
+  me when a session uses tokens fast**, on; not sent again after a relaunch). Without plan limits (an API key, Bedrock:
+  a profile not signed in to a Claude plan, or an account that never showed a limit) it is a pace instead, $15 or 1M
   tokens an hour by default (Settings > Advanced > Thresholds > **Fast use without plan limits**). Keel reads only the
   numbers it already had (Claude Code's cost estimate, Codex's token counts); nothing is fetched.
 - **Questions notify again.** When Claude Code asks a multiple-choice question, Keel notifies at once ("Claude Code in
@@ -75,8 +81,12 @@ Keel was called Tend before v0.9.0.
 - **Answer permission prompts in Keel.** Opt-in (Settings > Alerts and prompts): when Claude Code or Codex asks to run a
   command or edit a file, Keel shows it under "Waiting for you" and in a notification, and you choose Allow, Deny or Answer
   in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the agent
-  asks in its terminal. A long command can only be allowed in the panel, where its first 300 characters are shown. If you turn the switch
-  off while a prompt waits, its "needs you" banner is kept.
+  asks in its terminal. A command over 120 characters or with several lines can only be allowed in the panel, which shows
+  all of it. Allow is offered only for what Keel can show in full: a command longer than Keel shows (over 300 characters or
+  8 lines) says "This command is longer than Keel shows. Answer it in the terminal to read all of it.", and characters
+  that do not show on screen (control characters, ANSI escapes, zero-width or text-direction characters such as U+202E)
+  are shown as markers such as `<U+202E>`, never dropped; both get only Deny and Answer in terminal, in the panel and the
+  notification. If you turn the switch off while a prompt waits, its "needs you" banner is kept.
 - **Pause agents when memory is tight.** Settings > Pause agents > **When memory is tight** (Off, When very tight, As soon as it gets tight):
   while memory is that tight, working agents wait before their next step and carry on by themselves when memory frees up,
   or at once with **Resume now**. The Now tab says "Agents paused", with how tight memory is on the line under it. It stops agents starting new work; it does not free memory they already use. An opt-in

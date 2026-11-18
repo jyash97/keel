@@ -287,10 +287,22 @@ and `SpendAppTests`; these checks need real accounts.
   another session idles. After 5 to 15 minutes the heavy session's row reads "Using your 5-hour limit fast · 18% in 15
   min" in amber; the idle one says nothing. If the pace would use up the limit within the hour, the line turns red ("At
   this pace the 5-hour limit runs out around 3:40 pm") with a crossfade, and one notification "<name> is using your 5-hour
-  limit fast" arrives; clicking it jumps to that terminal. Stop the session for 10 minutes: the line goes away. A
-  subagent that may be stuck in the same session wins the line.
-- [ ] **No plan limits.** With `ANTHROPIC_API_KEY` set (no rate limits in the status line), a session spending more than
-  $15 an hour reads "Spending fast · about $18 an hour". Settings > Advanced > Thresholds > Fast use without plan limits:
+  limit fast" arrives; clicking it jumps to that terminal. Quit and reopen Keel while it is still red: no second
+  notification (`defaults read app.keel.mac burnAnnounced.v1`: thread or session ids and a time). Stop the session for 10
+  minutes: the line goes away. A subagent that may be stuck in the same session wins the line.
+- [ ] **Two sessions, one account.** With two Claude Code sessions of one account working, let one go quiet for a few
+  minutes while the other keeps using the limit, then send the quiet one a short message (its status line redraws with
+  the numbers of its own last reply). The card's percent never steps down, the usage chart gets no extra points or reset
+  mark, an account on credits stays on credits with no second "now using credits" notification, and a session's burn
+  line does not flicker off.
+- [ ] **Paused before credits, no "now using credits".** Pause agents instead of using credits on, Codex at 100% with
+  credits: the paused agent makes one more call after Keel's deny; no "Codex is now using credits" notification arrives
+  and the card stays at the limit. Resume and send a message: the notification arrives then. The card's pause note says
+  "Paused: the 5-hour limit is used up", even when the weekly window is also over its near-limit line.
+- [ ] **No plan limits.** In a profile that is not signed in to a Claude plan (its `.claude.json` has no `oauthAccount`),
+  with `ANTHROPIC_API_KEY` set (no rate limits in the status line), a session spending more than $15 an hour reads
+  "Spending fast · about $18 an hour". The same in a profile signed in to Pro or Max whose status line sends no rate
+  limits: no line. Settings > Advanced > Thresholds > Fast use without plan limits:
   the steppers go $5 … $100 and 250K … 10M tokens; a higher value clears the line within 10 minutes.
 - [ ] Both switches under Alerts and prompts off: no notifications, the lines and the menu bar colour stay.
 
@@ -302,7 +314,9 @@ Needs a real Claude Code and a real Codex. Settings > Alerts and prompts > **Ans
 - [ ] After **Turn on**: the profile's `settings.json` has one `PermissionRequest` entry (`keel-ask.sh claude PermissionRequest`, timeout 150) and Codex's `hooks.json` has one with `statusMessage` "Keel". Your other hooks are unchanged and `.keel-backup` exists. Turning it off removes only that entry and deletes `Application Support/Keel/ask`.
 - [ ] Claude Code: ask it to run a command it has no permission for. A "Waiting for you" row appears on Now (agent, folder, the command in monospace) and a notification "Claude Code in <folder> wants to run". **Allow** runs it; the terminal does not ask. Repeat with **Deny**: the agent is told "Denied in Keel."
 - [ ] **Answer in terminal** brings the terminal forward and the agent's own dialog answers it. Note whether the terminal's dialog was already showing while Keel waited (not known yet; record it in DECISIONS).
-- [ ] An edit request reads "wants to edit <file>" with the path under the folder. A command over 120 characters or with several lines: the notification has Deny only and "Review it in Keel to allow it."; Allow works in the panel and shows the whole command.
+- [ ] An edit request reads "wants to edit <file>" with the path under the folder. A command over 120 characters or with several lines (up to 8): the notification has Deny only and "Review it in Keel to allow it."; Allow works in the panel and shows the whole command, every line, nothing clipped.
+- [ ] A command over 300 characters (for example `echo` with a long string), and one with 9 or more lines: the row shows the start (a cut one ends in "…"), the line "This command is longer than Keel shows. Answer it in the terminal to read all of it." and only **Deny** and **Answer in terminal**; the notification has Deny only and the same line.
+- [ ] Hidden characters: ask for a command with a right-to-left override, a zero-width space or an ANSI escape (for example `printf 'a\u202Eb'` typed so the character itself is in the command, or `echo $'\e[31m'red`): the row shows `<U+202E>`, `<U+200B>` or `<U+001B>` where the character is, the line "This command has hidden characters, shown as <U+…>. Answer it in the terminal." and no Allow; the notification has no Allow either. Nothing is answered by itself.
 - [ ] Allow and Deny on a notification work without opening the panel; Allow asks to unlock when the Mac is locked.
 - [ ] Do nothing for 2 minutes: the row and the banner go, and the agent asks in its terminal. Quit Keel while a request waits: the agent asks in its terminal within 45 seconds, and `ask/` is empty after relaunch.
 - [ ] With the setting on, a session that waits on a permission has no second "needs you" banner, and its row says "Waiting for your answer, above." If you leave the request for its 2 minutes and the terminal's own prompt is still waiting, the "needs you" banner comes then. Note whether Claude Code showed its terminal dialog while `keel-ask.sh` waited (record it in DECISIONS).
@@ -320,8 +334,10 @@ Needs a real Claude Code (Connected profile). Settings > Alerts and prompts > **
 - [ ] Hang it with a tool that never answers (an MCP tool that sleeps forever, or a server you paused with Ctrl-Z): it is reported after 35 minutes, with the tool's name in the notification.
 - [ ] The silent case: interrupt nothing, but make the subagent wait on a model reply that never comes (for example block the network briefly) with no tool running; after the chosen threshold (try 5 min) it is reported once. Choosing 30 min stops the report at 10 min.
 - [ ] No repeat: the same stuck subagent does not notify again every minute. After it makes progress (the sleep ends, a new tool starts) and then stalls again, it is announced again.
-- [ ] Not while you are needed: while the session shows "Needs you" (a permission prompt on the subagent's tool) the row never says "may be stuck". The same during **Pause agents when memory is tight** and under a usage-limit pause.
-- [ ] Sleep: start a `sleep 600` subagent, close the lid for 15 minutes, open it: no "may be stuck" right after the wake.
+- [ ] Not while you are needed: while the session shows "Needs you" (a permission prompt on the subagent's tool) the row never says "may be stuck". The same during **Pause agents when memory is tight** and under a usage-limit pause of that session's account.
+- [ ] A pause elsewhere: with a limit or budget pause on one account (or one Codex conversation), a hung subagent in a session of ANOTHER account is still reported after the threshold.
+- [ ] Sleep: start a `sleep 600` subagent, close the lid for 15 minutes, open it: no "may be stuck" right after the wake, also on the very first refresh after opening the lid.
+- [ ] No repeat after a wake: let a subagent be reported as "may be stuck", put the Mac to sleep for a few minutes and wake it; wait past the threshold again: no second notification while it stays hung. The same after **Pause agents when memory is tight** holds and lets go.
 - [ ] Turn the switch off: no notification, but the row line and the menu bar colour still show. Turn it on while one is stuck: it is announced at once.
 - [ ] A failing tool: a subagent whose Bash command exits 1 (`false`) shows no tool in flight afterwards (the file's `tool` is empty).
 - [ ] Esc while a subagent runs: check whether `SubagentStop` comes (the file goes). If it does not, the row may say "may be stuck" once after the threshold (KNOWN_LIMITS); note what happened.

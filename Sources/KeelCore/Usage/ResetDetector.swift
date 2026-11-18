@@ -69,6 +69,21 @@ public enum ResetDetector {
         return event(.early, previous: previous, current: current, due: due, window: windowKind)
     }
 
+    /// Whether a used percent that FELL from `previous` to `current` within one account's window is a restart (the
+    /// window began again), or only older numbers with a newer stamp. Every Claude Code process writes the rate
+    /// limits of its own last reply (every Codex rollout those of its own last turn), so with two sessions at work a
+    /// redraw can carry a lower percent than one seen a moment before. Within one window usage never goes down, so a
+    /// fall is a restart only when the reset time moved by more than `margin`, when usage fell by `minimumDrop` or
+    /// more, or when it fell under `restartedBelow`. Any other fall is stale: the caller ignores that reading.
+    /// A reset time missing on either side counts as not moved.
+    public static func fallIsRestart(from previous: Double, previousResetsAt: Date?, to current: Double,
+                                     currentResetsAt: Date?) -> Bool {
+        if let was = previousResetsAt, let next = currentResetsAt, abs(next.timeIntervalSince(was)) > margin {
+            return true
+        }
+        return previous - current >= minimumDrop || current < restartedBelow
+    }
+
     /// Same account, plan, limit, login and window length. A field counts only when both sides have it
     /// (Codex leaves plan_type out of header snapshots; the tracker fills it from the last snapshot).
     public static func sameIdentity(_ a: LimitSnapshot, _ b: LimitSnapshot) -> Bool {

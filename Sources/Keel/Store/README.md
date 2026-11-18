@@ -143,8 +143,11 @@ swift test --filter NotificationTargetTests
 
 ## Subagents in the tick
 
-`tick` calls `evaluateSubagents` after the memory pause and freeze steps (their results say whether Keel itself holds
-agents) and puts the result in `TickResult.subagents`; `apply` calls `applySubagents` right after `applyFreeze`, which
+`tick` calls `evaluateSubagents` after the memory pause and freeze steps (their results say whether Keel holds every
+agent) with the tick's limit pauses (each holds only the sessions it applies to) and puts the result in
+`TickResult.subagents`; `apply` calls `applySubagents` right after `applyFreeze`, which
 assigns `AppModel.subagents`, steps `subagentEpisodes` and sends the `stuck:<pid>:<start>:<agent id>` notification
-(`Sessions/AppModel+Subagents.swift`). `macDidWake` records the wake time for the work queue (`workLastWake`).
+(`Sessions/AppModel+Subagents.swift`). `macDidWake` records the wake time for the work queue, and the tick notices a
+sleep by itself too (wall clock against system uptime); both and the hold times live in `workSubagentClock`
+(KeelCore `SubagentClock`).
 `updateMenuBar` reads `subagents` for the warning colour, and `openFromNotification` routes `stuck:` ids like `needs:`.

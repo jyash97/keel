@@ -559,13 +559,19 @@ private struct LidCheckCard: View {
     }
 }
 
-/// A permission request: who asks and what for, the command in full (monospaced, a few lines), and three
+/// A permission request: who asks and what for, the command in full (monospaced, never clipped), and three
 /// choices. Allow is primary, Deny secondary, "Answer in terminal" a text button (it also jumps to the terminal).
+/// Allow is there only when ALL of it is on screen (KeelCore `AskRules.visibility(detail:)`): a command cut at 300
+/// characters or with more lines than shown, or with hidden characters (shown as "<U+202E>" markers), gets a line
+/// that says why and only Deny and "Answer in terminal". `answerAsk` refuses such an Allow as well.
 private struct AskRowView: View {
     let model: AskRowModel
     let onAllow: () -> Void
     let onDeny: () -> Void
     let onTerminal: () -> Void
+
+    private var visibility: AskVisibility { AskRules.visibility(detail: model.detail) }
+    private var canAllow: Bool { visibility == .whole }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -584,8 +590,16 @@ private struct AskRowView: View {
                         Text(model.detail)
                             .font(model.monospaced ? Typo.monoSmall : Typo.meta)
                             .foregroundStyle(Tk.text)
-                            .lineLimit(6)
+                            // With Allow every line is shown (at most 300 characters and 8 lines); without it the
+                            // start is enough.
+                            .lineLimit(canAllow ? nil : AskRules.maxLinesInKeel)
                             .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let caption = AskRules.caption(for: visibility, isCommand: model.monospaced) {
+                        Text(caption)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -596,8 +610,10 @@ private struct AskRowView: View {
                 Spacer(minLength: 0)
                 Button(AskText.deny, action: onDeny)
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
-                Button(AskText.allow, action: onAllow)
-                    .buttonStyle(KeelButtonStyle(kind: .primary))
+                if canAllow {
+                    Button(AskText.allow, action: onAllow)
+                        .buttonStyle(KeelButtonStyle(kind: .primary))
+                }
             }
         }
         .padding(Sp.rowH)

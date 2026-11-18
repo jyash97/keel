@@ -38,8 +38,13 @@ extension AppModel {
 
     // MARK: - Every tick
 
-    /// Adds this tick's numbers to the history. Called from `apply` on the main thread.
+    /// Adds this tick's numbers to the history. Called from `apply` on the main thread. Waits until the accounts'
+    /// logins are known (`usageKeysReady`), so a second folder on one login never gets a history of its own.
     func recordUsageHistory(_ r: TickResult) {
+        guard usageKeysReady else {
+            loadAccountIdentitiesIfNeeded()
+            return
+        }
         let shared = usageSharedFolders()
         var entries: [UsageSampleAccount] = []
         for limits in r.claudeLimits where limits.weekly != nil {
@@ -77,6 +82,12 @@ extension AppModel {
     /// Claude folders that are signed in to one account, each mapped to the group's first folder (the
     /// same grouping Settings > Accounts warns about), so one login is one account in the history. The Now tab's
     /// cards use the same map (NowGrouping.usageKey).
+    /// True once the folders that share a login are known: always with fewer than two accounts, otherwise after the
+    /// accounts' logins were read once (`accountIdentitiesLoaded`).
+    var usageKeysReady: Bool {
+        config.accounts.count < 2 || accountIdentitiesLoaded
+    }
+
     func usageSharedFolders() -> [String: String] {
         let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
         return UsageHistoryRules.sharedFolders(groups: groups.map { group in

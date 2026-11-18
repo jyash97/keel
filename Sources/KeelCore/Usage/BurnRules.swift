@@ -204,18 +204,29 @@ public enum BurnRules {
         /// The flagged sessions, by session key.
         public var flags: [String: BurnFlag]
         public var events: [BurnEvent]
+        /// Session key -> the end of the 5-hour window already announced, for every account, only windows that have
+        /// not ended. Small; the app saves it (the book itself lives in memory), so a relaunch does not announce the
+        /// same session and window again.
+        public var announced: [String: Date]
     }
 
     /// One tick for every account in `inputs`.
+    /// - announced: what an earlier tick or run announced (`Observation.announced`, as saved by the app).
     public static func observe(book: BurnBook, inputs: [BurnAccountInput], settings: BurnSettings,
-                               now: Date) -> Observation {
+                               now: Date, announced: [String: Date] = [:]) -> Observation {
         var out = book
         var flags: [String: BurnFlag] = [:]
         var events: [BurnEvent] = []
+        var marks = announced.filter { $0.value > now }
         for input in inputs {
             var track = out.accounts[input.key] ?? BurnAccountTrack()
+            // A mark from before a relaunch counts like one this track made itself.
+            for reading in input.sessions where track.notified[reading.key] == nil {
+                if let end = marks[reading.key] { track.notified[reading.key] = end }
+            }
             let result = step(&track, input: input, settings: settings, now: now)
             out.accounts[input.key] = track
+            for (session, end) in track.notified { marks[session] = end }
             for flag in result.flags { flags[flag.sessionKey] = flag }
             events += result.events
         }
@@ -223,7 +234,7 @@ public enum BurnRules {
             guard let seen = track.lastSeen else { return false }
             return now.timeIntervalSince(seen) <= forgetAfter
         }
-        return Observation(book: out, flags: flags, events: events)
+        return Observation(book: out, flags: flags, events: events, announced: marks.filter { $0.value > now })
     }
 
     /// One account, one tick.
@@ -240,15 +251,24 @@ public enum BurnRules {
     /// Adds this tick's readings and prunes what fell out of the window.
     static func record(_ t: inout BurnAccountTrack, input: BurnAccountInput, now: Date) {
         if let five = input.fiveHour {
-            if let old = t.resetsAt, let new = five.resetsAt, abs(new.timeIntervalSince(old)) > resetMargin {
+            let previousReset = t.resetsAt
+            if let old = previousReset, let new = five.resetsAt, abs(new.timeIntervalSince(old)) > resetMargin {
                 t.percents = []     // a new 5-hour window: its rise starts again
                 t.holds = [:]
             }
             if let new = five.resetsAt { t.resetsAt = new }
             if let last = t.percents.last {
                 if input.observedAt > last.at {
-                    if five.usedPercent < last.percent - 0.5 { t.percents = [] }   // fell: a reset nobody announced
-                    t.percents.append(BurnPoint(at: input.observedAt, percent: five.usedPercent))
+                    if five.usedPercent < last.percent - 0.5 {
+                        // Fell. A reset nobody announced only when the fall is large or ends near 0; a small fall in
+                        // the same window is another session's older numbers with a newer stamp: ignored.
+                        if ResetDetector.fallIsRestart(from: last.percent, previousResetsAt: previousReset,
+                                                       to: five.usedPercent, currentResetsAt: five.resetsAt) {
+                            t.percents = [BurnPoint(at: input.observedAt, percent: five.usedPercent)]
+                        }
+                    } else {
+                        t.percents.append(BurnPoint(at: input.observedAt, percent: five.usedPercent))
+                    }
                 }
             } else {
                 t.percents.append(BurnPoint(at: input.observedAt, percent: five.usedPercent))

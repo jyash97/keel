@@ -1,6 +1,6 @@
 // AskSummariserTests.swift
 // Tests for how a permission request is put into plain words (AskSummariser): commands, edits, web, MCP, the
-// cleaning of hidden characters, and when a notification may carry Allow.
+// marking of hidden characters, and when a notification may carry Allow.
 import XCTest
 @testable import KeelCore
 
@@ -24,6 +24,8 @@ final class AskSummariserTests: XCTestCase {
         XCTAssertEqual(s.detail.count, AskSummariser.commandLimit + 1, "300 characters and an ellipsis")
         XCTAssertTrue(s.detail.hasSuffix("\u{2026}"))
         XCTAssertFalse(s.fitsNotification)
+        XCTAssertTrue(s.cut)
+        XCTAssertFalse(summary("Bash", ["command": String(repeating: "a", count: 300)]).cut)
     }
 
     func testACommandOverOneHundredTwentyCharactersIsNotAllowableFromANotification() {
@@ -108,11 +110,39 @@ final class AskSummariserTests: XCTestCase {
         XCTAssertFalse(s.fitsNotification)
     }
 
-    func testHiddenCharactersAreDropped() {
-        // A right-to-left override and a control character cannot hide what a command does.
+    func testHiddenCharactersAreMarkedNotDropped() {
+        // A right-to-left override and a control character cannot hide what a command does: each is shown.
         let s = summary("Bash", ["command": "echo hi\u{202E} ; rm -rf ~\u{07}"])
         XCTAssertFalse(s.detail.contains("\u{202E}"))
         XCTAssertFalse(s.detail.contains("\u{07}"))
-        XCTAssertTrue(s.detail.contains("rm -rf ~"))
+        XCTAssertEqual(s.detail, "echo hi<U+202E> ; rm -rf ~<U+0007>")
+        XCTAssertTrue(s.hiddenCharacters)
+        XCTAssertFalse(s.cut)
+    }
+
+    func testEscapesZeroWidthCharactersAndOddSpacesAreMarked() {
+        XCTAssertEqual(summary("Bash", ["command": "echo \u{1B}[31mred"]).detail, "echo <U+001B>[31mred", "an ANSI escape")
+        XCTAssertEqual(summary("Bash", ["command": "rm\u{200B} -rf x"]).detail, "rm<U+200B> -rf x", "a zero-width space")
+        XCTAssertEqual(summary("Bash", ["command": "ls\u{00A0}-la"]).detail, "ls<U+00A0>-la", "a no-break space")
+        XCTAssertEqual(summary("Bash", ["command": "a\rb"]).detail, "a<U+000D>b", "a carriage return writes over a line")
+        XCTAssertEqual(summary("Bash", ["command": "x\u{9B}y"]).detail, "x<U+009B>y", "the one-byte CSI")
+        XCTAssertEqual(summary("Bash", ["command": "a\u{E0041}b"]).detail, "a<U+E0041>b", "a tag character")
+        XCTAssertEqual(summary("Bash", ["command": "a\u{2066}b\u{2069}"]).detail, "a<U+2066>b<U+2069>", "an isolate")
+        XCTAssertTrue(summary("Bash", ["command": "\u{FEFF}ls"]).hiddenCharacters, "a byte order mark")
+        let plain = summary("Bash", ["command": "ls -la\tsrc"])
+        XCTAssertEqual(plain.detail, "ls -la src", "a tab is a space")
+        XCTAssertFalse(plain.hiddenCharacters)
+        XCTAssertFalse(summary("Bash", ["command": "echo 'h\u{E9}llo' && echo \u{65E5}\u{672C}"]).hiddenCharacters,
+                       "letters of any script are not hidden")
+        XCTAssertFalse(summary("Bash", ["command": "cd x\nrm -rf y"]).hiddenCharacters, "a line break shows")
+    }
+
+    func testHiddenCharactersInAPathOrAQueryAreMarkedToo() {
+        let s = summary("Write", ["file_path": "/Users/me/api/report\u{202E}fdp.exe"])
+        XCTAssertEqual(s.detail, "report<U+202E>fdp.exe")
+        XCTAssertTrue(s.hiddenCharacters)
+        XCTAssertTrue(summary("WebSearch", ["query": "a\u{200D}b"]).hiddenCharacters)
+        XCTAssertFalse(summary("WebFetch", ["url": "https://example.com/x"]).hiddenCharacters)
+        XCTAssertFalse(summary("mcp__github__create_issue").hiddenCharacters)
     }
 }

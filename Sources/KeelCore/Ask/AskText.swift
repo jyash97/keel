@@ -24,6 +24,7 @@ public enum AskText {
         "Nothing is sent anywhere.",
         "When an agent asks for permission, Keel shows it on the Now tab and in a notification. You choose Allow or Deny, or Answer in terminal.",
         "Keel never allows anything by itself. With no answer within \(AskRules.defaultCapSeconds / 60) minutes, or while Keel is not running, the agent asks in its terminal as usual.",
+        "Allow is offered only for what Keel can show in full. A command that is too long, or has hidden characters, is answered in the terminal.",
         "Commands and file names wait in a private folder of Keel until they are answered, then they are deleted. They are never logged or sent.",
         "Questions an agent asks you (not permissions) are not answered from Keel."
     ]
@@ -43,6 +44,17 @@ public enum AskText {
 
     /// Added under the command when it is too long or has several lines to be approved from a notification.
     public static let reviewHint = "Review it in Keel to allow it."
+
+    // MARK: No Allow (Keel cannot show all of it)
+
+    /// Under a command Keel shows cut off (over 300 characters, or more lines than the panel shows), in the panel and
+    /// the notification. There is no Allow then: only Deny and Answer in terminal.
+    public static let cutCaption = "This command is longer than Keel shows. Answer it in the terminal to read all of it."
+    public static let cutCaptionRequest = "This request is longer than Keel shows. Answer it in the terminal to read all of it."
+    /// Under a command with characters that do not show on screen (control characters, ANSI escapes, zero-width or
+    /// text-direction characters ...), which Keel shows as markers such as <U+202E>. There is no Allow then.
+    public static let hiddenCaption = "This command has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal."
+    public static let hiddenCaptionRequest = "This request has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal."
 
     // MARK: Cards and toasts
 

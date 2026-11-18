@@ -433,12 +433,24 @@ final class NowViewModel: ObservableObject {
     /// The line under a paused account's header: which window holds it, its number, when it lifts by itself, and that
     /// it holds new sessions too (a session started while the account is over the line is stopped at its first prompt).
     /// "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after Resume, send the agent a
-    /// message to continue." Both windows over: the weekly one speaks (as in the pause itself).
+    /// message to continue." The window the pause itself names speaks (its `kind` and `value`, as in the agent's
+    /// sentence and the notification): the weekly one when both are over their line, the used-up one when a window is
+    /// at its limit (pause before credits): "Paused: the 5-hour limit is used up, back at 4:10 pm. New sessions wait
+    /// too; after Resume, agents go on with credits once you send them a message."
     static func pauseNote(_ pause: LimitPause, now: Date, timeZone: TimeZone = .current) -> String {
         let after = "after Resume, send the agent a message to continue."
-        guard let headline = pause.tripped.last else { return "Paused. New sessions wait too; " + after }
-        var text = "Paused at \(SessionLimitText.percent(headline.usedPercent)) of the \(headline.kind.label.lowercased()) limit"
+        let kind: LimitWindowKind
+        switch pause.kind {
+        case .fiveHour: kind = .fiveHour
+        case .weekly: kind = .weekly
+        case .budget: return "Paused. New sessions wait too; " + after
+        }
+        let window = kind.label.lowercased()
+        let usedUp = pause.threshold >= Double(SessionLimitRules.creditsThreshold)
+        var text = usedUp ? "Paused: the \(window) limit is used up"
+            : "Paused at \(SessionLimitText.percent(pause.value)) of the \(window) limit"
         if let lifts = pause.resetsAt { text += ", " + SessionLimitText.back(lifts, now: now, timeZone: timeZone) }
+        if usedUp { return text + ". New sessions wait too; after Resume, agents go on with credits once you send them a message." }
         return text + ". New sessions wait too; " + after
     }
 

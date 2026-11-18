@@ -103,24 +103,33 @@ reset and `.crit` when that is a day or more before it (the app's `Tone` has `.c
 Usage credits and token burn (`AppModel+Spend.swift`; flow: [credits-and-burn.md](../../../docs/flows/credits-and-burn.md)):
 
 ```
-tick (work queue)  spendSources -> TickResult.spend (status snapshots, stop events, Codex conversations + rollout times)
-apply (main)       observeSpend
+tick (work queue)  spendSources -> TickResult.spend (status snapshots, stop events, Codex conversations + rollout times,
+                                    a Claude login or not for folders without rate limits)
+apply (main)       observeSpend (waits for usageKeysReady: the accounts' logins read once)
    -> SpendInputBuilder.build      one SpendAccountInput + one BurnAccountInput per account (key = usage history key)
-   -> SpendRules.observe / planState -> spendBook (spendState.v1, at most once a minute and on quit), planStates (@Published)
+   -> SpendRules.observe(paused:) / planState -> spendBook (spendState.v1: at once after an event, else at most once a
+        minute, and on quit), planStates (@Published)
         -> Now card plan line, menu bar .warning + tooltip "Claude · Work: on usage credits (≈ $4.20)"
         -> "credits:<account key>:<window start>" notifications (Config.notifyCredits)
-   -> BurnRules.observe -> burnBook (memory only), burnFlags (@Published, by conversation id)
+   -> BurnRules.observe(announced:) -> burnBook (memory only), burnAnnounced (burnAnnounced.v1), burnFlags (@Published)
         -> the session row's line; "burn:<pid>:<start>" notification on red (Config.notifyTokenBurn)
 ```
 
 - Claude: windows from the newest `ProfileLimits` of the login's folders (or a gateway's `spend_limit`), conversations
   from every status file (`SpendInputs.claudeSessions`), stops from the hook events (`SpendInputs.claudeStops`). Burn
-  without plan limits when a reply cost something and no window came.
+  without plan limits when a reply cost something, no window came, and there is evidence of no plan
+  (`claudeWithoutPlanLimits`): the folder's `.claude.json` has no Claude login (`SpendTickSources.claudeHasLogin`, read
+  with `AccountIdentityReader.hasLogin`); with no answer from that file, the account never had windows
+  (`keysWithWindows` = `spendKeysWithWindows` ∪ the usage history's accounts).
 - Codex: windows, credits and the stop reason of the folder read (default `codex` bucket); conversations from
   `workCodexConversations` and `workCodexRolloutTimes` (set in `Sessions/AppModel+Codex.swift`); a `codex resume` session
-  has no process start (its totals include earlier runs). Burn without plan limits when the folder read has no rate limits
-  at all.
-- A stop of an account Keel paused itself in the same tick is not announced again (the pause has its own notification).
+  has no process start (its totals include earlier runs). Burn without plan limits only when there is no Codex reading at
+  all (one kept from another folder says nothing about this one) and the folder never had windows.
+- An account Keel paused itself this tick (`pausedAccountKeys(r.limitPauses)`) is passed to `SpendRules.observe` as
+  `paused`: no event and no "announced" mark (the pause has its own notification), and its growth only moves the baselines.
+- The usage history (`recordUsageHistory`) and this step wait until `usageKeysReady` (fewer than two accounts, or the
+  accounts' logins read once: `loadAccountIdentitiesIfNeeded` reads them at launch even while the panel stays closed), so
+  a second folder on one login never gets an entry of its own.
 
 Everything here is main-thread state; the work per tick is a few comparisons over a handful of accounts.
 Detection runs whatever the two switches say: they only decide what is announced. The Codex numbers

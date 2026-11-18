@@ -113,6 +113,9 @@ public struct CreditsInfo: Equatable {
     /// readings; a top-up is not counted as use). nil for Claude.
     public var creditsUsedSinceLimit: Double?
     public var creditsUsedThisHour: Double?
+    /// Codex: blended tokens the conversations used since the limit (shown when credits are unlimited, where no
+    /// balance moves). nil for Claude.
+    public var tokensSinceLimit: Double?
     /// Claude: the sum of the conversations' cost increases since the limit, at list price. An ESTIMATE: Claude
     /// Code's own `cost.total_cost_usd`, not a bill. nil for Codex.
     public var estimatedUSD: Double?
@@ -122,7 +125,7 @@ public struct CreditsInfo: Equatable {
     public init(provider: LimitProvider, window: LimitWindowKind, since: Date, resetsAt: Date?,
                 unlimited: Bool = false, balance: Double? = nil, balanceAsOf: Date? = nil,
                 creditsUsedSinceLimit: Double? = nil, creditsUsedThisHour: Double? = nil,
-                estimatedUSD: Double? = nil, gateway: ClaudeSpendLimit? = nil) {
+                tokensSinceLimit: Double? = nil, estimatedUSD: Double? = nil, gateway: ClaudeSpendLimit? = nil) {
         self.provider = provider
         self.window = window
         self.since = since
@@ -132,6 +135,7 @@ public struct CreditsInfo: Equatable {
         self.balanceAsOf = balanceAsOf
         self.creditsUsedSinceLimit = creditsUsedSinceLimit
         self.creditsUsedThisHour = creditsUsedThisHour
+        self.tokensSinceLimit = tokensSinceLimit
         self.estimatedUSD = estimatedUSD
         self.gateway = gateway
     }
@@ -292,6 +296,13 @@ public struct SpendAccountState: Codable, Equatable {
     public var creditsAnnounced: Bool
     public var blockedAnnounced: Bool
 
+    // A stop outside any episode (a Codex workspace limit or used-up credits while the windows are under 100%, a
+    // gateway's spend limit): announced once per reason and window, so these are kept when an episode ends.
+    /// `BlockReason.code` of the stop last announced outside an episode.
+    public var outsideBlockCode: String?
+    /// The window it was announced in (its reset time: the stop's own, else the 5-hour or weekly window's).
+    public var outsideBlockWindow: Date?
+
     public init(provider: LimitProvider) {
         self.provider = provider
         sessionAmounts = [:]
@@ -328,6 +339,7 @@ public struct SpendAccountState: Codable, Equatable {
         case provider, lastObservedAt, lastSeen, window, limitSince, resetsAt, sessionAmounts, amountGrewAt
         case usdSinceLimit, tokensSinceLimit, credits, creditsAsOf, creditsUsedSinceLimit, recentCreditDrops
         case balanceFellAt, blockedCode, blockedAt, creditsAnnounced, blockedAnnounced
+        case outsideBlockCode, outsideBlockWindow
     }
 
     /// Tolerant: only `provider` is required; anything else that is missing or unreadable gets its empty value.
@@ -352,6 +364,8 @@ public struct SpendAccountState: Codable, Equatable {
         blockedAt = try? c.decodeIfPresent(Date.self, forKey: .blockedAt)
         creditsAnnounced = (try? c.decodeIfPresent(Bool.self, forKey: .creditsAnnounced)) ?? false
         blockedAnnounced = (try? c.decodeIfPresent(Bool.self, forKey: .blockedAnnounced)) ?? false
+        outsideBlockCode = try? c.decodeIfPresent(String.self, forKey: .outsideBlockCode)
+        outsideBlockWindow = try? c.decodeIfPresent(Date.self, forKey: .outsideBlockWindow)
         // An episode needs both halves; half of one is no episode.
         if window == nil || limitSince == nil { endEpisode() }
     }

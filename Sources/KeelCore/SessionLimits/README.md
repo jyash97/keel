@@ -79,7 +79,9 @@ not enforced.
   over its line, its sentence is `SessionLimitText.creditsReason` ("Keel paused Claude Code: the 5-hour limit is used up,
   so agents would start using credits. Resume in Keel to keep going on credits, or wait until 4:10 pm."), and its notify
   key ends in `|credits`. Because 100 is above every pause line, a resume at 90% does not cover it; a resume at 100%
-  re-arms 10 points under 100 when the reset time was unknown (`pruned`).
+  re-arms 10 points under 100 when the reset time was unknown (`pruned`). An account known to have no credits
+  (`AccountLimitInput.canContinueOnCredits == false`: Codex's `credits` with `has_credits` false and not `unlimited`) is
+  not paused for it, since it stops at the limit by itself; its near-limit pause still applies.
 - **Resume**: every window that held the pause is "resumed until its reset time". A different reset time
   (more than 5 minutes, `ResetDetector.margin`) is a new window and can pause again. With no reset time the
   resume holds until used% is 10 points under the threshold (or 8 days). A resume covers the line it was

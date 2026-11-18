@@ -153,4 +153,50 @@ final class CodexResetReadingTests: XCTestCase {
         XCTAssertNotNil(read())
         XCTAssertNil(read()?.loginTag)
     }
+
+    // MARK: - Sessions running at the same time
+
+    func testAParallelRolloutWithAHigherPercentOfTheSameWindowWins() {
+        let plus = "\"limit_id\":\"codex\",\"plan_type\":\"plus\","
+        // The newest file: its session's last turn saw 12.5% of the 5-hour window and 72% of the week.
+        write([tokenCount(timestamp: "2025-01-03T12:00:00.000Z", limitFields: plus, week: 72, five: 12)],
+              name: "a.jsonl", modified: Date(timeIntervalSince1970: lineEpoch + 5))
+        // A session that went quiet two minutes earlier had already seen 15.5% of the same window.
+        write([tokenCount(timestamp: "2025-01-03T11:58:00.000Z", limitFields: plus, week: 70, five: 15)],
+              name: "b.jsonl", modified: Date(timeIntervalSince1970: lineEpoch - 115))
+        let found = read()
+        XCTAssertEqual(found?.limits.fiveHour?.usedPercent, 15.5)
+        XCTAssertEqual(found?.limits.weekly?.usedPercent, 72)
+        XCTAssertEqual(found?.limits.asOf, Date(timeIntervalSince1970: lineEpoch), "the newest time")
+
+        // A rollout written an hour before the newest one is no session running now.
+        write([tokenCount(timestamp: "2025-01-03T11:00:00.000Z", limitFields: plus, week: 90, five: 40)],
+              name: "c.jsonl", modified: Date(timeIntervalSince1970: lineEpoch - 3_595))
+        XCTAssertEqual(read()?.limits.fiveHour?.usedPercent, 15.5)
+    }
+
+    func testOnlyTheSameBucketPlanAndLoginAreMerged() {
+        let reset = Date(timeIntervalSince1970: 1_800_010_000)
+        func reading(_ five: Double, resets: Date, at seconds: TimeInterval, limitId: String? = "codex",
+                     plan: String? = "plus") -> CodexUsageReading {
+            CodexUsageReading(limits: ProfileLimits(profileDir: "/c", fiveHour: LimitWindow(usedPercent: five, resetsAt: resets),
+                                                    weekly: LimitWindow(usedPercent: 30, resetsAt: reset.addingTimeInterval(86_400)),
+                                                    asOf: Date(timeIntervalSince1970: seconds)),
+                              planType: plan, limitId: limitId, fiveMinutes: 300, weekMinutes: 10_080)
+        }
+        let newest = reading(61, resets: reset.addingTimeInterval(2), at: 1_800_000_100)
+        let other = reading(64, resets: reset, at: 1_800_000_060)
+        let merged = CodexLimitsReader.merged(newest, with: [other], loginAt: nil)
+        XCTAssertEqual(merged.limits.fiveHour?.usedPercent, 64)
+        XCTAssertEqual(merged.limits.fiveHour?.resetsAt, reset.addingTimeInterval(2))
+        XCTAssertEqual(merged.limits.asOf, Date(timeIntervalSince1970: 1_800_000_100))
+        XCTAssertEqual(merged.planType, "plus")
+        // Another bucket, another plan, or numbers from before the current login never count.
+        let bucket = reading(64, resets: reset, at: 1_800_000_060, limitId: "codex_other")
+        XCTAssertEqual(CodexLimitsReader.merged(newest, with: [bucket], loginAt: nil).limits.fiveHour?.usedPercent, 61)
+        let plan = reading(64, resets: reset, at: 1_800_000_060, plan: "pro")
+        XCTAssertEqual(CodexLimitsReader.merged(newest, with: [plan], loginAt: nil).limits.fiveHour?.usedPercent, 61)
+        let login = Date(timeIntervalSince1970: 1_800_000_080)
+        XCTAssertEqual(CodexLimitsReader.merged(newest, with: [other], loginAt: login).limits.fiveHour?.usedPercent, 61)
+    }
 }

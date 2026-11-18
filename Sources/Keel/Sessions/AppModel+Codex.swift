@@ -70,7 +70,8 @@ extension AppModel {
         codexServiceThreadCounts = codexServiceIndex.openThreadCounts
 
         // 3. Pair the other sessions with the conversations of the service that has their CODEX_HOME.
-        let defaultHome = paths.codexHome
+        // ~/.codex, like the tick and the credits step (a session without CODEX_HOME uses it).
+        let defaultHome = paths.defaultCodexDir
         var assignments: [ProcKey: CodexAssignment] = [:]
         var serviceOf: [ProcKey: CodexServiceUsage] = [:]
         for service in services {

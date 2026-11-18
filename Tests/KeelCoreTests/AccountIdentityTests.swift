@@ -191,6 +191,22 @@ final class AccountIdentityTests: XCTestCase {
         XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude", isDefault: true)?.emailAddress, "me@work.com")
     }
 
+    func testHasLoginIsTrueFalseOrUnknown() {
+        let reader = AccountIdentityReader(paths: Paths(home: home))
+        writeFile(#"{"oauthAccount":{"emailAddress":"w@work.com"}}"#, to: home + "/.claude-work/.claude.json")
+        XCTAssertEqual(reader.hasLogin(forClaudeDir: home + "/.claude-work", isDefault: false), true)
+        // Read whole, no login: an API key, Bedrock or Vertex profile.
+        writeFile(#"{"numStartups": 3}"#, to: home + "/.claude-api/.claude.json")
+        XCTAssertEqual(reader.hasLogin(forClaudeDir: home + "/.claude-api", isDefault: false), false)
+        // No file, or a file cut in the middle (Claude Code is saving it): unknown, never "no login".
+        XCTAssertNil(reader.hasLogin(forClaudeDir: home + "/.claude-none", isDefault: false))
+        writeFile(#"{"numStartups": 3, "x": "#, to: home + "/.claude-half/.claude.json")
+        XCTAssertNil(reader.hasLogin(forClaudeDir: home + "/.claude-half", isDefault: false))
+        // The default profile: ~/.claude.json decides.
+        writeFile(#"{"numStartups": 3}"#, to: home + "/.claude.json")
+        XCTAssertEqual(reader.hasLogin(forClaudeDir: home + "/.claude", isDefault: true), false)
+    }
+
     func testWhereTheLoginFileIs() {
         XCTAssertEqual(AccountIdentityReader.candidatePaths(claudeDir: "/h/.claude", isDefault: true, home: "/h"),
                        ["/h/.claude.json", "/h/.claude/.claude.json"])

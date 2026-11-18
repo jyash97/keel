@@ -1041,8 +1041,15 @@ into a private folder and waits for Keel's answer.
   agent ask in its terminal. Exit code 2 is never used because it blocks the agent.
 - **Allow is hidden in notifications for long commands.** A banner cuts text. Allow is offered there only when the whole
   command is in the banner (at most 120 characters, one line); otherwise the banner has Deny and the line "Review it in
-  Keel to allow it." The panel shows up to 300 characters and says so when it cut. Nobody should approve what they could
-  not read. The Allow action also needs the Mac unlocked (`authenticationRequired`).
+  Keel to allow it." Nobody should approve what they could not read. The Allow action also needs the Mac unlocked
+  (`authenticationRequired`).
+- **No Allow at all for what Keel cannot show whole.** The panel shows up to 300 characters and 8 lines, unclipped. A
+  command that is longer, or that has characters that do not show on screen (control characters, ANSI escapes,
+  zero-width or text-direction characters such as U+202E, unusual spaces), gets no Allow in the panel or the
+  notification: only Deny and Answer in terminal, with a line that says why. Hidden characters are shown as markers such
+  as `<U+202E>`, never dropped: dropping them would show a command that differs from the one that runs. It is one pure
+  rule (`AskRules.canAllowInKeel` / `mayAllow`), checked by the row, the notification and `answerAsk`. Text that only
+  looks like a marker, or an emoji with a variation selector, also loses Allow: the safe side.
 - **No `AskUserQuestion` answering.** That tool asks the person something; an Allow or Deny does not answer it. The script
   and the reader both skip it, so the question stays in the terminal.
 - **The timeout falls back to the terminal.** The script waits 2 minutes (the hook's timeout is 150 s) and then prints

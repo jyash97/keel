@@ -70,7 +70,9 @@ cfg="${cfg%/}"
 cfgj=$(printf '%s' "$cfg" | sed 's/\\/\\\\/g; s/"/\\"/g')
 dir="$HOME/Library/Application Support/Keel/status"
 mkdir -p "$dir"
-sid=$(printf '%s' "$input" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 | tr -cd 'A-Za-z0-9_-')
+# First match only (like keel-hook.sh): a later "session_id" or "display_name" in the JSON never wins.
+sid=$(printf '%s' "$input" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
+  | sed 's/^[^:]*:[[:space:]]*"//; s/"$//' | tr -cd 'A-Za-z0-9_-')
 [ -n "$sid" ] || sid="unknown"
 tmp="$dir/.$sid.$$"
 gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
@@ -83,7 +85,8 @@ orig="$HOME/Library/Application Support/Keel/orig-statusline/$key"
 if [ -s "$orig" ] && [ -z "$KEEL_STATUSLINE_ACTIVE" ] && ! grep -q -e keel-statusline -e tend-statusline "$orig" 2>/dev/null; then
   printf '%s' "$input" | KEEL_STATUSLINE_ACTIVE=1 sh "$orig"
 else
-  model=$(printf '%s' "$input" | sed -n 's/.*"display_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  model=$(printf '%s' "$input" | grep -o '"display_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//')
   printf '%s' "${model:-Claude}"
 fi
 """#
@@ -532,7 +535,9 @@ mkdir -p "$dir" 2>/dev/null || exit 0
 tmp="$dir/.$sid.$aid.$$"
 printf '{"v":1,"src":"%s","sid":"%s","aid":"%s","type":"%s","cwd":"%s","tfile":"%s","pid":%s,"gpid":%s,"started":%s,"last":%s,"tool":"%s","tid":"%s","since":%s,"cmd":"%s"}\n' \
   "$src" "$sid" "$aid" "$atype" "$cwd" "$tfile" "$pid" "$gpid" "$started" "$now" "$tool" "$tid" "$since" "$cmd" \
-  > "$tmp" && mv -f "$tmp" "$file"
+  > "$tmp" || { rm -f "$tmp" 2>/dev/null; exit 0; }
+# A tool event updates only a file that still exists: SubagentStop may have deleted it while this ran.
+if [ "$event" = "SubagentStart" ] || [ -f "$file" ]; then mv -f "$tmp" "$file"; fi
 rm -f "$tmp" 2>/dev/null
 exit 0
 """#

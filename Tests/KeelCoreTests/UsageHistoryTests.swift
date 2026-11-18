@@ -133,12 +133,44 @@ final class UsageHistoryRecordTests: XCTestCase {
         XCTAssertEqual(dayOf(history, 17)?.sawWeeklyReset, true)
     }
 
-    func testAFallWithTheSameResetTimeIsAlsoARestart() {
+    func testABigFallWithTheSameResetTimeIsARestart() {
+        // 40 points under the last reading: the window began again even though the reset time did not move.
         let history = replay([
             (reading(60, resets: friReset, at: t(17, 9)), t(17, 9)),
             (reading(20, resets: friReset, at: t(17, 13)), t(17, 13)),
         ])
         XCTAssertEqual(dayOf(history, 17)?.usedPoints ?? -1, 20, accuracy: 0.001)
+        XCTAssertEqual(dayOf(history, 17)?.sawWeeklyReset, true)
+    }
+
+    func testASmallFallWithTheSameResetTimeIsOlderNumbersAndIgnored() {
+        // Two sessions: the one that redrew at 10:00 shows the 59% of its own last reply, after another saw 60%.
+        let history = replay([
+            (reading(60, resets: friReset, at: t(17, 9)), t(17, 9)),
+            (reading(59, resets: friReset, at: t(17, 10)), t(17, 10)),
+            (reading(62, resets: friReset, at: t(17, 11)), t(17, 11)),
+        ])
+        let tuesday = dayOf(history, 17)
+        XCTAssertEqual(tuesday?.usedPoints ?? -1, 2, accuracy: 0.001, "60 -> 62; the 59 is no restart and adds nothing")
+        XCTAssertEqual(tuesday?.sawWeeklyReset, false)
+        XCTAssertEqual(history.accounts[key]?.lastWeekly, 62)
+
+        // The ignored reading changes nothing at all.
+        let dipped = replay([
+            (reading(60, resets: friReset, at: t(17, 9)), t(17, 9)),
+            (reading(52, resets: friReset, at: t(17, 10)), t(17, 10)),
+        ])
+        XCTAssertEqual(dipped.accounts[key]?.lastWeekly, 60, "8 points is under the 10-point restart line")
+        XCTAssertEqual(dipped.accounts[key]?.lastObservedAt, t(17, 9))
+    }
+
+    func testAFallToUnderTwoPercentWithTheSameResetTimeIsARestart() {
+        let history = replay([
+            (reading(8, resets: friReset, at: t(17, 9)), t(17, 9)),
+            (reading(1, resets: friReset, at: t(17, 10)), t(17, 10)),
+        ])
+        XCTAssertEqual(dayOf(history, 17)?.usedPoints ?? -1, 1, accuracy: 0.001)
+        XCTAssertEqual(dayOf(history, 17)?.sawWeeklyReset, true)
     }
 
     func testAResetTimeThatMovesBackIsOlderDataAndIgnored() {

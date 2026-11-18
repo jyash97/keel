@@ -169,6 +169,7 @@ final class NowCardBuilderTests: XCTestCase {
         let week = TrippedWindow(kind: .weekly, usedPercent: 93.4, threshold: 90, resetsAt: weekReset)
         var both = pause
         both.kind = .weekly
+        both.value = 93.4
         both.tripped = [five, week]
         both.resetsAt = weekReset
         XCTAssertEqual(NowViewModel.pauseNote(both, now: now, timeZone: utc),
@@ -178,6 +179,22 @@ final class NowCardBuilderTests: XCTestCase {
         var noReset = pause
         noReset.resetsAt = nil
         XCTAssertTrue(NowViewModel.pauseNote(noReset, now: now, timeZone: utc).hasPrefix("Paused at 91% of the 5-hour limit. New sessions"))
+    }
+
+    func testAPauseBeforeCreditsSaysTheWindowIsUsedUpLikeItsReason() {
+        let utc = TimeZone(identifier: "UTC")!
+        // The 5-hour window is used up (pause before credits) while the weekly one is only over its 90% line: the
+        // pause, the agent's sentence and the notification all name the 5-hour window, and so does the card.
+        let reset = now.addingTimeInterval(4 * 3_600 + 600)
+        let weekReset = now.addingTimeInterval(2 * 86_400)
+        let five = TrippedWindow(kind: .fiveHour, usedPercent: 100, threshold: 100, resetsAt: reset)
+        let week = TrippedWindow(kind: .weekly, usedPercent: 92, threshold: 90, resetsAt: weekReset)
+        let pause = LimitPause(target: .claudeProfile("/x"), provider: .claude, kind: .fiveHour, value: 100, threshold: 100,
+                               resetsAt: weekReset, tripped: [five, week], title: "Claude", detail: "", reason: "",
+                               notifyKey: "k|credits")
+        XCTAssertEqual(NowViewModel.pauseNote(pause, now: now, timeZone: utc),
+                       "Paused: the 5-hour limit is used up, back Thu 12:00 pm. New sessions wait too; after Resume, "
+                       + "agents go on with credits once you send them a message.")
     }
 
     func testAWindowThatAlreadyResetReadsZeroAndSaysSo() {

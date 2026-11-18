@@ -250,6 +250,21 @@ public final class AccountIdentityReader {
         return nil
     }
 
+    /// Whether the profile has a Claude login (`oauthAccount`): true; false only when the file that decides (see
+    /// `identity`) was read whole and holds none (an API key, Bedrock or Vertex profile); nil when there is no such
+    /// file, it is too big, or it could not be read whole (Claude Code is saving it). Same reads and cache as
+    /// `identity`; only `.claude.json` is looked at.
+    public func hasLogin(forClaudeDir dir: String, isDefault: Bool, now: Date = Date()) -> Bool? {
+        if identity(forClaudeDir: dir, isDefault: isDefault, now: now) != nil { return true }
+        for path in AccountIdentityReader.candidatePaths(claudeDir: dir, isDefault: isDefault, home: paths.home) {
+            guard let stamp = stampOf(path) else { continue }
+            // The first file that exists decides; only an answer remembered for its current size and date counts.
+            guard stamp.size <= maxBytes, let entry = cachedEntry(path, matching: stamp) else { return nil }
+            return entry.identity != nil
+        }
+        return nil
+    }
+
     // MARK: - Small helpers
 
     private func stampOf(_ path: String) -> Stamp? {

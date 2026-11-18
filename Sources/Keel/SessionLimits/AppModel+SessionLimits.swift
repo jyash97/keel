@@ -108,7 +108,10 @@ extension AppModel {
     /// Decides which targets are paused now and brings the guard files in line. Returns the pauses for
     /// the main thread. With the feature off it does nothing (except removing files once, right after it
     /// was turned off).
+    /// - codexCredits: Codex's `credits` for the folder of `codexLimits` (nil when unknown): an account that cannot go
+    ///   on with credits is not paused before credits.
     func evaluateSessionLimits(claudeLimits: [ProfileLimits], codexLimits: ProfileLimits?,
+                               codexCredits: CodexCredits? = nil,
                                sessions: [AgentSession], config cfg: Config, now: Date) -> [LimitPause] {
         dispatchPrecondition(condition: .onQueue(workQueue))
         if workShuttingDown { return [] }
@@ -126,8 +129,8 @@ extension AppModel {
             return []
         }
         workLimitsActive = true
-        let inputs = makeLimitInputs(claudeLimits: claudeLimits, codexLimits: codexLimits, sessions: sessions,
-                                     config: cfg)
+        let inputs = makeLimitInputs(claudeLimits: claudeLimits, codexLimits: codexLimits, codexCredits: codexCredits,
+                                     sessions: sessions, config: cfg)
         workLimitInputs = inputs
 
         // Forget resumes that no longer matter; save only when the state really changed.
@@ -147,7 +150,7 @@ extension AppModel {
     /// The readings the engine needs, in its own types. Claude Code: each profile with usage numbers (from
     /// its status line) and each live session with a cost. Codex: the folder whose numbers Keel reads, and
     /// each session whose conversation is certain.
-    private func makeLimitInputs(claudeLimits: [ProfileLimits], codexLimits: ProfileLimits?,
+    private func makeLimitInputs(claudeLimits: [ProfileLimits], codexLimits: ProfileLimits?, codexCredits: CodexCredits?,
                                  sessions: [AgentSession], config cfg: Config) -> SessionLimitInputs {
         var inputs = SessionLimitInputs()
         let defaultClaude = GuardFileRules.withoutTrailingSlashes(paths.defaultClaudeDir)
@@ -182,7 +185,7 @@ extension AppModel {
             }
             inputs.limits.append(AccountLimitInput(provider: .codex, folder: folder, label: label,
                                                    fiveHour: codex.fiveHour, weekly: codex.weekly,
-                                                   asOf: codex.asOf))
+                                                   asOf: codex.asOf, canContinueOnCredits: codexCredits?.canContinue))
         }
         for session in sessions {
             guard let id = session.conversationId, !id.isEmpty, let amount = session.conversationAmount else { continue }

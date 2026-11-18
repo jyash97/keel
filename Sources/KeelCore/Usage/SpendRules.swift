@@ -6,9 +6,13 @@
 //
 //   1. The limit episode. A window (5-hour or weekly) at 100% or more whose reset time is still ahead starts an
 //      episode: `limitSince` (the numbers' own time), `resetsAt`, and a baseline per conversation (its current
-//      amount). The weekly window wins over the 5-hour one. The episode ends when its reset time passes, when newer
-//      numbers show no window at its limit (an early reset), or when the same window's reset time jumps forward by
-//      more than 5 minutes (a new window that is at its limit again: a new episode).
+//      amount). The weekly window wins over the 5-hour one. A window without a reset time counts only until its own
+//      length (5 hours, 7 days) has passed since its numbers. The episode ends when its reset time passes (without
+//      one: when the window's length has passed since the newest numbers), when newer numbers show its window
+//      clearly restarted (an early reset: `ResetDetector.fallIsRestart`, i.e. 10 points or more under 100%, under 2%,
+//      or another reset time; a smaller dip with the same reset time is another session's older numbers and is
+//      ignored), or when the same window's reset time jumps forward by more than 5 minutes (a new window that is at
+//      its limit again: a new episode).
 //   2. Growth. During the episode a conversation whose amount rose above its baseline grew: Claude Code's
 //      `cost.total_cost_usd` (dollars, list price) or Codex's blended tokens. A conversation first seen during the
 //      episode counts from 0 only when its process started after the limit; otherwise its first amount is its
@@ -19,6 +23,10 @@
 //   4. Stops (Claude). A StopFailure classified as a limit, spend limit or billing error, or a quota_auto_resume_*
 //      notification, from 5 minutes before the episode began until its reset time, is a stop. Growth after the
 //      stop (credits were turned on, work went on) outweighs it.
+//   5. Keel's own pause (`paused`): while Keel holds the account, growth only moves the baselines, a falling Codex
+//      balance is counted but is no sign of work, and nothing is announced or marked as announced.
+//   Events: `creditsStarted` and `blocked` once per episode; outside an episode, `blocked` once per reason and window
+//   (a Codex workspace limit or used-up credits while the windows are under 100%, a gateway's spend limit).
 //
 // The verdict (`planState`), first match wins:
 //   - Codex `rate_limit_reached_type` set: blocked, with words for each kind (a plain `rate_limit_reached` only
@@ -65,12 +73,17 @@ public enum SpendRules {
     // MARK: - Per tick
 
     /// Updates every account in `inputs` and forgets accounts not seen for `forgetAfter`. Events are at most one
-    /// `creditsStarted` and one `blocked` per account and episode.
-    public static func observe(book: SpendBook, inputs: [SpendAccountInput], now: Date) -> Observation {
+    /// `creditsStarted` and one `blocked` per account and episode (and one `blocked` per reason and window outside an
+    /// episode).
+    /// - paused: the keys of the accounts Keel itself holds right now (Session limits, pause before credits). While
+    ///   paused, an account neither announces nor marks anything, and the growth of its conversations only moves the
+    ///   baselines: an agent makes one more call after Keel's deny, and that is not "now using credits".
+    public static func observe(book: SpendBook, inputs: [SpendAccountInput], now: Date,
+                               paused: Set<String> = []) -> Observation {
         var out = book
         var events: [SpendEvent] = []
         for input in inputs {
-            let result = update(out.accounts[input.key], input: input, now: now)
+            let result = update(out.accounts[input.key], input: input, now: now, paused: paused.contains(input.key))
             out.accounts[input.key] = result.state
             events += result.events
         }
@@ -82,19 +95,26 @@ public enum SpendRules {
     }
 
     /// One account, one tick. See the file comment.
-    public static func update(_ previous: SpendAccountState?, input: SpendAccountInput,
-                              now: Date) -> (state: SpendAccountState, events: [SpendEvent]) {
+    public static func update(_ previous: SpendAccountState?, input: SpendAccountInput, now: Date,
+                              paused: Bool = false) -> (state: SpendAccountState, events: [SpendEvent]) {
         var s = previous ?? SpendAccountState(provider: input.provider)
         if s.provider != input.provider { s = SpendAccountState(provider: input.provider) }
         if s.lastSeen.map({ now.timeIntervalSince($0) >= seenEvery || now < $0 }) ?? true { s.lastSeen = now }
 
         // 1. The episode.
         if s.inEpisode, let resets = s.resetsAt, now >= resets { s.endEpisode() }
+        // No reset time: the window must have reset once its whole length has passed since the newest numbers (a
+        // paused or idle account sends nothing new, and would otherwise stay "on credits" for ever).
+        if s.inEpisode, s.resetsAt == nil, let kind = s.window {
+            let newest = max(s.lastObservedAt ?? input.observedAt, input.observedAt)
+            if now.timeIntervalSince(newest) >= windowLength(kind) { s.endEpisode() }
+        }
         var begunNow = false
         let older = s.lastObservedAt.map { input.observedAt < $0 } ?? false
         if !older {
             let fresh = s.lastObservedAt.map { input.observedAt > $0 } ?? true
-            if let hit = windowAtLimit(fiveHour: input.fiveHour, weekly: input.weekly, now: now) {
+            if let hit = windowAtLimit(fiveHour: input.fiveHour, weekly: input.weekly, observedAt: input.observedAt,
+                                       now: now) {
                 if s.inEpisode, hit.kind == s.window, let old = s.resetsAt, let new = hit.window.resetsAt,
                    new.timeIntervalSince(old) > resetMargin {
                     s.endEpisode()   // the same window restarted and is at its limit again
@@ -109,7 +129,7 @@ public enum SpendRules {
                     for reading in latestPerSession(input.sessions) { s.sessionAmounts[reading.id] = reading.amount }
                     begunNow = true
                 }
-            } else if s.inEpisode && fresh {
+            } else if s.inEpisode && fresh && !isStaleDip(s, input: input) {
                 s.endEpisode()       // newer numbers: no window at its limit any more
             }
             s.lastObservedAt = input.observedAt
@@ -120,7 +140,9 @@ public enum SpendRules {
             var kept: [String: Double] = [:]
             for reading in latestPerSession(input.sessions) {
                 var grew = 0.0
-                if let base = s.sessionAmounts[reading.id] {
+                if paused {
+                    // Keel holds the account: what still comes in (a call already on its way) only moves the baseline.
+                } else if let base = s.sessionAmounts[reading.id] {
                     if reading.amount > base + epsilon && reading.at >= since.addingTimeInterval(growthGrace) {
                         grew = reading.amount - base
                     }
@@ -148,7 +170,8 @@ public enum SpendRules {
                     let used = old - new
                     s.creditsUsedSinceLimit += used
                     s.recentCreditDrops.append(SpendAmountAt(at: asOf, amount: used))
-                    s.balanceFellAt = max(s.balanceFellAt ?? asOf, asOf)
+                    // Spent while Keel held the account is still counted, but is not a sign that work goes on.
+                    if !paused { s.balanceFellAt = max(s.balanceFellAt ?? asOf, asOf) }
                 }
                 s.credits = credits
                 s.creditsAsOf = asOf
@@ -173,23 +196,42 @@ public enum SpendRules {
             }
         }
 
-        // Events: once per episode each.
+        // Events: once per episode each. None while Keel holds the account (its pause has its own notification), and
+        // nothing is marked then, so a Resume at the limit can still announce credits.
         var events: [SpendEvent] = []
-        if s.inEpisode {
-            switch planState(s, input: input, pauseLine: nil, now: now) {
-            case .onCredits(let info):
-                if !s.creditsAnnounced {
-                    s.creditsAnnounced = true
-                    events.append(.creditsStarted(key: input.key, info: info))
+        if paused { return (s, events) }
+        if !s.inEpisode {
+            // A stop outside an episode (Codex: a workspace limit or used-up credits while the windows are under
+            // 100%; a gateway's spend limit): once per reason and window.
+            if case .blocked(let reason, let resetsAt) = planState(s, input: input, pauseLine: nil, now: now) {
+                let window = resetsAt ?? input.fiveHour?.resetsAt ?? input.weekly?.resetsAt
+                let sameWindow: Bool
+                switch (s.outsideBlockWindow, window) {
+                case (nil, nil): sameWindow = true
+                case let (was?, next?): sameWindow = abs(next.timeIntervalSince(was)) <= resetMargin
+                default: sameWindow = false
                 }
-            case .blocked(let reason, let resetsAt):
-                if !s.blockedAnnounced {
-                    s.blockedAnnounced = true
+                if s.outsideBlockCode != reason.code || !sameWindow {
+                    s.outsideBlockCode = reason.code
+                    s.outsideBlockWindow = window
                     events.append(.blocked(key: input.key, provider: input.provider, reason: reason, resetsAt: resetsAt))
                 }
-            default:
-                break
             }
+            return (s, events)
+        }
+        switch planState(s, input: input, pauseLine: nil, now: now) {
+        case .onCredits(let info):
+            if !s.creditsAnnounced {
+                s.creditsAnnounced = true
+                events.append(.creditsStarted(key: input.key, info: info))
+            }
+        case .blocked(let reason, let resetsAt):
+            if !s.blockedAnnounced {
+                s.blockedAnnounced = true
+                events.append(.blocked(key: input.key, provider: input.provider, reason: reason, resetsAt: resetsAt))
+            }
+        default:
+            break
         }
         return (s, events)
     }
@@ -201,8 +243,8 @@ public enum SpendRules {
     ///   is the lower of it and 90%.
     public static func planState(_ state: SpendAccountState?, input: SpendAccountInput, pauseLine: Double?,
                                  now: Date) -> PlanState {
-        let hit = windowAtLimit(fiveHour: input.fiveHour, weekly: input.weekly, now: now)
-        let episode = (state?.inEpisode ?? false) && (state?.resetsAt.map { $0 > now } ?? true) ? state : nil
+        let hit = windowAtLimit(fiveHour: input.fiveHour, weekly: input.weekly, observedAt: input.observedAt, now: now)
+        let episode = state.flatMap { episodeOpen($0, now: now) ? $0 : nil }
 
         // Codex said why it stopped.
         if input.provider == .codex,
@@ -237,7 +279,7 @@ public enum SpendRules {
                                                   unlimited: credits?.unlimited ?? false, balance: credits?.balance,
                                                   balanceAsOf: s.creditsAsOf,
                                                   creditsUsedSinceLimit: s.creditsUsedSinceLimit,
-                                                  creditsUsedThisHour: thisHour))
+                                                  creditsUsedThisHour: thisHour, tokensSinceLimit: s.tokensSinceLimit))
                 }
             case .claude:
                 if s.amountGrewAt != nil {
@@ -254,7 +296,8 @@ public enum SpendRules {
         var best: (window: SpendWindow, percent: Double, resetsAt: Date?)?
         let windows: [(LimitWindowKind, LimitWindow?)] = [(.weekly, input.weekly), (.fiveHour, input.fiveHour)]
         for (kind, window) in windows {
-            guard let w = window, w.usedPercent >= line, w.resetsAt.map({ $0 > now }) ?? true else { continue }
+            guard let w = window, w.usedPercent >= line,
+                  isLive(w, kind: kind, observedAt: input.observedAt, now: now) else { continue }
             if best == nil || w.usedPercent > best!.percent { best = (SpendWindow(kind), w.usedPercent, w.resetsAt) }
         }
         if input.provider == .claude, let gateway = input.spendLimit, let percent = gateway.effectivePercent,
@@ -267,15 +310,51 @@ public enum SpendRules {
 
     // MARK: - Helpers
 
-    /// The window at its limit (100% or more, reset time still ahead or unknown); the weekly one first.
-    public static func windowAtLimit(fiveHour: LimitWindow?, weekly: LimitWindow?,
+    /// The window at its limit (100% or more, still live: see `isLive`); the weekly one first.
+    /// - observedAt: when the numbers were true. A window without a reset time counts only until its own length
+    ///   has passed since then (nil: no such bound).
+    public static func windowAtLimit(fiveHour: LimitWindow?, weekly: LimitWindow?, observedAt: Date? = nil,
                                      now: Date) -> (kind: LimitWindowKind, window: LimitWindow)? {
         for (kind, window) in [(LimitWindowKind.weekly, weekly), (LimitWindowKind.fiveHour, fiveHour)] {
-            guard let w = window, w.usedPercent >= limitPercent else { continue }
-            if let resets = w.resetsAt, resets <= now { continue }
+            guard let w = window, w.usedPercent >= limitPercent,
+                  isLive(w, kind: kind, observedAt: observedAt, now: now) else { continue }
             return (kind, w)
         }
         return nil
+    }
+
+    /// The length of a window: 5 hours or 7 days (the bound SessionLimitRules uses for numbers without a reset time).
+    public static func windowLength(_ kind: LimitWindowKind) -> TimeInterval {
+        kind == .fiveHour ? SessionLimitRules.fiveHourLength : SessionLimitRules.weeklyLength
+    }
+
+    /// A window that has not ended: its reset time is ahead, or, without one, less than its length has passed since
+    /// the numbers were true (`observedAt`; nil: no bound). Numbers that old must have reset since: a paused agent
+    /// sends nothing, so nothing refreshed them.
+    static func isLive(_ window: LimitWindow, kind: LimitWindowKind, observedAt: Date?, now: Date) -> Bool {
+        if let resets = window.resetsAt { return resets > now }
+        guard let seen = observedAt else { return true }
+        return now.timeIntervalSince(seen) < windowLength(kind)
+    }
+
+    /// The episode is still open: its reset time is ahead, or, without one, its window's length has not passed since
+    /// the newest numbers.
+    static func episodeOpen(_ s: SpendAccountState, now: Date) -> Bool {
+        guard s.inEpisode else { return false }
+        if let resets = s.resetsAt { return resets > now }
+        guard let kind = s.window, let seen = s.lastObservedAt ?? s.limitSince else { return true }
+        return now.timeIntervalSince(seen) < windowLength(kind)
+    }
+
+    /// Newer numbers in which the episode's window fell under 100% while its reset time stayed (within the margin):
+    /// another session redrew with the older numbers of its own last reply. Not an early reset unless the fall is
+    /// large or ends near 0 (`ResetDetector.fallIsRestart`, measured from 100%), so the episode goes on.
+    static func isStaleDip(_ s: SpendAccountState, input: SpendAccountInput) -> Bool {
+        guard let kind = s.window else { return false }
+        guard let w = kind == .weekly ? input.weekly : input.fiveHour, w.usedPercent.isFinite,
+              w.usedPercent < limitPercent else { return false }
+        return !ResetDetector.fallIsRestart(from: limitPercent, previousResetsAt: s.resetsAt, to: w.usedPercent,
+                                            currentResetsAt: w.resetsAt)
     }
 
     /// One reading per conversation: the newest (then the largest amount).

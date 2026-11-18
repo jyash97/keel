@@ -57,7 +57,7 @@ export const features: Feature[] = [
       },
       {
         term: 'Allow or Deny',
-        text: 'Optional: answer a permission prompt from the panel or the notification. Keel never answers for you; with no answer in 2 minutes, the agent asks in its terminal.',
+        text: 'Optional: answer a permission prompt from the panel or the notification. Allow only for what Keel can show in full; a long command, or one with hidden characters, is answered in the terminal. Keel never answers for you; with no answer in 2 minutes, the agent asks in its terminal.',
       },
       {
         term: 'Stuck subagents',

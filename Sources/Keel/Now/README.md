@@ -24,7 +24,9 @@ line says what the tab is for: "What your agents are doing and how much of your 
      holds the account: an amber **Paused** pill and a **Resume** button (this replaces the old "Paused near a limit"
      block), and under the header why and until when, for sessions started later too
      (`NowViewModel.pauseNote`): "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after
-     Resume, send the agent a message to continue."
+     Resume, send the agent a message to continue." It names the window the pause itself names (its `kind` and
+     `value`, like the agent's sentence and the notification); a pause before credits says "Paused: the 5-hour limit is
+     used up, ..."
    - *Meters* (`AccountMeterModel`, `MeterRowView`): two lines, number first: `41%` · "5-hour" · `LimitMeter` (a 120 pt
      bar with a 1.5 x 10 pt tick at the pause level while pausing is on) · "resets 2:00 pm". The same for "week"
      ("resets Thu"). A window that holds the pause says "back at 2:00 pm" instead. The number is neutral until 70 %,
@@ -160,8 +162,11 @@ By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#now-tab).
 ## Waiting for you (permission requests)
 
 With **Answer permission prompts in Keel** on, `askSection` is the first block of the tab: one `AskRowView` per request
-(`NowViewModel.askRows`: "Claude Code · api", what it wants, the command in monospace up to six lines), with **Answer in
-terminal**, **Deny** and **Allow** (the one primary button; no key is bound to it). The intents call `AppModel.answerAsk`
+(`NowViewModel.askRows`: "Claude Code · api", what it wants, the whole command in monospace), with **Answer in
+terminal**, **Deny** and **Allow** (the one primary button; no key is bound to it). Allow is there only when all of it is
+on screen (`AskRules.visibility(detail:)`): a command cut at 300 characters, with more than 8 lines, or with hidden
+characters (shown as `<U+202E>` markers) gets the line that says why (`AskRules.caption`) and only Deny and Answer in
+terminal. The intents call `AppModel.answerAsk`
 and `answerAskInTerminal`. A session that needs you and has a request in the block says "Waiting for your answer, above."
 Flow: [Answering permission prompts](../../../docs/flows/ask.md).
 

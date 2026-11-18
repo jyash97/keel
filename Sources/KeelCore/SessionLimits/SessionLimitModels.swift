@@ -27,15 +27,20 @@ public struct AccountLimitInput: Equatable {
     /// with no reset time and numbers older than its own length must have reset by now, so it is ignored;
     /// and the card says "as of ..." when they are more than an hour old.
     public var asOf: Date?
+    /// Whether work could go on past the limit on credits. Codex says so (`credits.has_credits || unlimited`); nil
+    /// when unknown (always for Claude Code, which never says). Known false: pause before credits has nothing to
+    /// prevent (Codex stops at the limit by itself), so the account is not paused at 100% for it.
+    public var canContinueOnCredits: Bool?
 
     public init(provider: LimitProvider, folder: String, label: String = "",
-                fiveHour: LimitWindow?, weekly: LimitWindow?, asOf: Date? = nil) {
+                fiveHour: LimitWindow?, weekly: LimitWindow?, asOf: Date? = nil, canContinueOnCredits: Bool? = nil) {
         self.provider = provider
         self.folder = folder
         self.label = label
         self.fiveHour = fiveHour
         self.weekly = weekly
         self.asOf = asOf
+        self.canContinueOnCredits = canContinueOnCredits
     }
 }
 

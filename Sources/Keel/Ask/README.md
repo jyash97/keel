@@ -21,8 +21,10 @@ Stored properties (`askRequests`, `askBusy`, `askRuntime`) are in `Store/AppMode
 `askRequests`, `askBusy` and the runtime's main-thread fields: main. The folder is read and written on `askRuntime.queue`;
 settings files on `actionQueue`. `answerAsk` is the only writer of an answer and only a button or a notification action
 calls it. It hides the row and the banner at once, then writes `<id>.answer` and deletes the request file; a failed write shows a
-toast and the agent asks in its terminal. Allow is refused for a request Keel is not showing, and from a notification when
-the command did not fit in it.
+toast and the agent asks in its terminal. Allow is refused (`AskRules.mayAllow`) for a request Keel is not showing, for one
+Keel cannot show whole (cut at 300 characters, more than 8 lines, hidden characters shown as `<U+202E>` markers), and from
+a notification when the command did not fit in it. The Now row (`AskRowView`) offers no Allow in those cases either: it
+shows why (`AskRules.caption`) and only Deny and Answer in terminal.
 
 ## Notifications
 
