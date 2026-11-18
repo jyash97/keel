@@ -45,10 +45,12 @@ struct NowView: View {
         .animation(Motion.opening(reduceMotion: reduceMotion), value: rowKey(accounts, asks: asks))
     }
 
-    /// The questions and session rows on the tab, in order, each tagged with its list ("a" active, "i" idle). It
+    /// The questions, the memory hold and the session rows on the tab, in order, each tagged with its list ("a" active, "i" idle). It
     /// changes when a row arrives, leaves or moves to another list, and not when only a number or a word changes.
     private func rowKey(_ accounts: NowAccountsModel, asks: [AskRowModel]) -> [String] {
         var key = asks.map { "ask:" + $0.id }
+        // The memory hold block arrives and leaves like the other blocks.
+        if vm.memoryPauseRow != nil { key.append("pause") }
         for card in accounts.cards {
             key.append("card:" + card.id)
             key += card.activeRows.map { row -> String in "a:\(row.id)" }
@@ -122,6 +124,7 @@ struct NowView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Sp.heading)
             }
+            .keelTransition(.reveal)
         }
     }
 
