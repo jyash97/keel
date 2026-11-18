@@ -75,4 +75,4 @@ the agent shows its own permission dialog.
 | The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
 | Nobody answers, and the terminal's own prompt was already showing | Keel's banner goes with the request; the session's "needs you" banner, held until then, is sent now. |
 | The agent asks a question (AskUserQuestion) | `keel-ask.sh` exits at once; the question gets its own banner, "... is asking you a question" ([needs-you.md](needs-you.md)). |
-| A command is long or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, where the whole command (up to 300 characters) is shown. |
+| A command is long or has several lines | The notification has Deny only and a line "Review it in Keel to allow it." Allow is in the panel, where the first 300 characters of the command are shown (a longer one ends in an ellipsis). |

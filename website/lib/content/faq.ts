@@ -47,11 +47,11 @@ export const faqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Can I approve what an agent wants to do from Keel?',
-    a: 'Yes, if you turn on Answer permission prompts in Keel (Settings › Alerts and prompts). When Claude Code or Codex asks to run a command or edit a file, Keel shows exactly what it wants with Allow, Deny and Answer in terminal, and the notification has Allow and Deny when the whole command fits in it. Keel never answers for you: without an answer within two minutes, or with Keel closed, the agent asks in its terminal as usual. Questions an agent asks you are still answered in the terminal, but Keel notifies you the moment one is asked.',
+    a: 'Yes, if you turn on Answer permission prompts in Keel (Settings › Alerts and prompts). When Claude Code or Codex asks to run a command or edit a file, Keel shows what it wants (a command up to its first 300 characters) with Allow, Deny and Answer in terminal, and the notification has Allow and Deny when the whole command fits in it. Keel never answers for you: without an answer within two minutes, or with Keel closed, the agent asks in its terminal as usual. Questions an agent asks you are still answered in the terminal, but Keel notifies you the moment one is asked.',
   },
   {
     q: 'How does Keel tell that a subagent may be stuck?',
-    a: 'It only ever says “may be stuck”. Claude Code tells Keel when a subagent starts and stops, and when each of its tools starts and finishes. No progress with no tool running for 10 minutes (5, 10, 20 or 30, in Settings), a command still running past Claude’s 10-minute limit, or any other tool past 35 minutes counts. It never counts while the agent waits for you, while Keel itself holds agents, or while the Mac sleeps. For Codex, Keel sees only a subagent start and stop and when its log last changed, so only the no-progress rule applies. The notification is on by default; turn it off in Settings › Alerts and prompts and the line on the Now tab stays.',
+    a: 'It only ever says “may be stuck”. Claude Code tells Keel when a subagent starts and stops, and when each of its tools starts and finishes. No progress with no tool running for 10 minutes (5, 10, 20 or 30, in Settings), a Bash command still running after 12 minutes, or any other tool past 35 minutes counts. It never counts while the agent waits for you, while Keel itself holds agents, or while the Mac sleeps. For Codex, Keel sees only a subagent start and stop and when its log last changed, so only the no-progress rule applies. The notification is on by default; turn it off in Settings › Alerts and prompts and the line on the Now tab stays.',
   },
   {
     q: 'What will Keel notify me about?',

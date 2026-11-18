@@ -61,7 +61,7 @@ export const features: Feature[] = [
       },
       {
         term: 'Stuck subagents',
-        text: 'No progress for 10 minutes (you can pick 5, 20 or 30), or a command past Claude’s 10-minute limit, and the session reads “may be stuck”, with one notification. On by default. Codex is checked more roughly.',
+        text: 'No progress for 10 minutes (you can pick 5, 20 or 30), or a Bash command running over 12 minutes, and the session reads “may be stuck”, with one notification. On by default. Codex is checked more roughly.',
       },
     ],
     mockupLabel:
@@ -75,11 +75,11 @@ export const features: Feature[] = [
     specs: [
       {
         term: 'Your line',
-        text: 'Pause at Very tight, or already at Getting tight. Resume now lets them go at once.',
+        text: 'Choose “When very tight” or “As soon as it gets tight”. Resume now lets them go at once.',
       },
       {
         term: 'Freeze',
-        text: 'Optional: at Very tight, the builds, tests and servers they started freeze too, 90 seconds at a time, and continue where they stopped, even if Keel quits. The agent itself is never frozen.',
+        text: 'Optional: when memory is very tight, the builds, tests and servers they started freeze too, 90 seconds at a time, and continue where they stopped, even if Keel quits. The agent itself is never frozen.',
       },
       {
         term: 'Left running',

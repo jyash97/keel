@@ -23,7 +23,7 @@ Keel was called Tend before v0.9.0.
   notifications ("Notifications are on", "off for Keel" with **Open System Settings**, "on without banners", or "not
   asked yet" with **Allow**). While they are on, a **Send test** button on that row sends a real banner and says whether
   macOS took it. A second "needs you" from the same session now shows a new banner. "Needs you", questions, permission
-  prompts, stuck subagents and "Memory is very tight" are time-sensitive and have a sound. macOS lets those through a Focus
+  prompts, stuck subagents, "using your 5-hour limit fast" and "Memory is very tight" are time-sensitive and have a sound. macOS lets those through a Focus
   only for apps with Apple's time-sensitive entitlement, which Keel's builds do not have yet, so allow Keel in your Focus.
   Banners show while the panel is open, the first notification on a Mac that was never asked goes out after you allow
   it, and a notification macOS refuses is written to the system log (`app.keel.mac`, category `notifications`).
@@ -75,9 +75,9 @@ Keel was called Tend before v0.9.0.
 - **Answer permission prompts in Keel.** Opt-in (Settings > Alerts and prompts): when Claude Code or Codex asks to run a
   command or edit a file, Keel shows it under "Waiting for you" and in a notification, and you choose Allow, Deny or Answer
   in terminal. Keel never allows anything by itself; with no answer in 2 minutes, or while Keel is not running, the agent
-  asks in its terminal. A long command can only be allowed in the panel, where all of it is shown. If you turn the switch
+  asks in its terminal. A long command can only be allowed in the panel, where its first 300 characters are shown. If you turn the switch
   off while a prompt waits, its "needs you" banner is kept.
-- **Pause agents when memory is tight.** Settings > Pause agents > **When memory is tight** (Off, Very tight, Getting tight):
+- **Pause agents when memory is tight.** Settings > Pause agents > **When memory is tight** (Off, When very tight, As soon as it gets tight):
   while memory is that tight, working agents wait before their next step and carry on by themselves when memory frees up,
   or at once with **Resume now**. The Now tab says "Agents paused", with how tight memory is on the line under it. It stops agents starting new work; it does not free memory they already use. An opt-in
   **Also freeze running commands** freezes the builds, tests and servers they started (90 seconds at a time) while

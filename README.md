@@ -45,10 +45,10 @@ Keel is free and open source under the [MIT license](LICENSE).
   credits.
 - **Sessions using tokens fast** - the session that eats most of your 5-hour limit says so on its row, and a notification
   comes when, at that pace, the limit runs out within the hour.
-- **Pause agents when memory is tight** - opt-in: while memory is Very tight (or Getting tight), working agents
+- **Pause agents when memory is tight** - opt-in: while memory is very tight (or getting tight), working agents
   wait before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops
   agents starting new work; it does not free memory they already use. An opt-in extra freezes the commands they
-  started while memory is Very tight.
+  started while memory is very tight.
 - **Answer permission prompts in Keel** - opt-in: allow or deny what an agent asks to run from the Now tab or a
   notification. Keel never allows anything itself; unanswered prompts are asked in the terminal as usual.
 - **Stuck subagents** - Keel tells you when a subagent has made no progress for a while (5, 10, 20 or 30
@@ -69,7 +69,7 @@ run, permissions, uninstalling and troubleshooting.
 ## Privacy
 
 Keel runs entirely on your Mac. It makes two kinds of network request. One is an optional once-a-day check of
-a small `version.json` file (turn it off in **Settings > Advanced > Check for updates**); it sends no identifier, not even the app
+a small `version.json` file (turn it off in **Settings > Advanced > Updates > Check for updates**); it sends no identifier, not even the app
 version. The other exists only if you turn it on: **Share anonymous usage stats** (off by default, in
 **Settings > Advanced > Usage stats** or on the last introduction step) sends a short list of anonymous events about which
 features are used, with a random id you can delete by switching it off, and never a name, path, prompt or code.

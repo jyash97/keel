@@ -1,6 +1,6 @@
 # Flow: Pause agents when memory is tight (and the memory notification)
 
-On screen: Settings > Pause agents > "When memory is tight" (Off / Very tight / Getting tight), the "Paused for memory" block
+On screen: Settings > Pause agents > "When memory is tight" (Off / When very tight / As soon as it gets tight), the "Paused for memory" block
 on the Now tab with **Resume now**, and the "Memory is getting tight / very tight" and "Agents paused" notifications.
 In code: `Config.pauseOnMemory`, `MemoryPauseRules`, the `memory` guard file, `PressureAlertRules`. The opt-in extra,
 **Also freeze running commands** (`Config.freezeCommandsOnMemory`, `FreezeRules`, `FreezeSchedule`, `ProcessFreezer`), is the last section.
@@ -21,7 +21,7 @@ The alert comes from the polled level, the same one the header and the menu bar 
 (`DispatchSource.makeMemoryPressureSource`) is kept only to ask for an extra tick (`refreshSoon`, at most one queued) and to hand
 Keel's free malloc pages back to macOS: it does not arrive for a
 level that was already there at launch and may not be delivered at all, and a second source would double the alerts.
-Rules (`PressureAlertRulesTests`): a rise into an alerting level alerts (Normal to Elevated only when "Warn me at" is Elevated;
+Rules (`PressureAlertRulesTests`): a rise into an alerting level alerts (Normal to Elevated only when the Settings > Alerts and prompts "Memory alert" is "When it gets tight";
 anything to Critical); the first reading after launch counts; Elevated to Critical always alerts; each level has its own 10 minute
 cooldown; staying at a level never repeats; after about a minute at Normal a new rise may alert again.
 The alert is always sent, so a short spike is never missed. One notification, not two: when a hold begins about 10 seconds
@@ -35,7 +35,7 @@ Both are applied first in `apply`, before any other work of the tick (see [tick.
 ## The memory pause
 
 ```
- turn on  Settings > Pause agents > "When memory is tight" (Very tight / Getting tight)
+ turn on  Settings > Pause agents > "When memory is tight" (When very tight / As soon as it gets tight)
             -> AppModel.requestMemoryPause: off -> a level shows the SAME confirm card as Session limits
                (guardInstallDetails: the script, each settings.json / hooks.json, backups, /hooks trust)
             -> turnOnMemoryPause: Config.pauseOnMemory = level, reconcileGuards(allowWait: true)

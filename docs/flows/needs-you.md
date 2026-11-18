@@ -8,7 +8,7 @@ The permission requests Keel can answer itself: [ask.md](ask.md).
 ## Claude Code: what the hooks write
 
 Connect adds `keel-hook.sh <Event>` to `SessionStart`, `UserPromptSubmit`, `PreToolUse` (matcher `AskUserQuestion`),
-`PostToolUse` (matcher `*`), `Notification`, `Stop` and `SessionEnd`. A profile connected by an older Keel gets the missing
+`PostToolUse` (matcher `*`), `Notification`, `Stop`, `SessionEnd` and `StopFailure`. A profile connected by an older Keel gets the missing
 entries at launch (`AppModel.migrateIntegrationsThenRefreshScripts` -> `ClaudeIntegration.refreshHooks` ->
 `ClaudeSettingsEditor.addingMissingHooks`: Connected profiles only, Keel's own groups only, no new backup).
 
@@ -19,9 +19,11 @@ Claude event -> keel-hook.sh <Event>   (hook JSON on stdin; prints nothing; exit
      "payload":{"session_id","cwd","message","notification_type"}}
   PreToolUse / PostToolUse   tool = tool_name (letters, digits, _ . - only)
   Notification               message (300 characters at most) and notification_type (a-z and _ only)
-    auth_success, agent_completed, plugin_notification, quota_auto_resume_disabled -> not written (news)
+    auth_success, agent_completed, plugin_notification -> not written (news)
     the previous file says PreToolUse AskUserQuestion, or a Notification with q -> q = that question's time
-      (not for idle_prompt, elicitation_response, elicitation_complete, quota_auto_resume_fired: they end it)
+      (not for idle_prompt, elicitation_response, elicitation_complete, quota_auto_resume_*: they end it)
+  StopFailure                the turn ended on an API error: the script reads the error word and text in memory and writes ONE
+                             word in "fail" (limit-session, limit-weekly, limit-spend, limit, billing or other), never the text
   Never written: your prompt, the question's text and options, a tool's input or output.
 ```
 

@@ -115,9 +115,9 @@ export default function PrivacyPage() {
             </p>
             <p>
               Old worktrees you confirm go to the Trash, after Keel checks again that nothing is open in them and
-              nothing is unsaved; choose Delete for good and they are deleted right away instead. node_modules folders and worktrees with
-              unsaved work you choose to remove go to the Trash. Shared skills are links Keel records and only ever
-              removes itself. When a merged worktree is deleted, its merged branch is deleted too, with{' '}
+              nothing is unsaved; choose Delete for good and they are deleted right away instead. node_modules folders
+              and worktrees with unsaved work you choose to remove go to the Trash. Shared skills are links Keel records
+              and only ever removes itself. When a merged worktree is deleted, its merged branch is deleted too, with{' '}
               <span className="mono">git branch -d</span>, which refuses anything unmerged. Never the main or default
               branch.
             </p>
@@ -161,9 +161,12 @@ export default function PrivacyPage() {
                 <span className="mono">.keel-backup</span> of the file first.
               </li>
               <li>
-                In a Claude folder you have connected, one more hook entry: <span className="mono">PreToolUse</span> for{' '}
-                <span className="mono">AskUserQuestion</span>, added when Keel starts so you hear about questions at
-                once. It saves only the tool's name, never the question, and Keel adds only its own missing entries.
+                In a Claude folder you have connected, two more hook entries: <span className="mono">PreToolUse</span>{' '}
+                for <span className="mono">AskUserQuestion</span>, so you hear about questions at once, and{' '}
+                <span className="mono">StopFailure</span>, so Keel can tell a stop at a usage limit from carrying on
+                with credits. They are added when Keel starts. The first saves only the tool's name, never the question;
+                the second saves one word saying why the turn stopped, never the error. Keel adds only its own missing
+                entries.
               </li>
               <li>
                 With Show limits and status on, five more hook entries so Keel can tell when a subagent may be stuck,
