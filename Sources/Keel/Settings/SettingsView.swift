@@ -5,16 +5,18 @@
 //              (see Accounts/AccountsSettingsSection.swift)
 //   Alerts and prompts   the notification status (on / off / banners off / not asked, with Open System Settings or
 //              Allow; while all is well the same row carries "Send test"), "An agent finishes", "Something stays quiet
-//              for a while", "A subagent may be stuck", "Answer permission prompts in Keel" and the memory alert choice
+//              for a while", "A subagent may be stuck", "Tell me when an account starts using credits", "Tell me when a
+//              session uses tokens fast", "Answer permission prompts in Keel" and the memory alert choice
 //   Pause agents   two rows: "Near a limit" (Off / At 90% / Custom; the custom levels and budgets are under a
 //              "Custom levels and budgets" disclosure) and "When memory is tight" (Off / When very tight / As soon
-//              as it gets tight, and the freeze switch while it is on). Folder details and scope notes are under
+//              as it gets tight, and the freeze switch while it is on), then the switch "Pause agents instead of using
+//              credits". Folder details and scope notes are under
 //              one "Details" disclosure; a hint that needs an action ("Turn on") stays visible.
 //   Mac        Open at login, "Let the Mac sleep below" (the Agent Awake battery floor), lid-closed mode
 //   Appearance Theme and what the menu bar shows
 //   Advanced   (closed to start with, and it stays as left) the two usage-limit reset notices and recent resets,
 //              terminal and Dock details, Codex folders, Thresholds (the fast-growth alert, "Offer to stop after quiet
-//              for", "Counts as stuck after"),
+//              for", "Counts as stuck after", "Fast use without plan limits"),
 //              update checks, usage stats (see Analytics/AnalyticsSettingsSection.swift), "Play introduction".
 //              (The scan folders, "Counts as old after" and the removal mode are on the Cleanup tab.)
 //   then Support Keel (only when the build has its links), the version, Keel's own memory use and Quit.
@@ -153,9 +155,18 @@ struct SettingsView: View {
                 Hairline(inset: Sp.rowH)
                 // Grouped only to stay within the ten children a ViewBuilder block takes.
                 // (How long a subagent must be silent before it counts as stuck is under Advanced > Thresholds.)
+                // The two usage switches (credits, tokens fast) share it: the block stays at nine children.
                 Group {
                     SettingRow(title: vm.notifyStuckTitle, caption: vm.notifyStuckCaption) {
                         Switch(isOn: vm.notifyStuckOn, label: vm.notifyStuckTitle, onChange: { vm.setNotifyStuck($0) })
+                    }
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: vm.notifyCreditsTitle, caption: vm.notifyCreditsCaption) {
+                        Switch(isOn: vm.notifyCreditsOn, label: vm.notifyCreditsTitle, onChange: { vm.setNotifyCredits($0) })
+                    }
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: vm.notifyBurnTitle, caption: vm.notifyBurnCaption) {
+                        Switch(isOn: vm.notifyBurnOn, label: vm.notifyBurnTitle, onChange: { vm.setNotifyBurn($0) })
                     }
                     Hairline(inset: Sp.rowH)
                 }
@@ -224,6 +235,12 @@ struct SettingsView: View {
                     SettingRow(title: vm.freezeCommandsTitle, caption: vm.freezeCommandsCaption) {
                         Switch(isOn: vm.freezeCommandsOn, label: vm.freezeCommandsTitle, onChange: { vm.setFreezeCommands($0) })
                     }
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.pauseBeforeCreditsTitle, caption: vm.pauseBeforeCreditsCaption) {
+                    Switch(isOn: vm.pauseBeforeCreditsOn, label: vm.pauseBeforeCreditsTitle,
+                           onChange: { vm.setPauseBeforeCredits($0) })
+                        .disabled(vm.sessionLimitsBusy)
                 }
             }
             ForEach(vm.pauseHints) { hint in
@@ -533,6 +550,37 @@ struct SettingsView: View {
                     SegmentedChoice(choices: vm.stuckChoices, style: .inset, fullWidth: true,
                                     label: vm.stuckThresholdTitle, onSelect: { vm.chooseStuck($0) })
                 }
+                Hairline(inset: Sp.rowH)
+                SettingBlock(title: vm.burnFallbackTitle, caption: vm.burnFallbackCaption) {
+                    burnFallbackSteppers
+                }
+            }
+        }
+    }
+
+    /// "Claude Code [- $15 an hour +]" and "Codex [- 1M tokens an hour +]": the "using tokens fast" line for accounts
+    /// without plan limits (an API key, Bedrock).
+    private var burnFallbackSteppers: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text("Claude Code")
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                Spacer(minLength: 8)
+                StepperControl(label: "Claude Code, fast above", valueText: vm.burnDollarsText,
+                               canDecrease: vm.canDecreaseBurnDollars, canIncrease: vm.canIncreaseBurnDollars,
+                               onDecrease: { vm.stepBurnDollars(-1) },
+                               onIncrease: { vm.stepBurnDollars(1) })
+            }
+            HStack(spacing: 12) {
+                Text("Codex")
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                Spacer(minLength: 8)
+                StepperControl(label: "Codex, fast above", valueText: vm.burnTokensText,
+                               canDecrease: vm.canDecreaseBurnTokens, canIncrease: vm.canIncreaseBurnTokens,
+                               onDecrease: { vm.stepBurnTokens(-1) },
+                               onIncrease: { vm.stepBurnTokens(1) })
             }
         }
     }

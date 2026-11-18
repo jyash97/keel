@@ -19,7 +19,8 @@
 //
 // Privacy: the log holds prompts and outputs. CodexRolloutReader parses each line in memory and
 // keeps five short fields (event type, payload type, call id, tool name, timestamp) plus, from a
-// token_count line, four token counts (Session limits' per-conversation budget); the first line
+// token_count line, four token counts (Session limits' per-conversation budget, and the usage-credits and
+// token-burn readings with the file's last change time); the first line
 // of a file gives the thread id, folder, start time and whether it is a sub-agent's. The probe keeps
 // two environment values (CODEX_THREAD_ID, CODEX_TOOL_CALL_ID) and a folder per process. Nothing is
 // stored, logged or sent anywhere.
@@ -91,6 +92,7 @@ extension AppModel {
         var verdicts: [String: CodexVerdict] = [:]
         var owners: [String: String] = [:]
         var conversations: [String: CodexConversationFacts] = [:]
+        var rolloutTimes: [String: Date] = [:]
         var pendingCalls = Set<String>()
         var busyThreads = Set<String>()
         for agent in sessions {
@@ -127,9 +129,13 @@ extension AppModel {
             // Session limits: the conversation and its token total, but ONLY when it is certain which
             // conversation belongs to this session (its own file, or a match that is anchored or exact).
             // A budget pause is written under this id, so a guess must never reach it.
+            // The cumulative usage rides along for the token-burn weight, and the file's last change says when those
+            // numbers were true (usage credits and token burn, Usage/AppModel+Spend.swift).
             if observable, let id = threadId?.lowercased(), !id.isEmpty {
-                conversations[SessionActivity.key(pid: agent.pid, startSec: agent.startSec)] =
-                    CodexConversationFacts(threadId: id, tokens: found.conversationTokens)
+                let sessionKey = SessionActivity.key(pid: agent.pid, startSec: agent.startSec)
+                conversations[sessionKey] = CodexConversationFacts(threadId: id, tokens: found.conversationTokens,
+                                                                   usage: found.conversationUsage)
+                rolloutTimes[sessionKey] = found.modified
             }
             // A file nobody has written since this process started is from an earlier run (a resumed
             // session reopens its old file, and a kill during an approval leaves a call without an
@@ -172,6 +178,7 @@ extension AppModel {
         codexCommandProbe.prune(alive: liveProcs)
         workThreadOwners = owners
         workCodexConversations = conversations
+        workCodexRolloutTimes = rolloutTimes
         workPendingCalls = pendingCalls
         workBusyThreads = busyThreads
         return verdicts

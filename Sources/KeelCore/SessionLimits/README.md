@@ -73,6 +73,13 @@ not enforced.
 - When both windows are over there is **one** pause for the account, worded for the weekly one, lifting at
   the later reset (unknown if either has none).
 - A conversation pauses when its amount reaches the budget; only that conversation is paused.
+- **Pause before credits** (`evaluate(..., pauseBeforeCredits: true)`, from `Config.pauseBeforeCredits`): a window at 100%
+  or more (not rounded, `SpendRules.limitPercent`; its reset still ahead) trips at `creditsThreshold` (100), whatever the
+  pause line and also while the near-limit feature is off (budgets then stay off). It speaks before a window that is only
+  over its line, its sentence is `SessionLimitText.creditsReason` ("Keel paused Claude Code: the 5-hour limit is used up,
+  so agents would start using credits. Resume in Keel to keep going on credits, or wait until 4:10 pm."), and its notify
+  key ends in `|credits`. Because 100 is above every pause line, a resume at 90% does not cover it; a resume at 100%
+  re-arms 10 points under 100 when the reset time was unknown (`pruned`).
 - **Resume**: every window that held the pause is "resumed until its reset time". A different reset time
   (more than 5 minutes, `ResetDetector.margin`) is a new window and can pause again. With no reset time the
   resume holds until used% is 10 points under the threshold (or 8 days). A resume covers the line it was
@@ -219,6 +226,9 @@ Elsewhere (the other pieces of this feature):
 
 `SessionLimitRulesTests` (thresholds, both windows, ended window, resume until reset, resume with an
 unknown reset, a raised line after Resume, budgets, resume of a budget, off when disabled, `pruned`, the session-to-pause match),
+`PauseBeforeCreditsRulesTests` (in `SessionLimitRulesTests.swift`: at 100% with the near-limit feature off, the Claude and Codex
+sentences, nothing under 100 or with the switch off, no budgets, a resume at 90% then 100%, the used-up window speaks first,
+the unknown-reset re-arm),
 `GuardFileRulesTests` (names, sanitizers, expiry, `needsWrite`), `GuardFilesTests` (the service in a temp
 folder), `SessionLimitSettingsTests`, `SessionLimitStoreTests`, `SessionLimitNoticesTests`,
 `SessionLimitTextTests`, `MemoryPauseRulesTests` (the setting and its config decoding, enter / lift timing, Resume now, the

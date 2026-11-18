@@ -55,9 +55,11 @@ enum NotificationUrgency: Equatable {
     case active
 
     /// Ids that start with one of these are time-sensitive: "needs:" (an agent needs you or asks a question),
-    /// "ask:" (a permission request with Allow and Deny), "stuck:" (an agent that looks stuck), "test:" (the
-    /// Settings test, so it shows what a "needs you" banner would do under the current Focus).
-    static let timeSensitivePrefixes = ["needs:", "ask:", "stuck:", "test:"]
+    /// "ask:" (a permission request with Allow and Deny), "stuck:" (an agent that looks stuck), "burn:" (a session
+    /// that runs out the 5-hour limit within the hour: only the red level is ever announced), "test:" (the Settings
+    /// test, so it shows what a "needs you" banner would do under the current Focus). "credits:" (work moved to usage
+    /// credits) is a normal banner.
+    static let timeSensitivePrefixes = ["needs:", "ask:", "stuck:", "burn:", "test:"]
     /// And these exact ids: "Memory is very tight" (and the memory hold's notice that replaces it at that level).
     static let timeSensitiveIds: Set<String> = ["pressure-critical"]
 

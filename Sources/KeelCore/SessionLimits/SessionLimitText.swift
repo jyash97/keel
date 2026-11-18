@@ -120,6 +120,17 @@ public enum SessionLimitText {
         return text + ", then send a message to continue."
     }
 
+    /// The sentence for a pause before credits ("Pause agents instead of using credits"): the window is used up and
+    /// carrying on would be paid with usage credits. "Keel paused Claude Code: the 5-hour limit is used up, so agents
+    /// would start using credits. Resume in Keel to keep going on credits, or wait until 4:10 pm."
+    public static func creditsReason(provider: LimitProvider, label: String, kind: LimitWindowKind, resetsAt: Date?,
+                                     now: Date, timeZone: TimeZone = .current) -> String {
+        var text = "Keel paused \(accountName(provider, label: label)): the \(kind.label.lowercased()) limit is used up, "
+            + "so agents would start using credits. Resume in Keel to keep going on credits"
+        if let reset = resetsAt { text += ", or wait until \(lifts(reset, now: now, timeZone: timeZone))" }
+        return text + "."
+    }
+
     /// "5-hour at 91%, back at 2:00 pm" or "Weekly at 93%, back Thu 9:00 am" (the second part of a row).
     /// When the numbers are more than an hour old (`asOf`), it says so: "..., as of 11:20 am", because a
     /// paused agent sends nothing, so nothing refreshes them.

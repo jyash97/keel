@@ -99,6 +99,10 @@ public enum AnalyticsNotification: String {
     case memoryPaused = "memory_paused"
     case ask
     case subagentStuck = "subagent_stuck"
+    /// Work moved to usage credits past a limit, or stopped there (ids "credits:").
+    case credits
+    /// A session runs out the 5-hour limit within the hour at its pace (ids "burn:").
+    case tokenBurn = "token_burn"
 }
 
 /// The settings that `feature_toggled` can name.
@@ -110,6 +114,9 @@ public enum AnalyticsFeature: String {
     case freezeCommands = "freeze_commands"
     case answerPrompts = "answer_prompts"
     case notifyStuck = "notify_stuck"
+    case notifyCredits = "notify_credits"
+    case notifyTokenBurn = "notify_token_burn"
+    case pauseBeforeCredits = "pause_before_credits"
 }
 
 // MARK: - The event names

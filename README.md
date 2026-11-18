@@ -39,6 +39,12 @@ Keel is free and open source under the [MIT license](LICENSE).
   lid check says whether the Mac really stayed awake.
 - **Pause agents near a limit** - opt-in hooks that pause an agent before its next step near a 5-hour or weekly
   limit, or a per-conversation budget.
+- **Usage credits** - when a 5-hour or weekly limit is used up and work goes on with paid credits, the account's card,
+  the menu bar and one notification say so. Codex shows the credits left; Claude Code does not report its usage credits,
+  so Keel infers them and shows an estimate ("≈ $4.20 since the 5-hour limit"). Opt-in: pause agents instead of using
+  credits.
+- **Sessions using tokens fast** - the session that eats most of your 5-hour limit says so on its row, and a notification
+  comes when, at that pace, the limit runs out within the hour.
 - **Pause agents when memory is tight** - opt-in: while memory is Very tight (or Getting tight), working agents
   wait before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops
   agents starting new work; it does not free memory they already use. An opt-in extra freezes the commands they

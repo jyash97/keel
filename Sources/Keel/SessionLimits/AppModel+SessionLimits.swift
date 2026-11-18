@@ -28,9 +28,11 @@
 //     guard is kept in step with the accounts (`maintainGuards`): added where a new account or paired Codex
 //     folder appears, removed where one went away (the folders are remembered in `guardInstalled`).
 //
-// The same guard hooks also carry "Pause agents when memory is tight" (AppModel+MemoryPause.swift), so the
-// hooks are kept in the files while EITHER the limits switch is on OR a memory pause level is chosen
-// (`guardWanted`). Turning one off leaves the hooks in place for the other.
+// The same guard hooks also carry "Pause agents when memory is tight" (AppModel+MemoryPause.swift) and "Pause agents
+// instead of using credits" (`Config.pauseBeforeCredits`: a window at 100% pauses its account, see
+// SessionLimitRules.creditsThreshold), so the hooks are kept in the files while ANY of the three is on (`guardWanted`).
+// Turning one off leaves the hooks in place for the others. The credits pause is an ordinary limit pause: the same
+// guard files, Resume, expiry, notification and the card's Paused state.
 //
 // Threading: `limitPauses`, `guardFolders`, `guardBusy`, `limitNotified`, `guardInstalled`,
 // `guardReconcileKey` are main thread. The `work*` state (resumes, last inputs, `workGuarded`,
@@ -111,9 +113,9 @@ extension AppModel {
         dispatchPrecondition(condition: .onQueue(workQueue))
         if workShuttingDown { return [] }
         let settings = cfg.sessionLimits
-        // Off in Settings: no pauses and no guard files. The hooks stay in the settings files (they do
-        // nothing without a guard file).
-        guard settings.enabled else {
+        // Off in Settings (near a limit, and pause before credits): no pauses and no guard files. The hooks stay in
+        // the settings files (they do nothing without a guard file).
+        guard settings.enabled || cfg.pauseBeforeCredits else {
             if workLimitsActive {
                 workLimitsActive = false
                 // The hooks stay (and so does what is known about them) while a memory pause level is chosen.
@@ -136,7 +138,8 @@ extension AppModel {
             sessionLimitStore.saveResumes(pruned)
         }
         let pauses = SessionLimitRules.evaluate(settings: settings, limits: inputs.limits,
-                                                conversations: inputs.conversations, resumes: workResumes, now: now)
+                                                conversations: inputs.conversations, resumes: workResumes, now: now,
+                                                pauseBeforeCredits: cfg.pauseBeforeCredits)
         guardFiles.sync(pauses, now: now)
         return pauses
     }
@@ -205,7 +208,7 @@ extension AppModel {
     /// new ones.
     func applySessionLimits(_ pauses: [LimitPause], now: Date) {
         // A tick that started before the switch was turned off can still deliver pauses afterwards.
-        let visible = config.sessionLimits.enabled ? pauses : []
+        let visible = limitPausesWanted ? pauses : []
         if limitPauses != visible { limitPauses = visible }
 
         let fresh = SessionLimitNotices.fresh(visible, announced: limitNotified)
@@ -241,8 +244,12 @@ extension AppModel {
         return (claude.sorted().map { "c:" + $0 } + codex.sorted().map { "x:" + $0 } + wait).joined(separator: "|")
     }
 
-    /// The check (the guard hooks) is wanted while the limits switch is on or a memory pause level is chosen.
-    var guardWanted: Bool { config.sessionLimits.enabled || config.pauseOnMemory != .off }
+    /// The check (the guard hooks) is wanted while the limits switch is on, a memory pause level is chosen, or agents
+    /// pause before credits.
+    var guardWanted: Bool { config.sessionLimits.enabled || config.pauseOnMemory != .off || config.pauseBeforeCredits }
+
+    /// Limit pauses can exist: near a limit, or pause before credits.
+    var limitPausesWanted: Bool { config.sessionLimits.enabled || config.pauseBeforeCredits }
 
     // MARK: - Resume
 
@@ -261,7 +268,8 @@ extension AppModel {
             let pauses = SessionLimitRules.evaluate(settings: self.workConfig.sessionLimits,
                                                     limits: self.workLimitInputs.limits,
                                                     conversations: self.workLimitInputs.conversations,
-                                                    resumes: self.workResumes, now: now)
+                                                    resumes: self.workResumes, now: now,
+                                                    pauseBeforeCredits: self.workConfig.pauseBeforeCredits)
             self.guardFiles.sync(pauses, now: now)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
@@ -345,20 +353,66 @@ extension AppModel {
         trackFeature(.sessionLimits, on: false, source: .settings)
         limitPauses = []
         let files = guardFiles
-        // The hooks (and what is known about them) stay while a memory pause level is chosen.
-        let keepGuarded = config.pauseOnMemory != .off
+        // The hooks (and what is known about them) stay while a memory pause level is chosen or agents pause before
+        // credits; with the credits pause on, its resumes stay too (the next tick decides again and writes its files).
+        let keepGuarded = guardWanted
+        let keepResumes = config.pauseBeforeCredits
         workQueue.async { [weak self] in
             files.removeEverything()
             if !keepGuarded { self?.workGuarded = [] }
-            self?.workResumes = ResumeState()
-            self?.sessionLimitStore.saveResumes(ResumeState())
+            if !keepResumes {
+                self?.workResumes = ResumeState()
+                self?.sessionLimitStore.saveResumes(ResumeState())
+            }
         }
-        // The hooks also carry the memory pause: they stay while a level is chosen.
-        if config.pauseOnMemory == .off {
+        // The hooks also carry the memory pause and the credits pause: they stay while either is on.
+        if !guardWanted {
             removeGuards()
         } else {
             refreshGuardStatus()
         }
+        refreshSoon()
+    }
+
+    // MARK: - Settings: pause before credits
+
+    /// Settings > Pause agents > "Pause agents instead of using credits". On asks first when the guard is not in the
+    /// agents' files yet (one sentence, the files under "Details"); while another pause already keeps the guard there
+    /// it is on at once. Off is at once; the guard comes out when nothing else needs it.
+    func requestPauseBeforeCredits(on: Bool) {
+        guard !guardBusy, on != config.pauseBeforeCredits else { return }
+        if !on {
+            settingsError = nil
+            updateConfig { $0.pauseBeforeCredits = false }
+            trackFeature(.pauseBeforeCredits, on: false, source: .settings)
+            if !limitPausesWanted { limitPauses = [] }
+            if !guardWanted { removeGuards() } else { refreshGuardStatus() }
+            refreshSoon()
+            return
+        }
+        if guardWanted {
+            turnOnPauseBeforeCredits(install: false)
+            return
+        }
+        var details: [String] = [
+            "Nothing is sent anywhere.",
+            "When the 5-hour or weekly limit is used up, the agent finishes the step it is on, then stops and says why.",
+            "Resume in Keel to keep going on credits. If Keel is not running, a pause lifts by itself within 10 minutes."
+        ]
+        details += guardInstallDetails()
+        requestConfirm(ConfirmRequest(
+            title: "Pause agents instead of using credits?",
+            message: "Keel will add a small check to Claude Code and Codex so it can pause them when a limit is used up.",
+            details: ConfirmCard.folded(details),
+            confirmLabel: "Turn on",
+            onConfirm: { [weak self] in self?.turnOnPauseBeforeCredits(install: true) }))
+    }
+
+    private func turnOnPauseBeforeCredits(install: Bool) {
+        settingsError = nil
+        updateConfig { $0.pauseBeforeCredits = true }
+        trackFeature(.pauseBeforeCredits, on: true, source: .settings)
+        if install { reconcileGuards() } else { refreshGuardStatus() }
         refreshSoon()
     }
 

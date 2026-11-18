@@ -30,7 +30,8 @@ Advanced):
    unavailable, or macOS's error). While the row asks for a fix (**Open System Settings**, **Allow**) or the status
    is not known yet, the test is its own row, **Send a test notification** (`statusRowOffersTest`). Then come
    "An agent finishes" (off by default), "Something stays quiet for a while" (on by default), "Tell me when a
-   subagent may be stuck" (on by default), "Answer permission prompts in Keel" and the **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
+   subagent may be stuck" (on by default), "Tell me when an account starts using credits" (on), "Tell me when a session
+   uses tokens fast" (on), "Answer permission prompts in Keel" and the **Memory alert** choice (Off / When very tight / When it gets tight). A quiet line says Keel always tells
    you when an agent needs you (no switch). The two reset notices are in Advanced.
 4. **Pause agents** (scroll id `settings:limits`; the Memory tab's "Turn on" opens it): two rows.
    **Near a limit** is **Off / At 90% / Custom**. The mode is derived from the saved values
@@ -41,7 +42,11 @@ Advanced):
    **When memory is tight** is **Off / When very tight / As soon as it gets tight** (`Config.pauseOnMemory`);
    the first time it goes from Off to a level it shows the same confirm card (`AppModel.requestMemoryPause`).
    Under it, only while a level is chosen, the switch **"Also freeze running commands"**
-   (`Config.freezeCommandsOnMemory`, off by default; `AppModel.setFreezeCommands`).
+   (`Config.freezeCommandsOnMemory`, off by default; `AppModel.setFreezeCommands`). Last, the switch **"Pause agents
+   instead of using credits"** (`Config.pauseBeforeCredits`, off) with the caption "At 100% of a limit, agents pause
+   rather than continue on paid credits. Claude Code: needs usage credits turned on to matter."; from nothing it shows
+   the same kind of confirm card (`AppModel.requestPauseBeforeCredits`), and while it is on the status line, the folder
+   list and the hints show as they do for Near a limit (`showsLimitsStatus`).
    A hint that asks the person to act ("Turn on", Codex's one-time `/hooks` step, no agent has the check
    yet) stays visible under the group (`pauseHints`, each once). Everything else is under ONE **Details**
    disclosure: the status line ("On for 2 accounts"), every folder and what the guard does there, the scope
@@ -56,7 +61,9 @@ Advanced):
    with Clear), the Accounts extras (*Terminals and apps*: "Apps opened from the Dock use the selected account
    too", "Open terminal in" and the shell line; *Codex folder per account*), **Thresholds** (the section that was
    once called Memory: *Fast-growth alert*, 1 to 8 GB in about 11 minutes, `LeakDetector.windowMinutes`, default 2;
-   *Offer to stop after quiet for*, 30 min, 1 hour or 2 hours; *Counts as stuck after*, 5, 10, 20 or 30 min),
+   *Offer to stop after quiet for*, 30 min, 1 hour or 2 hours; *Counts as stuck after*, 5, 10, 20 or 30 min; *Fast use
+   without plan limits*, two steppers: Claude Code $5, 10, 15 (default), 25, 50 or 100 an hour, Codex 250K, 500K, 1M
+   (default), 2M, 5M or 10M tokens an hour, `BurnThresholdSteps`),
    *Updates* (the "Check for updates" switch), *Usage stats* (when the build has a key) and a "Show the
    introduction again" row with a **Play introduction** button. (Scan folders, "Counts as old after" and the removal
    mode are on the Cleanup tab: "Folders and age" under the results, and "Move to Trash | Delete for good" in the
@@ -105,6 +112,7 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 | --- | --- |
 | `AppModel+Settings.swift` | (The two reset-notice switches and Clear are in `Usage/AppModel+Resets.swift`.) Scan folders and the worktree age and removal mode (used by the Cleanup tab), thresholds (with clamping), notification switches, menu bar mode, warn level, appearance, `connectProfile` / `disconnectProfile`, `refreshSystemStatus`, `notificationStatus`, `refreshNotificationStatus`, `performNotificationStatusAction` (Open System Settings / Allow), `sendTestNotification`, `openSupportPage` (Support Keel). (Open at login is in `AppModel+LoginItem.swift`: `setLoginItem`, `healLoginItem` at launch, `appLocation`, Show in Finder, Open Applications and Open Login Items, all on `actionQueue`.) Profile names, colours and terminals are in Accounts. |
 | `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification status row and test (`notificationStatusTitle`, `notificationStatusCaption`, `notificationStatusActionTitle`, `notificationStatusAction`, `settingsAppeared`, `testNotificationCaption`, `sendTestNotification`; the test result lives in the view model while the panel is open), the notification and login captions (`alwaysNotifiesNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
+| `BurnThresholdSteps.swift` | Pure: the stepper choices of "Fast use without plan limits" (`dollarChoices`, `tokenChoices`), `step(_:in:by:)` (the next choice up or down, also from a hand-edited value) and the two value texts ("$15 an hour", "1M tokens an hour"). Tested in `SpendAppTests`. |
 | `SettingRows.swift` | The two row layouts: `SettingRow` (title and caption left, a small control right) and `SettingBlock` (a wide control under the title). Used by `SettingsView` and the Accounts, Analytics and Updates sections. |
 | `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`resetsSection`, `AccountsAdvancedSection`, `memorySection` (drawn as **Thresholds**), `UpdateCheckSection`, `AnalyticsSettingsSection`, `introSection`), `testButton` (the **Send test** button), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
 | Open at login | It shows what the system says (`loginItemOn` = `LoginItemStatus.isOn`), the launch agent line, an "Allow Keel in System Settings > Login Items" row with a button, and, when Keel runs translocated or outside Applications, a note with Show in Finder and Open Applications buttons. |
@@ -172,3 +180,16 @@ hand-edited file says something else). `AppModel.setNotifyStuck` records
 `feature_toggled [notify_stuck]` when the value changes; `setStuckAfterMinutes` records nothing. Off stops the
 notification only: the Now-tab line and the menu bar colour stay. The switch sits in a `Group` so the `RowGroup`
 stays under ten children. The words are in `SubagentText` (`KeelCore/Sessions`).
+
+## Usage credits and sessions using tokens fast
+
+In **Alerts and prompts**, in the same `Group` as "Tell me when a subagent may be stuck" (so the `RowGroup` keeps nine
+children): "Tell me when an account starts using credits" (`Config.notifyCredits`, on; caption "When Claude or Codex carries
+on past a 5-hour or weekly limit on paid credits, or stops there. Once per limit window.") and "Tell me when a session uses
+tokens fast" (`Config.notifyTokenBurn`, on; caption "When one session's pace would use up the 5-hour limit within the hour.
+Once per session and window."). Off stops the notifications only; the Now-tab lines and the menu bar stay. In **Pause
+agents**: "Pause agents instead of using credits" (above). In **Advanced > Thresholds**: "Fast use without plan limits".
+The intents are in `Usage/AppModel+Spend.swift` (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`,
+`setBurnTokensPerHour`) and `SessionLimits/AppModel+SessionLimits.swift` (`requestPauseBeforeCredits`); the three switches
+record `feature_toggled [notify_credits | notify_token_burn | pause_before_credits]` when the value changes. See
+[the flow](../../../docs/flows/credits-and-burn.md).

@@ -187,6 +187,11 @@ after 10 minutes under two thirds of it. Red notifies once per session and 5-hou
 limit fast" / "18% in the last 15 min, 70% of your use. At this pace it runs out around 3:40 pm; resets 5:10 pm."
 Row lines: "Using your 5-hour limit fast · 18% in 15 min", "At this pace the 5-hour limit runs out around 3:40 pm".
 
+The app side (`Sources/Keel/Usage/AppModel+Spend.swift` and `SpendInputBuilder.swift`) builds the inputs per account on the
+main thread from what the tick copied (`TickResult.spend`), saves the book, publishes `planStates` and `burnFlags`, and sends
+the `credits:` and `burn:` notifications. "Pause agents instead of using credits" is the Session limits guard at 100%
+(`SessionLimitRules.creditsThreshold`). Flow: [credits-and-burn.md](../../../docs/flows/credits-and-burn.md).
+
 In React terms: `ProfileDiscovery` is a selector over the file system ("list the profiles"), and
 `CodexLimitsReader` is a polling fetch with a cache the caller owns (`codexCache`) so a failed fetch
 does not blank the UI.

@@ -44,12 +44,15 @@ What runs on every timer fire, on which queue, and how the result reaches the sc
    SelfUsage.memoryBytes()           ── Keel's own footprint; SelfUsage.storage() at most once a minute, never while
                                         memory is very tight
    PowerInfo.read()                  ── battery, AC, thermal
+   spendSources                      ── copies for the credits and token-burn step: status snapshots, stop events,
+                                        the Codex conversations with their rollout times (see
+                                        [credits-and-burn.md](credits-and-burn.md))
         │  builds one TickResult
         ▼  DispatchQueue.main.async
  AppModel.apply(result)              ── @Published properties change (main thread only)
    first applyMemoryPause ("Agents paused"), applyFreeze and checkPressureAlert (the memory notification, from the
    polled level; left out only when "Agents paused" really went out in this tick), then observeLimitResets,
-   analyticsTick, applySessionLimits, maintainGuards, updateTick (the update schedule, looked at most once a minute)
+   recordUsageHistory, observeSpend (usage credits and sessions using tokens fast), analyticsTick, applySessionLimits, maintainGuards, updateTick (the update schedule, looked at most once a minute)
    notifications (with cooldowns; needs you once per event, "finished" if switched on, one batched
    quiet-for-a-while notice), Agent Awake decision, menu bar state
    (sleep and wake come in on their own: PlatformServices observes NSWorkspace, AppModel+Awake keeps

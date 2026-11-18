@@ -5,7 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
-- **Keel tells you when a subagent may be stuck.** Notifications are easier to check and more reliable, and the first run is shorter.
+- **Keel tells you when a subagent may be stuck, when an account starts using credits, and which session eats your
+  limit.** Notifications are easier to check and more reliable, and the first run is shorter.
 
 - **Stuck subagents.** A subagent is a helper agent that Claude Code (or Codex) starts. When one stops making progress,
   its session row on the Now tab says "1 subagent may be stuck · 14 min", the menu bar icon turns to its warning colour,
@@ -49,6 +50,24 @@ Keel was called Tend before v0.9.0.
   sessions**, and **Worth a look** has at most two lines, amount first. An account whose numbers come without a reset time
   says only "37% of week used". Usage history is a small file on this Mac (`usage-history.json`: numbers only), and two
   profiles signed in to one account count once.
+- **Usage credits.** When a 5-hour or weekly limit is used up and work carries on, it is paid with usage credits. The
+  account's card now says so under its meters: "On credits · 412 left · 38 used this hour" for Codex (the balance Codex
+  writes into its own log), "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm" for Claude. Claude Code
+  does not report usage credits, their balance or the spend, so Keel infers it (the limit is at 100% and the
+  conversations' cost still grows) and the dollars are Claude Code's own estimate at list price for the sessions on this
+  Mac, not your bill; behind a Claude apps gateway the exact spend limit is shown. A stop is red ("Stopped at the weekly
+  limit · resets Sat", "Credits used up"), and "Near the 5-hour limit · 92% used" comes first. The menu bar turns amber while
+  an account is on credits and its tooltip names it. One notification per account and limit window ("Claude · Work is now
+  using usage credits"), or when work stops; **Tell me when an account starts using credits** (Settings > Alerts and
+  prompts, on) turns them off. **Pause agents instead of using credits** (Settings > Pause agents, off) pauses an account's
+  agents when a limit is used up, with the same Paused card and **Resume** (carry on with credits) as a near-limit pause;
+  for Claude Code it matters only with usage credits turned on.
+- **Sessions using tokens fast.** The session behind most of an account's 5-hour use in the last 15 minutes says so on its
+  row when, at that pace, the limit would run out before it resets: "Using your 5-hour limit fast · 18% in 15 min" (amber),
+  or "At this pace the 5-hour limit runs out around 3:40 pm" (red, with one notification that jumps to the session; **Tell
+  me when a session uses tokens fast**, on). Without plan limits (an API key, Bedrock) it is a pace instead, $15 or 1M
+  tokens an hour by default (Settings > Advanced > Thresholds > **Fast use without plan limits**). Keel reads only the
+  numbers it already had (Claude Code's cost estimate, Codex's token counts); nothing is fetched.
 - **Questions notify again.** When Claude Code asks a multiple-choice question, Keel notifies at once ("Claude Code in
   <folder> is asking you a question"), and a Codex question reads the same. Only the tool's name is saved, never the
   question. Claude's informational notifications no longer overwrite a session that waits for you. On the Now tab, **Allow**

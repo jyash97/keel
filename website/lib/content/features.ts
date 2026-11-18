@@ -34,6 +34,10 @@ export const features: Feature[] = [
         text: '14 bars of the weekly limit used each day, and whether you are on pace: “58% of week used · on pace”, or when you would run out.',
       },
       {
+        term: 'Credits',
+        text: 'Past a limit, the card says when work goes on with paid credits, and you get one notification. Codex shows the credits left. Claude Code does not report its balance, so Keel shows that you are on usage credits with an estimate: “≈ $4.20 since the 5-hour limit”. Optional: pause agents instead.',
+      },
+      {
         term: 'Needs',
         text: 'Show limits and status, for Claude Code. The card offers Turn on.',
       },

@@ -43,6 +43,28 @@ struct SessionRowModel: Identifiable {
     /// False when this session's question is already in the "Waiting for you" block (Allow is the primary action
     /// there): its Jump button is then drawn as a secondary one, so the screen has one clear primary action.
     var jumpIsPrimary = true
+    /// "Using your 5-hour limit fast · 18% in 15 min" (amber) or "At this pace the 5-hour limit runs out around 3:40 pm"
+    /// (red) while this session uses tokens fast (Usage/AppModel+Spend.swift); nil otherwise. A stuck subagent's line
+    /// wins the slot: the row shows at most one of the two.
+    var burnLine: String? = nil
+    /// `.warn` or `.crit` with a burn line, nil without one (the row crossfades when it changes).
+    var burnTone: Tone? = nil
+
+    /// The one extra line under the subtitle: a stuck subagent first, then the burn line, then "2 subagents working".
+    var extraLine: (text: String, tone: Tone)? {
+        if subagentStuck, let line = subagentLine { return (text: line, tone: Tone.warn) }
+        if let line = burnLine { return (text: line, tone: burnTone ?? Tone.warn) }
+        if let line = subagentLine { return (text: line, tone: Tone.neutral) }
+        return nil
+    }
+}
+
+/// The line under an account's meters when it is not simply on its plan: near a limit (amber), carrying on with usage
+/// credits (amber, with a small credit symbol), or stopped (red). The words always carry the meaning.
+struct PlanLineModel: Equatable {
+    var text: String
+    var tone: Tone
+    var showsCreditsSymbol: Bool
 }
 
 /// One of the two meter lines of an account card: "41%" "5-hour" [bar with a tick] "resets 2:00 pm".
@@ -97,6 +119,10 @@ struct AccountCardModel: Identifiable {
     var pauseEntries: [InlineMenuEntry]
     var budgetLabel: String
     var budgetEntries: [InlineMenuEntry]
+    /// "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm", "Stopped at the weekly limit · resets Sat",
+    /// "Near the 5-hour limit · 92% used"; nil on the plan, and while Keel itself paused the account (the pause note
+    /// says it then).
+    var plan: PlanLineModel? = nil
     /// The daily-usage chart of this account (Usage/UsageChartModel.swift), nil when none matches.
     var usage: UsageChartModel?
     var showsUsage: Bool
@@ -275,9 +301,10 @@ final class NowViewModel: ObservableObject {
             if let limits = shell.limits, now.timeIntervalSince(limits.asOf) > 600 {
                 staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
             }
+            let usageKey = NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders)
             cards.append(AccountCardModel(
                 id: shell.id, isCodex: shell.isCodex, name: shell.name,
-                usageKey: NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders),
+                usageKey: usageKey,
                 badge: shell.badge, colorIndex: shell.colorIndex,
                 meters: meters, staleNote: staleNote,
                 resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
@@ -289,8 +316,9 @@ final class NowViewModel: ObservableObject {
                 pauseEntries: NowGrouping.pauseEntries(settings),
                 budgetLabel: NowGrouping.budgetLabel(settings, codex: shell.isCodex),
                 budgetEntries: NowGrouping.budgetEntries(settings, codex: shell.isCodex),
-                usage: Self.chart(key: NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders), name: shell.name,
-                                  in: charts),
+                // Keel's own pause wins: its note under the header already says why the account is stopped.
+                plan: pause == nil ? Self.planLine(app.planStates[usageKey], now: now, calendar: .current) : nil,
+                usage: Self.chart(key: usageKey, name: shell.name, in: charts),
                 showsUsage: !offersTurnOn,
                 usageExpanded: app.panelUI.nowOpen.contains("usage:" + shell.id),
                 activeRows: parts.active, idleRows: parts.idle,
@@ -414,6 +442,18 @@ final class NowViewModel: ObservableObject {
         return text + ". New sessions wait too; " + after
     }
 
+    /// The plan line of a card (SpendText.cardLine), with its tone: amber near a limit and on credits (with the credit
+    /// symbol), red when work stopped. nil on the plan.
+    static func planLine(_ state: PlanState?, now: Date, calendar: Calendar) -> PlanLineModel? {
+        guard let state = state, let text = SpendText.cardLine(state, now: now, calendar: calendar) else { return nil }
+        switch state {
+        case .plan: return nil
+        case .nearLimit: return PlanLineModel(text: text, tone: .warn, showsCreditsSymbol: false)
+        case .onCredits: return PlanLineModel(text: text, tone: .warn, showsCreditsSymbol: true)
+        case .blocked: return PlanLineModel(text: text, tone: .crit, showsCreditsSymbol: false)
+        }
+    }
+
     /// The usage chart that belongs to a card: the model whose id is the card's usage key; failing that (a chart
     /// built for an account the card names differently) the one with the same name.
     static func chart(key: String, name: String, in models: [UsageChartModel]) -> UsageChartModel? {
@@ -481,6 +521,13 @@ final class NowViewModel: ObservableObject {
         let reports = app.subagentReports(forSessionKey: SessionActivity.key(pid: session.pid, startSec: session.startSec))
         let subagentDetails = SubagentText.detailLines(reports, now: now)
         if !subagentDetails.isEmpty { help += "\n" + subagentDetails.joined(separator: "\n") }
+        // Using tokens fast (Usage/AppModel+Spend.swift): the flag is keyed by the conversation.
+        var burnLine: String? = nil
+        var burnTone: Tone? = nil
+        if let conversation = session.conversationId, !conversation.isEmpty, let flag = app.burnFlags[conversation] {
+            burnLine = BurnText.rowLine(flag, now: now, calendar: .current)
+            burnTone = SpendWords.burnTone(flag.level)
+        }
         return SessionRowModel(
             id: session.pid, pid: session.pid,
             name: Self.shortName(SessionLabelRules.titleLine(name: details?.title, folder: session.folderName)),
@@ -494,7 +541,8 @@ final class NowViewModel: ObservableObject {
             subagentLine: SubagentText.rowLine(reports),
             subagentStuck: reports.contains { $0.status.isStuck },
             subagentDetails: subagentDetails,
-            jumpIsPrimary: jumpIsPrimary)
+            jumpIsPrimary: jumpIsPrimary,
+            burnLine: burnLine, burnTone: burnTone)
     }
 
     /// How long a session has been idle: the time of the hook event that said so, else the quiet clock the

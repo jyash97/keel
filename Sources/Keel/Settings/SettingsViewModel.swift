@@ -271,6 +271,53 @@ final class SettingsViewModel: ObservableObject {
     }
     func chooseStuck(_ id: String) { if let m = Int(id) { app.setStuckAfterMinutes(m) } }
 
+    // Usage credits and sessions using tokens fast (Alerts and prompts; both on by default). Off keeps the Now-tab lines and
+    // the menu bar; only the notification goes. See Usage/AppModel+Spend.swift.
+    var notifyCreditsTitle: String { "Tell me when an account starts using credits" }
+    var notifyCreditsCaption: String {
+        "When Claude or Codex carries on past a 5-hour or weekly limit on paid credits, or stops there. Once per limit window."
+    }
+    var notifyCreditsOn: Bool { app.config.notifyCredits }
+    func setNotifyCredits(_ on: Bool) { app.setNotifyCredits(on) }
+    var notifyBurnTitle: String { "Tell me when a session uses tokens fast" }
+    var notifyBurnCaption: String {
+        "When one session's pace would use up the 5-hour limit within the hour. Once per session and window."
+    }
+    var notifyBurnOn: Bool { app.config.notifyTokenBurn }
+    func setNotifyBurn(_ on: Bool) { app.setNotifyTokenBurn(on) }
+
+    // Advanced > Thresholds > "Fast use without plan limits": with an API key or Bedrock there is no 5-hour limit, so a
+    // session counts as using tokens fast above an amount an hour.
+    var burnFallbackTitle: String { "Fast use without plan limits" }
+    var burnFallbackCaption: String {
+        "With an API key or Bedrock there is no 5-hour limit to measure against. A session above this pace counts as using tokens fast."
+    }
+    var burnDollarsText: String { BurnThresholdSteps.dollarsText(app.config.burnDollarsPerHour) }
+    var burnTokensText: String { BurnThresholdSteps.tokensText(app.config.burnTokensPerHour) }
+    var canDecreaseBurnDollars: Bool {
+        BurnThresholdSteps.step(app.config.burnDollarsPerHour, in: BurnThresholdSteps.dollarChoices, by: -1) != nil
+    }
+    var canIncreaseBurnDollars: Bool {
+        BurnThresholdSteps.step(app.config.burnDollarsPerHour, in: BurnThresholdSteps.dollarChoices, by: 1) != nil
+    }
+    var canDecreaseBurnTokens: Bool {
+        BurnThresholdSteps.step(Double(app.config.burnTokensPerHour), in: BurnThresholdSteps.tokenChoices, by: -1) != nil
+    }
+    var canIncreaseBurnTokens: Bool {
+        BurnThresholdSteps.step(Double(app.config.burnTokensPerHour), in: BurnThresholdSteps.tokenChoices, by: 1) != nil
+    }
+    func stepBurnDollars(_ direction: Int) {
+        if let next = BurnThresholdSteps.step(app.config.burnDollarsPerHour, in: BurnThresholdSteps.dollarChoices, by: direction) {
+            app.setBurnDollarsPerHour(next)
+        }
+    }
+    func stepBurnTokens(_ direction: Int) {
+        if let next = BurnThresholdSteps.step(Double(app.config.burnTokensPerHour), in: BurnThresholdSteps.tokenChoices,
+                                              by: direction) {
+            app.setBurnTokensPerHour(Int(next))
+        }
+    }
+
     // "Answer permission prompts in Keel" (Alerts and prompts). The switch asks first (the confirm card), then adds Keel's entry
     // to the files of Claude Code and Codex; off takes it out again.
     var answerPromptsTitle: String { AskText.settingTitle }
@@ -316,8 +363,19 @@ final class SettingsViewModel: ObservableObject {
 
     /// The pickers for the 5-hour limit, the weekly limit and the two budgets show only in Custom.
     var showsCustomLimits: Bool { limitsMode == .custom }
-    /// The status line (and its Details) show while the feature is on.
-    var showsLimitsStatus: Bool { limitsMode != .off }
+    /// The status line (and its Details) show while the feature is on, or while agents pause before credits (the same
+    /// guard does both).
+    var showsLimitsStatus: Bool { limitsMode != .off || app.config.pauseBeforeCredits }
+
+    // "Pause agents instead of using credits" (Pause agents; off by default). Turning it on asks first when the guard is
+    // not in the agents' files yet (the same card as Near a limit).
+    var pauseBeforeCreditsTitle: String { "Pause agents instead of using credits" }
+    var pauseBeforeCreditsCaption: String {
+        if app.guardBusy { return "Working\u{2026}" }
+        return "At 100% of a limit, agents pause rather than continue on paid credits. Claude Code: needs usage credits turned on to matter."
+    }
+    var pauseBeforeCreditsOn: Bool { app.config.pauseBeforeCredits }
+    func setPauseBeforeCredits(_ on: Bool) { app.requestPauseBeforeCredits(on: on) }
 
     /// Off turns the guard out at once. At 90% and Custom turn it on behind the confirm card when it was
     /// off; when it is already on, At 90% sets the preset at once and Custom just opens the pickers.

@@ -219,8 +219,8 @@ extension AppModel {
         updateConfig { $0.pauseOnMemory = .off }
         trackFeature(.memoryPause, on: false, source: .settings)
         memoryPause = nil
-        // The hooks also carry Session limits: they stay while that switch is on.
-        if !config.sessionLimits.enabled { removeGuards() }
+        // The hooks also carry Session limits and the credits pause: they stay while either is on.
+        if !guardWanted { removeGuards() }
         refreshSoon()
     }
 }

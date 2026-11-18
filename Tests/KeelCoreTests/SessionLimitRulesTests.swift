@@ -372,3 +372,102 @@ final class SessionLimitRulesTests: XCTestCase {
         XCTAssertNil(SessionLimitRules.pause(for: unrelated, in: pauses, defaultClaudeDir: "/d", defaultCodexHome: home))
     }
 }
+
+// MARK: - Pause agents instead of using credits
+
+final class PauseBeforeCreditsRulesTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)   // 08:00 UTC
+    private let utc = TimeZone(identifier: "UTC")!
+    private let work = "/Users/me/.claude-work"
+    private let home = "/Users/me/.codex"
+
+    private func window(_ percent: Double, resetsIn seconds: TimeInterval? = 3_600) -> LimitWindow {
+        LimitWindow(usedPercent: percent, resetsAt: seconds.map { now.addingTimeInterval($0) })
+    }
+
+    private func account(five: LimitWindow? = nil, weekly: LimitWindow? = nil, provider: LimitProvider = .claude,
+                         label: String = "") -> AccountLimitInput {
+        AccountLimitInput(provider: provider, folder: provider == .claude ? work : home, label: label,
+                          fiveHour: five, weekly: weekly)
+    }
+
+    private var off: SessionLimitSettings { SessionLimitSettings(enabled: false) }
+
+    private func evaluate(_ settings: SessionLimitSettings, _ limits: [AccountLimitInput], resumes: ResumeState = .empty,
+                          credits: Bool = true, conversations: [ConversationInput] = []) -> [LimitPause] {
+        SessionLimitRules.evaluate(settings: settings, limits: limits, conversations: conversations, resumes: resumes,
+                                   now: now, timeZone: utc, pauseBeforeCredits: credits)
+    }
+
+    func testAUsedUpWindowPausesWhileTheNearLimitFeatureIsOff() {
+        let pauses = evaluate(off, [account(five: window(100))])
+        XCTAssertEqual(pauses.count, 1)
+        XCTAssertEqual(pauses.first?.kind, .fiveHour)
+        XCTAssertEqual(pauses.first?.threshold, Double(SessionLimitRules.creditsThreshold))
+        XCTAssertEqual(pauses.first?.reason,
+                       "Keel paused Claude Code: the 5-hour limit is used up, so agents would start using credits. "
+                       + "Resume in Keel to keep going on credits, or wait until 9:00 am.")
+    }
+
+    func testCodexAndTheWeeklyWindowSayTheirOwnWords() {
+        let pauses = evaluate(off, [account(weekly: window(103, resetsIn: 86_400), provider: .codex, label: "Work")])
+        XCTAssertEqual(pauses.first?.kind, .weekly)
+        XCTAssertEqual(pauses.first?.reason,
+                       "Keel paused Codex (Work): the weekly limit is used up, so agents would start using credits. "
+                       + "Resume in Keel to keep going on credits, or wait until Sat 8:00 am.")
+    }
+
+    func testNothingUnderOneHundredAndNothingWhenTheSwitchIsOff() {
+        XCTAssertTrue(evaluate(off, [account(five: window(99.6))]).isEmpty, "99.6% still has room: not rounded")
+        XCTAssertTrue(evaluate(off, [account(five: window(100))], credits: false).isEmpty)
+        XCTAssertTrue(evaluate(off, [account(five: window(100, resetsIn: -60))]).isEmpty, "a window that reset is stale")
+    }
+
+    func testBudgetsStayOffWithOnlyTheCreditsSwitch() {
+        let settings = SessionLimitSettings(enabled: false, claudeBudgetUSD: 5)
+        let over = ConversationInput(provider: .claude, sessionId: "abc", amount: 9)
+        XCTAssertTrue(evaluate(settings, [], conversations: [over]).isEmpty)
+    }
+
+    func testAResumeAtTheNearLineDoesNotCoverTheUsedUpLimit() {
+        let settings = SessionLimitSettings(enabled: true, fiveHourPercent: 90, weeklyPercent: 90)
+        let at92 = evaluate(settings, [account(five: window(92))])
+        XCTAssertEqual(at92.first?.threshold, 90)
+        XCTAssertFalse(at92.first?.reason.contains("credits") ?? true)
+        let resumed = ResumeState().resuming(at92[0], now: now)
+        XCTAssertTrue(evaluate(settings, [account(five: window(95))], resumes: resumed).isEmpty)
+        // The limit is used up: a new stop, with its own notification key.
+        let used = evaluate(settings, [account(five: window(100))], resumes: resumed)
+        XCTAssertEqual(used.count, 1)
+        XCTAssertEqual(used.first?.threshold, 100)
+        XCTAssertNotEqual(used.first?.notifyKey, at92.first?.notifyKey)
+        XCTAssertTrue(used.first?.notifyKey.hasSuffix("|credits") ?? false)
+        // Resume at 100: it carries on with credits until the window resets.
+        let again = resumed.resuming(used[0], now: now)
+        XCTAssertTrue(evaluate(settings, [account(five: window(104))], resumes: again).isEmpty)
+        // A new window (another reset time) at its limit pauses again.
+        XCTAssertEqual(evaluate(settings, [account(five: window(100, resetsIn: 5 * 3_600))], resumes: again).count, 1)
+    }
+
+    func testTheUsedUpWindowSpeaksBeforeOneOnlyOverItsLine() {
+        let settings = SessionLimitSettings(enabled: true, fiveHourPercent: 90, weeklyPercent: 90)
+        let pauses = evaluate(settings, [account(five: window(100), weekly: window(92, resetsIn: 86_400))])
+        XCTAssertEqual(pauses.count, 1)
+        XCTAssertEqual(pauses.first?.kind, .fiveHour)
+        XCTAssertTrue(pauses.first?.reason.contains("used up") ?? false)
+        XCTAssertEqual(pauses.first?.tripped.count, 2, "Resume covers both windows")
+    }
+
+    func testAResumeOfThePauseBeforeCreditsWithoutAResetTimeRearmsTenPointsUnderTheLimit() {
+        let pauses = evaluate(off, [account(five: window(100, resetsIn: nil))])
+        let resumed = ResumeState().resuming(pauses[0], now: now)
+        let key = ResumeState.windowKey(.claudeProfile(work), .fiveHour)
+        XCTAssertEqual(resumed.windows[key]?.threshold, 100)
+        let high = SessionLimitRules.pruned(resumed, settings: off, limits: [account(five: window(92, resetsIn: nil))],
+                                            conversations: [], now: now)
+        XCTAssertNotNil(high.windows[key])
+        let low = SessionLimitRules.pruned(resumed, settings: off, limits: [account(five: window(85, resetsIn: nil))],
+                                           conversations: [], now: now)
+        XCTAssertNil(low.windows[key])
+    }
+}

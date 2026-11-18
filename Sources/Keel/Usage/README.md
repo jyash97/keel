@@ -1,10 +1,12 @@
 # Usage (app side)
 
-This folder has two files. `UsageProviders.swift` builds the single ordered list of "whose usage is
+`UsageProviders.swift` builds the single ordered list of "whose usage is
 this" (every Claude profile with known limits, then Codex), with a name and a small badge for each.
 The menu bar and the Now tab both read this list, so they always agree on order, names and badges.
 `AppModel+Resets.swift` notices usage-limit resets that nobody announced (an early or silent reset) from
-the same numbers, tells you, and keeps a short history.
+the same numbers, tells you, and keeps a short history. `AppModel+Spend.swift` says when an account carries on past a
+limit with usage credits (or stops), and which live session is using the 5-hour limit fast; `SpendInputBuilder.swift`
+turns a tick's numbers into the inputs of those rules.
 Where the numbers come from is in `Sources/KeelCore/Usage/` (profiles and Codex) and
 `Sources/KeelCore/Sessions/` (Claude's status line).
 
@@ -98,6 +100,28 @@ reset and `.crit` when that is a day or more before it (the app's `Tone` has `.c
 `paceLine` is the even pace (points a day) and nil while the verdict is unknown. The chart is drawn by
 `UsageBars` (`DesignSystem/UsageBars.swift`); the sentence is `headline`, placed by the screen.
 
+Usage credits and token burn (`AppModel+Spend.swift`; flow: [credits-and-burn.md](../../../docs/flows/credits-and-burn.md)):
+
+```
+tick (work queue)  spendSources -> TickResult.spend (status snapshots, stop events, Codex conversations + rollout times)
+apply (main)       observeSpend
+   -> SpendInputBuilder.build      one SpendAccountInput + one BurnAccountInput per account (key = usage history key)
+   -> SpendRules.observe / planState -> spendBook (spendState.v1, at most once a minute and on quit), planStates (@Published)
+        -> Now card plan line, menu bar .warning + tooltip "Claude · Work: on usage credits (≈ $4.20)"
+        -> "credits:<account key>:<window start>" notifications (Config.notifyCredits)
+   -> BurnRules.observe -> burnBook (memory only), burnFlags (@Published, by conversation id)
+        -> the session row's line; "burn:<pid>:<start>" notification on red (Config.notifyTokenBurn)
+```
+
+- Claude: windows from the newest `ProfileLimits` of the login's folders (or a gateway's `spend_limit`), conversations
+  from every status file (`SpendInputs.claudeSessions`), stops from the hook events (`SpendInputs.claudeStops`). Burn
+  without plan limits when a reply cost something and no window came.
+- Codex: windows, credits and the stop reason of the folder read (default `codex` bucket); conversations from
+  `workCodexConversations` and `workCodexRolloutTimes` (set in `Sessions/AppModel+Codex.swift`); a `codex resume` session
+  has no process start (its totals include earlier runs). Burn without plan limits when the folder read has no rate limits
+  at all.
+- A stop of an account Keel paused itself in the same tick is not announced again (the pause has its own notification).
+
 Everything here is main-thread state; the work per tick is a few comparisons over a handful of accounts.
 Detection runs whatever the two switches say: they only decide what is announced. The Codex numbers
 arrive with the tick (`codexReading`), so no extra file is read.
@@ -108,6 +132,8 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | --- | --- |
 | `AppModel+Resets.swift` | `loadLimitResets` (from `init`), `observeLimitResets` (every tick), the private notification step, `claudeReading` / `codexReading` (readings and account labels), `limitResetNote(for:now:)` for the Now row and the tooltip, the two Settings intents and `clearResetHistory`. |
 | `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usageChartModels` and its private helpers (account names, colours, shared-login folders). |
+| `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `spendKey(for:shared:)`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
+| `SpendInputBuilder.swift` | Pure: `CodexConversationReading`, `SpendTickSources`, `SpendTickInputs`, `SpendInputBuilder.build` and `SpendWords` (the tooltip line, the `credits:` and `burn:` ids, the burn tone). Tested in `SpendAppTests`. |
 | `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |
 | `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders` and the private `codexName(for:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
 
@@ -156,7 +182,10 @@ that changes something) and when the Now tab renders. No caching needed.
 `BadgeLetterTests` and `CodexFolderChoiceTests` (`CodexFolderChoiceTests.swift`) cover the rules this
 file calls; `ResetDetectorTests` and `CodexResetReadingTests` cover the reset rule, the text and the saved
 copy. The history rules, text and file are covered by `UsageHistoryTests.swift` (see the KeelCore README). `UsageProviderTests` (`Tests/KeelTests/NotificationTargetTests.swift`) cover `UsageProvider`'s headline number and tooltip line. The computed properties and the AppModel hooks need a live `AppModel` and are checked by hand.
-Checks that need a Mac (a real reset, logins and false alarms, how often `auth.json` changes): [Manual tests](../../../docs/MANUAL_TESTS.md#usage-limits-and-resets).
+`SpendInputBuilderTests` and `SpendWordsTests` (`Tests/KeelTests/SpendAppTests.swift`) cover the inputs per account (one login
+counted once, gateway, stops, Claude and Codex without plan limits, Codex credits and resumed sessions, another bucket) and
+the tooltip line and ids; the rules themselves are `SpendRulesTests` and `BurnRulesTests` (KeelCore).
+Checks that need a Mac (a real reset, logins and false alarms, how often `auth.json` changes): [Manual tests](../../../docs/MANUAL_TESTS.md#usage-limits-and-resets). Credits and fast sessions: [Manual tests](../../../docs/MANUAL_TESTS.md#usage-credits-and-sessions-using-tokens-fast).
 
 ```
 swift test --filter BadgeLetterTests
@@ -164,4 +193,5 @@ swift test --filter CodexFolderChoiceTests
 swift test --filter ResetDetectorTests
 swift test --filter CodexResetReadingTests
 swift test --filter UsageProviderTests
+swift test --filter 'SpendInputBuilderTests|SpendWordsTests'
 ```

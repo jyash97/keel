@@ -307,11 +307,12 @@ final class AnalyticsMappingTests: XCTestCase {
             ("update:0.13.0", .update), ("awake-slept", .macSlept), ("lid-leftover", .sleepStillOff),
             ("awake-paused", .awakePaused), ("account-switch", .accountSwitch), ("limitpause:abc", .sessionPaused),
             ("pressure-warning", .memoryPressure), ("pressure-critical", .memoryPressure),
-            ("memory-pause", .memoryPaused), ("stuck:12:345:agent-1", .subagentStuck)
+            ("memory-pause", .memoryPaused), ("stuck:12:345:agent-1", .subagentStuck),
+            ("credits:claude:/Users/me/.claude:1700000000", .credits), ("burn:12:345", .tokenBurn)
         ]
         for (id, kind) in expected { XCTAssertEqual(AnalyticsRules.notificationKind(forId: id), kind, id) }
         XCTAssertNil(AnalyticsRules.notificationKind(forId: "something-new"))
-        XCTAssertEqual(Set(expected.map { $0.1 }).count, 14)
+        XCTAssertEqual(Set(expected.map { $0.1 }).count, 16)
     }
 
     func testMemoryPauseDurationsAreRangesAndOffIsNotSent() {

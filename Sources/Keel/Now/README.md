@@ -30,6 +30,12 @@ line says what the tab is for: "What your agents are doing and how much of your 
      ("resets Thu"). A window that holds the pause says "back at 2:00 pm" instead. The number is neutral until 70 %,
      amber from 70 %, red from 90 %, always next to the window's name. "As of 12 min ago" under them when the numbers
      are older than 10 minutes; for 24 hours after an early reset a green "Reset early · today 16:40" line.
+   - *Plan line* (`PlanLineModel`, `PlanLineView`, from `NowViewModel.planLine` over `AppModel.planStates[usageKey]`), right
+     under the meters, only when the account is not simply on its plan: amber "Near the 5-hour limit · 92% used"; amber
+     with a small `creditcard` symbol "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm" (Claude) or
+     "On credits · 412 left · 38 used this hour" (Codex); red "Stopped at the weekly limit · resets Sat" / "Credits used
+     up". Left out while Keel itself paused the account: the pause note under the header says it. See
+     [Usage credits and token burn](../../../docs/flows/credits-and-burn.md).
    - *Controls*: shown once for each tool, on the first Claude Code card and the first Codex card (`showsControls`; a second
      Claude account's card has none, because the menus change every account). One line of two `InlineMenu`s: **Pause at 90%** (Don't pause, 80, 85, 90, 95, a divider, "Different for
      5-hour and week…" which opens Settings at `SettingsSection.limits`) and **Budget $5 a chat** (Codex: "Budget 2M
@@ -107,7 +113,7 @@ component, and `ChangeForwarder` the subscription to the store.
 | File | What it is |
 | --- | --- |
 | `NowGrouping.swift` | Pure rules: the card id of a session (`SessionLimitRules.targets`, so a pause, a session and a card meet on one key), grouping sessions into cards ("Other" for the rest), the pause and budget menus' labels and entries, and a conversation's amount against its budget. Tested. |
-| `NowViewModel.swift` | Row structs (`AccountCardModel`, `AccountMeterModel`, `SessionRowModel`, `WorthLookRowModel`, `NowAccountsModel`, the card models), then the class: `accounts` (`cardShells`, `meters`, `chart(id:...)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
+| `NowViewModel.swift` | Row structs (`AccountCardModel`, `AccountMeterModel`, `SessionRowModel`, `WorthLookRowModel`, `NowAccountsModel`, `PlanLineModel`, the card models), then the class: `accounts` (`cardShells`, `meters`, `chart(id:...)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
 | `NowView.swift` | The subtitle and the sections, `AccountCardView`, `MeterRowView`, `SessionList` / `SessionRowView`, `WorthLookRowView` and the small card views. Rendering only. Uses `SectionHeader`, `RowGroup`, `DividedList`, `DisclosureRow`, `EmptyNote`, `Hairline`, `LimitMeter`, `InlineMenu`, `Pill` from `DesignSystem/` and `UsageBars` from `Usage/`. |
 
 ## Permissions, safety and privacy
@@ -135,7 +141,8 @@ When the build has a PostHog key, nobody has decided and the introduction is don
 ## Tests
 
 `NowAccountTests` covers the pure parts: sessions grouped under the right account (by profile folder / CODEX_HOME, unknown to Other sessions),
-the menus' words and choices, amount against budget, the meter lines (number, tick, "back at ..."), "Worth a look" and the summary. The
+the menus' words and choices, amount against budget, the meter lines (number, tick, "back at ..."), "Worth a look" and the summary. `PlanLineTests` and
+`SessionRowExtraLineTests` (`SpendAppTests.swift`) cover the plan line's words and tones and which extra line a row shows. The
 view model itself needs a live `AppModel` and has no unit tests. The rules behind it do: session status
 (`SessionStateResolverTests`, `SessionStabilityTests`), labels (`SessionLabelTests`,
 `TerminalTitleCleaningTests`), idle summaries (`IdleReportRulesTests`), badge letters
@@ -166,3 +173,12 @@ line under the subtitle ("2 subagents working", or "1 subagent may be stuck · 1
 carry the meaning, colour only adds to it), puts one line per subagent (type, running for, last step N min ago, current
 tool) in the jump button's tooltip and reads them with the row's accessibility text. A session without subagents is
 unchanged. The Memory tab's session group tooltip lists the same lines. See [the flow](../../../docs/flows/subagent-stuck.md).
+
+## Using tokens fast on a session row
+
+`SessionRowModel.burnLine` and `burnTone` come from `AppModel.burnFlags[conversationId]` (`BurnText.rowLine`,
+`SpendWords.burnTone`): amber "Using your 5-hour limit fast · 18% in 15 min", red "At this pace the 5-hour limit runs out
+around 3:40 pm" (without plan limits: "Spending fast · about $18 an hour", "Using tokens fast · about 1.4M an hour"). The
+row has ONE extra line under its subtitle (`SessionRowModel.extraLine`): a stuck subagent wins, then the burn line, then "2
+subagents working". It crossfades in 150 ms when the burn tone changes (`.animation(Motion.fade, value: burnTone)`), like
+the stuck line. No sorting changes. See [the flow](../../../docs/flows/credits-and-burn.md).

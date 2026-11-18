@@ -68,3 +68,7 @@ Pauses lapse by themselves: every guard file has an expiry (the window's reset o
 is sooner), so a crashed Keel cannot leave an agent stopped. Decisions in [DECISIONS.md](../DECISIONS.md),
 "Session limits (v0.7.0)". See `Sources/KeelCore/SessionLimits/README.md` and
 `Sources/Keel/SessionLimits/README.md`.
+
+"Pause agents instead of using credits" (`Config.pauseBeforeCredits`) uses this same path: `evaluateSessionLimits` also runs
+while only that switch is on, and `SessionLimitRules.evaluate(..., pauseBeforeCredits:)` pauses an account whose window is at
+100% (`creditsThreshold`). See [credits-and-burn.md](credits-and-burn.md#5-pause-agents-instead-of-using-credits).

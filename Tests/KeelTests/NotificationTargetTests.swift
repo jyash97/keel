@@ -46,6 +46,17 @@ final class NotificationTargetTests: XCTestCase {
         XCTAssertEqual(target(Notifier.limitPausePrefix + "claude:/Users/me/.claude"), .nowTab)
     }
 
+    func testCreditsOpenTheNowTabAndAFastSessionLeadsToItsTerminal() {
+        let credits = SpendWords.creditsNotificationId(accountKey: "claude:/Users/me/.claude",
+                                                       windowStart: Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(target(credits), .nowTab)
+        XCTAssertEqual(target("credits:codex:/Users/me/.codex:1700000000"), .nowTab)
+        XCTAssertEqual(target(SpendWords.burnNotificationId(pid: 12, startSec: 345)), .session(pid: 12, startSec: 345))
+        for id in ["burn:", "burn:12", "burn:x:1", "burn:1:2:3"] {
+            XCTAssertEqual(target(id), .nowTab, id)
+        }
+    }
+
     func testAnythingElseShowsThePanelAsItIs() {
         for id in ["idle", "awake-paused", "awake-slept", "lid-leftover", "lid-check", "account-switch", "test:17", ""] {
             XCTAssertEqual(target(id), .panel, id)
@@ -74,6 +85,16 @@ final class NotificationIdAgreementTests: XCTestCase {
         XCTAssertTrue(NotificationUrgency.timeSensitivePrefixes.contains(SubagentText.notificationPrefix))
         XCTAssertEqual(NotificationUrgency.forId(AppModel.pressureNotificationId(critical: true)), .timeSensitive)
         XCTAssertEqual(NotificationUrgency.forId(AppModel.pressureNotificationId(critical: false)), .active)
+        // Only the red level of "using tokens fast" is ever announced: time-sensitive. Credits are a normal banner.
+        XCTAssertEqual(NotificationUrgency.forId(SpendWords.burnNotificationId(pid: 12, startSec: 345)), .timeSensitive)
+        XCTAssertEqual(NotificationUrgency.forId(SpendWords.creditsNotificationId(
+            accountKey: "codex:/Users/me/.codex", windowStart: Date(timeIntervalSince1970: 1_700_000_000))), .active)
+    }
+
+    func testTheUsageStatsKnowTheNewNotificationKinds() {
+        XCTAssertEqual(AnalyticsRules.notificationKind(forId: SpendWords.burnNotificationId(pid: 1, startSec: 2)), .tokenBurn)
+        XCTAssertEqual(AnalyticsRules.notificationKind(forId: SpendWords.creditsNotificationId(
+            accountKey: "claude:/x", windowStart: Date(timeIntervalSince1970: 0))), .credits)
     }
 
     func testGuardRowIdsAreThePauseTargetIds() {

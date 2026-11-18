@@ -17,7 +17,13 @@
 //     A resume covers the line it was pressed at (and lower ones): a higher line chosen afterwards
 //     pauses the same window again once usage reaches it.
 //     A resumed conversation is never budget-paused again.
-//   - Nothing is paused when the feature is off.
+//   - "Pause agents instead of using credits" (`pauseBeforeCredits`, its own switch): a window at 100% or more
+//     (its reset still ahead) pauses its account at the line `creditsThreshold` (100), whatever the pause line
+//     and also while the near-limit feature is off. A resume at a lower line does not cover it (the 100 line is
+//     higher), so an account resumed at 90% pauses again when the limit is used up; Resume at 100% then lets
+//     it carry on with credits until the window resets. The sentence says the limit is used up and that
+//     agents would start using credits.
+//   - Nothing is paused when both switches are off.
 //
 // Not here: reading files, writing guard files, notifications, the buttons. Those are in the services
 // and in the Keel target.
@@ -32,24 +38,34 @@ public enum SessionLimitRules {
     /// With no known reset time, a resume holds until usage is this many points under the threshold.
     public static let rearmPoints = 10
 
+    /// The line a window trips at when "Pause agents instead of using credits" is on: the limit itself. Higher than
+    /// every pause line (`SessionLimitSettings.percentChoices` ends at 95), so a pause or resume at this line is
+    /// always the credits one.
+    public static let creditsThreshold = 100
+
     /// The length of each window, used as a hard bound for numbers that carry no reset time.
     static let fiveHourLength: TimeInterval = 5 * 3600
     static let weeklyLength: TimeInterval = 7 * 86_400
 
     /// - limits: one entry per account folder whose usage is known (Claude profiles, the Codex folder).
     /// - conversations: every live conversation with a known amount (also those under budget).
+    /// - pauseBeforeCredits: "Pause agents instead of using credits" (Config.pauseBeforeCredits): a window at 100%
+    ///   pauses its account even when the near-limit feature (`settings.enabled`) is off.
     /// - Returns: the active pauses, sorted by target id (Claude profiles, Codex folders, then conversations).
     public static func evaluate(settings: SessionLimitSettings, limits: [AccountLimitInput],
                                 conversations: [ConversationInput], resumes: ResumeState, now: Date,
-                                timeZone: TimeZone = .current) -> [LimitPause] {
-        guard settings.enabled else { return [] }
+                                timeZone: TimeZone = .current, pauseBeforeCredits: Bool = false) -> [LimitPause] {
+        guard settings.enabled || pauseBeforeCredits else { return [] }
         var pauses: [LimitPause] = []
         var seen = Set<String>()
         for input in limits {
-            guard let pause = windowPause(input, settings: settings, resumes: resumes, now: now, timeZone: timeZone),
+            guard let pause = windowPause(input, settings: settings, pauseBeforeCredits: pauseBeforeCredits,
+                                          resumes: resumes, now: now, timeZone: timeZone),
                   seen.insert(pause.id).inserted else { continue }
             pauses.append(pause)
         }
+        // Budgets belong to the near-limit feature only.
+        guard settings.enabled else { return pauses.sorted { $0.id < $1.id } }
         for conversation in conversations {
             guard let pause = budgetPause(conversation, settings: settings, resumes: resumes),
                   seen.insert(pause.id).inserted else { continue }
@@ -60,28 +76,38 @@ public enum SessionLimitRules {
 
     // MARK: - Windows
 
-    private static func windowPause(_ input: AccountLimitInput, settings: SessionLimitSettings,
+    private static func windowPause(_ input: AccountLimitInput, settings: SessionLimitSettings, pauseBeforeCredits: Bool,
                                     resumes: ResumeState, now: Date, timeZone: TimeZone) -> LimitPause? {
         let target: PauseTarget = input.provider == .claude ? .claudeProfile(input.folder) : .codexHome(input.folder)
         var tripped: [TrippedWindow] = []
+        // The pause lines only count while the near-limit feature is on.
         let checks: [(LimitWindowKind, LimitWindow?, Int)] = [
-            (.fiveHour, input.fiveHour, settings.fiveHourPercent),
-            (.weekly, input.weekly, settings.weeklyPercent),
+            (.fiveHour, input.fiveHour, settings.enabled ? settings.fiveHourPercent : 0),
+            (.weekly, input.weekly, settings.enabled ? settings.weeklyPercent : 0),
         ]
-        for (kind, found, threshold) in checks {
-            guard threshold > 0, let window = found, !window.hasReset(now: now) else { continue }
+        for (kind, found, line) in checks {
+            guard let window = found, !window.hasReset(now: now) else { continue }
             // No reset time and numbers older than the window itself: it has reset since (a paused agent
             // sends nothing, so nothing refreshed the numbers). Ignore it rather than pause for ever.
             if window.resetsAt == nil, let seen = input.asOf,
                now.timeIntervalSince(seen) >= (kind == .fiveHour ? fiveHourLength : weeklyLength) { continue }
-            guard window.usedPercent.isFinite, window.usedPercent.rounded() >= Double(threshold) else { continue }
+            guard window.usedPercent.isFinite else { continue }
+            var threshold = 0
+            if line > 0 && window.usedPercent.rounded() >= Double(line) { threshold = line }
+            // Pause before credits: the limit itself is used up (the same test as SpendRules.windowAtLimit, not
+            // rounded: 99.6% still has room). Its line is higher than any pause line, so a resume at a lower line
+            // does not cover it.
+            if pauseBeforeCredits && window.usedPercent >= SpendRules.limitPercent { threshold = creditsThreshold }
+            guard threshold > 0 else { continue }
             let resume = resumes.windows[ResumeState.windowKey(target, kind)]
             if isResumed(resume, window: window, threshold: threshold, now: now) { continue }
             tripped.append(TrippedWindow(kind: kind, usedPercent: window.usedPercent, threshold: threshold,
                                          resetsAt: window.resetsAt))
         }
-        // The weekly window is the longer one, so it speaks when both are over.
-        guard let headline = tripped.last else { return nil }
+        // The weekly window is the longer one, so it speaks when both are over; a window that is used up (pause
+        // before credits) speaks before one that is only over its pause line.
+        guard let headline = tripped.last(where: { $0.threshold >= creditsThreshold }) ?? tripped.last else { return nil }
+        let beforeCredits = headline.threshold >= creditsThreshold
 
         // The pause lifts when the LAST of its windows resets; one without a reset time makes it unknown.
         var lifts: Date?
@@ -89,10 +115,13 @@ public enum SessionLimitRules {
             lifts = tripped.compactMap { $0.resetsAt }.max()
         }
         let kind: LimitPauseKind = headline.kind == .weekly ? .weekly : .fiveHour
-        let reason = GuardFileRules.sanitizedReason(
-            SessionLimitText.windowReason(provider: input.provider, label: input.label, kind: headline.kind,
-                                          usedPercent: headline.usedPercent, resetsAt: lifts, now: now,
-                                          timeZone: timeZone))
+        let sentence = beforeCredits
+            ? SessionLimitText.creditsReason(provider: input.provider, label: input.label, kind: headline.kind,
+                                             resetsAt: lifts, now: now, timeZone: timeZone)
+            : SessionLimitText.windowReason(provider: input.provider, label: input.label, kind: headline.kind,
+                                            usedPercent: headline.usedPercent, resetsAt: lifts, now: now,
+                                            timeZone: timeZone)
+        let reason = GuardFileRules.sanitizedReason(sentence)
         let detail = SessionLimitText.windowDetail(kind: headline.kind, usedPercent: headline.usedPercent,
                                                    resetsAt: lifts, now: now, asOf: input.asOf, timeZone: timeZone)
         // The reset time is bucketed to 15 minutes in the key: Codex sometimes reports only "resets in N
@@ -106,7 +135,9 @@ public enum SessionLimitRules {
                           threshold: Double(headline.threshold), resetsAt: lifts, tripped: tripped,
                           title: SessionLimitText.rowTitle(input.provider, label: input.label),
                           detail: detail, reason: reason,
-                          notifyKey: "\(target.id)|\(headline.kind.rawValue)|\(resetKey)")
+                          // The credits pause is a new stop after a Resume at the pause line: its own key, so it is
+                          // announced too.
+                          notifyKey: "\(target.id)|\(headline.kind.rawValue)|\(resetKey)" + (beforeCredits ? "|credits" : ""))
     }
 
     /// True when `resume` still covers this window.
@@ -163,7 +194,8 @@ public enum SessionLimitRules {
             }
             if now.timeIntervalSince(resume.at) > 8 * 86_400 { continue }
             if let window = currentWindow(forKey: key, limits: limits) {
-                let limit = threshold(forKey: key, settings: settings)
+                // A resume of a pause before credits was pressed at the limit itself: it re-arms 10 points under it.
+                let limit = resume.threshold == creditsThreshold ? creditsThreshold : threshold(forKey: key, settings: settings)
                 if window.hasReset(now: now) || (limit > 0 && window.usedPercent < Double(limit - rearmPoints)) { continue }
             }
             next.windows[key] = resume

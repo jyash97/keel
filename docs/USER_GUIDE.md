@@ -120,6 +120,53 @@ A subagent is a helper agent that Claude Code starts for part of a job. When one
 - **Needs Connect.** It works on a Claude Code account with **Show limits and status** on (that is what adds the hooks). For Codex it needs **Pause agents near a limit** or **Answer permission prompts in Keel** on, and a one-time `/hooks` and Trust in Codex.
 - **No alert while you are needed.** If the session is waiting for you, or agents are paused for a limit or for memory, Keel stays quiet, because the agents were told to wait.
 
+## Credits
+
+When a 5-hour or weekly limit is used up, Claude Code and Codex can carry on with usage credits, which you pay for. Keel
+tells you when that happens, so it never runs up a bill quietly.
+
+- **Where it shows.** The account's card on the Now tab gets a line under its meters: "On usage credits · ≈ $4.20 since
+  the 5-hour limit · resets 3:45 pm" for Claude, "On credits · 412 left · 38 used this hour" for Codex (amber, with a
+  small card symbol). When work stopped instead, the line is red: "Stopped at the weekly limit · resets Sat" or
+  "Credits used up". Near a limit (90%, or your pause level if lower) it says "Near the 5-hour limit · 92% used". The menu
+  bar icon turns to its warning colour while an account is on credits, and its tooltip says "Claude · Work: on usage
+  credits (≈ $4.20)".
+- **Notification.** "Claude · Work is now using usage credits" over "5-hour limit reached at 2:10 pm. Agents keep going on
+  credits until 3:45 pm. ≈ $0.80 so far." It comes once per account and limit window; a stop gets one too ("Codex stopped at
+  the weekly limit"). **Settings > Alerts and prompts > Tell me when an account starts using credits** (on) turns both off;
+  the card line and the menu bar stay.
+- **Codex shows the balance.** Codex writes whether the account has credits and how many are left into its own session log,
+  so Keel shows the number of credits left and how many were used in the last hour (credits, not dollars).
+- **Claude shows an estimate.** Claude Code does not tell any app whether usage credits are on, or the balance, the spend
+  or the monthly cap. Keel infers it: the limit is at 100% and your conversations' cost still grows, so the work is paid
+  with credits. The dollars ("≈ $4.20") are the sum of Claude Code's own cost estimate (`cost.total_cost_usd`, at list
+  price) for the conversations Keel saw on this Mac since the limit was reached. It is not your bill: work on another Mac
+  or on claude.ai is not in it, and your plan's real rate can differ. Behind a Claude apps gateway, Claude Code sends the
+  spend limit itself, and Keel shows those exact numbers ("$42.10 of $50") instead.
+- **Pause instead.** **Settings > Pause agents > Pause agents instead of using credits** (off by default) pauses an
+  account's agents when a limit is used up, the same way **Near a limit** does: the agent finishes its step, then stops
+  and says "the 5-hour limit is used up, so agents would start using credits". **Resume** on the Now tab lets it carry on
+  with credits until the limit resets. For Claude Code it only matters if you turned usage credits on (without them
+  Claude stops at the limit anyway). Like the other pauses, it adds a small check to Claude Code and Codex and asks first.
+
+## Sessions using tokens fast
+
+Keel already flags sessions that hold a lot of memory. It also finds the session that is eating your 5-hour limit.
+
+- **The row says so.** "Using your 5-hour limit fast · 18% in 15 min" (amber) when one session is behind most of the
+  account's use in the last 15 minutes and, at that pace, the limit would run out before it resets. "At this pace the
+  5-hour limit runs out around 3:40 pm" (red) when that is within the hour.
+- **Notification.** Only the red case notifies, once per session and 5-hour window: "api is using your 5-hour limit fast"
+  over "18% in the last 15 min, 70% of your use. At this pace it runs out around 3:40 pm; resets 5:10 pm." A click jumps
+  to the session's terminal. **Settings > Alerts and prompts > Tell me when a session uses tokens fast** (on) turns it off.
+- **How Keel measures it.** The 5-hour percent Keel already reads is split across the account's running sessions by how much
+  each one added (Claude: its cost; Codex: its tokens, output counted five times input, cached input a twentieth). Use
+  outside these sessions (claude.ai, another Mac) lowers every share, so Keel errs on the side of saying nothing. A flag
+  clears after 10 minutes at a calm pace.
+- **Without plan limits** (an API key, Bedrock) there is no 5-hour limit to measure against: a Claude Code session above $15
+  an hour, or a Codex session above 1M tokens an hour, says "Spending fast · about $18 an hour" / "Using tokens fast · about
+  1.4M an hour". Change both under **Settings > Advanced > Thresholds > Fast use without plan limits**.
+
 ## Usage stats (optional)
 
 Keel can share anonymous usage stats to help decide what to build next. It is **off by default** and a build of

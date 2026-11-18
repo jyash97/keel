@@ -1,6 +1,6 @@
 // AppModel+MenuBar.swift
 // Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the usage badges, the
-// tooltip and the attention colour) and the memory pressure notification. The notification is decided from
+// tooltip (with a line per account on usage credits) and the attention colour) and the memory pressure notification. The notification is decided from
 // the polled level the screen shows (`checkPressureAlert`, once per tick, by KeelCore's PressureAlertRules);
 // the kernel's pressure event only asks for an extra tick. `pressureSource` and `pressureAlert` are declared
 // in AppModel.swift (an extension cannot add stored properties).
@@ -30,6 +30,9 @@ extension AppModel {
             guard let note = limitResetNote(for: provider, now: now) else { return summary }
             return summary + " · " + note
         }
+        // An account carrying on past a limit with usage credits says so, in words ("Claude · Work: on usage credits
+        // (≈ $4.20)"), because the icon only changes colour (Usage/AppModel+Spend.swift).
+        lines += creditsTooltipLines(providers)
         if providers.isEmpty && state.mode == .limits { lines = ["Keel: no AI limits yet"] }
         // With several accounts the tooltip also names the active one (colour is not needed for it).
         if config.accounts.count > 1, let active = config.activeAccount {
@@ -47,9 +50,9 @@ extension AppModel {
         if memory.pressure == .critical || !leakAlerts.isEmpty {
             state.attention = .critical
         } else if memory.pressure == .warning || sessions.contains(where: { $0.status.isNeedsYou })
-                    || SubagentRules.anyStuck(subagents) {
+                    || SubagentRules.anyStuck(subagents) || anyAccountOnCredits {
             // A subagent that may be stuck is a warning too (the Now tab names it; the switch for the notification
-            // does not hide it).
+            // does not hide it). So is an account on usage credits: work is being paid for past the plan.
             state.attention = .warning
         }
         if menuBar != state { menuBar = state }

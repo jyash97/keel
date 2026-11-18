@@ -132,3 +132,10 @@ parameter. `AnalyticsStore` is a `persist` adapter over UserDefaults.
 
 `AnalyticsNotification.subagentStuck` (`subagent_stuck`, from ids starting `stuck:`) and `AnalyticsFeature.notifyStuck`
 (`notify_stuck`). No other new event, and no subagent name, folder, command or time is ever sent.
+
+## Usage credits and token burn
+
+`AnalyticsNotification.credits` (`credits`, from ids starting `credits:`: work moved to usage credits or stopped past a
+limit) and `.tokenBurn` (`token_burn`, ids starting `burn:`: a session runs out the 5-hour limit within the hour), and
+`AnalyticsFeature.notifyCredits` (`notify_credits`), `.notifyTokenBurn` (`notify_token_burn`) and `.pauseBeforeCredits`
+(`pause_before_credits`). No other new event: no amount, balance, account, session or folder is ever sent.

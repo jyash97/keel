@@ -316,6 +316,8 @@ public enum AnalyticsRules {
         if id.hasPrefix("limitpause:") { return .sessionPaused }
         if id.hasPrefix(AskRules.notificationPrefix) { return .ask }
         if id.hasPrefix(SubagentText.notificationPrefix) { return .subagentStuck }
+        if id.hasPrefix("credits:") { return .credits }
+        if id.hasPrefix("burn:") { return .tokenBurn }
         return nil
     }
 

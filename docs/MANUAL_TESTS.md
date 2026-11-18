@@ -253,6 +253,47 @@ README: [Session limits (engine)](../Sources/KeelCore/SessionLimits/README.md), 
 - [ ] A hook started by the Codex helper sees the same `CODEX_HOME` as the terminal.
 - [ ] The notifications read right ("Claude Code paused by Keel", "Keel asked Codex to stop").
 
+## Usage credits and sessions using tokens fast
+
+README: [Usage (engine)](../Sources/KeelCore/Usage/README.md), [Usage (screen)](../Sources/Keel/Usage/README.md). Flow:
+[Usage credits and token burn](flows/credits-and-burn.md). The rules are covered by `SpendRulesTests`, `BurnRulesTests`
+and `SpendAppTests`; these checks need real accounts.
+
+- [ ] **Codex credits (a Plus account at its limit, with credits bought).** Use Codex until its 5-hour limit is at 100%
+  and keep going. Within a minute of the next reply the Codex card reads "On credits · 412 left · …" in amber with a card
+  symbol (the number matches `rate_limits.credits.balance` in the newest rollout line: `tail -n 50` the session's
+  `.jsonl` and look for `"credits"`), the menu bar icon turns amber and its tooltip has "Codex: on credits (412 left)",
+  and one notification "Codex is now using credits" arrives. More replies change the balance and "used this hour"; no
+  second notification. Relaunch Keel: no new notification (the state is in `defaults read app.keel.mac spendState.v1`:
+  numbers, dates, thread ids only).
+- [ ] **Codex without credits.** The same account with no credits: Codex stops, the card reads "Stopped at the 5-hour limit ·
+  resets …" in red and one notification "Codex stopped at the 5-hour limit" arrives.
+- [ ] **Claude with usage credits on.** On an account with usage credits turned on in claude.ai settings, use Claude Code
+  until the 5-hour or weekly limit is at 100% and keep going. After the next status line refresh (a reply or two) the card
+  reads "On usage credits · ≈ $0.40 since the 5-hour limit · resets …", the tooltip "Claude · Work: on usage credits (≈
+  $0.40)", and one notification "Claude · Work is now using usage credits". The dollars grow with each reply (compare with
+  `/cost`); they are an estimate, not the bill. A reply that was already running when the limit was reached does not count.
+- [ ] **Claude without usage credits.** The turn ends on "You've hit your session limit": the card turns red "Stopped at the
+  5-hour limit · resets …" (from the StopFailure hook; `cat` the session's file in `events/`: `"fail":"limit-session"`, no
+  error text), with one notification.
+- [ ] **Pause agents instead of using credits.** Settings > Pause agents > **Pause agents instead of using credits**: with
+  Near a limit off, a confirm card lists the files; Cancel changes nothing. Turn it on. At 100% the next step is refused
+  with "Keel paused Claude Code: the 5-hour limit is used up, so agents would start using credits. Resume in Keel to keep
+  going on credits, or wait until …"; the card shows **Paused**, **Resume** and the pause note (no plan line under the
+  meters), and the "paused by Keel" notification arrives (no "stopped" one). Resume, send a message: it carries on (on
+  credits) until the window resets. With Near a limit at 90% and resumed there, reaching 100% pauses again. Turn the switch
+  off with nothing else on: the guard leaves `settings.json` and `hooks.json`.
+- [ ] **A fast session.** On a Pro or Max account, run a heavy session (a large refactor with many tool calls) while
+  another session idles. After 5 to 15 minutes the heavy session's row reads "Using your 5-hour limit fast · 18% in 15
+  min" in amber; the idle one says nothing. If the pace would use up the limit within the hour, the line turns red ("At
+  this pace the 5-hour limit runs out around 3:40 pm") with a crossfade, and one notification "<name> is using your 5-hour
+  limit fast" arrives; clicking it jumps to that terminal. Stop the session for 10 minutes: the line goes away. A
+  subagent that may be stuck in the same session wins the line.
+- [ ] **No plan limits.** With `ANTHROPIC_API_KEY` set (no rate limits in the status line), a session spending more than
+  $15 an hour reads "Spending fast · about $18 an hour". Settings > Advanced > Thresholds > Fast use without plan limits:
+  the steppers go $5 … $100 and 250K … 10M tokens; a higher value clears the line within 10 minutes.
+- [ ] Both switches under Alerts and prompts off: no notifications, the lines and the menu bar colour stay.
+
 ## Answer permission prompts in Keel
 
 Needs a real Claude Code and a real Codex. Settings > Alerts and prompts > **Answer permission prompts in Keel**.

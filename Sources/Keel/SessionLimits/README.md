@@ -70,6 +70,24 @@ Details worth knowing:
 - `connectProfile` (in `Settings/AppModel+Settings.swift`) also adds the guard when the feature is on, and
   the Disconnect card says it removes the guard too.
 
+### Pause agents instead of using credits
+
+`Config.pauseBeforeCredits` (Settings > Pause agents, off by default) rides on the limit pause; nothing new is written:
+
+- `evaluateSessionLimits` runs while `sessionLimits.enabled || pauseBeforeCredits` and passes `pauseBeforeCredits` to
+  `SessionLimitRules.evaluate` (so does Resume): a window at 100% or more trips at `SessionLimitRules.creditsThreshold`
+  (100), with the sentence "Keel paused Claude Code: the 5-hour limit is used up, so agents would start using credits.
+  Resume in Keel to keep going on credits, or wait until 4:10 pm." (Codex: "Keel paused Codex: ..."). Budgets stay with
+  Near a limit. A Resume at 90% does not cover 100% (`WindowResume.threshold`), so a resumed account pauses again when
+  the limit is used up; Resume at 100% lets it carry on with credits until the window resets.
+- `applySessionLimits` shows pauses while `limitPausesWanted` (either switch). The Now card's Paused state, the
+  notification ("Claude Code paused by Keel" with the sentence; its notify key ends in `|credits`, so it is announced
+  even after a near-limit pause of the same window), expiry and the guard files are the ordinary ones.
+- `requestPauseBeforeCredits(on:)`: on from nothing shows a confirm card ("Pause agents instead of using credits?", the
+  files under Details, Turn on) and then `reconcileGuards`; when the guard is already there (another pause is on) it is on
+  at once. Off is at once and removes the guard only when nothing else needs it. `turnOffSessionLimits` keeps the hooks
+  and the resumes while this switch is on; `turnOffMemoryPause` keeps the hooks while `guardWanted`.
+
 ## Files
 
 | File | What it is |
@@ -94,7 +112,7 @@ switch   requestMemoryPause(level) -> (Off to a level) confirm card -> turnOnMem
 quit     shutdownSessionLimits removes every guard file, the memory file too
 ```
 
-- `guardWanted` (`config.sessionLimits.enabled || config.pauseOnMemory != .off`) replaces "the switch is on" wherever the
+- `guardWanted` (`config.sessionLimits.enabled || config.pauseOnMemory != .off || config.pauseBeforeCredits`) replaces "the switch is on" wherever the
   hooks are kept: `maintainGuards`, `refreshGuardStatus`, `connectProfile`. Turning one feature off leaves the hooks for
   the other (`turnOffSessionLimits` and `turnOffMemoryPause` remove them only when neither needs them).
   `desiredGuardKey` includes whether a memory level is chosen, so a change (also a hand-edited `config.json`) makes the

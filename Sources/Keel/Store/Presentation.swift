@@ -229,6 +229,9 @@ struct TickResult {
     var freeze = FreezeTick()
     /// The running subagents per session key, judged this tick (Sessions/AppModel+Subagents.swift).
     var subagents: [String: [SubagentReport]] = [:]
+    /// What the usage-credits and token-burn step needs (Usage/AppModel+Spend.swift): status snapshots, stop events,
+    /// the Codex conversations with their rollout times, the Codex folder read.
+    var spend = SpendTickSources()
 }
 
 /// Things only the operating system layer can do. The App layer implements this; view models

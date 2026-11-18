@@ -34,6 +34,10 @@ export const faqItems: { q: string; a: string }[] = [
     a: 'Through the hooks Claude Code and Codex already offer. Before each step the agent checks with Keel; if you are past your line, Claude Code stops cleanly and Codex is told to stop. It is off until you turn it on, and Keel shows you exactly which settings files it adds itself to. Claude Code also needs Show limits and status turned on. In Codex, run /hooks once and trust Keel’s check.',
   },
   {
+    q: 'Does Keel track credits?',
+    a: 'Yes, once a 5-hour or weekly limit is used up. If work goes on, it is paid with usage credits, and the account’s card says so, the menu bar turns amber and you get one notification. For Codex, Keel shows the credits left and how many were used in the last hour, read from Codex’s own session log. Claude Code does not tell any app whether usage credits are on or what the balance is, so Keel shows that you are on usage credits and an estimate (“≈ $4.20 since the 5-hour limit”), from Claude Code’s own cost figure for the sessions on your Mac. It is not your bill. If you would rather stop, turn on Pause agents instead of using credits.',
+  },
+  {
     q: 'Can Keel stop my Mac from freezing when memory runs out?',
     a: 'It can stop agents from making it worse. Turn on Pause agents when memory is tight and, while memory is that tight, working agents wait before their next step and carry on by themselves once it frees up. With Also freeze running commands, the builds and tests they started freeze too, at most 90 seconds at a time, and continue where they stopped, even if Keel quits. A command that was close to its time limit can be stopped by the agent and retried; the agent itself, its connected tools and your apps are never frozen. Pausing does not free memory already in use: stopping leftovers in the Memory tab does that. It works with Claude Code (once Show limits and status is on) and Codex (trust the check once with /hooks).',
   },
@@ -51,7 +55,7 @@ export const faqItems: { q: string; a: string }[] = [
   },
   {
     q: 'What will Keel notify me about?',
-    a: 'An agent needs you or is asking you a question, memory getting tight (or only very tight, or never: your choice), memory growing fast, a subagent that may be stuck, things quiet for a while, limits reset early, and new versions. Optional: an agent finished its turn. Settings › Alerts and prompts says whether macOS allows Keel’s notifications, with a button to send a test.',
+    a: 'An agent needs you or is asking you a question, memory getting tight (or only very tight, or never: your choice), memory growing fast, a subagent that may be stuck, an account that starts using credits, a session that would use up your 5-hour limit within the hour, things quiet for a while, limits reset early, and new versions. Optional: an agent finished its turn. Settings › Alerts and prompts says whether macOS allows Keel’s notifications, with a button to send a test.',
   },
   {
     q: 'Is Keel open source?',

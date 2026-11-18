@@ -30,6 +30,7 @@
 //   AppModel+Workspace.swift worktree scans and cleanup
 //   Usage/AppModel+Resets.swift     silent usage-limit reset detection (Codex and Claude)
 //   Usage/AppModel+UsageHistory.swift  the daily usage history and the chart models
+//   Usage/AppModel+Spend.swift      usage credits past a limit (plan lines, notices) and sessions using tokens fast
 //   Library/AppModel+Library.swift  the Library tab
 //   Updates/AppModel+Updates.swift  the once-a-day "a new version is out" notice
 //   Analytics/AppModel+Analytics.swift  opt-in anonymous usage stats: `track(_:)` is the one entry point
@@ -55,6 +56,16 @@ final class AppModel: ObservableObject {
     @Published var usageHistory = UsageHistory()
     var usageHistoryDirty = false
     var usageHistorySavedAt: Date?
+    /// Usage credits (see Usage/AppModel+Spend.swift): each account's verdict (on its plan, near a limit, on credits,
+    /// stopped), keyed like the usage history (`UsageHistoryRules.accountKey`). Main thread.
+    @Published var planStates: [String: PlanState] = [:]
+    /// Sessions using the 5-hour limit fast, keyed by conversation id (Claude session id, Codex thread id). Main thread.
+    @Published var burnFlags: [String: BurnFlag] = [:]
+    /// The kept credits state (`spendState.v1`) and its save bookkeeping; the burn history (memory only). Main thread.
+    var spendBook = SpendBook()
+    var spendDirty = false
+    var spendSavedAt: Date?
+    var burnBook = BurnBook()
     @Published var profiles: [ClaudeProfile] = []
     @Published var config: Config
     /// Session limits: the pauses that hold right now (see SessionLimits/AppModel+SessionLimits.swift).
@@ -422,6 +433,9 @@ final class AppModel: ObservableObject {
     /// guard. Only these are ever paused: a pause nothing can enforce would be a lie.
     var workGuarded = Set<String>()
     var workCodexConversations: [String: CodexConversationFacts] = [:]
+    /// When the rollout of each of those conversations last changed (session key -> file time), for the credits
+    /// and token-burn readings (see Usage/AppModel+Spend.swift). Work queue only.
+    var workCodexRolloutTimes: [String: Date] = [:]
     /// Memory pause, work queue only: the enter / lift state of `MemoryPauseRules` (memory only, never saved).
     var workMemoryPause = MemoryPauseState()
     /// Frozen commands, work queue only: the timing state of `FreezeSchedule` (memory only, never saved).
@@ -608,6 +622,7 @@ final class AppModel: ObservableObject {
         loadIdleNotices()
         loadLimitResets()
         loadUsageHistory()
+        loadSpend()
         loadSessionLimits()
         loadUpdates()
         loadLidCheck()
@@ -735,6 +750,7 @@ final class AppModel: ObservableObject {
         lidShutdown()   // withdraw the lid-closed request: the root watchdog then restores sleep
         lidCheckShutdown()
         shutdownUsageHistory()   // writes the daily usage history if it changed since the last save
+        shutdownSpend()          // writes the credits state if it changed since the last save
         analyticsShutdown()   // last: sends at most 2 seconds' worth, and only after an opt-in
     }
 
@@ -910,14 +926,17 @@ final class AppModel: ObservableObject {
         }
         let power = powerInfo.read()
 
-        let result = TickResult(now: now, memory: memorySample, report: processReport, sessions: sessions,
+        var result = TickResult(now: now, memory: memorySample, report: processReport, sessions: sessions,
                                 leaks: leaks, claudeLimits: claudeLimits, codexLimits: codexCache?.limits,
                                 profiles: workProfiles, power: power,
                                 selfMemory: selfMemory, selfStorage: selfStorage, idle: idleItems,
                                 threadOwners: workThreadOwners, codexReading: codexCache,
                                 claudeLoginTags: claudeLoginTags, limitPauses: limitPauses,
                                 memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
-        DispatchQueue.main.async { [weak self] in self?.apply(result) }
+        // Usage credits and token burn (Usage/AppModel+Spend.swift): what the main thread needs, copied here.
+        result.spend = spendSources(statuses: files.statuses, events: files.events, sessions: sessions,
+                                    codexReadFolder: codexHome)
+        DispatchQueue.main.async { [weak self, result] in self?.apply(result) }
 
         // Docker, on its own queue so a slow `docker` never delays the numbers above. Only does
         // anything while the Memory tab is open, at most every 30 seconds (120 while memory is very tight), and
@@ -962,6 +981,7 @@ final class AppModel: ObservableObject {
         // After `profiles` is set, so the first tick already has the right labels.
         observeLimitResets(r)
         recordUsageHistory(r)   // the daily usage chart (Usage/AppModel+UsageHistory.swift)
+        observeSpend(r)         // usage credits and sessions using tokens fast (Usage/AppModel+Spend.swift)
         analyticsTick(r)
         applySessionLimits(r.limitPauses, now: r.now)
         maintainGuards(profiles: r.profiles)

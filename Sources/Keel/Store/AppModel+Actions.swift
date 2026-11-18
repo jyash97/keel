@@ -114,6 +114,9 @@ enum NotificationTarget: Equatable {
     ///    memory (the "Agents paused" notification reuses the pressure ids) the Now tab, where Resume now is.
     ///  - "limitreset:<provider>:<folder>" and "limitpause:<target>": the Now tab (the usage rows, the "Paused by
     ///    Keel" block and its Resume button).
+    ///  - "credits:<account key>:<window start>" (work moved to usage credits, or stopped): the Now tab, where the
+    ///    account card says so.
+    ///  - "burn:<pid>:<start>" (a session using its 5-hour limit fast): that session, like "needs:".
     ///  - anything else: the panel as it is.
     static func forId(_ id: String, memoryPaused: Bool) -> NotificationTarget {
         if id.hasPrefix("update:") { return .settings }
@@ -122,14 +125,16 @@ enum NotificationTarget: Equatable {
             guard let session = SubagentText.session(fromNotificationId: id) else { return .nowTab }
             return .session(pid: session.pid, startSec: session.startSec)
         }
-        if id.hasPrefix("needs:") || id.hasPrefix("finished:") {
+        if id.hasPrefix("needs:") || id.hasPrefix("finished:") || id.hasPrefix(SpendWords.burnPrefix) {
             let parts = id.components(separatedBy: ":")
             guard parts.count == 3, let pid = Int32(parts[1]), let start = UInt64(parts[2]) else { return .nowTab }
             return .session(pid: pid, startSec: start)
         }
         if id.hasPrefix("pressure") && memoryPaused { return .nowTab }
         if id.hasPrefix("leak:") || id.hasPrefix("pressure") { return .memoryTab }
-        if id.hasPrefix("limitreset:") || id.hasPrefix("limitpause:") { return .nowTab }
+        if id.hasPrefix("limitreset:") || id.hasPrefix("limitpause:") || id.hasPrefix(SpendWords.creditsPrefix) {
+            return .nowTab
+        }
         return .panel
     }
 }

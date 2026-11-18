@@ -11,7 +11,8 @@
 // are neutral until 70 % / 90 %; a state colour always has a word next to it; no GeometryReader.
 // Motion (DesignSystem/Motion.swift): only when the rows themselves change (a session starts, ends or changes
 // list, a question arrives or is answered) does the tab animate: rows arrive with a 4 pt drop and fade, and leave
-// with a quick fade and shrink. A session's state word and dot crossfade when the state changes. The numbers that
+// with a quick fade and shrink. A session's state word and dot crossfade when the state changes, and so does its
+// "using tokens fast" line when it arrives, turns red or leaves. The numbers that
 // change on every refresh never animate (the bars glide on their own, see MiniBar). Reduce Motion: fades only.
 import SwiftUI
 import KeelCore
@@ -258,7 +259,13 @@ private struct AccountCardView: View {
                     ForEach(model.meters) { meter in
                         MeterRowView(model: meter)
                     }
+                    // Near a limit, on usage credits, or stopped: one line under the meters, words and colour.
+                    if let plan = model.plan {
+                        PlanLineView(model: plan)
+                    }
                 }
+            } else if let plan = model.plan {
+                PlanLineView(model: plan)
             }
             if let note = model.staleNote {
                 Text(note)
@@ -348,6 +355,30 @@ private struct AccountCardView: View {
         }
         .padding(.horizontal, Sp.rowH)
         .padding(.bottom, Sp.rowV)
+    }
+}
+
+/// "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm": the account's plan line under its meters. Amber
+/// near a limit and on credits (then with a small credit symbol), red when work stopped; the words always say which.
+private struct PlanLineView: View {
+    let model: PlanLineModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if model.showsCreditsSymbol {
+                Image(systemName: "creditcard")
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.textColor(model.tone))
+                    .accessibilityHidden(true)
+            }
+            Text(model.text)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.textColor(model.tone))
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -627,12 +658,14 @@ private struct SessionRowView: View {
                             // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
                             .lineLimit(model.dot == .needsYou ? 3 : 2)
                             .fixedSize(horizontal: false, vertical: true)
-                        if let line = model.subagentLine {
-                            // Words as well as colour: "may be stuck" is in the text itself.
-                            Text(line)
+                        // One extra line at most: a stuck subagent, else using tokens fast, else the subagents at work.
+                        // Words as well as colour: "may be stuck", "fast" and "runs out" are in the text itself.
+                        if let line = model.extraLine {
+                            Text(line.text)
                                 .font(Typo.meta)
-                                .foregroundStyle(model.subagentStuck ? Tk.warnText : Tk.text3)
-                                .lineLimit(1)
+                                .foregroundStyle(line.tone == .neutral ? Tk.text3 : Tk.textColor(line.tone))
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 0)
@@ -659,6 +692,8 @@ private struct SessionRowView: View {
         // and the amber background in 150 ms instead of snapping. Nothing else on the row animates.
         .animation(Motion.fade, value: model.dot)
         .animation(Motion.fade, value: model.subagentStuck)
+        // The burn line arrives, turns red or leaves the same way (150 ms crossfade).
+        .animation(Motion.fade, value: model.burnTone)
         .accessibilityElement(children: .contain)
     }
 
@@ -669,7 +704,7 @@ private struct SessionRowView: View {
     /// What VoiceOver reads for the jump button: name, state word, what it asked for, amount, context.
     private var accessibilityText: String {
         var parts = [model.name, model.statusWord, model.subtitle]
-        if let line = model.subagentLine { parts.append(line) }
+        if let line = model.extraLine?.text { parts.append(line) }
         parts.append(contentsOf: model.subagentDetails)
         if let amount = model.amountText { parts.append(amount) }
         if let context = model.contextText { parts.append(context) }

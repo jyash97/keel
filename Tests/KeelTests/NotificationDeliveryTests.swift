@@ -62,7 +62,7 @@ final class NotificationUrgencyTests: XCTestCase {
 
     func testWhatNeedsThePersonNowIsTimeSensitive() {
         for id in ["needs:12:345", "needs:12:345#e99", "ask:0f3a", "stuck:12:345", "stuck:12:345:ab12", "stuck:12:345:ab12#e3", "test:17", "pressure-critical",
-                   "pressure-critical#e4"] {
+                   "pressure-critical#e4", "burn:12:345", "burn:12:345#e2"] {
             XCTAssertEqual(NotificationUrgency.forId(id), .timeSensitive, id)
         }
     }
@@ -70,7 +70,7 @@ final class NotificationUrgencyTests: XCTestCase {
     func testEverythingElseIsActive() {
         for id in ["finished:12:345", "pressure-warning", "idle", "leak:12", "limitreset:claude:/x:1", "limitpause:a",
                    "update:1.2.3", "awake-paused", "awake-slept", "lid-leftover", "lid-check", "account-switch",
-                   "memory-pause"] {
+                   "memory-pause", "credits:claude:/Users/me/.claude:1700000000"] {
             XCTAssertEqual(NotificationUrgency.forId(id), .active, id)
         }
     }
