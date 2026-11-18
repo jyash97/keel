@@ -389,6 +389,10 @@ Design decisions that follow from them:
   holds until usage is 10 points under the threshold (or 8 days). A resumed conversation is never
   budget-paused again (the user said "I know"). Resume covers every window that held the pause at that
   moment. When both windows are over, there is one pause for the account, worded for the weekly one.
+- **A resume covers its line, not a higher one (2026-11-18).** Resume at 91% with the line at 90, then
+  "Pause at 95%": the same window pauses again at 95% (the person set a new line after resuming). A lower line
+  is still covered. `WindowResume.threshold` records the line; a resume saved without it covers any line, as
+  before. Before this, a raised line did nothing until the window reset.
 - **Only connected Claude Code profiles are watched.** A profile that is not Connected supplies no limits
   or cost, and a pause shown for it would enforce nothing. Settings lists it as "Connect to watch".
   Disconnect removes the guard hooks with the status line and the other hooks.

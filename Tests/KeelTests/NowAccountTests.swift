@@ -154,6 +154,32 @@ final class NowCardBuilderTests: XCTestCase {
         XCTAssertEqual(meters[0].tone, .crit)
     }
 
+    func testAPausedCardSaysWhyUntilWhenAndThatNewSessionsWaitToo() {
+        let utc = TimeZone(identifier: "UTC")!
+        // now is Tue 12:00 pm UTC. Over the 90% line at 91%, the 5-hour window resets at 4:10 pm.
+        let reset = now.addingTimeInterval(4 * 3_600 + 600)
+        let five = TrippedWindow(kind: .fiveHour, usedPercent: 91, threshold: 90, resetsAt: reset)
+        let pause = LimitPause(target: .claudeProfile("/x"), provider: .claude, kind: .fiveHour, value: 91, threshold: 90,
+                               resetsAt: reset, tripped: [five], title: "Claude", detail: "", reason: "", notifyKey: "k")
+        XCTAssertEqual(NowViewModel.pauseNote(pause, now: now, timeZone: utc),
+                       "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after Resume, send the agent a message to continue.")
+
+        // Both windows over: the weekly one speaks, and the pause lifts when the later one resets.
+        let weekReset = now.addingTimeInterval(2 * 86_400)
+        let week = TrippedWindow(kind: .weekly, usedPercent: 93.4, threshold: 90, resetsAt: weekReset)
+        var both = pause
+        both.kind = .weekly
+        both.tripped = [five, week]
+        both.resetsAt = weekReset
+        XCTAssertEqual(NowViewModel.pauseNote(both, now: now, timeZone: utc),
+                       "Paused at 93% of the weekly limit, back Thu 12:00 pm. New sessions wait too; after Resume, send the agent a message to continue.")
+
+        // No reset time known: no "back" part.
+        var noReset = pause
+        noReset.resetsAt = nil
+        XCTAssertTrue(NowViewModel.pauseNote(noReset, now: now, timeZone: utc).hasPrefix("Paused at 91% of the 5-hour limit. New sessions"))
+    }
+
     func testAWindowThatAlreadyResetReadsZeroAndSaysSo() {
         let limits = ProfileLimits(profileDir: "/x", fiveHour: LimitWindow(usedPercent: 95, resetsAt: now.addingTimeInterval(-60)),
                                    weekly: nil, asOf: now)

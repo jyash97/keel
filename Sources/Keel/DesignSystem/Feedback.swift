@@ -92,13 +92,16 @@ struct SurvivorCardView: View {
 
 /// The confirm step shown before anything destructive. Dims the panel behind it.
 /// It lists exactly what will happen, and the confirm button names the action and the amount
-/// ("Remove 6 · 14.2 GB"). Destructive confirms are red; the rest invert the neutrals.
+/// ("Remove 6 · 14.2 GB"). Destructive confirms are red; the rest invert the neutrals. A permanent one (deleting for
+/// good: `isPermanent`) also has a red title after a small warning sign (critText on the card: 6.2:1 light, 5.8:1 dark).
 struct ConfirmCard: View {
     let title: String
     let message: String
     let details: [String]
     let confirmLabel: String
     var isDestructive = false
+    /// Cannot be undone: the title is red too. The button is red through `isDestructive`.
+    var isPermanent = false
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -121,12 +124,13 @@ struct ConfirmCard: View {
 
     // Explicit init: the private focus state would make the memberwise init private.
     init(title: String, message: String, details: [String], confirmLabel: String, isDestructive: Bool = false,
-         onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
+         isPermanent: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
         self.title = title
         self.message = message
         self.details = details
         self.confirmLabel = confirmLabel
         self.isDestructive = isDestructive
+        self.isPermanent = isPermanent
         self.onCancel = onCancel
         self.onConfirm = onConfirm
     }
@@ -159,12 +163,20 @@ struct ConfirmCard: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(Typo.title)
-                    .foregroundStyle(Tk.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($titleFocused)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    // Decoration only: the title itself says "permanently".
+                    if isPermanent {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .accessibilityHidden(true)
+                    }
+                    Text(title)
+                        .font(Typo.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($titleFocused)
+                }
+                .foregroundStyle(isPermanent ? Tk.critText : Tk.text)
                 Text(message)
                     .font(Typo.body)
                     .foregroundStyle(Tk.text2)

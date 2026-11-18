@@ -150,6 +150,23 @@ public struct Config: Equatable, Codable {
     public var notifyStuck: Bool
     /// "after N min of no progress": 5, 10 (default), 20 or 30. Any other value snaps to the nearest choice.
     public var stuckAfterMinutes: Int
+    /// "Tell me when work moves to usage credits": one notification per account and limit window when Claude or
+    /// Codex carries on past its 5-hour or weekly limit on credits (see Usage/SpendRules). On by default; older
+    /// files have no value and get on.
+    public var notifyCredits: Bool
+    /// "Tell me when a session is using tokens fast": one notification per session and 5-hour window when, at the
+    /// current pace, the 5-hour limit would run out within the hour (see Usage/BurnRules). On by default; older
+    /// files have no value and get on. Off keeps the Now-tab line.
+    public var notifyTokenBurn: Bool
+    /// "Pause agents instead of using credits": the app feeds this into the Session limits guard so agents pause
+    /// at 100% of a limit instead of carrying on with usage credits. Off by default; older files get off.
+    public var pauseBeforeCredits: Bool
+    /// Without rate limits (an API key, Bedrock): a Claude Code session spending more than this many US dollars an
+    /// hour counts as "using tokens fast". 15 by default; kept between 1 and 1,000.
+    public var burnDollarsPerHour: Double
+    /// The same for Codex, in blended tokens an hour (see CodexTokenUsage). 1,000,000 by default; kept between
+    /// 10,000 and 1,000,000,000.
+    public var burnTokensPerHour: Int
 
     public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .trash,
                 worktreeRemovalChosen: Bool = false,
@@ -168,7 +185,15 @@ public struct Config: Equatable, Codable {
                 openAtLogin: Bool = false, loginItemPath: String? = nil, loginItemStamp: String? = nil,
                 analyticsConsent: Bool? = nil, pauseOnMemory: MemoryPauseSetting = .off,
                 freezeCommandsOnMemory: Bool = false, answerPromptsInKeel: Bool = false,
-                notifyStuck: Bool = true, stuckAfterMinutes: Int = SubagentRules.defaultThresholdMinutes) {
+                notifyStuck: Bool = true, stuckAfterMinutes: Int = SubagentRules.defaultThresholdMinutes,
+                notifyCredits: Bool = true, notifyTokenBurn: Bool = true, pauseBeforeCredits: Bool = false,
+                burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
+                burnTokensPerHour: Int = Config.defaultBurnTokensPerHour) {
+        self.notifyCredits = notifyCredits
+        self.notifyTokenBurn = notifyTokenBurn
+        self.pauseBeforeCredits = pauseBeforeCredits
+        self.burnDollarsPerHour = Config.clampBurnDollars(burnDollarsPerHour)
+        self.burnTokensPerHour = Config.clampBurnTokens(burnTokensPerHour)
         self.notifyStuck = notifyStuck
         self.stuckAfterMinutes = SubagentRules.nearestThreshold(stuckAfterMinutes)
         self.answerPromptsInKeel = answerPromptsInKeel
@@ -222,6 +247,7 @@ public struct Config: Equatable, Codable {
         case freezeCommandsOnMemory
         case answerPromptsInKeel
         case notifyStuck, stuckAfterMinutes
+        case notifyCredits, notifyTokenBurn, pauseBeforeCredits, burnDollarsPerHour, burnTokensPerHour
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -322,6 +348,31 @@ public struct Config: Equatable, Codable {
         freezeCommandsOnMemory = (try? c.decodeIfPresent(Bool.self, forKey: .freezeCommandsOnMemory)) ?? d.freezeCommandsOnMemory
         // Answer permission prompts in Keel: missing or wrong-typed means off.
         answerPromptsInKeel = (try? c.decodeIfPresent(Bool.self, forKey: .answerPromptsInKeel)) ?? d.answerPromptsInKeel
+        // Usage credits and token burn: missing or wrong-typed means the defaults (both notices on, no pause before
+        // credits, $15 and 1M tokens an hour); the two numbers are kept in range.
+        notifyCredits = (try? c.decodeIfPresent(Bool.self, forKey: .notifyCredits)) ?? d.notifyCredits
+        notifyTokenBurn = (try? c.decodeIfPresent(Bool.self, forKey: .notifyTokenBurn)) ?? d.notifyTokenBurn
+        pauseBeforeCredits = (try? c.decodeIfPresent(Bool.self, forKey: .pauseBeforeCredits)) ?? d.pauseBeforeCredits
+        let dollars = (try? c.decodeIfPresent(Double.self, forKey: .burnDollarsPerHour)) ?? d.burnDollarsPerHour
+        burnDollarsPerHour = Config.clampBurnDollars(dollars)
+        let tokens = (try? c.decodeIfPresent(Int.self, forKey: .burnTokensPerHour)) ?? d.burnTokensPerHour
+        burnTokensPerHour = Config.clampBurnTokens(tokens)
+    }
+
+    /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.
+    public static let defaultBurnDollarsPerHour: Double = 15
+    /// The same for Codex: 1,000,000 blended tokens an hour.
+    public static let defaultBurnTokensPerHour = 1_000_000
+
+    /// 1 through 1,000 dollars an hour; a number that is not finite gives the default.
+    public static func clampBurnDollars(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultBurnDollarsPerHour }
+        return min(max(value, 1), 1_000)
+    }
+
+    /// 10,000 through 1,000,000,000 tokens an hour.
+    public static func clampBurnTokens(_ value: Int) -> Int {
+        min(max(value, 10_000), 1_000_000_000)
     }
 
     /// Snaps any number to the closest allowed idle threshold (30, 60 or 120 minutes).

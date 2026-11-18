@@ -118,6 +118,7 @@ final class SessionLimitStoreTests: XCTestCase {
         var state = ResumeState()
         state.windows["claude:/Users/me/.claude|fiveHour"] = WindowResume(until: when.addingTimeInterval(3_600), at: when)
         state.windows["codex:/Users/me/.codex|weekly"] = WindowResume(until: nil, at: when)
+        state.windows["codex:/Users/me/.codex-work|fiveHour"] = WindowResume(until: nil, at: when, threshold: 90)
         state.sessions["session:claude:abc"] = when
         store.saveResumes(state)
         XCTAssertEqual(store.loadResumes(), state)

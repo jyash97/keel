@@ -42,23 +42,44 @@ public enum ClaudeStatusParser {
 
         var five: LimitWindow?
         var week: LimitWindow?
+        var spend: ClaudeSpendLimit?
         if let limits = payload["rate_limits"] as? [String: Any] {
             five = window(limits["five_hour"])
             week = window(limits["seven_day"])
+            spend = spendLimit(limits["spend_limit"])
         }
 
         // The conversation's running cost estimate. NOT context_window.total_*_tokens: those describe the
         // current context, not everything the conversation has used, so they cannot be a budget.
         var cost: Double?
-        if let c = payload["cost"] as? [String: Any], let value = number(c["total_cost_usd"]),
-           value.isFinite, value >= 0 {
-            cost = value
+        var duration: Double?
+        if let c = payload["cost"] as? [String: Any] {
+            if let value = number(c["total_cost_usd"]), value >= 0 { cost = value }
+            if let value = number(c["total_duration_ms"]), value >= 0 { duration = value }
         }
 
         return StatusSnapshot(sessionId: sessionId, cwd: cwd, model: model, contextPercent: context,
                               fiveHour: five, weekly: week, capturedAt: captured,
                               configDir: (root["cfg"] as? String) ?? "",
-                              pids: HookEventParser.scriptPids(root), costUSD: cost)
+                              pids: HookEventParser.scriptPids(root), costUSD: cost, durationMs: duration,
+                              spendLimit: spend)
+    }
+
+    /// `rate_limits.spend_limit` (only behind a Claude apps gateway): `used_percentage` (can exceed 100),
+    /// `resets_at`, `used_usd`, `limit_usd`, `period`. nil when it is missing or carries no number at all.
+    static func spendLimit(_ any: Any?) -> ClaudeSpendLimit? {
+        guard let d = any as? [String: Any] else { return nil }
+        let percent = (number(d["used_percentage"]) ?? number(d["used_percent"])).flatMap { $0 >= 0 ? $0 : nil }
+        let used = number(d["used_usd"]).flatMap { $0 >= 0 ? $0 : nil }
+        let limit = number(d["limit_usd"]).flatMap { $0 > 0 ? $0 : nil }
+        guard percent != nil || used != nil || limit != nil else { return nil }
+        var period: String?
+        if let p = d["period"] as? String {
+            let trimmed = p.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { period = String(trimmed.prefix(20)) }
+        }
+        return ClaudeSpendLimit(usedPercent: percent, resetsAt: parseResetDate(d["resets_at"]),
+                                usedUSD: used, limitUSD: limit, period: period)
     }
 
     /// Reads a JSON object. If the bytes are not valid JSON, tries once more after repairing
@@ -79,8 +100,22 @@ public enum ClaudeStatusParser {
             best[s.configDir] = s
         }
         return best.values
-            .map { ProfileLimits(profileDir: $0.configDir, fiveHour: $0.fiveHour, weekly: $0.weekly, asOf: $0.capturedAt) }
+            .map { ProfileLimits(profileDir: $0.configDir, fiveHour: $0.fiveHour, weekly: $0.weekly, asOf: $0.capturedAt,
+                                 spendLimit: $0.spendLimit) }
             .sorted { $0.profileDir < $1.profileDir }
+    }
+
+    /// For each profile (config folder as written in the file), the spend limit of the newest snapshot that
+    /// carries one. Only gateway users have any. A profile whose status line sends only `spend_limit` (no
+    /// five-hour or weekly window) is here too, though `limits(from:)` leaves it out.
+    public static func spendLimits(from snapshots: [StatusSnapshot]) -> [String: (limit: ClaudeSpendLimit, asOf: Date)] {
+        var best: [String: (limit: ClaudeSpendLimit, asOf: Date)] = [:]
+        for s in snapshots {
+            guard let limit = s.spendLimit else { continue }
+            if let current = best[s.configDir], current.asOf >= s.capturedAt { continue }
+            best[s.configDir] = (limit, s.capturedAt)
+        }
+        return best
     }
 
     /// Accepts seconds, milliseconds (> 1e12), an ISO 8601 string (with or without fractional

@@ -160,10 +160,15 @@ public struct WindowResume: Equatable, Codable {
     public var until: Date?
     /// When the user pressed Resume (for pruning).
     public var at: Date
+    /// The pause line (percent) the window was over when the user pressed Resume. A HIGHER line chosen later
+    /// is a new line: the resume does not cover it, so the window pauses again when it reaches that one. nil
+    /// (a resume saved by an older Keel): it covers any line, as before.
+    public var threshold: Int?
 
-    public init(until: Date?, at: Date) {
+    public init(until: Date?, at: Date, threshold: Int? = nil) {
         self.until = until
         self.at = at
+        self.threshold = threshold
     }
 }
 
@@ -187,11 +192,12 @@ public struct ResumeState: Equatable, Codable {
     }
 
     /// The state after the user pressed Resume on `pause`: every window that held it is resumed until its
-    /// reset time; a budget pause is resumed for good.
+    /// reset time (at its line, see `WindowResume.threshold`); a budget pause is resumed for good.
     public func resuming(_ pause: LimitPause, now: Date) -> ResumeState {
         var next = self
         for window in pause.tripped {
-            next.windows[ResumeState.windowKey(pause.target, window.kind)] = WindowResume(until: window.resetsAt, at: now)
+            next.windows[ResumeState.windowKey(pause.target, window.kind)] =
+                WindowResume(until: window.resetsAt, at: now, threshold: window.threshold)
         }
         if pause.kind == .budget { next.sessions[pause.target.id] = now }
         return next

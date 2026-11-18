@@ -13,7 +13,8 @@ On screen: Settings > Pause agents, and each account card on the Now tab (pause 
                reconcileGuards: ClaudeIntegration.addGuard (PreToolUse + UserPromptSubmit, backup once),
                CodexHooksFile.addGuard (hooks.json), the script itself (KeelScripts.guardScript), and
                removal from folders added earlier that are gone (guardInstalled); then refreshGuardStatus
-               tells the work queue which folders really have the guard (workGuarded)
+               tells the work queue which folders really have the guard (workGuarded; a change asks for a
+               tick at once, so an account already over its line is paused without waiting for the timer)
  tick     workQueue: Claude status snapshots (limits + cost.total_cost_usd) and Codex rollout reads
             (rate_limits + token_count total_token_usage) -> AgentSession.conversationId / conversationAmount
           -> makeLimitInputs (connected, guarded folders only) -> SessionLimitRules.pruned + evaluate
@@ -32,11 +33,33 @@ On screen: Settings > Pause agents, and each account card on the Now tab (pause 
             -> AppModel.setPauseAt(percent?) / setChatBudget(provider, amount?): global settings (all accounts), at once
                while the feature is on; "Don't pause" / "Off" with nothing else left turns the feature off
  resume   Now tab Resume (account card or session row) -> NowViewModel.resumePause -> AppModel.resumeLimitPause(id:)
-            -> main: card removed at once;  workQueue: ResumeState.resuming (saved), evaluate again from
-               the last inputs, GuardFiles.sync (the file is deleted), result back to main
+            -> main: card removed at once;  workQueue: ResumeState.resuming (saved, with the line it was
+               resumed at), evaluate again from the last inputs, GuardFiles.sync (the file is deleted), result
+               back to main. A HIGHER line chosen later pauses the same window again when reached.
  turn off Settings switch -> enabled = false, limitPauses = [], GuardFiles.removeEverything,
             ClaudeIntegration.removeGuard / CodexHooksFile.removeGuard (guard entries only)
  launch / quit  GuardFiles.removeAll (async at start, workQueue.sync in shutdown)
+```
+
+Starting a session while the account is already over the line (say 91% with the line at 90%):
+
+```
+ Keel knows the numbers   (an earlier session's status line, kept per profile even after 24 h; Codex's
+ (the usual case)          newest rollout with rate_limits) -> the account's pause and guard/claude-<key>
+                           exist before the session starts -> its FIRST prompt is blocked by UserPromptSubmit
+                           ("Keel paused Claude Code: the 5-hour limit is at 91%. Resume in Keel or wait until
+                           4:10 pm, then send a message to continue."), and so is its first tool call.
+                           The card: "Paused" + Resume, "Paused at 91% of the 5-hour limit, back at 4:10 pm.
+                           New sessions wait too; ..." and the meter "back at 4:10 pm".
+ Keel does not know yet   (fresh install, nothing read yet) -> no file: the first prompt runs. Claude Code's
+                           status line brings the numbers with its first reply; the next tick (15 s, 2 s with
+                           the panel open; Codex limits are read at most once a minute) writes the file and the
+                           NEXT tool call or prompt is stopped. A few steps can run meanwhile.
+ Raise the line / Resume  the next tick (at once: refreshSoon) / the Resume path deletes the file; the next
+                           prompt or tool call runs.
+ The window resets        the file's expiry IS the reset time, so the script allows from that second; Keel
+                           drops the pause at its next tick. Keel not running: every file lapses within 10 min.
+ Several accounts         one file per folder (claude-<key>, codex-<key>): account A's pause never stops B.
 ```
 
 The same guard hook also carries the memory pause: [memory-pause.md](memory-pause.md). A limit pause always wins over it.

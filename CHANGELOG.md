@@ -42,7 +42,10 @@ Keel was called Tend before v0.9.0.
   (number first, a small tick where Keel pauses agents), your daily usage for the last 14 days with whether you are on
   pace, and the account's own sessions. One line, "Pause at 90% · Budget $5 a chat", sets the level and a per-conversation
   budget for every account; it shows once for each tool, on the first Claude Code card and the first Codex card. A paused
-  account says **Paused** with **Resume** and when it is back. Sessions Keel cannot tie to an account are under **Other
+  account says **Paused** with **Resume**, why and when it is back ("Paused at 91% of the 5-hour limit, back at 4:10 pm"),
+  and a session you start while the account is already over the line is stopped at its first prompt with the same words.
+  After **Resume**, choosing a higher level pauses again when that level is reached (before, nothing paused until the
+  window reset). Sessions Keel cannot tie to an account are under **Other
   sessions**, and **Worth a look** has at most two lines, amount first. An account whose numbers come without a reset time
   says only "37% of week used". Usage history is a small file on this Mac (`usage-history.json`: numbers only), and two
   profiles signed in to one account count once.
@@ -64,8 +67,8 @@ Keel was called Tend before v0.9.0.
   same pressure the header shows, also when memory is already tight at launch. A very-tight alert is not hidden by an
   earlier getting-tight one, even after a short dip. Under heavy pressure Keel no longer queues a backlog of checks.
 - **Cleanup.** Old worktrees go to the Trash by default after the safety re-checks, and the list updates the moment you
-  confirm ("Removing N worktrees…"). **Delete for good** is one click away and remembered once you choose it (the button turns
-  red and the card says it cannot be undone); a settings file where it was never chosen starts on the Trash. The "Move to
+  confirm ("Removing N worktrees…"). **Delete for good** is one click away and remembered once you choose it (the choice itself is red with a warning
+  sign, the button turns red and the card's title and button are red and say it cannot be undone); a settings file where it was never chosen starts on the Trash. The "Move to
   Trash | Delete for good" choice, the main button and **Remove node_modules** are a bar pinned to the bottom; the scan folders and "Counts as old after" are in a closed **Folders and age** section
   under the results. `node_modules` and kept-safe worktrees still go to the Trash. A worktree that contains another worktree
   or repo is never removed, and a stale one is re-checked for unpushed commits right before removal.

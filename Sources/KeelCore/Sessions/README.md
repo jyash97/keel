@@ -34,7 +34,8 @@ connected. Decisions from `docs/DECISIONS.md` and the code comments that live he
   that is already there, refuses a file shape it does not understand, and Disconnect restores the
   previous status line.
 - *A hook never carries prompts or tool output.* The scripts write the pid and grandparent pid, session
-  id, folder, event name, the Notification message (cut to 300 characters) and its `notification_type`.
+  id, folder, event name, the Notification message (cut to 300 characters) and its `notification_type`, and for
+  `StopFailure` one classified word (`"fail"`), never the error text.
 - *A session is tied to its events by process ids, not by folder.* Two sessions in one folder must not
   mix their events. A folder fallback is allowed only when exactly one session has that folder and
   profile.
@@ -53,7 +54,8 @@ connected. Decisions from `docs/DECISIONS.md` and the code comments that live he
 Claude Code (per profile folder, e.g. ~/.claude, ~/.claude-work)
    statusLine  -> keel-statusline.sh   writes  .../Keel/status/<id>.json   (limits, model, cwd, pids)
    hooks       -> keel-hook.sh         writes  .../Keel/events/<id>.json   (event, session id, cwd, pids,
-                                                                            message, notification_type)
+                                                                            message, notification_type,
+                                                                            fail: the StopFailure word)
         |
 AppModel.tick (workQueue)
    ClaudeIntegration.readState()        deletes files older than 24 h; keeps the newest limits-carrying
@@ -78,13 +80,13 @@ into the row model, and `ClaudeSettingsEditor` is a JSON patch library with an u
 
 | File | What it is |
 | --- | --- |
-| `SessionModels.swift` | The vocabulary: `SessionStatus` (working, idle, needsYou(text)), `SessionEvent` (one hook event), `LimitWindow` / `ProfileLimits` (usage bars), `StatusSnapshot` (what a status line refresh said, including `costUSD` from `cost.total_cost_usd` since v0.7.0), `ClaudeProfile`. Plain values. |
-| `HookEventParser.swift` | Pure: one event file's JSON to `SessionEvent`; tolerant of missing keys and older script versions (no pids, no `notification_type`). |
-| `ClaudeStatusParser.swift` | Pure: one status file's JSON to `StatusSnapshot`. Accepts `rate_limits.five_hour` and `seven_day`, the spellings `used_percentage`, `used_percent` and `utilization`, and several `resets_at` formats. `limits(from:)` returns one entry per profile, sorted by profile folder. Also reads `cost.total_cost_usd` (finite, not negative) for the Session limits budget; the `context_window` token fields are not used because they are not cumulative. |
+| `SessionModels.swift` | The vocabulary: `SessionStatus` (working, idle, needsYou(text)), `SessionEvent` (one hook event; `stopFailure` for a StopFailure), `StopFailureKind` (`limit-session`, `limit-weekly`, `limit-spend`, `limit`, `billing`, `other`), `LimitWindow` / `ProfileLimits` (usage bars, plus a gateway's `spendLimit`), `ClaudeSpendLimit`, `StatusSnapshot` (what a status line refresh said, including `costUSD` from `cost.total_cost_usd` since v0.7.0, `durationMs` from `cost.total_duration_ms` and `spendLimit`), `ClaudeProfile`. Plain values. |
+| `HookEventParser.swift` | Pure: one event file's JSON to `SessionEvent`; tolerant of missing keys and older script versions (no pids, no `notification_type`, no `fail`: a StopFailure without a known word is `other`). |
+| `ClaudeStatusParser.swift` | Pure: one status file's JSON to `StatusSnapshot`. Accepts `rate_limits.five_hour` and `seven_day`, the spellings `used_percentage`, `used_percent` and `utilization`, and several `resets_at` formats. `limits(from:)` returns one entry per profile, sorted by profile folder. Also reads `cost.total_cost_usd` (finite, not negative) for the Session limits budget and the usage-credits estimate, `cost.total_duration_ms`, and `rate_limits.spend_limit` (`used_percentage`, which can exceed 100, `resets_at`, `used_usd`, `limit_usd`, `period`; sent only behind a Claude apps gateway; `spendLimits(from:)` gives the newest per profile, also for a profile that sends no window); the `context_window` token fields are not used because they are not cumulative. |
 | `KeelScripts.swift` | The text of `keel-statusline.sh`, `keel-hook.sh` and `keel-subagent.sh` (the subagent script: see [the flow](../../../docs/flows/subagent-stuck.md)), written to `~/Library/Application Support/Keel/bin` with mode 0755. The status line script forwards to the status line you had before. Also `guardScript` (`keel-guard.sh`, plain `sh`, no `jq`, no network, never writes; run as `PreToolUse` and `UserPromptSubmit` by Claude Code and Codex; prints a stop answer only when a live guard file in `Keel/guard/` names the agent). It is written only when Session limits is turned on, and refreshed on an update only if it already exists. `askScript` (`keel-ask.sh`) is the `PermissionRequest` hook of "Answer permission prompts in Keel" (see `Ask/README.md`): written when that setting is turned on, refreshed on an update only if it exists, and it prints nothing unless Keel answered. See `SessionLimits/README.md`. |
-| `ClaudeSettingsEditor.swift` | Pure JSON edit of `settings.json`: adds Keel's command to the hook events (`SessionStart`, `UserPromptSubmit`, `PreToolUse` with the matcher `AskUserQuestion`, `PostToolUse` with `*`, `Notification`, `Stop`, `SessionEnd`; `hookMatchers`) and replaces the status line; `isConnected`, `connect`, `disconnect`; `addingMissingHooks` adds only Keel's missing groups to an already Connected file (the launch refresh, `ClaudeIntegration.refreshHooks`). Keeps every other key and hook. A shape it does not understand is refused (`unexpectedShape`). Also `addGuard` / `removeGuard` / `hasGuard` for the two Session limits hooks (`PreToolUse` with matcher `*`, `UserPromptSubmit`; timeout 5; a stale guard entry is replaced), kept apart from `connect`; `disconnect` removes them too. `ClaudeIntegration` has `addGuard(profileDir:)` / `removeGuard` / `hasGuard` (backup only when the profile was never Connected and has none). |
+| `ClaudeSettingsEditor.swift` | Pure JSON edit of `settings.json`: adds Keel's command to the hook events (`SessionStart`, `UserPromptSubmit`, `PreToolUse` with the matcher `AskUserQuestion`, `PostToolUse` with `*`, `Notification`, `Stop`, `SessionEnd`, `StopFailure`; `hookMatchers`) and replaces the status line; `isConnected`, `connect`, `disconnect`; `addingMissingHooks` adds only Keel's missing groups to an already Connected file (the launch refresh, `ClaudeIntegration.refreshHooks`). Keeps every other key and hook. A shape it does not understand is refused (`unexpectedShape`). Also `addGuard` / `removeGuard` / `hasGuard` for the two Session limits hooks (`PreToolUse` with matcher `*`, `UserPromptSubmit`; timeout 5; a stale guard entry is replaced), kept apart from `connect`; `disconnect` removes them too. `ClaudeIntegration` has `addGuard(profileDir:)` / `removeGuard` / `hasGuard` (backup only when the profile was never Connected and has none). |
 | `ClaudeIntegration.swift` | The file side of Connect: scripts installed, `settings.json` backed up to `settings.json.keel-backup` (refreshed on each connect of an unconnected profile, temp file then swap), the old status line saved under `orig-statusline/<key>`, symlinks resolved, atomic write that keeps the file mode, `disconnect` restores. `refreshScriptsIfInstalled` updates the scripts after an app update and cleans old payload event files. `readState` is the per-tick read described above. |
-| `SessionStateResolver.swift` | Pure: status from the latest event and CPU. Constants: `turnQuietLimit` 300 s, `approvalMargin` 2 s, `cpuWorkingThreshold` 2 %, `quietHold` 60 s, `workingWindow` 15 min (Codex). Events older than the process start are ignored. A question (`isQuestion`: `PreToolUse` of `AskUserQuestion`, or a Notification carrying the open question's time) is Needs you and never turned into Working by CPU. Notification kinds: idle (`idle_prompt`, `auth_success`, `quota_auto_resume_disabled`), answered (`elicitation_response`, `elicitation_complete`, `quota_auto_resume_fired`: the turn goes on), news (`agent_completed`, `plugin_notification`: CPU decides), everything else Needs you. |
+| `SessionStateResolver.swift` | Pure: status from the latest event and CPU. Constants: `turnQuietLimit` 300 s, `approvalMargin` 2 s, `cpuWorkingThreshold` 2 %, `quietHold` 60 s, `workingWindow` 15 min (Codex). Events older than the process start are ignored. A question (`isQuestion`: `PreToolUse` of `AskUserQuestion`, or a Notification carrying the open question's time) is Needs you and never turned into Working by CPU. Notification kinds: idle (`idle_prompt`, `auth_success`, `quota_auto_resume_disabled`), answered (`elicitation_response`, `elicitation_complete`, `quota_auto_resume_fired`: the turn goes on), news (`agent_completed`, `plugin_notification`: CPU decides), everything else Needs you. `StopFailure` (a turn that ended on an API error) is Idle. `quotaWaitNotificationTypes` (`quota_auto_resume_fired`, `_stale`, `_disabled`) are the limit-stop kinds `Usage/SpendInputs` reads. |
 | `SessionActivity.swift` | Pure: keeps "pid:startSec" to "last time the session had work CPU", so the 60 s hold survives between ticks. `key(pid:startSec:)` is the session identity used everywhere (dictionaries in the store, the details maps, notification ids). |
 | `SessionAssembler.swift` | Pure: joins the process report, the Claude files, the activity map and the Codex verdicts into `[AgentSession]`. Event matching by pids in the tree; `toolStartedAfterPrompt` (a child process started at least 2 s after the prompt, other than Keel's own scripts, or a turn CPU sample whose whole window, `cpuSampleWindow` 17 s, lies after it, means the approval was given; never for a question); `asksQuestion` set from the event or the Codex verdict; a Stop event gives `finishedToken` "stop:<t>"; a Codex verdict overrides status, note, tokens and `countsAsWork`. |
 | `AgentNoticeRules.swift` | Pure: the notification keys and texts. `needsYouKey` ("call:" with a call id, else "at:" with a time) makes sure a question notifies once; `needsYouTitle` / `needsYouBody` ("orbit needs you", or for a question "Claude Code in orbit is asking you a question" over the agent's message made one line by `questionMessage` / `oneLine`); `finishedMinGap` is 120 s; `finishedTitle`. |
@@ -152,6 +154,19 @@ first two) keeps one
 state file per running subagent in `subagents/`; the rules above judge them every tick. Follow the data in
 [the flow](../../../docs/flows/subagent-stuck.md). Codex detection is start, stop and the log's last change only.
 
+## Stopped at a limit (StopFailure)
+
+Usage credits (`Usage/SpendRules`) need to tell "stopped at the limit" from "carrying on with credits", and Claude
+Code's status line cannot say which. Keel's event hook therefore also runs for `StopFailure` (a turn that ended on an
+API error; added with Connect, and to a profile Connected earlier at launch). The script reads the `error` word and
+the error text (`error`, `error_details`, `last_assistant_message`) in memory and writes ONE word in `"fail"`:
+`limit-spend` (the text names a "spend limit" or a "budget"), `limit-weekly` ("weekly limit"), `limit-session`
+("session limit" or "5-hour limit"), `billing` (`billing_error`), `limit` (a `rate_limit` error whose text named none
+of these) or `other`. Never the message. The `quota_auto_resume_*` notifications (stopped at a limit, waiting) are
+written too (before, `quota_auto_resume_disabled` was dropped as news), and they end an open question. The event file
+is the latest per session, as before, so a later prompt replaces it; the spend rules keep the stop's time.
+Tests: `HookScriptStopFailureTests` (the script run with `/bin/sh`), `StopFailureParsingTests` (`SpendParsingTests.swift`).
+
 ## Limits and next steps
 
 - Without Connect there are no hook events: Needs you for Claude Code cannot be known and a long quiet
@@ -160,6 +175,10 @@ state file per running subagent in `subagents/`; the rules above judge them ever
   has no exact Jump; the app is brought forward when it is found, otherwise Jump reports failure.
 - Claude Code may add or rename hook fields; the parsers are tolerant, but a new event name needs one
   line in `SessionStateResolver`.
+- A Claude Code that does not know the `StopFailure` hook event (an older release) ignores the entry or lists it in
+  `/hooks`; Keel then sees no stop and can only say "at the limit". The classification looks for English phrases in
+  the error text ("session limit", "weekly limit", "spend limit", "budget"); a reworded message falls back to the
+  error word (`rate_limit` gives `limit`).
 - Checks that need a Mac (Connect then Disconnect leaves `settings.json` as it was, Jump in iTerm2): [Manual tests](../../../docs/MANUAL_TESTS.md#claude-code-sessions-and-connect).
 
 ## Tests

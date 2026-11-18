@@ -42,6 +42,9 @@
 // The same pass also picks up the conversation's token total from the newest `token_count` line (four
 // numbers, see CodexTokenUsage), for Session limits' per-conversation budget. No extra file read: it
 // rides on the parse that already happens. Like the boundary it is carried over while the file grows.
+// Every token_count line is fed to a `CodexTokenAccumulator` exactly once, in file order (lines are told
+// apart by where they end in the file, which only grows), so a total that Codex resets after a context-window
+// overflow never makes the conversation's amount go backwards.
 import Darwin
 import Foundation
 
@@ -91,9 +94,14 @@ public struct CodexRolloutRead: Equatable {
     /// found in the window or carried over from the last read while the same file only grew. nil: none
     /// seen (a relaunch with no token_count in the last 64 KB, or a log that has none yet).
     public var conversationTokens: Int?
+    /// The cumulative usage behind `conversationTokens` (reset-safe, see `CodexTokenAccumulator`), for the
+    /// token-burn weight. nil when `conversationTokens` is nil.
+    public var conversationUsage: CodexTokenUsage?
 
     public init(events: [CodexEvent], modified: Date, source: CodexRolloutSource = .ownFile,
-                threadId: String? = nil, carriedBoundary: String? = nil, conversationTokens: Int? = nil) {
+                threadId: String? = nil, carriedBoundary: String? = nil, conversationTokens: Int? = nil,
+                conversationUsage: CodexTokenUsage? = nil) {
+        self.conversationUsage = conversationUsage
         self.conversationTokens = conversationTokens
         self.events = events
         self.modified = modified
@@ -113,8 +121,10 @@ public final class CodexRolloutReader {
         var lastBoundary: String?
         /// True once the part of the file before the window was searched for a boundary.
         var searchedBefore: Bool
-        /// The newest blended token total seen so far (carried like `lastBoundary`).
-        var tokens: Int?
+        /// Every token_count usage fed so far, in file order (carried like `lastBoundary`).
+        var tokens: CodexTokenAccumulator
+        /// Where the last fed token_count line ends in the file: lines ending at or before it were counted.
+        var tokensFedTo: UInt64
     }
 
     private let paths: Paths
@@ -200,15 +210,27 @@ public final class CodexRolloutReader {
         let threadId = meta(forPath: path)?.threadId
 
         if let hit = cache[key], hit.path == path, hit.size == size, hit.modified == modified {
+            let usage = hit.tokens.current
             return CodexRolloutRead(events: hit.events, modified: modified, source: source, threadId: threadId,
-                                    carriedBoundary: hit.lastBoundary, conversationTokens: hit.tokens)
+                                    carriedBoundary: hit.lastBoundary, conversationTokens: usage?.blended,
+                                    conversationUsage: usage)
         }
         let tail = readTail(path: path, size: size)
         let events = tail.events
-        // Token totals only grow, so the last one seen is a safe floor: carried over while the same
-        // file just grew (no extra read), and replaced as soon as the window holds a newer token_count.
-        var tokens = tail.tokens
-        if tokens == nil, let hit = cache[key], hit.path == path, size >= hit.size { tokens = hit.tokens }
+        // Token totals: carried over while the same file just grew (no extra read), and each token_count line
+        // of the window that was not counted yet is added in file order. A total that fell is a reset
+        // (CodexTokenAccumulator), never less use. Another file, or a file that shrank, starts again.
+        var accumulator = CodexTokenAccumulator()
+        var fedTo: UInt64 = 0
+        if let hit = cache[key], hit.path == path, size >= hit.size {
+            accumulator = hit.tokens
+            fedTo = hit.tokensFedTo
+        }
+        for item in tail.usages where item.end > fedTo {
+            accumulator.add(item.usage)
+            fedTo = item.end
+        }
+        let usage = accumulator.current
         // The newest turn boundary: in this window, else the one carried from the last read (only
         // while the same file just grew), else searched for once in the part before the window.
         var boundary = Self.lastBoundary(in: events)
@@ -225,9 +247,10 @@ public final class CodexRolloutReader {
             }
         }
         cache[key] = Cached(path: path, size: size, modified: modified, events: events,
-                            lastBoundary: boundary, searchedBefore: searched, tokens: tokens)
+                            lastBoundary: boundary, searchedBefore: searched, tokens: accumulator, tokensFedTo: fedTo)
         return CodexRolloutRead(events: events, modified: modified, source: source, threadId: threadId,
-                                carriedBoundary: boundary, conversationTokens: tokens)
+                                carriedBoundary: boundary, conversationTokens: usage?.blended,
+                                conversationUsage: usage)
     }
 
     // MARK: - Finding the file
@@ -418,21 +441,23 @@ public final class CodexRolloutReader {
 
     // MARK: - Reading the tail
 
-    /// The events of the last 64 KB of the file, and the newest token total among them. The first line of
-    /// a cut-off read is dropped, because it starts in the middle.
-    private func readTail(path: String, size: UInt64) -> (events: [CodexEvent], tokens: Int?) {
-        guard size > 0, let handle = FileHandle(forReadingAtPath: path) else { return ([], nil) }
+    /// The events of the last 64 KB of the file, and every token_count usage among them with the file offset
+    /// where its line ends (oldest first). The first line of a cut-off read is dropped, because it starts in
+    /// the middle.
+    private func readTail(path: String, size: UInt64) -> (events: [CodexEvent], usages: [(end: UInt64, usage: CodexTokenUsage)]) {
+        guard size > 0, let handle = FileHandle(forReadingAtPath: path) else { return ([], []) }
         defer { _ = try? handle.close() }
         var data = Data()
         let cutOff = size > UInt64(tailBytes)
+        let windowStart = cutOff ? size - UInt64(tailBytes) : 0
         do {
-            if cutOff { try handle.seek(toOffset: size - UInt64(tailBytes)) }
+            if cutOff { try handle.seek(toOffset: windowStart) }
             data = try handle.read(upToCount: tailBytes) ?? Data()
         } catch {
-            return ([], nil)
+            return ([], [])
         }
         var events: [CodexEvent] = []
-        var tokens: Int?
+        var usages: [(end: UInt64, usage: CodexTokenUsage)] = []
         var isFirst = true
         for slice in data.split(separator: 10, omittingEmptySubsequences: true) {
             if isFirst {
@@ -444,11 +469,15 @@ public final class CodexRolloutReader {
             }
             if let line = parsed {
                 events.append(line.event)
-                if let blended = line.usage?.blended { tokens = blended }   // later lines win
+                if let usage = line.usage, usage.blended != nil {
+                    // A slice keeps the indices of `data`, so its end is its offset from the window start.
+                    let end = windowStart + UInt64(slice.endIndex - data.startIndex)
+                    usages.append((end: end, usage: usage))
+                }
             }
         }
         // Keep only the newest events.
         if events.count > CodexTurnRules.maxEvents { events.removeFirst(events.count - CodexTurnRules.maxEvents) }
-        return (events, tokens)
+        return (events, usages)
     }
 }

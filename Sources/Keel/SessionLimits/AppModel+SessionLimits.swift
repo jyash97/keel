@@ -627,7 +627,14 @@ extension AppModel {
             let guarded = Set(rows.filter { $0.state == .on }.map { row in
                 row.tool == .claude ? self.claudeGuardId(row.path) : self.codexGuardId(row.path)
             })
-            self.workQueue.async { self.workGuarded = guarded }
+            self.workQueue.async {
+                let changed = self.workGuarded != guarded
+                self.workGuarded = guarded
+                // A folder that just got (or lost) the guard is decided at once, not at the next timer tick (15 s
+                // with the panel closed): after a launch or after turning the feature on, an account that is already
+                // over its line is paused before a new session's first prompt can slip through.
+                if changed { self.refreshSoon() }
+            }
             DispatchQueue.main.async {
                 if self.guardFolders != rows { self.guardFolders = rows }
             }

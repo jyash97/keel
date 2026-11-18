@@ -6,9 +6,12 @@
 import Foundation
 
 public enum ClaudeSettingsEditor {
-    /// Hook events Keel listens to. `PreToolUse` only for Claude's questions (see `hookMatchers`).
+    /// Hook events Keel listens to. `PreToolUse` only for Claude's questions (see `hookMatchers`). `StopFailure`
+    /// (a turn that ended on an API error such as a usage limit) is how Keel tells "stopped at the limit" from
+    /// "carrying on with usage credits"; the script keeps one classified word of it, never the error text. A profile
+    /// Connected before it gets the entry at launch (`addingMissingHooks`).
     public static let hookEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
-                                    "Notification", "Stop", "SessionEnd"]
+                                    "Notification", "Stop", "SessionEnd", "StopFailure"]
 
     /// The `matcher` of Keel's group per event (events not listed have none). PostToolUse: every tool.
     /// PreToolUse: only `AskUserQuestion`, so the hook runs when Claude shows a question and for nothing

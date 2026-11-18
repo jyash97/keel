@@ -34,7 +34,9 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
 between the scrolling content and the Agent Awake footer, only for the Cleanup tab (outside the `ScrollView`, so it
 never covers the last rows). Top to bottom: "Removing 3 worktrees…" (only while an action runs), the choice
 "Move to Trash | Delete for good" (the Trash is the default; a stored mode counts only once the person picked one,
-`Config.worktreeRemovalChosen`), the full-width main button "Move 3 to Trash · 2.1 GB" (or, red, "Delete 3 · 2.1 GB"
+`Config.worktreeRemovalChosen`; "Delete for good" is the danger choice: red words, and once chosen a red pill with a
+warning sign, read by VoiceOver as "Delete for good, permanent"; its confirm card has a red title and button, the
+Trash's stays neutral), the full-width main button "Move 3 to Trash · 2.1 GB" (or, red, "Delete 3 · 2.1 GB"
 when Delete for good is chosen) and a quiet "Remove node_modules · 1.4 GB" button. It has the panel's raised
 colour and a top hairline, and it is hidden when there is nothing to remove (`WorkspaceViewModel.showsActionBar`:
 a finished scan with old worktrees); the "Removing…" line then shows in the list instead. The red "Remove N anyway"

@@ -4,8 +4,10 @@
 //   {"t": <unix seconds>, "event": "Notification", "cfg": "<config dir>",
 //    "pid": <script's parent pid>, "gpid": <grandparent pid>,
 //    "tool": "<PreToolUse / PostToolUse tool name>", "q": <unix seconds the open question appeared, or 0>,
+//    "fail": "<StopFailure class: limit-session | limit-weekly | limit-spend | limit | billing | other, or empty>",
 //    "payload": {"session_id", "cwd", "message", "notification_type"}}
 // "notification_type" is only present for Notification events (a short word such as "idle_prompt").
+// "fail" is only filled for StopFailure events, and only with one of those words (never the error text).
 import Foundation
 
 public enum HookEventParser {
@@ -30,6 +32,12 @@ public enum HookEventParser {
         if let q = ClaudeStatusParser.number(root["q"]), q > 0 {
             questionSince = ClaudeStatusParser.plausibleDate(Date(timeIntervalSince1970: q))
         }
+        // "fail": the StopFailure class word. Only a StopFailure has one; a missing or unknown word (an older or
+        // newer script) reads as "other".
+        var failure: StopFailureKind?
+        if name == "StopFailure" {
+            failure = (root["fail"] as? String).flatMap { StopFailureKind(rawValue: $0) } ?? .other
+        }
         return SessionEvent(name: name,
                             sessionId: sessionId,
                             cwd: payload["cwd"] as? String,
@@ -39,7 +47,8 @@ public enum HookEventParser {
                             pids: scriptPids(root),
                             notificationType: kind,
                             toolName: tool,
-                            questionSince: questionSince)
+                            questionSince: questionSince,
+                            stopFailure: failure)
     }
 
     /// The only payload fields the current hook script writes.

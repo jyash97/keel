@@ -112,12 +112,16 @@ final class WorkspaceViewModel: ObservableObject {
     /// card said.
     var removalChoiceLocked: Bool { app.isWorkspaceBusy || app.removalAfterScan != nil }
     /// "Move to Trash | Delete for good": the choice that used to live in Settings > Advanced, right above the button.
-    /// The safe default comes first.
+    /// The safe default comes first. "Delete for good" is the danger choice: red words, a red pill with a warning sign
+    /// once chosen, and VoiceOver reads "Delete for good, permanent".
     var removalChoices: [ChoiceModel] {
-        [ChoiceModel(id: WorktreeRemovalMode.trash.rawValue, title: "Move to Trash",
-                     isSelected: app.config.worktreeRemoval == .trash),
-         ChoiceModel(id: WorktreeRemovalMode.deleteNow.rawValue, title: "Delete for good",
-                     isSelected: app.config.worktreeRemoval == .deleteNow)]
+        WorkspaceViewModel.removalChoices(selected: app.config.worktreeRemoval)
+    }
+
+    static func removalChoices(selected: WorktreeRemovalMode) -> [ChoiceModel] {
+        [ChoiceModel(id: WorktreeRemovalMode.trash.rawValue, title: "Move to Trash", isSelected: selected == .trash),
+         ChoiceModel(id: WorktreeRemovalMode.deleteNow.rawValue, title: "Delete for good", isSelected: selected == .deleteNow,
+                     isDestructive: true, spoken: "Delete for good, permanent")]
     }
     func chooseRemoval(_ id: String) { if let m = WorktreeRemovalMode(rawValue: id) { app.setWorktreeRemoval(m) } }
 
@@ -449,6 +453,7 @@ final class WorkspaceViewModel: ObservableObject {
                 app.trashWorktrees(list, mode: forGood ? .deleteNow : .trash)
             },
             isDestructive: forGood,
+            isPermanent: forGood,
             shownEvent: .cleanupConfirmShown(kind: .worktree, count: list.count),
             cancelEvent: .cleanupCancelled(kind: .worktree)))
     }

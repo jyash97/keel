@@ -14,6 +14,8 @@
 //   - Resume: the user presses Resume on a pause. Every window that held it is then "resumed until its
 //     reset time". A new window (a different reset time) pauses again. When the reset time was not
 //     known, the resume holds until usage falls clearly below the threshold (10 points under it).
+//     A resume covers the line it was pressed at (and lower ones): a higher line chosen afterwards
+//     pauses the same window again once usage reaches it.
 //     A resumed conversation is never budget-paused again.
 //   - Nothing is paused when the feature is off.
 //
@@ -110,6 +112,8 @@ public enum SessionLimitRules {
     /// True when `resume` still covers this window.
     static func isResumed(_ resume: WindowResume?, window: LimitWindow, threshold: Int, now: Date) -> Bool {
         guard let resume = resume else { return false }
+        // The line was raised after Resume ("let it run to 95% now"): reaching the new line is a new stop.
+        if let resumedAt = resume.threshold, threshold > resumedAt { return false }
         if let until = resume.until {
             if now >= until { return false }
             // The window is still the one that was resumed while its reset time is (about) the same.

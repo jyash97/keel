@@ -86,7 +86,9 @@ struct AccountCardModel: Identifiable {
     var offersTurnOn: Bool
     /// The pause that holds the whole account (Resume lifts it); nil when it is not paused.
     var pauseId: String?
-    /// "After Resume, send the agent a message to continue." while paused.
+    /// While paused: why and until when, also for a session started after the account went over the line
+    /// ("Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after Resume, send the agent
+    /// a message to continue.").
     var pauseNote: String?
     /// The pause level and budget line. The settings are shared by every account, so the line is drawn once per
     /// tool: on the first Claude card and the first Codex card that can show it, not repeated on every card.
@@ -281,7 +283,7 @@ final class NowViewModel: ObservableObject {
                 resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
                 hint: hint, offersTurnOn: offersTurnOn,
                 pauseId: pause?.id,
-                pauseNote: pause == nil ? nil : "After Resume, send the agent a message to continue.",
+                pauseNote: pause.map { Self.pauseNote($0, now: now) },
                 showsControls: showsControls,
                 pauseLabel: NowGrouping.pauseLabel(settings),
                 pauseEntries: NowGrouping.pauseEntries(settings),
@@ -398,6 +400,18 @@ final class NowViewModel: ObservableObject {
         add(id: "five", window: "5-hour", kind: .fiveHour, value: limits.fiveHour, level: settings.fiveHourPercent, weekly: false)
         add(id: "week", window: "week", kind: .weekly, value: limits.weekly, level: settings.weeklyPercent, weekly: true)
         return result
+    }
+
+    /// The line under a paused account's header: which window holds it, its number, when it lifts by itself, and that
+    /// it holds new sessions too (a session started while the account is over the line is stopped at its first prompt).
+    /// "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after Resume, send the agent a
+    /// message to continue." Both windows over: the weekly one speaks (as in the pause itself).
+    static func pauseNote(_ pause: LimitPause, now: Date, timeZone: TimeZone = .current) -> String {
+        let after = "after Resume, send the agent a message to continue."
+        guard let headline = pause.tripped.last else { return "Paused. New sessions wait too; " + after }
+        var text = "Paused at \(SessionLimitText.percent(headline.usedPercent)) of the \(headline.kind.label.lowercased()) limit"
+        if let lifts = pause.resetsAt { text += ", " + SessionLimitText.back(lifts, now: now, timeZone: timeZone) }
+        return text + ". New sessions wait too; " + after
     }
 
     /// The usage chart that belongs to a card: the model whose id is the card's usage key; failing that (a chart

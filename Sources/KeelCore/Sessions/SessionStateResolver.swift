@@ -38,7 +38,12 @@ public enum SessionStateResolver {
     public static let quietHold: TimeInterval = 60
 
     /// Notification kinds that only say "Claude is idle / signed in", not "Claude needs you".
+    /// `quota_auto_resume_disabled`: stopped at a usage limit and will not carry on by itself (the hook script
+    /// writes it since the usage-credits work, so Keel can tell a limit stop; see `SpendInputs.stopSignal`).
     static let idleNotificationTypes: Set<String> = ["idle_prompt", "auth_success", "quota_auto_resume_disabled"]
+    /// Notification kinds that say the session stopped at a usage limit and waits for it to reset.
+    public static let quotaWaitNotificationTypes: Set<String> = ["quota_auto_resume_fired", "quota_auto_resume_stale",
+                                                                 "quota_auto_resume_disabled"]
     /// Notification kinds that say the person's answer went back (an MCP form was filled in) or that the task
     /// carries on by itself after a usage limit: the turn goes on, like after a tool.
     static let answeredNotificationTypes: Set<String> = ["elicitation_response", "elicitation_complete",
@@ -96,7 +101,8 @@ public enum SessionStateResolver {
                 if let busy = lastBusy, now.timeIntervalSince(busy) <= turnQuietLimit { return (.working, event.time) }
                 // Otherwise ask the CPU rule below.
                 break
-            case "Stop", "SessionEnd", "SessionStart":
+            case "Stop", "SessionEnd", "SessionStart", "StopFailure":
+                // StopFailure: the turn ended on an API error (a usage limit, billing ...); the agent waits.
                 return (.idle, event.time)
             default:
                 break // unknown event: fall through to the CPU heuristic

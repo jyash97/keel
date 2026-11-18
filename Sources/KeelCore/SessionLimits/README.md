@@ -75,8 +75,15 @@ not enforced.
 - A conversation pauses when its amount reaches the budget; only that conversation is paused.
 - **Resume**: every window that held the pause is "resumed until its reset time". A different reset time
   (more than 5 minutes, `ResetDetector.margin`) is a new window and can pause again. With no reset time the
-  resume holds until used% is 10 points under the threshold (or 8 days). A resumed conversation is never
-  budget-paused again.
+  resume holds until used% is 10 points under the threshold (or 8 days). A resume covers the line it was
+  pressed at and lower ones (`WindowResume.threshold`): a higher line chosen afterwards pauses the same window
+  again once usage reaches it (a resume saved before this field covers any line). A resumed conversation is
+  never budget-paused again.
+- A pause belongs to the account, not to a session: a session started while the account is already over its
+  line is stopped at its first prompt (`UserPromptSubmit`) and at its first tool call, with the same sentence.
+  When Keel does not know the numbers yet (they come with Claude Code's first reply, or Codex's first
+  `token_count`, read at most once a minute), the first prompt goes through and the next step after Keel's next
+  tick is stopped.
 - `pause(for: session, in: pauses, ...)` finds the pause that holds a session row (its profile folder or
   CODEX_HOME, or its conversation) for the "Paused by Keel" note.
 
@@ -211,7 +218,7 @@ Elsewhere (the other pieces of this feature):
 ## Tests
 
 `SessionLimitRulesTests` (thresholds, both windows, ended window, resume until reset, resume with an
-unknown reset, budgets, resume of a budget, off when disabled, `pruned`, the session-to-pause match),
+unknown reset, a raised line after Resume, budgets, resume of a budget, off when disabled, `pruned`, the session-to-pause match),
 `GuardFileRulesTests` (names, sanitizers, expiry, `needsWrite`), `GuardFilesTests` (the service in a temp
 folder), `SessionLimitSettingsTests`, `SessionLimitStoreTests`, `SessionLimitNoticesTests`,
 `SessionLimitTextTests`, `MemoryPauseRulesTests` (the setting and its config decoding, enter / lift timing, Resume now, the

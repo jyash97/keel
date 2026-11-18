@@ -104,13 +104,23 @@ fi
     /// file; `"q":0` means no question. `idle_prompt` ("Claude finished a minute ago") and the kinds that say
     /// an answer went back end it. The file always starts `{"t":N,"event":"X","tool":"Y","q":N,` so that
     /// read is a fixed pattern. Notification kinds that only report news (`auth_success`, `agent_completed`,
-    /// `plugin_notification`, `quota_auto_resume_disabled`) are not written at all: they would hide what the
-    /// session is doing. See SessionStateResolver for what each event means.
+    /// `plugin_notification`) are not written at all: they would hide what the session is doing. The usage-limit
+    /// kinds (`quota_auto_resume_fired`, `_stale`, `_disabled`) are written (since the usage-credits work): they say
+    /// the session stopped at a limit, and they end an open question. See SessionStateResolver for what each event
+    /// means.
+    ///
+    /// StopFailure (a turn that ended on an API error): the script reads the `error` word and the error text
+    /// (`error`, `error_details`, `last_assistant_message`) in memory only and writes ONE word in `"fail"`:
+    /// `limit-spend` (the text names a "spend limit" or a "budget"), `limit-weekly` ("weekly limit"),
+    /// `limit-session` ("session limit", "5-hour limit"), `billing` (`billing_error`), `limit` (a `rate_limit` error
+    /// whose text named none of these) or `other`. Never the message. Every file has `"fail"` (empty for other events).
     public static let hook = #"""
 #!/bin/sh
 # Keel hook: records the latest Claude Code event per session for Keel. Prints nothing, never fails.
-# Saves only: session id, folder, event name, the tool's name (PreToolUse / PostToolUse), and for Notification
-# the short message and its kind word. Nothing else: never a prompt, a question's text or a tool's input.
+# Saves only: session id, folder, event name, the tool's name (PreToolUse / PostToolUse), for Notification
+# the short message and its kind word, and for StopFailure one word saying why (limit-session, limit-weekly,
+# limit-spend, limit, billing or other). Nothing else: never a prompt, a question's text, a tool's input or an
+# error message.
 umask 077
 input=$(cat)
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -130,6 +140,7 @@ msg=""
 ntype=""
 tool=""
 q=0
+fail=""
 case "$event" in
   PreToolUse|PostToolUse) tool=$(field tool_name | tr -cd 'A-Za-z0-9_.-' | cut -c 1-80) ;;
 esac
@@ -138,15 +149,16 @@ if [ "$event" = "Notification" ]; then
   # News, not a wait (signed in, a background agent finished, a mod's notice): writing it would hide what the
   # session is really doing.
   case "$ntype" in
-    auth_success|agent_completed|plugin_notification|quota_auto_resume_disabled) exit 0 ;;
+    auth_success|agent_completed|plugin_notification) exit 0 ;;
   esac
   # cut can slice a \uXXXX escape in half; drop the broken tail so the file stays valid JSON.
   msg=$(field message | cut -c 1-300 | sed 's/\\u[0-9a-fA-F]\{0,3\}$//; s/\\*$//')
   # A question Claude is asking (AskUserQuestion, recorded by its PreToolUse) stays a question through the
   # notifications that follow it ("q" keeps the time the question appeared), except the ones that say it is
-  # over: an answer went back, or idle_prompt (Claude finished a minute ago: the question was dismissed).
+  # over: an answer went back, idle_prompt (Claude finished a minute ago: the question was dismissed), or a
+  # usage-limit stop (quota_auto_resume_*).
   case "$ntype" in
-    idle_prompt|elicitation_response|elicitation_complete|quota_auto_resume_fired) ;;
+    idle_prompt|elicitation_response|elicitation_complete|quota_auto_resume_*) ;;
     *)
       prev=$(head -c 400 "$dir/$sid.json" 2>/dev/null)
       parts=$(printf '%s' "$prev" | sed -n 's/^{"t":\([0-9]*\),"event":"\([A-Za-z]*\)","tool":"\([A-Za-z0-9_.-]*\)","q":\([0-9]*\),.*/\1|\2|\3|\4/p' | head -n 1)
@@ -161,22 +173,42 @@ KEELEOF
       ;;
   esac
 fi
+if [ "$event" = "StopFailure" ]; then
+  # Why the turn stopped, as ONE word. The error word and the error text are looked at here, in memory, and
+  # dropped: only the word is written.
+  err=$(field error | tr -cd 'a-z_' | cut -c 1-40)
+  text=$(printf '%s' "$input" | LC_ALL=C grep -oE '"(error|error_details|last_assistant_message)"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' \
+    | head -n 3 | cut -c 1-2000 | LC_ALL=C tr 'A-Z' 'a-z')
+  case "$text" in
+    *"spend limit"*|*budget*) fail="limit-spend" ;;
+    *"weekly limit"*) fail="limit-weekly" ;;
+    *"session limit"*|*"5-hour limit"*|*"five-hour limit"*|*"5 hour limit"*) fail="limit-session" ;;
+    *)
+      case "$err" in
+        billing_error|billing) fail="billing" ;;
+        rate_limit|rate_limit_error) fail="limit" ;;
+        *) fail="other" ;;
+      esac
+      ;;
+  esac
+fi
 case "$q" in ''|*[!0-9]*) q=0 ;; esac
 [ "${#q}" -le 12 ] || q=0
 mkdir -p "$dir"
 # The parent (or grandparent, when Claude runs the hook through a shell) is the Claude process.
 gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
 tmp="$dir/.$sid.$$"
-printf '{"t":%s,"event":"%s","tool":"%s","q":%s,"cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
-  "$(date +%s)" "$event" "$tool" "$q" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+printf '{"t":%s,"event":"%s","tool":"%s","q":%s,"fail":"%s","cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
+  "$(date +%s)" "$event" "$tool" "$q" "$fail" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
 exit 0
 """#
 
     /// The guard (Session limits). Claude Code and Codex run it before every tool call (`PreToolUse`) and
     /// before a prompt is sent (`UserPromptSubmit`), with the hook JSON on stdin. It looks for a guard file
     /// Keel wrote: `claude-<key>` / `codex-<key>` (every session of one profile folder, `<key>` being the
-    /// folder with "/" and " " turned into "_", exactly as keel-statusline.sh names its files) or
-    /// `session-<id>` (one conversation). Line 1 of a file is the expiry (unix seconds), line 2 the reason.
+    /// folder with "_" turned into "_u", "/" into "_s" and " " into "_w", one-to-one, as
+    /// `GuardFileRules.key(forFolder:)` computes it) or `session-<id>` (one conversation). Line 1 of a file is the
+    /// expiry (unix seconds), line 2 the reason.
     /// A file that is missing, unreadable or past its expiry means "allowed": no output, exit 0. While a
     /// pause holds, the script prints the JSON each tool understands (Claude Code: `continue:false` stops
     /// the agent and shows the reason; Codex ignores `continue:false` on PreToolUse, so it gets a `deny`

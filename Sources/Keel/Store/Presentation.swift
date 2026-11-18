@@ -68,6 +68,11 @@ struct ChoiceModel: Identifiable {
     var isSelected: Bool
     /// Tooltip for the segment (the tab bar shows its keyboard shortcut here). nil: none.
     var help: String? = nil
+    /// A danger choice ("Delete for good"): its words are red and, once chosen, its pill is tinted red with a small
+    /// warning sign (SegmentedChoice). Pair it with a `spoken` label that says why in words.
+    var isDestructive: Bool = false
+    /// What VoiceOver reads for the segment ("Delete for good, permanent"). nil: the title.
+    var spoken: String? = nil
 }
 
 /// A question the user must answer before anything destructive happens.
@@ -80,6 +85,9 @@ struct ConfirmRequest {
     var onConfirm: () -> Void
     /// Draws the confirm button in the "crit" colour (removing protected work, stopping processes).
     var isDestructive: Bool = false
+    /// Cannot be undone (deleting for good): the title is red too, after a small warning sign. Use with
+    /// `isDestructive`. The Trash's card stays neutral.
+    var isPermanent: Bool = false
     /// Usage stats (opt-in): the event sent when this card is shown, and the one sent when it is cancelled.
     /// Both nil for a card that is not part of a funnel. `AppModel.requestConfirm` / `cancelConfirm` send them.
     var shownEvent: AnalyticsEvent? = nil

@@ -248,6 +248,7 @@ struct PanelView: View {
                             details: request.details,
                             confirmLabel: request.confirmLabel,
                             isDestructive: request.isDestructive,
+                            isPermanent: request.isPermanent,
                             onCancel: { vm.cancelConfirm() },
                             onConfirm: { vm.acceptConfirm() })
                     .keelTransition(.fade)

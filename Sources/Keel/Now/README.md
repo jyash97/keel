@@ -22,7 +22,9 @@ line says what the tab is for: "What your agents are doing and how much of your 
    running session but no numbers yet, then Codex homes with a running session. A card has:
    - *Header*: the menu bar's badge, the account's colour dot, the name ("Claude · Work", "Codex"). While a limit pause
      holds the account: an amber **Paused** pill and a **Resume** button (this replaces the old "Paused near a limit"
-     block), and under the header "After Resume, send the agent a message to continue."
+     block), and under the header why and until when, for sessions started later too
+     (`NowViewModel.pauseNote`): "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after
+     Resume, send the agent a message to continue."
    - *Meters* (`AccountMeterModel`, `MeterRowView`): two lines, number first: `41%` · "5-hour" · `LimitMeter` (a 120 pt
      bar with a 1.5 x 10 pt tick at the pause level while pausing is on) · "resets 2:00 pm". The same for "week"
      ("resets Thu"). A window that holds the pause says "back at 2:00 pm" instead. The number is neutral until 70 %,

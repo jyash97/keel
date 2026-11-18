@@ -250,6 +250,35 @@ final class SessionLimitRulesTests: XCTestCase {
         XCTAssertTrue(evaluate(on(), limits: [input], resumes: resumes).isEmpty)
     }
 
+    func testResumeCoversItsLineAndLowerOnesButNotAHigherLineChosenLater() {
+        // Paused at 91% with the line at 90, then Resume: no pause at 90 for the rest of the window.
+        let at91 = account(five: window(91, resetsIn: 3_600))
+        let pause = evaluate(on(five: 90), limits: [at91])[0]
+        let resumes = ResumeState().resuming(pause, now: now)
+        XCTAssertEqual(resumes.windows[ResumeState.windowKey(pause.target, .fiveHour)]?.threshold, 90)
+        XCTAssertTrue(evaluate(on(five: 90), limits: [at91], resumes: resumes).isEmpty)
+        XCTAssertTrue(evaluate(on(five: 85), limits: [at91], resumes: resumes).isEmpty, "a lower line is covered too")
+        // The person then raises the line to 95: below it nothing pauses; reaching it pauses the same window again.
+        XCTAssertTrue(evaluate(on(five: 95), limits: [at91], resumes: resumes).isEmpty)
+        let at96 = account(five: window(96, resetsIn: 3_600))
+        let again = evaluate(on(five: 95), limits: [at96], resumes: resumes, at: now.addingTimeInterval(600))
+        XCTAssertEqual(again.count, 1)
+        XCTAssertEqual(again.first?.tripped.first?.threshold, 95)
+        // A resume with an unknown reset time follows the same rule.
+        let noReset = evaluate(on(five: 90), limits: [account(five: window(91, resetsIn: nil))])[0]
+        let noResetResume = ResumeState().resuming(noReset, now: now)
+        XCTAssertTrue(evaluate(on(five: 90), limits: [account(five: window(93, resetsIn: nil))], resumes: noResetResume).isEmpty)
+        XCTAssertEqual(evaluate(on(five: 95), limits: [account(five: window(95, resetsIn: nil))], resumes: noResetResume).count, 1)
+    }
+
+    func testAResumeSavedWithoutALineCoversAnyLine() {
+        // Saved by an older Keel (no threshold): it covers the window whatever the line, as before.
+        var resumes = ResumeState()
+        resumes.windows[ResumeState.windowKey(.claudeProfile(work), .fiveHour)] =
+            WindowResume(until: now.addingTimeInterval(3_600), at: now)
+        XCTAssertTrue(evaluate(on(five: 95), limits: [account(five: window(97, resetsIn: 3_600))], resumes: resumes).isEmpty)
+    }
+
     func testResumingFiveHourDoesNotCoverALaterWeeklyTrip() {
         let five = account(five: window(95, resetsIn: 3_600), weekly: window(50, resetsIn: 86_400))
         let resumes = ResumeState().resuming(evaluate(on(), limits: [five])[0], now: now)

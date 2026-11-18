@@ -53,6 +53,13 @@ components".
   card (its scrim is hidden, VoiceOver lands on its title, Esc cancels and Return confirms unless it is
   destructive). `.isToggle` is not used (macOS 14 only). Colours: dark `text3` is #9296A0, the off switch has a
   1 px outline and the chosen segment a 1 px line, `warnFill` is for icons, dots and bars only (never words).
+- *Danger looks like danger, in words too.* A `ChoiceModel` with `isDestructive` (Cleanup's "Delete for good") has its
+  words in `critText` (5.2:1 on the light track, 6.4:1 dark); chosen, its pill is `critSoft` over `raise` with a 1 px
+  `critFill` outline (red words on it: 5.4:1 light, 4.8:1 dark; `segOn` would give 3.6:1 in dark) and a small
+  `exclamationmark.triangle.fill` before the words, hidden from VoiceOver. Its `spoken` label says it in words
+  ("Delete for good, permanent"). Both fields default off, so every other choice is unchanged. A `ConfirmCard` with
+  `isPermanent` (from `ConfirmRequest.isPermanent`, with `isDestructive`) puts the same sign and `critText` on its
+  title (6.2:1 light, 5.8:1 dark) beside the red button; a card that can be undone (the Trash) stays neutral.
 - *Hit area rule.* Every button's `.contentShape` covers its whole visible, padded area, because SwiftUI
   ignores clicks on transparent parts. Buttons are never nested.
 - *Group by space first, then by shared background (a row group), and a hairline only as a last
@@ -79,10 +86,10 @@ NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / UsageRi
 | `Layout.swift` | `SectionHeader` (title, quiet note or coloured word or text button on the right), `RowGroup` (the raised box), `Hairline`, `DividedList`, `IconTile`. |
 | `KeelMark.swift` | `KeelMark`, the SwiftUI `Shape` of the Keel mark (all four parts, or one with `part:`), drawn from `KeelCore/Core/KeelMarkData` so it matches the menu bar image. |
 | `Controls.swift` | The button style (with the press feedback) and the buttons (`IconButton`: stop and quit icons, the meaning is in the tooltip and the accessibility label), `DisclosureRow` (animates its own action), `DisclosureChevron` (turns from right to down; the Memory rows pass a smaller look), `Checkbox`, `Switch`, `StepperControl` ("- 7 +"), `InlineMenu` (a setting inside a sentence; a menu of `InlineMenuEntry` choices, the label is the current one) and `DetailsDisclosure` (a closed "Details" fold; plain words stay on the screen, file names and commands go inside). |
-| `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. The selected pill slides to a new choice (`matchedGeometryEffect`), or crossfades with Reduce Motion. |
+| `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. The selected pill slides to a new choice (`matchedGeometryEffect`), or crossfades with Reduce Motion. A danger choice (`isDestructive`) is red, and its chosen pill red with a warning sign; `spoken` replaces the title for VoiceOver. |
 | `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), the two usage rings, pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; matches `MenuBarIcon`). |
 | `OwnerBar.swift` | The by-owner memory bar and legend and the hatched fill for Leftovers. Owners keep distinct hues (indigo, blue, violet and teal for the 4 largest apps, orange for AI agents, grey for the rest, striped red for Leftovers), always next to the owner's name. |
-| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones are red), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it). |
+| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones have a red button, permanent ones (`isPermanent`) a red title with a warning sign too), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it). |
 
 ## Motion
 

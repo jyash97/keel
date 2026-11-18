@@ -15,7 +15,44 @@
 // to tell two accounts apart). All three are optional: without a timestamp the file's modification time is
 // used, as before.
 // auth.json is only stat'ed (its modification time tells a new login from a reset); it is never opened.
+//
+// Since the usage-credits work the same object also gives `credits` ({"has_credits":true,"unlimited":false,
+// "balance":"412"}: the balance is a number of credits, sent as a string, not dollars) and
+// `rate_limit_reached_type` (null, or why Codex stopped: rate_limit_reached, workspace_owner_credits_depleted,
+// workspace_member_credits_depleted, workspace_owner_usage_limit_reached, workspace_member_usage_limit_reached).
+// Codex carries `credits` forward between snapshots when a line leaves it out, so when the newest line has none
+// the older lines of the same tail are searched for the last one that had it. `used_percent` can exceed 100
+// (work on credits past the included limit); it is kept as sent.
 import Foundation
+
+/// The `credits` object of Codex's `rate_limits`: whether the account can go on past its included limits.
+public struct CodexCredits: Equatable, Codable {
+    /// `has_credits`: the account has credits to spend.
+    public var hasCredits: Bool
+    /// `unlimited`: the account never runs out.
+    public var unlimited: Bool
+    /// `balance`: credits left (Codex sends a string such as "412"), nil when absent or unreadable.
+    public var balance: Double?
+
+    public init(hasCredits: Bool, unlimited: Bool, balance: Double?) {
+        self.hasCredits = hasCredits
+        self.unlimited = unlimited
+        self.balance = balance
+    }
+
+    /// True when work can go on past the included limits.
+    public var canContinue: Bool { hasCredits || unlimited }
+
+    /// The `credits` object, or nil when it is missing, null or has none of the three fields.
+    public static func parse(_ any: Any?) -> CodexCredits? {
+        guard let d = any as? [String: Any] else { return nil }
+        let has = d["has_credits"] as? Bool
+        let unlimited = d["unlimited"] as? Bool
+        let balance = ClaudeStatusParser.number(d["balance"]).flatMap { $0 >= 0 && $0 < 1e12 ? $0 : nil }
+        guard has != nil || unlimited != nil || balance != nil else { return nil }
+        return CodexCredits(hasCredits: has ?? false, unlimited: unlimited ?? false, balance: balance)
+    }
+}
 
 /// What one read of Codex's session logs found: the limits as the rest of the app uses them, plus the
 /// identity fields and window lengths that reset detection compares.
@@ -30,9 +67,20 @@ public struct CodexUsageReading: Equatable {
     public var weekMinutes: Double?
     /// auth.json's modification time in whole seconds (stat only), nil when unknown or newer than the numbers.
     public var loginTag: String?
+    /// `credits` of the newest line that had it (Codex carries it forward), nil when no line in the tail had it.
+    public var credits: CodexCredits?
+    /// When the line `credits` came from was written (it can be older than `limits.asOf`).
+    public var creditsAsOf: Date?
+    /// `rate_limit_reached_type` of the newest line: nil while work can go on, else why Codex stopped
+    /// (see `CodexLimitsReader` and `BlockReason.init(codexReachedType:window:)`).
+    public var limitReachedType: String?
 
     public init(limits: ProfileLimits, planType: String?, limitId: String?,
-                fiveMinutes: Double?, weekMinutes: Double?, loginTag: String? = nil) {
+                fiveMinutes: Double?, weekMinutes: Double?, loginTag: String? = nil,
+                credits: CodexCredits? = nil, creditsAsOf: Date? = nil, limitReachedType: String? = nil) {
+        self.credits = credits
+        self.creditsAsOf = creditsAsOf
+        self.limitReachedType = limitReachedType
         self.limits = limits
         self.planType = planType
         self.limitId = limitId
@@ -82,6 +130,7 @@ public final class CodexLimitsReader {
         guard let tail = readTail(of: file) else { return nil }
         // Scan lines from the end for the newest one that mentions rate_limits.
         let lines = String(decoding: tail, as: UTF8.self).split(separator: "\n")
+        var found: CodexUsageReading?
         for line in lines.reversed() where line.contains("rate_limits") {
             guard let data = line.data(using: .utf8),
                   let json = try? JSONSerialization.jsonObject(with: data),
@@ -89,9 +138,18 @@ public final class CodexLimitsReader {
             // When the numbers were true: the line's own timestamp (never later than the file's last
             // write, give or take clock noise), else the file's modification time.
             let observedAt = CodexLimitsReader.lineTime(of: json, fileTime: modified)
-            if let result = buildReading(from: limits, observedAt: observedAt, home: home) { return result }
+            if var result = found {
+                // An older line, read only for the credits the newest one left out (Codex carries them forward).
+                guard line.contains("credits"), let credits = CodexCredits.parse(limits["credits"]) else { continue }
+                result.credits = credits
+                result.creditsAsOf = observedAt
+                return result
+            }
+            guard let result = buildReading(from: limits, observedAt: observedAt, home: home) else { continue }
+            if result.credits != nil { return result }
+            found = result
         }
-        return nil
+        return found
     }
 
     /// The `timestamp` of a rollout line ("2025-01-03T12:00:00.000Z"), or `fileTime` when the line has
@@ -213,11 +271,24 @@ public final class CodexLimitsReader {
         }
         if five == nil && week == nil { return nil }
         let result = ProfileLimits(profileDir: home, fiveHour: five, weekly: week, asOf: observedAt)
+        let credits = CodexCredits.parse(limits["credits"])
         return CodexUsageReading(limits: result, planType: CodexLimitsReader.text(limits["plan_type"]),
                                  // Codex's own default: a missing limit_id is the "codex" bucket
                                  // (core/src/state/session.rs).
                                  limitId: CodexLimitsReader.text(limits["limit_id"]) ?? "codex",
-                                 fiveMinutes: fiveMinutes, weekMinutes: weekMinutes)
+                                 fiveMinutes: fiveMinutes, weekMinutes: weekMinutes,
+                                 credits: credits, creditsAsOf: credits == nil ? nil : observedAt,
+                                 limitReachedType: CodexLimitsReader.text(limits["rate_limit_reached_type"]))
+    }
+
+    /// The reading of one rollout line's `rate_limits` object, for tests and for a caller that already has the
+    /// line (the file time is the fallback for the line's time).
+    public static func reading(fromLine line: String, fileTime: Date, home: String) -> CodexUsageReading? {
+        let reader = CodexLimitsReader()
+        guard let data = line.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let limits = reader.findDictionary(forKey: "rate_limits", in: json) else { return nil }
+        return reader.buildReading(from: limits, observedAt: lineTime(of: json, fileTime: fileTime), home: home)
     }
 
     /// A non-empty string field, trimmed, or nil (JSON null, a number or an empty string).

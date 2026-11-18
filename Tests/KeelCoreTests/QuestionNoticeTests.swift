@@ -112,11 +112,26 @@ final class HookScriptQuestionTests: XCTestCase {
     func testNewsKindsAreNotWrittenSoTheyCannotHideAWaitingSession() throws {
         try run("Notification", notification("permission_prompt", "Claude needs your permission to use Bash"))
         let before = try XCTUnwrap(fm.contents(atPath: eventFile))
-        for kind in ["auth_success", "agent_completed", "plugin_notification", "quota_auto_resume_disabled"] {
+        for kind in ["auth_success", "agent_completed", "plugin_notification"] {
             let r = try run("Notification", notification(kind, "news"))
             XCTAssertEqual(r.status, 0, kind)
             XCTAssertEqual(r.output, "", kind)
             XCTAssertEqual(fm.contents(atPath: eventFile), before, "\(kind) left the waiting prompt alone")
+        }
+    }
+
+    func testAUsageLimitStopIsWrittenAndEndsAnOpenQuestion() throws {
+        // Since the usage-credits work: quota_auto_resume_disabled (stopped at a limit, not resuming) is written, so
+        // Keel can tell a limit stop; it reads as Idle, and it is a limit stop sign.
+        for kind in ["quota_auto_resume_disabled", "quota_auto_resume_stale", "quota_auto_resume_fired"] {
+            try run("PreToolUse", question)
+            let r = try run("Notification", notification(kind, "Usage limit reached"))
+            XCTAssertEqual(r.status, 0, kind)
+            XCTAssertEqual(r.output, "", kind)
+            let e = try XCTUnwrap(latest(), kind)
+            XCTAssertEqual(e.notificationType, kind)
+            XCTAssertNil(e.questionSince, "\(kind) is not the question")
+            XCTAssertNotNil(SpendInputs.stopSignal(for: e), kind)
         }
     }
 

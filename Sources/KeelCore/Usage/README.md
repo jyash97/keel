@@ -2,7 +2,9 @@
 
 This folder finds the **accounts whose usage Keel can show**: the Claude Code config folders
 (profiles) and the Codex session logs that carry rate-limit numbers. It also **notices a usage-limit
-reset that nobody announced** (an early or silent reset), from those same numbers. It has no UI. The
+reset that nobody announced** (an early or silent reset), from those same numbers, tells **whether work
+past a limit runs on usage credits or has stopped** (`SpendRules`), and **which session is using the
+5-hour limit fast** (`BurnRules`). It has no UI. The
 ordered list of "whose usage is this" with its badges is built in `Sources/Keel/Usage/` (read that
 README), and the Claude half of the numbers is parsed in `Sources/KeelCore/Sessions/`
 (`ClaudeStatusParser`, `LimitWindow`, `ProfileLimits`).
@@ -134,6 +136,57 @@ calendar day: `firstWeekly`, `lastWeekly`, `usedPoints`, `hit5hAt90`, `sawReadin
   that came without a reset time say only "37% of week used". Fixed English, 12-hour times rounded to the
   hour; the calendar (time zone) is a parameter.
 
+**Usage credits past a limit (`SpendRules`, `SpendText`, `SpendStore`).** Neither tool says "this account is
+on credits now". Codex says whether the account *has* credits (`rate_limits.credits`: `has_credits`,
+`unlimited`, `balance`, a number of credits sent as a string, not dollars) and why it stopped
+(`rate_limit_reached_type`); Claude Code says nothing about usage credits (no on/off, balance, spend or cap) and
+only a gateway sends `rate_limits.spend_limit`. So Keel infers it:
+
+```
+every tick (the app, main thread), one SpendAccountInput per account (one login, keyed like the usage history)
+  windows + asOf, every conversation's amount (Claude: cost.total_cost_usd; Codex: blended tokens),
+  Codex credits / creditsAsOf / rate_limit_reached_type, Claude stop signs (SpendInputs.claudeStops), gateway spend
+        -> SpendRules.observe(book:inputs:now:) -> book (save with SpendStore when `changed`), events
+        -> SpendRules.planState(state, input, pauseLine, now) -> PlanState -> SpendText.cardLine
+        events -> SpendText.creditsNotice / blockedNotice (once per account and episode)
+```
+
+- *The episode*: a window at 100% or more (used percent can exceed 100) whose reset is still ahead. It starts
+  with a baseline per conversation and ends at the reset, on newer numbers below 100 (an early reset), or when the
+  same window's reset time jumps forward (a new window at its limit again: a new episode, announced again).
+  Weekly wins over 5-hour.
+- *On credits*: Codex with `has_credits` or `unlimited`, and tokens grew or the balance fell during the episode.
+  Claude, any conversation's cost grew during the episode ("likely": inferred; the dollars are Claude Code's own
+  estimate at list price, labelled "≈"). Growth in the first 2 minutes only moves the baseline (a reply already on
+  its way when the limit was reached); a conversation whose process started after the limit counts from 0; a total
+  that fell (a reset) moves the baseline, never subtracts. A falling Codex balance is credits used (a top-up is
+  not); the drops of the last hour give "used this hour".
+- *Blocked*: Codex's `rate_limit_reached_type` (words per kind: limit, credits used up, workspace credits used up,
+  workspace usage limit); a gateway's spend limit at 100%; Claude's StopFailure classified as a limit, the spend
+  limit or billing, or a `quota_auto_resume_*` notification, from 5 minutes before the episode to its reset, unless
+  work grew after it (credits were turned on).
+- *Near*: a window at or above the Session limits pause line or 90% (whichever is lower); the fullest wins.
+- *Words*: "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm", "On usage credits · $42.10 of $50 ·
+  resets 3:45 pm" (gateway, exact), "On credits · 412 left · 38 used this hour", "Stopped at the weekly limit ·
+  resets Sat", "Credits used up", "Near the 5-hour limit · 92% used". Notification: "Claude · Work is now using usage
+  credits" / "5-hour limit reached at 2:10 pm. Agents keep going on credits until 3:45 pm. ≈ $0.80 so far."
+- *Saved*: `spendState.v1` in Keel's preferences (`SpendStore`): per account the episode (window, since, reset),
+  per-conversation baselines (conversation id to a number), running sums, the last Codex credits, the stop time and
+  kind, and two "announced" flags. Accounts with no input for 8 days are forgotten.
+
+**Using the 5-hour limit fast (`BurnRules`, `BurnText`).** In memory (`BurnBook`), per account (one login): the
+5-hour percent of the last 15 minutes and each live session's cumulative weight (Claude: dollars; Codex:
+`CodexTokenUsage.weight` = new input + 0.05 x cached + 5 x output). The account's rise is split across the sessions
+by the weight each added (rises only); with no rise in any weight it is "other use". A session is amber
+(`usingFast`) when there are 2 or more readings at least 5 minutes apart, the newest under 3 minutes old, the
+account rose 2 points or more, the session's share of the pace is 30 points an hour or more and 40% or more of the
+rise, and at the account's pace the limit runs out before it resets; red (`runningOutSoon`) when that is within 60
+minutes. A flag clears after 10 minutes under 20 points an hour. Without rate limits (API key, Bedrock) a session is
+amber above `Config.burnDollarsPerHour` (Claude, $15) or `burnTokensPerHour` (Codex, 1M blended tokens), clearing
+after 10 minutes under two thirds of it. Red notifies once per session and 5-hour window: "api is using your 5-hour
+limit fast" / "18% in the last 15 min, 70% of your use. At this pace it runs out around 3:40 pm; resets 5:10 pm."
+Row lines: "Using your 5-hour limit fast · 18% in 15 min", "At this pace the 5-hour limit runs out around 3:40 pm".
+
 In React terms: `ProfileDiscovery` is a selector over the file system ("list the profiles"), and
 `CodexLimitsReader` is a polling fetch with a cache the caller owns (`codexCache`) so a failed fetch
 does not blank the UI.
@@ -143,7 +196,7 @@ does not blank the UI.
 | File | What it is |
 | --- | --- |
 | `ProfileDiscovery.swift` | `discover(extraDirs:config:isConnected:)` builds `[ClaudeProfile]`: the default folder, `~/.claude-*` folders with a marker file, and the extra folders; default first, rest alphabetical; label from `Config.profileLabels` or `defaultLabel` ("Default" for `~/.claude`, `.claude-work` becomes "Work"); colour index from `Config.profileColors` or its position modulo 3. Also `normalize` (trailing slashes) used all over the code base. |
-| `CodexLimitsReader.swift` | `read(codexHome:)`: finds the newest session files (a resumed session appends to an older day's file, so seven day folders are looked at), reads the last 256 KB of each, finds the newest `rate_limits` object (any depth), and builds a `ProfileLimits`: `primary` and `secondary` windows are assigned by `window_minutes` (300 or less is the five-hour window, more is weekly), or by position when the length is missing; `resets_at` (seconds or milliseconds) or `resets_in_seconds` relative to the file time. `asOf` is the `timestamp` of the line that held `rate_limits` (every rollout line carries an ISO 8601 UTC one, for example `2025-01-03T12:00:00.000Z`; it is ignored when unreadable or more than 5 minutes after the file's last write) and the file's modification time when the line has none. `readDetailed` also returns `plan_type`, `limit_id` (a missing one reads as `"codex"`, Codex's own default), the window lengths and the login tag (`CodexUsageReading`); `read` is the same without them. |
+| `CodexLimitsReader.swift` | `read(codexHome:)`: finds the newest session files (a resumed session appends to an older day's file, so seven day folders are looked at), reads the last 256 KB of each, finds the newest `rate_limits` object (any depth), and builds a `ProfileLimits`: `primary` and `secondary` windows are assigned by `window_minutes` (300 or less is the five-hour window, more is weekly), or by position when the length is missing; `resets_at` (seconds or milliseconds) or `resets_in_seconds` relative to the file time. `asOf` is the `timestamp` of the line that held `rate_limits` (every rollout line carries an ISO 8601 UTC one, for example `2025-01-03T12:00:00.000Z`; it is ignored when unreadable or more than 5 minutes after the file's last write) and the file's modification time when the line has none. `readDetailed` also returns `plan_type`, `limit_id` (a missing one reads as `"codex"`, Codex's own default), the window lengths and the login tag (`CodexUsageReading`); `read` is the same without them. Since the usage-credits work it also returns `credits` (`CodexCredits`: `has_credits`, `unlimited`, `balance` as a number; taken from an older line of the same tail when the newest leaves it out, with `creditsAsOf`) and `rate_limit_reached_type`; `used_percent` above 100 is kept. `reading(fromLine:fileTime:home:)` parses one line (tests). |
 | `LimitSnapshot.swift` | The models: `LimitProvider`, `LimitWindowKind` (5-hour, weekly), `LimitResetKind` (early, scheduled), `LimitSnapshot` (one window of one account), `LimitReading` (both windows plus identity), `LimitResetEvent` (a noticed reset with `since` and `until`), and `LimitLogin` (the login tag and when a Claude profile's login is worth reading). Codable by hand: plain numbers and strings, and a record that cannot be read throws so the caller can drop it. |
 | `ResetDetector.swift` | The rule above, pure. |
 | `ResetTracker.swift` | The state around it: the last snapshot per account, window and bucket, the history, the skips for stale or wrong-clock readings, "older data never replaces", the field merge and identity reset, the second look for weak early events, forgetting accounts not seen for 30 days. `observe` returns the events and whether anything worth saving changed. |
@@ -154,13 +207,20 @@ does not blank the UI.
 | `UsageHistoryRules.swift` | `record`, `prune`, `dailyPoints`, `accountKeys`, `trackedSince`, `pace`, `accountKey`, `sharedFolders`, `shouldSave`: the rules above, pure. |
 | `UsageHistoryText.swift` | `headline` (two forms), `runOutPhrase`, `chartSummary` (the VoiceOver sentence), weekday names and initials, `emptyNote`. |
 | `UsageHistoryStore.swift` | `usage-history.json` in Keel's Application Support (`Paths.usageHistoryFile`), 0600, atomic write, tolerant read; `encode` / `decode` for tests. |
+| `SpendModels.swift` | `PlanState` (`.plan`, `.nearLimit`, `.onCredits(CreditsInfo)`, `.blocked(BlockReason, resetsAt:)`), `CreditsInfo`, `BlockReason` (with a saved `code` and `init(codexReachedType:window:)`), `SpendWindow`, the tick's `SpendAccountInput` / `SpendSessionReading` / `SpendStopSignal`, the kept `SpendAccountState` (tolerant `Codable`) and `SpendBook`, and `SpendEvent`. |
+| `SpendRules.swift` | `observe`, `update`, `planState`, `windowAtLimit`: the rules above, pure. `SpendInputs`: `stopSignal(for:)` (StopFailure word or quota notification to a stop sign), `claudeStops`, `claudeSessions` (the newest cost per conversation of an account's folders). |
+| `SpendText.swift` | `cardLine`, `creditsLine`, `blockedLine`, `gatewayLine`, `creditsNotice`, `blockedNotice`, and the pieces (`clock` "3:45 pm", `when`, `resetPhrase`, `money`, `count`). `SpendNotice` (title and body). |
+| `SpendStore.swift` | `spendState.v1` in `UserDefaults`; tolerant decode (a bad account is dropped). |
+| `BurnRules.swift` | `BurnSettings` (from Config), the tick's `BurnAccountInput` / `BurnSessionReading`, `BurnFlag`, `BurnLevel`, `BurnEvent`, the kept `BurnBook`, and `BurnRules.observe` with `increase` and the hold. Pure. |
+| `BurnText.swift` | `rowLine`, `notice`, `around` (a time rounded to 5 minutes), `tokens` ("1.4M"). |
 | `MenuBarGlyph.swift` | `MenuBarGlyphRules.glyph(mode:usageCount:)`: what the menu bar item draws, a pure choice. In "AI limits" mode it is the usage badges when at least one limit is known and the Keel mark otherwise; in "Memory" mode the memory blocks. |
 
 ## Permissions, safety and privacy
 
 - Reads folder names under your home and, for Codex, the end of recent session logs. The logs contain
   prompts and outputs; only the line with `rate_limits` is parsed, in memory, and only its percent,
-  reset time, line timestamp, plan name and limit id are kept. `auth.json` is only `stat`ed (its
+  reset time, line timestamp, plan name, limit id, the credits (two flags and the balance) and the stop kind
+  (`rate_limit_reached_type`) are kept. `auth.json` is only `stat`ed (its
   modification time); it holds the login and is never opened.
 - Reset detection saves, in Keel's own preferences (`UserDefaults`), a few numbers and strings per
   account and window (percent, reset time, time seen, folder, label, plan name, limit id, login tag: a
@@ -170,6 +230,10 @@ does not blank the UI.
   folder path) and per day: numbers only (used points, first and last weekly percent, a count of 5-hour
   crossings), plus the last weekly and 5-hour numbers, a reset time and a time seen. No email, no label
   (names are looked up when the chart is drawn), no prompt, no log text, no project or file name.
+- Usage credits (`spendState.v1`): per account key, numbers and dates only (the episode, running sums, the last
+  Codex credits: `has_credits`, `unlimited`, balance), conversation ids with one number each, a stop kind word, two
+  flags. The Codex balance comes from the same local log line as the limits; nothing is fetched. The token-burn
+  history is kept in memory only.
 - No network, no keychain, no new process.
 - A guessed profile is never created on disk; the Accounts folder owns creating and switching accounts.
 
@@ -188,6 +252,12 @@ does not blank the UI.
 - The recent rate averages days when Keel may have run for only part of the day, so it can be low for the
   first days; "Tracking since ..." is said until one full day has a reading.
 
+- Claude usage credits are inferred (a window at 100% and the cost still growing); Claude Code sends no credits
+  switch, balance, spend or monthly cap, so "≈ $X since the limit" is Claude Code's own estimate at list price,
+  summed over the conversations Keel saw, not a bill. Behind a gateway the spend limit numbers are exact.
+- The Codex balance is as of the newest log line that had it (the last turn), carried forward like Codex does.
+- Token burn splits the account's rise by each session's weight; use outside Keel's sessions (claude.ai, another
+  Mac) lowers every share, and a quiet account has no pace at all, so it errs on the side of saying nothing.
 - A Codex session that has not yet received a response has no limits line; the reader then falls back
   to older files, and the caller keeps the last value.
 - If Codex changes the shape of `rate_limits` the Codex row quietly disappears until the parser is
@@ -209,6 +279,14 @@ limits yet); `CodexFolderChoiceTests` and
 `UsageHistoryRecordTests`, `UsagePaceTests`, `UsageHistoryTextTests` and `UsageHistoryStoreTests`
 (`UsageHistoryTests.swift`: the daily points, a restart mid-day and early, one login counted once, 5-hour
 crossings, pruning, the verdicts, the sentences, the saved file with junk records).
+`SpendRulesTests`, `SpendTextTests` and `SpendConfigTests` (`SpendRulesTests.swift`: plan, near and the pause
+line, at the limit, Claude growth with the grace and new conversations, stops of each kind and their times, the
+episode's end and a new episode, older numbers, weekly over 5-hour, the gateway, Codex credits growth, balance,
+top-up, unlimited, carried credits and every reached type, the saved book, the words, the Config fields);
+`BurnRulesTests` (amber, red once per window, each calm condition, the hold, a new window and an ended session, rises
+only, Claude dollars and Codex tokens without rate limits, the words); `CodexCreditsReadingTests` and
+`ClaudeSpendLimitParsingTests` (`SpendParsingTests.swift`: the research sample line, over 100, credits carried
+forward, `spend_limit` and `total_duration_ms`).
 `ResetDetectorTests` (the rule and every guard, the tracker, stale and wrong-clock readings, the second
 look, another login, dedupe within 30 minutes, history trimmed to 20 early and 5 scheduled, the
 notification and list text, the same server window from two folders, the login tag, the saved copy with
@@ -226,4 +304,8 @@ swift test --filter UsagePaceTests
 swift test --filter UsageHistoryTextTests
 swift test --filter UsageHistoryStoreTests
 swift test --filter CodexResetReadingTests
+swift test --filter SpendRulesTests
+swift test --filter SpendTextTests
+swift test --filter BurnRulesTests
+swift test --filter CodexCreditsReadingTests
 ```

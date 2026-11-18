@@ -31,7 +31,9 @@ tick     workQueue: evaluateSessionLimits(...) -> makeLimitInputs -> pruned + ev
 resume   resumeLimitPause(id:)  main: card removed;  workQueue: save resume, evaluate again, sync files
 switch   requestSessionLimits(on:applyingPreset:) -> confirm card -> turnOnSessionLimits / turnOffSessionLimits
 guard    reconcileGuards / removeGuards / refreshGuardStatus  on actionQueue, results back on main
-         (refreshGuardStatus also tells the work queue which folders really have the guard: workGuarded)
+         (refreshGuardStatus also tells the work queue which folders really have the guard: workGuarded;
+          when that set changes it asks for a tick at once, so an account already over its line is paused
+          right after a launch or after turning the feature on, not at the next 15 s timer tick)
 quit     AppModel.shutdown -> shutdownSessionLimits (workQueue.sync: remove every guard file)
 ```
 

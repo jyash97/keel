@@ -300,7 +300,7 @@ final class SessionStateResolverTests: XCTestCase {
     }
 
     func testStopAndSessionEventsMeanIdle() {
-        for name in ["Stop", "SessionEnd", "SessionStart"] {
+        for name in ["Stop", "SessionEnd", "SessionStart", "StopFailure"] {
             XCTAssertEqual(SessionStateResolver.resolve(event: event(name, ageSeconds: 10),
                                                         processStart: started, cpuPercent: 80, now: now), .idle)
         }

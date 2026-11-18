@@ -161,6 +161,24 @@ final class PresentationHelpersTests: XCTestCase {
                        [ConfirmCard.foldMarker] + lines + ["extra"])
     }
 
+    func testAChoiceIsQuietUnlessMarkedAsDanger() {
+        let plain = ChoiceModel(id: "a", title: "Dark", isSelected: true)
+        XCTAssertFalse(plain.isDestructive, "other call sites stay as they were")
+        XCTAssertNil(plain.spoken)
+        let request = ConfirmRequest(title: "t", message: "m", details: [], confirmLabel: "OK", onConfirm: {})
+        XCTAssertFalse(request.isPermanent)
+    }
+
+    func testDeleteForGoodIsTheDangerChoiceAndSaysPermanent() {
+        let trash = WorkspaceViewModel.removalChoices(selected: .trash)
+        XCTAssertEqual(trash.map { $0.title }, ["Move to Trash", "Delete for good"], "the safe default first")
+        XCTAssertEqual(trash.map { $0.isSelected }, [true, false])
+        XCTAssertEqual(trash.map { $0.isDestructive }, [false, true], "red words even before it is chosen")
+        XCTAssertNil(trash[0].spoken)
+        XCTAssertEqual(trash[1].spoken, "Delete for good, permanent")
+        XCTAssertEqual(WorkspaceViewModel.removalChoices(selected: .deleteNow).map { $0.isSelected }, [false, true])
+    }
+
     func testAppleScriptEscape() {
         XCTAssertEqual(TerminalLauncher.appleScriptEscape("plain"), "plain")
         XCTAssertEqual(TerminalLauncher.appleScriptEscape("say \"hi\""), "say \\\"hi\\\"")
