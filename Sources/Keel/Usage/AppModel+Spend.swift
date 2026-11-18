@@ -52,7 +52,7 @@ extension AppModel {
     /// gateway's spend limit), the hook events that are stop signs, each live Codex conversation that surely belongs to
     /// its session (with the rollout's last change), the Codex folder whose limits are read, and for each Claude folder
     /// with a live session but no rate limits whether its `.claude.json` holds a Claude login ("without plan limits"
-    /// needs that evidence; a stat while the file is unchanged, see AccountIdentityReader).
+    /// needs that evidence; asked at most every 10 minutes per folder, see `workClaudeLoginAnswers`).
     func spendSources(statuses: [StatusSnapshot], events: [SessionEvent], sessions: [AgentSession],
                       codexReadFolder: String?, claudeLimits: [ProfileLimits] = []) -> SpendTickSources {
         dispatchPrecondition(condition: .onQueue(workQueue))
@@ -66,10 +66,18 @@ extension AppModel {
         for session in sessions where session.kind == .claudeCode {
             let folder = SpendInputBuilder.claudeFolder(session.configDir, defaultDir: paths.defaultClaudeDir)
             guard !withLimits.contains(folder), asked.insert(folder).inserted else { continue }
-            if let known = identityReader.hasLogin(forClaudeDir: folder, isDefault: folder == defaultClaude) {
-                sources.claudeHasLogin[folder] = known
+            let now = Date()
+            let answer: Bool?
+            if let cached = workClaudeLoginAnswers[folder], now.timeIntervalSince(cached.at) < 600 {
+                answer = cached.answer
+            } else {
+                answer = identityReader.hasLogin(forClaudeDir: folder, isDefault: folder == defaultClaude)
+                workClaudeLoginAnswers[folder] = (answer: answer, at: now)
             }
+            if let known = answer { sources.claudeHasLogin[folder] = known }
         }
+        // Forget folders that no longer have a live session, so the map stays small.
+        workClaudeLoginAnswers = workClaudeLoginAnswers.filter { asked.contains($0.key) }
         let defaultHome = paths.defaultCodexDir
         for session in sessions where session.kind == .codex {
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)

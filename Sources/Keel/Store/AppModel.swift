@@ -444,6 +444,9 @@ final class AppModel: ObservableObject {
     /// When the rollout of each of those conversations last changed (session key -> file time), for the credits
     /// and token-burn readings (see Usage/AppModel+Spend.swift). Work queue only.
     var workCodexRolloutTimes: [String: Date] = [:]
+    /// Work queue: the last "does this Claude folder hold a login" answer per folder and when it was asked, so a
+    /// folder without a login (whose large `.claude.json` changes often) is read at most every 10 minutes.
+    var workClaudeLoginAnswers: [String: (answer: Bool?, at: Date)] = [:]
     /// Memory pause, work queue only: the enter / lift state of `MemoryPauseRules` (memory only, never saved).
     var workMemoryPause = MemoryPauseState()
     /// Frozen commands, work queue only: the timing state of `FreezeSchedule` (memory only, never saved).

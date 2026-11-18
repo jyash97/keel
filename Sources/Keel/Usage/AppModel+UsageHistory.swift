@@ -79,15 +79,15 @@ extension AppModel {
         }
     }
 
-    /// Claude folders that are signed in to one account, each mapped to the group's first folder (the
-    /// same grouping Settings > Accounts warns about), so one login is one account in the history. The Now tab's
-    /// cards use the same map (NowGrouping.usageKey).
     /// True once the folders that share a login are known: always with fewer than two accounts, otherwise after the
     /// accounts' logins were read once (`accountIdentitiesLoaded`).
     var usageKeysReady: Bool {
         config.accounts.count < 2 || accountIdentitiesLoaded
     }
 
+    /// Claude folders that are signed in to one account, each mapped to the group's first folder (the
+    /// same grouping Settings > Accounts warns about), so one login is one account in the history. The Now tab's
+    /// cards use the same map (NowGrouping.usageKey).
     func usageSharedFolders() -> [String: String] {
         let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
         return UsageHistoryRules.sharedFolders(groups: groups.map { group in
