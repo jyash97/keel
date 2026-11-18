@@ -17,17 +17,17 @@ untouched for 14 days"), a button that names the action and the amount ("Delete 
 second button for `node_modules` only ("Remove node_modules · 1.1 GB"), a collapsed row "Kept safe: 3 — they
 have unsaved work" (the engine's protected group), and "N deleted folders are still listed by git" with a
 "Clear N entries" button. The plain wording lives in `WorkspaceText.swift` and `StaleRules.staleReason`;
-the stored `protectionReason` strings stay technical because the rules and the cache depend on them. Old worktrees are deleted for good
-(the Cleanup tab's "Delete for good | Move to Trash" choice can pick the Trash instead); `node_modules` and kept-safe worktrees go to the Trash.
+the stored `protectionReason` strings stay technical because the rules and the cache depend on them. Old worktrees go to the Trash
+by default (the Cleanup tab's "Move to Trash | Delete for good" choice can delete them for good instead); `node_modules` and kept-safe worktrees go to the Trash.
 
 **Why.** Agents and humans create a git worktree per task and forget them. Each can hold gigabytes.
 Decisions from `docs/DECISIONS.md` that live here:
 
-- *Old worktrees are deleted for good, behind the re-checks* (was "Trash, never rm"; `docs/DECISIONS.md`,
-  "Permanent delete for old worktrees"): the folder is renamed to `.<name>.keel-deleting-<8 hex>` in its own
+- *Old worktrees can be deleted for good, behind the re-checks* (a choice; the Trash is the default, see
+  `docs/DECISIONS.md`, "Permanent delete for old worktrees"). With Delete for good chosen the folder is renamed to `.<name>.keel-deleting-<8 hex>` in its own
   parent (instant), git's record and the merged branch are handled, then `/bin/rm -rf --` runs on that hidden
   folder in the background (`DeletingFolders`, behind a path guard). `node_modules` and protected worktrees still
-  use `FileManager.trashItem`; the Trash is also the older choice, now "Move to Trash" on the Cleanup tab. Branches only with `git branch -d`.
+  use `FileManager.trashItem`, and so do old worktrees with "Move to Trash" (the default) on the Cleanup tab. Branches only with `git branch -d`.
 - *Git never runs repo-configured programs* (`core.fsmonitor=false`, `core.hooksPath=/dev/null`,
   `log.showSignature=false`, `submodule.recurse=false` from `Shell.safeGitConfig`; `status` always
   with `--ignore-submodules=all`); repos with repo-local filters are not inspected (`GitFilterRules`).
@@ -82,7 +82,7 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 | `WorktreeService.swift` | Runs the scan above through the `WorktreeScanning` protocol. A check that fails is "could not inspect" (protected), never "dirty". |
 | `WorktreeSizer.swift` | Walks a folder with `FileManager.enumerator` inside an `autoreleasepool` per entry and returns total and `node_modules` bytes. Also used by `SelfUsage`. |
 | `WorktreeRecords.swift` | `remove` (one `git worktree remove <path>`, never `--force`, only when the folder is really gone), `prune` (skips drives that are not connected under `/Volumes`, locked records, folders that came back; a detached worktree whose commit is not in the default branch first gets a rescue branch), `createRescueBranch`. |
-| `WorktreeActions.swift` | `removeWorktrees(mode:)` (eligibility, no process inside, same HEAD and clean status as at scan time, nothing nested; then rename to a hidden sibling (`.deleteNow`, the default) or Trash (`.trash`); then the git records of exactly those folders, then `git branch -d`), `finishDeleting`, `trashWorktrees` (the Trash mode), `WorktreeRemovalMode`, `trashNodeModules` (top-level `node_modules` folders only, always the Trash), `pruneRecords`. |
+| `WorktreeActions.swift` | `removeWorktrees(mode:)` (eligibility, no process inside, same HEAD and clean status as at scan time, nothing nested; then rename to a hidden sibling (`.deleteNow`, "Delete for good") or Trash (`.trash`, the default); then the git records of exactly those folders, then `git branch -d`), `finishDeleting`, `trashWorktrees` (the Trash mode), `WorktreeRemovalMode`, `trashNodeModules` (top-level `node_modules` folders only, always the Trash), `pruneRecords`. |
 | `DeletingFolders.swift` | The delete-for-good parts: names (`hiddenName`, `isLeftoverName`), the path guard (`refusal`), `delete` (`/bin/rm -rf -- <path>`, chmod and one retry), `deleteInBackground` (own queue, never twice for one path), `leftovers(in:)`. |
 | `ProtectedRemovalPlan.swift` | Pure: which protected worktrees can be ticked (`blockedReason`: in use, main checkout, own filters, submodules, folder gone), the ordered steps (rescue branch, unlock, stash), the risks, the confirm texts and button label. |
 | `ProtectedWorktreeRemover.swift` | Runs the plan: re-check, rescue branch, unlock, `git stash push --include-untracked`, verify clean, Trash, then remove the record. Any failure skips that worktree (and re-locks it). The branch is never deleted. |
@@ -93,10 +93,10 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 - Git is read-only during a scan. `GIT_OPTIONAL_LOCKS=0` is set by `Shell`, so a scan never writes the
   index. `status` is skipped in a repo that defines its own filters, and a worktree with checked-out
   submodules is protected ("has submodules").
-- Old worktrees are deleted for good by default: renamed to `.<name>.keel-deleting-<8 hex>` first, then
+- Old worktrees with Delete for good chosen are renamed to `.<name>.keel-deleting-<8 hex>` first, then
   `/bin/rm -rf -- <path>` only when `DeletingFolders.refusal` finds nothing wrong (absolute and clean path, not
-  `/` or home, Keel's exact name, the parent it was renamed in, not a link). Files git ignores go too. With the
-  Trash setting, folders go to the Trash and the user empties it.
+  `/` or home, Keel's exact name, the parent it was renamed in, not a link). Files git ignores go too. With
+  Move to Trash (the default), folders go to the Trash and the user empties it.
 - A scan deletes the hidden folders an interrupted delete left (exact pattern only), in the folders it walks and
   next to the worktrees it lists. This is the one thing a scan writes.
 - Before removing a folder, Keel re-checks it: stale and unprotected, no process of yours has its

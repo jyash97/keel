@@ -1,14 +1,14 @@
 // WorkspaceView.swift
 // Layer: UI / Workspace. The "Workspace" tab (named Cleanup on the tab bar): finds old git worktrees
-// (copies of a project that agents made) and offers to delete them (or move them to the Trash, a setting).
+// (copies of a project that agents made) and offers to move them to the Trash (or delete them for good, a choice).
 // Pure rendering from WorkspaceViewModel; every destructive button only asks the view model to show the confirm card.
 // Look (from the design spec): a plain one-line subtitle, one big number ("4.2 GB in 6 old worktrees"),
 // a raised list of branches with checkboxes, then buttons that name the action and the amount. Worktrees
 // Keel keeps ("Kept safe: 3 — they have unsaved work") are marked with a lock and stay behind a collapsed row.
 // The removal buttons are not in the scrolling list: WorkspaceActionBar pins them to the bottom of the tab.
 // Under the results a closed "Folders and age" disclosure holds the folders Keel looks in and the days after which
-// a worktree counts as old (the one home of both). The removal mode, "Delete for good | Move to Trash", is a
-// segmented choice right above the main button; deleting for good draws that button in the destructive colour.
+// a worktree counts as old (the one home of both). The removal mode, "Move to Trash | Delete for good" (the Trash by
+// default), is a segmented choice right above the main button; deleting for good draws that button in the destructive colour.
 // Motion (DesignSystem/Motion.swift): removed worktrees fade and shrink out of the list (and come back with a small
 // drop if a removal skipped them); the main button's words crossfade when the selection changes; "Folders and age"
 // and "Kept safe" open with a turning chevron and a fade. Reduce Motion: fades only.
@@ -272,8 +272,8 @@ struct WorkspaceView: View {
 /// The removal choice, the main Delete / Move button and "Remove node_modules", pinned to the bottom of the Cleanup
 /// tab so they are always in view while the list scrolls. PanelView draws it between the scrolling content and the
 /// Agent Awake footer (only for the Cleanup tab), so it never covers the last rows. It draws nothing when there is
-/// nothing to remove. Order, top to bottom: "Removing N worktrees…" (only while busy), "Delete for good | Move to
-/// Trash", the full-width main button, then a quiet "Remove node_modules · size" button. Colours are the panel's
+/// nothing to remove. Order, top to bottom: "Removing N worktrees…" (only while busy), "Move to Trash | Delete for
+/// good", the full-width main button, then a quiet "Remove node_modules · size" button. Colours are the panel's
 /// raised surface with a top hairline; the keyboard and VoiceOver work as on any other button (the segmented
 /// choice reads as "Old worktrees").
 struct WorkspaceActionBar: View {

@@ -24,9 +24,14 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    (opens Settings > Pause agents).
 3. **Leak cards**: "<agent> grew by 2.3 GB in about 11 minutes" (`LeakDetector.windowPhrase`) with the command to resume it.
 4. **Left running by agents** ("Processes an agent or terminal started that are idle and no longer needed."):
-   groups by origin ("Claude Code · dunder", "Terminal"), each expandable to process rows with a stop icon,
-   a "Stop N processes · X" button, a calm note for ones left running recently. Reasons read plainly: "Its
-   agent has closed", "What started it has closed", "Nothing has used it for an hour".
+   groups by origin, titled by the folder first ("dunder" over "Claude Code · 2 processes"; "Terminal" alone;
+   `MemoryViewModel.originParts`), each expandable to process rows with a stop icon, a "Stop N processes · X"
+   button, a calm note for ones left running recently. A process row is two lines: name, pill, size and stop icon,
+   then one fact ("Quiet for 1h 36m · port 3000", or its kind without a port; `leftoverSummary`). Its own small
+   **Details** (at the end of line 2) holds CPU and running time, "Dev server :3000 · Started by node", the plain
+   reason ("Claude Code has closed · quiet for 1h 36m", "What started it has closed", "Nothing has used it for 3h 8m")
+   and the command in monospace. VoiceOver reads every line on the row's first line (`ProcessRowModel.spokenLabel`),
+   whether Details is open or not.
 5. **Quiet for a while**: sessions and processes that did nothing for the threshold, one stop icon each.
 6. **What's using memory**: ONE closed row (`DisclosureRow`; open or closed is `PanelUIState.memoryExplorerExpanded`,
    so it stays as left; `AppModel.showMemorySection("docker")` opens it first because Docker is inside).
@@ -34,7 +39,10 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    - the stacked by-owner bar (the 4 largest apps, AI agents, "Left running", everything else) with a legend
      in words; the kernel's technical caption sits behind a Details link;
    - **AI agents**: one expandable group per session with a Jump arrow, a stop-everything icon, and the
-     size with a word when large ("over 2 GB" amber, "over 4 GB" red). The subtitle counts "connected tools"
+     size with a word when large ("over 2 GB" amber, "over 4 GB" red). Its process rows read "CPU 4% · running
+     1h 40m" on line 2, with "Started by …", a protection reason and the command under Details. A group title has
+     the layout priority and is cut at its end, never in the middle; when it would be cut beside the small bar, the
+     bar is left out (`ViewThatFits`) and the size keeps its column. The subtitle counts "connected tools"
      (what the engine calls MCP servers);
    - **AI apps** and **Other apps** (top 5): app groups with a Quit icon. The **Codex helper**
      group explains itself: a second line "Shared by 1 Codex session · 1 open thread", a third "Service

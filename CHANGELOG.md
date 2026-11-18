@@ -34,7 +34,8 @@ Keel was called Tend before v0.9.0.
 - **A shorter first run.** The panel opens with a setup in three screens at your own pace: pick what helps (Don't run
   out of usage, Know when an agent needs me, Keep my Mac fast, Free up disk space, Keep the Mac awake on long runs), read
   one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing
-  (or why it did not work, with Try again). Open at login is offered on the last screen. "Skip for now" changes nothing,
+  (or why it did not work, with Try again). Open at login is offered on the last screen. Each screen scrolls, with a soft
+  fade while more is below, so nothing is cut at the panel's size. "Skip for now" changes nothing,
   and Settings > Advanced > Play introduction shows the screens again. macOS is asked about notifications from the setup
   or the first time Keel has something to tell you, not at launch; Macs that already answered are not asked again.
 - **Limits are handled where your sessions are.** The Now tab is one card for each account: its 5-hour and weekly meters
@@ -56,15 +57,16 @@ Keel was called Tend before v0.9.0.
   off while a prompt waits, its "needs you" banner is kept.
 - **Pause agents when memory is tight.** Settings > Pause agents > **When memory is tight** (Off, Very tight, Getting tight):
   while memory is that tight, working agents wait before their next step and carry on by themselves when memory frees up,
-  or at once with **Resume now**. It stops agents starting new work; it does not free memory they already use. An opt-in
+  or at once with **Resume now**. The Now tab says "Agents paused", with how tight memory is on the line under it. It stops agents starting new work; it does not free memory they already use. An opt-in
   **Also freeze running commands** freezes the builds, tests and servers they started (90 seconds at a time) while
   memory is Very tight. The agent, its connected tools and Keel's own scripts are never frozen.
 - **Memory notifications and Keel under pressure.** "Memory is getting tight" and "Memory is very tight" come from the
   same pressure the header shows, also when memory is already tight at launch. A very-tight alert is not hidden by an
   earlier getting-tight one, even after a short dip. Under heavy pressure Keel no longer queues a backlog of checks.
-- **Cleanup.** Old worktrees are deleted for good right away after the safety re-checks, and the list updates the moment you
-  confirm ("Removing N worktrees…"). The "Delete for good | Move to Trash" choice, the main button and **Remove node_modules**
-  are a bar pinned to the bottom; the scan folders and "Counts as old after" are in a closed **Folders and age** section
+- **Cleanup.** Old worktrees go to the Trash by default after the safety re-checks, and the list updates the moment you
+  confirm ("Removing N worktrees…"). **Delete for good** is one click away and remembered once you choose it (the button turns
+  red and the card says it cannot be undone); a settings file where it was never chosen starts on the Trash. The "Move to
+  Trash | Delete for good" choice, the main button and **Remove node_modules** are a bar pinned to the bottom; the scan folders and "Counts as old after" are in a closed **Folders and age** section
   under the results. `node_modules` and kept-safe worktrees still go to the Trash. A worktree that contains another worktree
   or repo is never removed, and a stale one is re-checked for unpushed commits right before removal.
 - **Skills tab.** One collapsible section for each kind (Skills, Connected tools, Commands, Sub-agents, Hooks, Plugins,
@@ -80,7 +82,9 @@ Keel was called Tend before v0.9.0.
   then a closed **Advanced** (usage-limit resets, terminals and apps, Codex folders, **Thresholds**, updates, usage stats,
   Play introduction). Tabs are Now, Memory, Cleanup and Skills, each with a one-line description for its first five
   visits. Memory says "getting tight" or "very tight", "Left running by agents" and "Quiet for a while", and the bar, agents,
-  apps and Docker are one closed row, "What's using memory". Confirm cards are one sentence with the files under Details,
+  apps and Docker are one closed row, "What's using memory". A process is two lines (name and size, then one fact such as
+  "Quiet for 1h 36m · port 3000" or "CPU 4% · running 1h 40m") with the rest under its own **Details**, and a group of
+  leftovers is titled by its folder ("api", with "Claude Code · 2 processes" under it); long names are cut at the end. Confirm cards are one sentence with the files under Details,
   the Agent Awake footer is one line, and clock times read "2:30 am". Accounts are one row each that opens in place; Add
   account is a name and one checkbox; **New terminals use the selected account** is one switch.
 - **Keyboard and VoiceOver.** Esc steps back one layer at a time, Command-, opens Settings, Command-1 to 4 pick a tab,

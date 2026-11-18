@@ -98,7 +98,7 @@ final class WorkspaceViewModel: ObservableObject {
     var isBusy: Bool { app.isWorkspaceBusy }
     /// "Removing 3 worktrees…" while an action runs in the background; the list is already updated.
     var actionNote: String? { app.workspaceActionNote }
-    /// Old worktrees are deleted for good (the default) rather than moved to the Trash.
+    /// Old worktrees are deleted for good (a choice) rather than moved to the Trash (the default).
     private var deletesForGood: Bool { app.config.worktreeRemoval == .deleteNow }
     /// The quiet line under the buttons: what happens to the folders.
     var removalFootnote: String {
@@ -111,12 +111,13 @@ final class WorkspaceViewModel: ObservableObject {
     /// The Delete | Trash choice is locked while a removal runs or waits for a scan, so the removal does what its
     /// card said.
     var removalChoiceLocked: Bool { app.isWorkspaceBusy || app.removalAfterScan != nil }
-    /// "Delete for good | Move to Trash": the choice that used to live in Settings > Advanced, right above the button.
+    /// "Move to Trash | Delete for good": the choice that used to live in Settings > Advanced, right above the button.
+    /// The safe default comes first.
     var removalChoices: [ChoiceModel] {
-        [ChoiceModel(id: WorktreeRemovalMode.deleteNow.rawValue, title: "Delete for good",
-                     isSelected: app.config.worktreeRemoval == .deleteNow),
-         ChoiceModel(id: WorktreeRemovalMode.trash.rawValue, title: "Move to Trash",
-                     isSelected: app.config.worktreeRemoval == .trash)]
+        [ChoiceModel(id: WorktreeRemovalMode.trash.rawValue, title: "Move to Trash",
+                     isSelected: app.config.worktreeRemoval == .trash),
+         ChoiceModel(id: WorktreeRemovalMode.deleteNow.rawValue, title: "Delete for good",
+                     isSelected: app.config.worktreeRemoval == .deleteNow)]
     }
     func chooseRemoval(_ id: String) { if let m = WorktreeRemovalMode(rawValue: id) { app.setWorktreeRemoval(m) } }
 

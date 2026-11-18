@@ -1,19 +1,19 @@
 // WorktreeActions.swift
 // Layer: KeelCore / Workspace / services.
 // The destructive workspace actions. The UI always asks for confirmation before calling these.
-// Old (stale) worktrees are deleted for good by default (`.deleteNow`: rename to a hidden sibling, drop git's
-// record, then `rm -rf` of the renamed folder, see DeletingFolders) or moved to the Trash (`.trash`, a
-// setting). Either way every safety re-check below runs first. node_modules folders and protected
+// Old (stale) worktrees are moved to the Trash by default (`.trash`) or deleted for good (`.deleteNow`, a choice
+// on the Cleanup tab: rename to a hidden sibling, drop git's record, then `rm -rf` of the renamed folder, see
+// DeletingFolders). Either way every safety re-check below runs first. node_modules folders and protected
 // worktrees always go to the Trash. Branches are removed only with `git branch -d` (which refuses to delete
 // unmerged work), and never the repo's default branch (see StaleRules.branchToDelete).
 // Blocking: run on a background queue.
 import Foundation
 
-/// What happens to the folder of an old worktree that passed every check (Settings > Advanced).
+/// What happens to the folder of an old worktree that passed every check (the Cleanup tab's choice).
 public enum WorktreeRemovalMode: String, Codable, Equatable, CaseIterable {
-    /// Rename to a hidden sibling at once, delete it with `rm -rf` in the background. The default.
+    /// Rename to a hidden sibling at once, delete it with `rm -rf` in the background ("Delete for good").
     case deleteNow = "delete"
-    /// Move to the Trash with `FileManager.trashItem` (the older behaviour).
+    /// Move to the Trash with `FileManager.trashItem`. The default ("Move to Trash").
     case trash
 }
 

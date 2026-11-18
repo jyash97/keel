@@ -194,9 +194,12 @@ final class MemoryPauseRulesTests: XCTestCase {
     // MARK: - The words
 
     func testTextSaysWhatIsHappening() {
-        XCTAssertEqual(MemoryPauseText.title(MemoryPauseStatus(isCritical: true)), "Agents paused \u{00B7} memory is very tight")
-        XCTAssertEqual(MemoryPauseText.title(MemoryPauseStatus(isCritical: false)), "Agents paused \u{00B7} memory is getting tight")
-        XCTAssertEqual(MemoryPauseText.detail, "They carry on by themselves when memory frees up.")
+        XCTAssertEqual(MemoryPauseText.title, "Agents paused")
+        XCTAssertEqual(MemoryPauseText.detail(MemoryPauseStatus(isCritical: true)),
+                       "Memory is very tight. They carry on by themselves when memory frees up.")
+        XCTAssertEqual(MemoryPauseText.detail(MemoryPauseStatus(isCritical: false)),
+                       "Memory is getting tight. They carry on by themselves when memory frees up.")
+        XCTAssertEqual(MemoryPauseText.notificationTitle, "Agents paused")
         XCTAssertNil(MemoryPauseText.held(count: 0))
         XCTAssertEqual(MemoryPauseText.held(count: 1), "1 working session is on hold.")
         XCTAssertEqual(MemoryPauseText.held(count: 3), "3 working sessions are on hold.")

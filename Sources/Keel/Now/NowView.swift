@@ -572,7 +572,8 @@ private struct AskRowView: View {
 }
 
 /// The memory pause: icon tile, who and why, and a Resume now button. Quiet like every other row; the words carry
-/// the meaning ("Agents paused \u{00B7} memory is very tight"), there is no state colour.
+/// the meaning ("Agents paused" over "Memory is very tight. They carry on…"), there is no state colour. The title is
+/// short so it never truncates beside the button at 380 pt; the line under it wraps to at most three lines.
 private struct LimitPauseRowView: View {
     let model: LimitPauseRowModel
     let onResume: () -> Void
@@ -588,12 +589,14 @@ private struct LimitPauseRowView: View {
                 Text(model.detail)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text2)
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button(model.action, action: onResume)
                 .buttonStyle(KeelButtonStyle(kind: .secondary))
+                // Resume now keeps its full width; the words beside it wrap instead.
+                .fixedSize()
         }
         .padding(Sp.rowH)
     }

@@ -47,9 +47,15 @@ public struct Config: Equatable, Codable {
     /// nil means "use the default folders that exist".
     public var scanRoots: [String]?
     public var staleDays: Int
-    /// What happens to the folder of an old worktree that is removed (Settings > Advanced): deleted right
-    /// away (default) or moved to the Trash. Older files have no value and get the default.
+    /// What happens to the folder of an old worktree that is removed (the Cleanup tab's "Move to Trash | Delete for
+    /// good"): moved to the Trash (default) or deleted right away. Only a choice the person made is kept, see
+    /// `worktreeRemovalChosen`.
     public var worktreeRemoval: WorktreeRemovalMode
+    /// True once the person picked a removal mode on the Cleanup tab. Files written before this key existed always
+    /// held `"delete"` (the old default was saved with every other setting), so a stored "delete" cannot tell a
+    /// choice from the default: without this key the mode decodes as the Trash, the safer side. A person who did
+    /// choose Delete for good picks it once more, and from then on it is kept.
+    public var worktreeRemovalChosen: Bool
     public var leakThresholdGB: Int
     public var awakeBatteryFloor: Int
     /// Profile dir -> custom label.
@@ -145,7 +151,8 @@ public struct Config: Equatable, Codable {
     /// "after N min of no progress": 5, 10 (default), 20 or 30. Any other value snaps to the nearest choice.
     public var stuckAfterMinutes: Int
 
-    public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .deleteNow,
+    public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .trash,
+                worktreeRemovalChosen: Bool = false,
                 leakThresholdGB: Int = 2,
                 awakeBatteryFloor: Int = 25, profileLabels: [String: String] = [:],
                 profileColors: [String: Int] = [:], idleMinutes: Int = 60,
@@ -195,6 +202,8 @@ public struct Config: Equatable, Codable {
         self.scanRoots = scanRoots
         self.staleDays = staleDays
         self.worktreeRemoval = worktreeRemoval
+        // Anything but the default passed in is a choice (tests and callers need not set both).
+        self.worktreeRemovalChosen = worktreeRemovalChosen || worktreeRemoval != .trash
         self.leakThresholdGB = leakThresholdGB
         self.awakeBatteryFloor = awakeBatteryFloor
         self.profileLabels = profileLabels
@@ -202,7 +211,7 @@ public struct Config: Equatable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case scanRoots, staleDays, worktreeRemoval, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
+        case scanRoots, staleDays, worktreeRemoval, worktreeRemovalChosen, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
         case idleMinutes, menuBarMode, warnAt, appearance, notifyIdle, notifyFinished
         case accounts, activeAccountId, appsFollowSwitch, terminalChoice
         case lidModeEnabled, lidModeWarned, lidModeHours, lidRunOpen
@@ -226,8 +235,17 @@ public struct Config: Equatable, Codable {
         let leak = (try? c.decodeIfPresent(Int.self, forKey: .leakThresholdGB)) ?? d.leakThresholdGB
         let floor = (try? c.decodeIfPresent(Int.self, forKey: .awakeBatteryFloor)) ?? d.awakeBatteryFloor
         staleDays = min(max(days, 1), 60)
-        // Missing (old files) or unknown means "delete right away".
-        worktreeRemoval = (try? c.decodeIfPresent(WorktreeRemovalMode.self, forKey: .worktreeRemoval)) ?? d.worktreeRemoval
+        // The removal mode is kept only when the person chose it (`worktreeRemovalChosen`). Missing, unknown or
+        // wrong-typed values, and the "delete" every older file holds without that mark, mean the Trash (the default).
+        let chosenMark = (try? c.decodeIfPresent(Bool.self, forKey: .worktreeRemovalChosen)) ?? false
+        let storedMode: WorktreeRemovalMode? = try? c.decodeIfPresent(WorktreeRemovalMode.self, forKey: .worktreeRemoval)
+        if chosenMark, let mode = storedMode {
+            worktreeRemoval = mode
+            worktreeRemovalChosen = true
+        } else {
+            worktreeRemoval = d.worktreeRemoval
+            worktreeRemovalChosen = false
+        }
         leakThresholdGB = min(max(leak, 1), 8)
         awakeBatteryFloor = min(max(floor, 10), 80)
         profileLabels = (try? c.decodeIfPresent([String: String].self, forKey: .profileLabels)) ?? [:]

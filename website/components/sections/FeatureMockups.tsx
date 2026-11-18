@@ -31,9 +31,9 @@ export function MemoryMockup() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px' }}>
             <span style={dot('var(--a-crit)')}></span>
             <div style={{ flex: '1', minWidth: '0' }}>
-              <div style={{ fontWeight: '500' }}>Agents paused · memory is very tight</div>
+              <div style={{ fontWeight: '500' }}>Agents paused</div>
               <div style={{ fontSize: '12px', color: 'var(--a-text2)' }}>
-                They carry on by themselves when memory frees up.
+                Memory is very tight. They carry on by themselves when memory frees up.
               </div>
             </div>
             <span style={button}>Resume now</span>
@@ -643,22 +643,22 @@ export function CleanupMockup() {
               background: 'var(--a-segOn)',
             }}
           >
-            Delete for good
+            Move to Trash
           </span>
-          <span style={{ flex: '1', textAlign: 'center', padding: '5px', color: 'var(--a-text2)' }}>Move to Trash</span>
+          <span style={{ flex: '1', textAlign: 'center', padding: '5px', color: 'var(--a-text2)' }}>Delete for good</span>
         </div>
         <div
           style={{
             marginTop: '8px',
-            background: 'var(--a-crit)',
-            color: '#fff',
+            background: 'var(--a-primary)',
+            color: 'var(--a-primaryLabel)',
             borderRadius: '8px',
             padding: '10px',
             textAlign: 'center',
             fontWeight: '600',
           }}
         >
-          Delete 6 · 52 GB
+          Move 6 to Trash · 52 GB
         </div>
         <div
           style={{
@@ -680,7 +680,7 @@ export function CleanupMockup() {
             color: 'var(--a-text3)',
           }}
         >
-          node_modules folders go to the Trash.
+          Folders go to the Trash. Empty the Trash to free the space.
         </div>
       </div>
     </>

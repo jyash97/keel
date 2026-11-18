@@ -59,8 +59,8 @@ Advanced):
    *Offer to stop after quiet for*, 30 min, 1 hour or 2 hours; *Counts as stuck after*, 5, 10, 20 or 30 min),
    *Updates* (the "Check for updates" switch), *Usage stats* (when the build has a key) and a "Show the
    introduction again" row with a **Play introduction** button. (Scan folders, "Counts as old after" and the removal
-   mode are on the Cleanup tab: "Folders and age" under the results, and "Delete for good | Move to Trash" in the
-   bar at the bottom.)
+   mode are on the Cleanup tab: "Folders and age" under the results, and "Move to Trash | Delete for good" in the
+   bar at the bottom; the Trash is the default.)
 8. **Support Keel** (only when the build has its links), then the version and **Quit Keel**.
 
 **Why.** Decisions:

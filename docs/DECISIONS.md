@@ -22,8 +22,8 @@ Format: **Decision**: why. *(where it lives)*
   parses in memory and keeps only named fields. *(all)*
 - **Nothing destructive without a list.** Every stop, quit, trash, prune or edit of a user file shows a
   confirm card that names exactly what will happen and the amount ("Stop 2 · 376 MB"). *(all)*
-- **Old worktrees are deleted for good, behind the safety re-checks** (replaces "Trash, never rm"; see
-  "Permanent delete for old worktrees"). `node_modules` and kept-safe worktrees still go to the Trash. *(Workspace)*
+- **Old worktrees go to the Trash by default; Delete for good is a choice, behind the safety re-checks** (see
+  "Permanent delete for old worktrees"). `node_modules` and kept-safe worktrees always go to the Trash. *(Workspace)*
 - **Never touch credentials.** No Keychain, no OAuth tokens, no `auth.json` contents. Claude limits come
   from Claude Code's official status line, not from reusing its subscription token (Anthropic's terms,
   Feb 2026). *(Usage, Accounts)*
@@ -930,9 +930,13 @@ ended, not why.
   path that passes `DeletingFolders.refusal` (absolute, clean, not `/` or home, Keel's exact name pattern, the
   parent it was renamed in, not a link). A scan deletes leftovers of an interrupted delete, only names matching
   the exact pattern, only in folders it walks or next to worktrees it lists, and never lists them as repos.
-- **A setting keeps the old way.** The Cleanup tab bar, "Delete for good | Move to Trash" (it first lived in Settings > Advanced): Delete for good (default; an
-  older config file without the key also gets it, which changes what existing users get, on purpose) or Move to
-  Trash (the old `trashItem` path, with the same instant list update).
+- **Move to Trash is the default; Delete for good is a choice.** The Cleanup tab bar, "Move to Trash | Delete for good" (it
+  first lived in Settings > Advanced; the safe choice comes first). Delete for good was the default at first; after a
+  screenshot review the main button being red by default read as too much, so the Trash is the default again. A stored
+  mode is kept only when `Config.worktreeRemovalChosen` is true (set the moment the person picks either one): every older
+  file holds `"delete"` because the old default was saved with every other setting, so a stored "delete" cannot tell a
+  choice from the default and decodes as the Trash, the safer side. Someone who did choose Delete for good picks it once
+  more. The mode shown on the confirm card still travels with the removal.
 - **Still Trash.** `node_modules` (the person said only the worktree) and kept-safe worktrees ("Remove anyway"):
   they may hold ignored files such as `.env`, and the confirm card already explains the rescue steps.
 - **No full rescan after an action.** Rows are removed (ticks cleared) when the card is confirmed, a quiet line
@@ -1140,6 +1144,23 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   scroll jumps to a section, the account dropdown and the other floating cards (Add account, compare, global
   skills). The first-launch boat keeps its own one-time settle (a TimelineView) and is still the only motion that
   runs longer than a fraction of a second.
+
+## Screenshot review fixes (unreleased)
+
+- **Short titles beside a button.** The memory pause block is titled "Agents paused"; how tight memory is goes on the
+  line under it ("Memory is very tight. They carry on by themselves when memory frees up.", up to three lines) and in
+  the header's memory dot. The title never truncates beside **Resume now** at 380 pt, which keeps its full width.
+- **Two lines per process.** A process row on the Memory tab shows its name, pill, size and stop icon, then one fact:
+  for a leftover how long it has been quiet and its port (or kind), for a live process its CPU and running time. Who
+  started it, the command and the closed-session reason are behind the row's own **Details** (the shared chevron and
+  reveal). VoiceOver still reads every line on the row's first element, so closing the fold hides nothing from it.
+- **The part that tells groups apart goes first.** A leftover group is titled by its folder ("api") with the tool on
+  the second line ("Claude Code · 2 processes"); group titles have the layout priority, are cut at the end (never in the
+  middle), and the small bar is left out when the title would otherwise be cut (ViewThatFits; the size keeps its
+  column).
+- **Setup screens scroll and say so.** Every setup screen scrolls; a short fade at the bottom shows while more is below
+  and goes once the end is in view. Text beside a switch or button takes the remaining width (no Spacer) and the row is
+  as tall as its words at that width, so a caption is never measured at one width and drawn at a narrower one.
 
 ## Not built yet (decided order)
 

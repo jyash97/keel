@@ -87,7 +87,7 @@ export const CAPTIONS: readonly Caption[] = [
     from: T.chapters[3],
     to: 1.2,
     text: '12 GB of memory back.',
-    aside: 'And 52 GB of disk is back, deleted for good.',
+    aside: 'And 52 GB of disk is back, in the Trash until you empty it.',
   },
 ];
 /** Index of the fire caption in CAPTIONS (its aside depends on the desk). */
@@ -187,5 +187,5 @@ export const NOTES: readonly Note[] = [
 export const ACTIONS: readonly string[] = [
   'Stop 3 idle dev servers · 9.6 GB',
   'Stop 6 left running · 2.4 GB',
-  'Delete 6 old worktrees · 52 GB',
+  'Move 6 old worktrees to Trash · 52 GB',
 ];

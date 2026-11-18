@@ -114,8 +114,8 @@ export default function PrivacyPage() {
               values, and command lines are saved with tokens masked.
             </p>
             <p>
-              Old worktrees you confirm are deleted for good, after Keel checks again that nothing is open in them and
-              nothing is unsaved; a setting sends them to the Trash instead. node_modules folders and worktrees with
+              Old worktrees you confirm go to the Trash, after Keel checks again that nothing is open in them and
+              nothing is unsaved; choose Delete for good and they are deleted right away instead. node_modules folders and worktrees with
               unsaved work you choose to remove go to the Trash. Shared skills are links Keel records and only ever
               removes itself. When a merged worktree is deleted, its merged branch is deleted too, with{' '}
               <span className="mono">git branch -d</span>, which refuses anything unmerged. Never the main or default

@@ -35,9 +35,13 @@ extension AppModel {
         updateConfig { $0.staleDays = min(max(days, 1), 60) }
     }
 
-    /// "Removed worktrees": delete right away, or move to the Trash.
+    /// The Cleanup tab's "Move to Trash | Delete for good". Picking either one marks it as chosen, so it is kept
+    /// from then on (a mode nobody chose decodes as the Trash, see `Config.worktreeRemovalChosen`).
     func setWorktreeRemoval(_ mode: WorktreeRemovalMode) {
-        updateConfig { $0.worktreeRemoval = mode }
+        updateConfig {
+            $0.worktreeRemoval = mode
+            $0.worktreeRemovalChosen = true
+        }
     }
 
     func setLeakThresholdGB(_ gigabytes: Int) {

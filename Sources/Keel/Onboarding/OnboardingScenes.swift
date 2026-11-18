@@ -71,6 +71,68 @@ private struct SoftBox<Content: View>: View {
     }
 }
 
+/// The scrolling part of a screen. Every screen's content scrolls, so nothing is ever clipped at 380 × 600 (the Codex
+/// note, a long found line or a failed result with Try again only make it taller). While more content sits below the
+/// visible part, a short fade into the background at the bottom edge says so; it goes away once the end is in view,
+/// so the last row is never covered. The system scroll bar shows as macOS is set to show it. The fade is decoration
+/// only (no hit testing, hidden from VoiceOver, which scrolls by itself).
+private struct IntroScroll<Content: View>: View {
+    private let content: Content
+    /// Where the content ends, in the scroll view's own coordinates (changes as it scrolls).
+    @State private var contentBottom: CGFloat = 0
+    /// The visible height of the scroll view.
+    @State private var viewportHeight: CGFloat = 0
+    // Not private: a private property could make the memberwise init private.
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+
+    private static var space: String { "introScroll" }
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    /// More than a couple of points of content is below the visible part.
+    private var moreBelow: Bool { viewportHeight > 0 && contentBottom > viewportHeight + 2 }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            content
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: IntroContentBottomKey.self,
+                                           value: proxy.frame(in: .named(Self.space)).maxY)
+                })
+        }
+        .coordinateSpace(name: Self.space)
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: IntroViewportHeightKey.self, value: proxy.size.height)
+        })
+        .onPreferenceChange(IntroContentBottomKey.self) { contentBottom = $0 }
+        .onPreferenceChange(IntroViewportHeightKey.self) { viewportHeight = $0 }
+        .overlay(alignment: .bottom) {
+            // Always there, only its opacity changes (150 ms; at once with Reduce Motion), so the animation touches
+            // nothing else in the screen.
+            LinearGradient(colors: [Tk.bg.opacity(0), Tk.bg], startPoint: .top, endPoint: .bottom)
+                .frame(height: 28)
+                .opacity(moreBelow ? 1 : 0)
+                .animation(reduceMotion ? nil : Motion.fade, value: moreBelow)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Where the scrolling content of a setup screen ends (see IntroScroll).
+private struct IntroContentBottomKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// The visible height of a setup screen's scroll view (see IntroScroll).
+private struct IntroViewportHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 // MARK: - Screen 1: goals
 
 struct GoalsScreen: View {
@@ -78,7 +140,7 @@ struct GoalsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.vertical, showsIndicators: false) {
+            IntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingModel.goalsTitle,
                                   subtitle: OnboardingModel.goalsSubtitle)
@@ -135,8 +197,10 @@ private struct GoalRowView: View {
                         .foregroundStyle(Tk.text3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                // The words take the rest of the row (no Spacer), so their height is measured at the width they get.
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, Sp.rowV)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,7 +220,7 @@ struct ChangesScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.vertical, showsIndicators: false) {
+            IntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingModel.changesTitle,
                                   subtitle: OnboardingModel.changesSubtitle)
@@ -236,7 +300,7 @@ struct DoneScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.vertical, showsIndicators: false) {
+            IntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingModel.doneTitle, subtitle: vm.doneSubtitle)
                     results
@@ -298,8 +362,9 @@ struct DoneScreen: View {
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(Sp.rowH)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tk.warnSoft)
@@ -334,20 +399,26 @@ struct DoneScreen: View {
         }
     }
 
+    /// The title and caption take every point the switch leaves (no Spacer, which let the caption be measured at one
+    /// width and drawn at a narrower one, cutting its last line: "…so limits are always in view"), and the row is as
+    /// tall as its words need at that width.
     private func switchRow(title: String, caption: String, isOn: Bool, onChange: @escaping (Bool) -> Void) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(Typo.body)
                     .foregroundStyle(Tk.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(caption)
                     .font(Typo.caption)
                     .foregroundStyle(Tk.text3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Switch(isOn: isOn, label: title, onChange: onChange)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -373,13 +444,16 @@ private struct DoneRowView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(row.accessibilityLabel))
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             if row.state == .failed && row.canRetry {
                 Button(action: onRetry) { Text(OnboardingModel.tryAgainWord) }
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
                     .accessibilityLabel(Text("\(OnboardingModel.tryAgainWord): \(row.title)"))
+                    .fixedSize()
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Sp.rowH)
         .padding(.vertical, Sp.rowV)
     }

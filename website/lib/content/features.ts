@@ -112,11 +112,11 @@ export const features: Feature[] = [
     id: 'cleanup',
     label: 'Cleanup',
     title: 'Clear the worktrees agents forgot.',
-    body: 'Agents make a git worktree per task and move on. Keel finds the old ones in your code folders, sizes them, and deletes them in one step, after checking again that nothing is open or unsaved in them.',
+    body: 'Agents make a git worktree per task and move on. Keel finds the old ones in your code folders, sizes them, and moves them to the Trash in one step (or deletes them for good, if you choose), after checking again that nothing is open or unsaved in them.',
     specs: [
       {
         term: 'Always in reach',
-        text: 'Delete for good or Move to Trash, and the main button, stay pinned to the bottom while the list scrolls.',
+        text: 'Move to Trash (the default) or Delete for good, and the main button, stay pinned to the bottom while the list scrolls.',
       },
       {
         term: 'Kept safe',
@@ -124,7 +124,7 @@ export const features: Feature[] = [
       },
       { term: 'Just deps', text: 'Or keep the worktree and only remove its node_modules, which goes to the Trash.' },
     ],
-    mockupLabel: "Keel's Cleanup tab: six old worktrees selected, ready to delete",
+    mockupLabel: "Keel's Cleanup tab: six old worktrees selected, ready to move to the Trash",
   },
   {
     id: 'skills',

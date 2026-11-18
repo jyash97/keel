@@ -35,6 +35,8 @@ struct OverviewModel {
     var usedText: String { usedNumber + usedRest }
 }
 
+/// One process row: two lines by default (line 1 name, pill, size and the stop icon; line 2 the one most useful
+/// fact), the rest behind the row's own small "Details" fold.
 struct ProcessRowModel: Identifiable {
     var id: Int32
     var name: String
@@ -43,14 +45,16 @@ struct ProcessRowModel: Identifiable {
     var tagText: String
     var tagTone: Tone
     var memoryText: String
-    var cpuText: String
-    var uptimeText: String
-    /// "Started by node · PID 48213"
-    var detailLine: String
+    /// Line 2, always shown. A leftover: "Quiet for 1h 36m · port 3000" (or its kind instead of the port); a live
+    /// process: "CPU 4% · running 1h 40m".
+    var summaryLine: String
+    /// Behind Details, in order: for a leftover "CPU 0% · running 2h 5m", "Dev server :3000 · Started by node" and the
+    /// reason ("Claude Code has closed · quiet for 1h 36m"); for a live process "Started by node" and a protection
+    /// reason. May wrap to two lines each.
+    var detailLines: [String]
+    /// The command, cut for the row (behind Details, monospaced); the full text is its tooltip.
     var commandShort: String
     var commandFull: String
-    /// Leftover reason or protection reason (may wrap to two lines).
-    var reasonLine: String?
     /// True when the row gets a stop button (not protected, not a zombie, not Keel).
     var canStop: Bool
     /// Tooltip and accessibility label of the stop button: "Stop caffeinate (PID 82260)".
@@ -59,6 +63,17 @@ struct ProcessRowModel: Identifiable {
     var showsLock: Bool
     /// Tooltip on the lock ("Zombie: already exited; only its parent can clear it").
     var lockHelp: String
+
+    /// True when the row has anything behind its Details fold.
+    var hasDetails: Bool { !detailLines.isEmpty || !commandShort.isEmpty }
+
+    /// What VoiceOver reads for the row, whether or not Details is open: every line, folded or not, with the full
+    /// command ("node, Left running, 412 MB, Quiet for 1h 36m · port 3000, CPU 0% · running 2h 5m, …, command: …").
+    var spokenLabel: String {
+        var parts = [name, tagText, memoryText, summaryLine] + detailLines
+        if !commandFull.isEmpty { parts.append("command: \(commandFull)") }
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 }
 
 /// The one icon button at the end of a group header.

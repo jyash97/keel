@@ -54,6 +54,32 @@ final class MemoryWordsTests: XCTestCase {
         XCTAssertEqual(MemoryViewModel.swatch(.leftovers), .leftovers)
         XCTAssertEqual(MemoryViewModel.swatch(.other), .other)
     }
+
+    /// Line 2 of a "Left running by agents" row: the one most useful fact; the rest is behind Details.
+    func testLeftoverSummaryLine() {
+        XCTAssertEqual(MemoryViewModel.leftoverSummary(kind: "Dev server", port: 3000, idleSeconds: 5_760, zombieText: nil),
+                       "Quiet for 1h 36m \u{00B7} port 3000")
+        XCTAssertEqual(MemoryViewModel.leftoverSummary(kind: "Connected tool", port: nil, idleSeconds: 7_200, zombieText: nil),
+                       "Quiet for 2h 0m \u{00B7} Connected tool")
+        XCTAssertEqual(MemoryViewModel.leftoverSummary(kind: "Dev server", port: 5173, idleSeconds: 20, zombieText: nil),
+                       "Dev server \u{00B7} port 5173", "not quiet for a minute yet: no quiet time")
+        XCTAssertEqual(MemoryViewModel.leftoverSummary(kind: "Process", port: nil, idleSeconds: 0, zombieText: nil),
+                       "Process")
+        XCTAssertEqual(MemoryViewModel.leftoverSummary(kind: "Finished process", port: nil, idleSeconds: 9_000,
+                                                       zombieText: "Already finished \u{00B7} waiting for zsh to clear it"),
+                       "Already finished \u{00B7} waiting for zsh to clear it")
+    }
+
+    /// A "Left running by agents" group puts the folder first ("api") and the tool on the second line.
+    func testOriginPartsPutTheFolderFirst() {
+        let split = MemoryViewModel.originParts("Claude Code \u{00B7} api")
+        XCTAssertEqual(split.title, "api")
+        XCTAssertEqual(split.tool, "Claude Code")
+        let plain = MemoryViewModel.originParts("Terminal")
+        XCTAssertEqual(plain.title, "Terminal")
+        XCTAssertNil(plain.tool)
+        XCTAssertEqual(MemoryViewModel.originParts(OriginResolver.codexService).title, OriginResolver.codexService)
+    }
 }
 
 // MARK: - NowViewModel text helpers

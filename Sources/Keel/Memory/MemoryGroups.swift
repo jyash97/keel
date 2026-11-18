@@ -7,7 +7,8 @@
 //   - group header: stop everything in the group (agents, leftovers) or quit the app (power icon);
 //                   an agent session also has a Jump icon (arrow) before it, which brings its terminal
 //                   or editor to the front
-//   - process row:  stop this one process, or a lock when Keel will never stop it
+//   - process row:  stop this one process, or a lock when Keel will never stop it. Two lines (name, pill, size;
+//                   then one fact), the rest behind the row's own small Details fold
 // Every group header keeps the place of the Jump icon even when it has none (an app group, a leftover
 // group, or a session whose host is unknown), and the rows inside it leave the same room. The idle and
 // Docker rows leave it too, so every size on the Memory tab ends at the same place.
@@ -111,39 +112,23 @@ struct GroupRowView: View {
         model.bytesTone == .neutral ? Tk.text3 : Tk.fill(model.bytesTone)
     }
 
+    /// The toggle area (chevron, dot, title and second line, bar, size) and the two icons. The title comes first: it
+    /// has the layout priority and is cut at its end, never in the middle. When the title would not fit beside the
+    /// small bar, the bar is left out (ViewThatFits picks the first line that fits at its ideal width); the size
+    /// keeps its fixed column, so sizes still line up. The Codex background service (`extraLine`) keeps its bar: its
+    /// title wraps to two lines instead.
     private var header: some View {
         HStack(spacing: 4) {
             Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) {
-                HStack(spacing: 10) {
-                    DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
-                    // Owner colour, the same as this owner's swatch in the legend.
-                    SwatchDot(swatch: model.swatch)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // A long name is cut in the middle, so both its start and its end stay readable.
-                        Text(model.title)
-                            .font(Typo.name)
-                            .foregroundStyle(Tk.text)
-                            .lineLimit(model.extraLine == nil ? 1 : 2)
-                            .truncationMode(.middle)
-                        // The second line wraps to two lines instead of being cut with "…", except for an
-                        // agent session (it has `help`): one line, cut at the end, full text in the tooltip.
-                        // The Codex background service shows its two lines below the header instead
-                        // (`serviceLines`), at full width.
-                        if model.extraLine == nil {
-                            subtitleText
-                                .font(Typo.caption)
-                                .lineLimit(model.subtitleLines ?? (model.help == nil ? 2 : 1))
-                                .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if model.extraLine == nil {
+                        ViewThatFits(in: .horizontal) {
+                            headerLine(showsBar: true)
+                            headerLine(showsBar: false)
                         }
+                    } else {
+                        headerLine(showsBar: true)
                     }
-                    .help(model.help ?? "")
-                    Spacer(minLength: 8)
-                    MiniBar(fraction: model.fraction, width: 40, color: barColor)
-                    Text(model.bytesText)
-                        .font(Typo.label)
-                        .foregroundStyle(model.bytesTone == .neutral ? Tk.text : Tk.textColor(model.bytesTone))
-                        .lineLimit(1)
-                        .frame(width: 56, alignment: .trailing)
                 }
                 .padding(.leading, Sp.rowH)
                 .padding(.vertical, 10)
@@ -155,6 +140,52 @@ struct GroupRowView: View {
             actionButton
                 .padding(.trailing, 6)
         }
+    }
+
+    /// One header line, with or without the small bar before the size.
+    private func headerLine(showsBar: Bool) -> some View {
+        HStack(spacing: 10) {
+            DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
+            // Owner colour, the same as this owner's swatch in the legend.
+            SwatchDot(swatch: model.swatch)
+            titleBlock
+                .layoutPriority(1)
+            Spacer(minLength: 8)
+            if showsBar {
+                MiniBar(fraction: model.fraction, width: 40, color: barColor)
+            }
+            Text(model.bytesText)
+                .font(Typo.label)
+                .foregroundStyle(model.bytesTone == .neutral ? Tk.text : Tk.textColor(model.bytesTone))
+                .lineLimit(1)
+                .frame(width: 56, alignment: .trailing)
+        }
+    }
+
+    /// The title and, under it, the second line.
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // A long name is cut at its end ("Claude Code in dund…"), never in the middle.
+            Text(model.title)
+                .font(Typo.name)
+                .foregroundStyle(Tk.text)
+                .lineLimit(model.extraLine == nil ? 1 : 2)
+                .truncationMode(.tail)
+            // The second line wraps to two lines instead of being cut with "…", except for an
+            // agent session (it has `help`): one line, cut at the end, full text in the tooltip.
+            // The Codex background service shows its two lines below the header instead
+            // (`serviceLines`), at full width.
+            if model.extraLine == nil {
+                subtitleText
+                    .font(Typo.caption)
+                    .lineLimit(model.subtitleLines ?? (model.help == nil ? 2 : 1))
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Its ideal width is 0, so only the title decides whether the bar fits (a long second line
+                    // wraps or is cut; it never pushes the bar out).
+                    .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
+            }
+        }
+        .help(model.help ?? "")
     }
 
     /// The Codex background service: its two explanation lines under the header, at full width, so nothing
@@ -213,15 +244,29 @@ struct GroupRowView: View {
     }
 }
 
-/// One process inside an expanded group: name, tag and memory on the first line, then CPU and
-/// uptime, PID / parent, short command (full text in the tooltip) and the reason. The stop icon
-/// (or a lock for processes Keel never stops) sits at the end of the first line.
+/// One process inside an expanded group, two lines by default: name, pill and memory on the first (the stop icon, or
+/// a lock for processes Keel never stops, at its end), the one most useful fact on the second ("Quiet for 1h 36m ·
+/// port 3000" for a leftover, "CPU 4% · running 1h 40m" for a live process) with a small "Details" fold at its end.
+/// Details holds the rest: CPU and uptime of a leftover, who started it, why it is left running or protected, and the
+/// command (monospaced, full text in the tooltip). The fold turns its chevron and drops its lines in like every other
+/// fold (Motion.animate + `.keelTransition(.reveal)`; Reduce Motion: a fade). VoiceOver reads the first line as one
+/// element with every line of the row, folded or not (`spokenLabel`), so nothing is lost while Details is closed; the
+/// Details button and the stop icon stay their own buttons (keyboard and VoiceOver).
 struct ProcessRowView: View {
     let model: ProcessRowModel
     let isStopping: Bool
     let onStop: () -> Void
     /// Extra room at the end, so the memory lines up with the size of a header that has a Jump icon.
     var extraTrailing: CGFloat = 0
+    @State private var showsDetails = false
+
+    // Explicit init: a private @State would make the memberwise init private (CommandTreeRowViews creates rows too).
+    init(model: ProcessRowModel, isStopping: Bool, onStop: @escaping () -> Void, extraTrailing: CGFloat = 0) {
+        self.model = model
+        self.isStopping = isStopping
+        self.onStop = onStop
+        self.extraTrailing = extraTrailing
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
@@ -238,28 +283,26 @@ struct ProcessRowView: View {
                         .foregroundStyle(Tk.text2)
                         .lineLimit(1)
                 }
-                Text("\(model.cpuText) · \(model.uptimeText)")
-                    .font(Typo.caption)
-                    .foregroundStyle(Tk.text3)
-                Text(model.detailLine)
-                    .font(Typo.caption)
-                    .foregroundStyle(Tk.text3)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !model.commandShort.isEmpty {
-                    Text(model.commandShort)
-                        .font(Typo.monoSmall)
-                        .foregroundStyle(Tk.text2)
+                // VoiceOver: the whole row in one label, every line whether Details is open or not.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(model.spokenLabel)
+                HStack(spacing: 6) {
+                    Text(model.summaryLine)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .help(model.commandFull)
+                        .help(model.summaryLine)
+                        .accessibilityHidden(true)   // already in the first line's label
+                    Spacer(minLength: 4)
+                    if model.hasDetails {
+                        detailsToggle
+                    }
                 }
-                if let reason = model.reasonLine {
-                    Text(reason)
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text2)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                if showsDetails && model.hasDetails {
+                    details
+                        .accessibilityHidden(true)   // already in the first line's label
+                        .keelTransition(.reveal)
                 }
             }
             .padding(.top, 4)   // centres the first line on the 28 pt icon
@@ -270,6 +313,50 @@ struct ProcessRowView: View {
         .padding(.trailing, 6 + extraTrailing)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The small "Details" fold at the end of line 2: quiet text and the shared chevron; the padded label is the hit
+    /// area. It sits beside the stop icon's column, never inside another button.
+    private var detailsToggle: some View {
+        Button { Motion.animate(opening: !showsDetails) { showsDetails.toggle() } } label: {
+            HStack(spacing: 3) {
+                Text("Details")
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text2)
+                DisclosureChevron(isOpen: showsDetails, size: 8, weight: .semibold, color: Tk.text3, width: 8)
+            }
+            .padding(.vertical, 2)
+            .padding(.leading, 4)
+            // Hit area rule: the whole padded label.
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(showsDetails ? "Hide details" : "Show who started it and the command")
+        .accessibilityLabel(Text("Details for \(model.name)"))
+        .accessibilityValue(Text(showsDetails ? "Expanded" : "Collapsed"))
+    }
+
+    /// What the fold holds: the plain lines, then the command in monospace.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(model.detailLines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text2)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !model.commandShort.isEmpty {
+                Text(model.commandShort)
+                    .font(Typo.monoSmall)
+                    .foregroundStyle(Tk.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(model.commandFull)
+            }
+        }
+        .padding(.top, 2)
     }
 
     @ViewBuilder

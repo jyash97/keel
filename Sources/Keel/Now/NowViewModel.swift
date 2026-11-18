@@ -140,9 +140,9 @@ struct WorthLookRowModel: Identifiable {
 /// One line of the "Paused for memory" block: who is paused and why, with a Resume button.
 struct LimitPauseRowModel: Identifiable {
     var id: String
-    /// "Agents paused \u{00B7} memory is very tight".
+    /// "Agents paused".
     var title: String
-    /// "They carry on by themselves when memory frees up."
+    /// "Memory is very tight. They carry on by themselves when memory frees up."
     var detail: String
     /// The button: "Resume now" for a memory pause.
     var action: String = "Resume"
@@ -671,11 +671,11 @@ final class NowViewModel: ObservableObject {
     /// The heading of the block.
     var memoryPauseHeading: String { "Paused for memory" }
 
-    /// One row while Keel holds the working agents: "Agents paused · memory is very tight" over "They carry on
-    /// by themselves when memory frees up.", with a Resume now button. nil when nothing is held.
+    /// One row while Keel holds the working agents: "Agents paused" over "Memory is very tight. They carry on by
+    /// themselves when memory frees up.", with a Resume now button. nil when nothing is held.
     var memoryPauseRow: LimitPauseRowModel? {
         guard let status = app.memoryPause else { return nil }
-        return LimitPauseRowModel(id: "memory", title: MemoryPauseText.title(status), detail: MemoryPauseText.detail,
+        return LimitPauseRowModel(id: "memory", title: MemoryPauseText.title, detail: MemoryPauseText.detail(status),
                                   action: "Resume now")
     }
 

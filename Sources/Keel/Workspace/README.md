@@ -33,8 +33,9 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
 `WorkspaceView.swift`) is pinned under it, so "Move to Trash" is never hidden below the rows. `PanelView` draws it
 between the scrolling content and the Agent Awake footer, only for the Cleanup tab (outside the `ScrollView`, so it
 never covers the last rows). Top to bottom: "Removing 3 worktrees…" (only while an action runs), the choice
-"Delete for good | Move to Trash", the full-width main button "Delete 3 · 2.1 GB" (red when it deletes for good;
-"Move 3 to Trash · 2.1 GB" otherwise) and a quiet "Remove node_modules · 1.4 GB" button. It has the panel's raised
+"Move to Trash | Delete for good" (the Trash is the default; a stored mode counts only once the person picked one,
+`Config.worktreeRemovalChosen`), the full-width main button "Move 3 to Trash · 2.1 GB" (or, red, "Delete 3 · 2.1 GB"
+when Delete for good is chosen) and a quiet "Remove node_modules · 1.4 GB" button. It has the panel's raised
 colour and a top hairline, and it is hidden when there is nothing to remove (`WorkspaceViewModel.showsActionBar`:
 a finished scan with old worktrees); the "Removing…" line then shows in the list instead. The red "Remove N anyway"
 button for kept-safe worktrees stays in the list.
@@ -126,7 +127,7 @@ Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard
 - A scan only reads (git read-only commands with repo-configured programs switched off; see the
   KeelCore README). Reading `~/Documents`, `~/Desktop` and `~/Downloads` is never done unless you add
   those folders yourself (**Add a folder…** under "Folders and age" on this tab).
-- Old worktrees are deleted for good by default (after the safety re-checks; the "Delete for good | Move to Trash" choice in the bar at the bottom of this tab can choose the Trash);
+- Old worktrees go to the Trash by default (after the safety re-checks; the "Move to Trash | Delete for good" choice in the bar at the bottom of this tab can delete them for good instead);
   `node_modules` and kept-safe worktrees always go to the Trash. Branches are removed only with `git branch -d`,
   never the default branch.
 - "Open in Terminal" uses `NSWorkspace` to open the folder in Terminal.app, which needs no Automation

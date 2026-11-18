@@ -31,6 +31,12 @@ Written for a senior React/TypeScript developer who is new to Swift.
 3. **You're set.** One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage
    stats** (build with a key only), a line of tab hints, "Keel is free and needs no sign-up." and **Open Keel**.
 
+Every screen's content is in `IntroScroll` (OnboardingScenes.swift): it scrolls, so nothing is clipped at 380 × 600 (the
+Codex note or a failed row with Try again only make screen 3 taller), and while more content is below the visible part a
+28 pt fade into the background sits at the bottom edge; it goes once the end is in view, so the last goal row is never
+covered. Text beside a switch or a button takes the width that is left (no Spacer) and its row is as tall as the words
+need at that width, so a caption such as "Keel starts when you log in, so limits are always in view." is never cut.
+
 Keyboard: Return is the primary button on screens 1 and 3 (not on 2: that screen is the consent, it takes a click). Esc is
 Skip on screen 1 and Back on screen 2. Every row and button has an accessibility label; the goal rows say "Selected" or "Not
 selected"; each screen's title is announced to VoiceOver.

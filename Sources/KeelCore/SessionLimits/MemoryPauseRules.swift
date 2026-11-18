@@ -157,13 +157,14 @@ public struct MemoryPauseStatus: Equatable {
 
 /// The fixed English sentences of a memory pause.
 public enum MemoryPauseText {
-    /// The heading of the block on the Now tab: "Agents paused · memory is very tight".
-    public static func title(_ status: MemoryPauseStatus) -> String {
-        "Agents paused \u{00B7} memory is \(status.isCritical ? "very" : "getting") tight"
-    }
+    /// The heading of the block on the Now tab: "Agents paused". Short, so it fits on one line beside Resume now at
+    /// the panel's width; how tight memory is goes in the line under it (and in the header's memory dot).
+    public static let title = "Agents paused"
 
-    /// The line under the heading.
-    public static let detail = "They carry on by themselves when memory frees up."
+    /// The line under the heading: "Memory is very tight. They carry on by themselves when memory frees up."
+    public static func detail(_ status: MemoryPauseStatus) -> String {
+        "Memory is \(status.isCritical ? "very" : "getting") tight. They carry on by themselves when memory frees up."
+    }
 
     /// The line about how many sessions are held ("1 working session is on hold."), nil when none.
     public static func held(count: Int) -> String? {
@@ -181,7 +182,7 @@ public enum MemoryPauseText {
     public static let limitNote = "This stops agents starting new work. It does not free memory they already use."
 
     /// The notification when a pause begins.
-    public static let notificationTitle = "Agents paused"
+    public static let notificationTitle = MemoryPauseText.title
     public static func notificationBody(_ status: MemoryPauseStatus) -> String {
         "Memory is \(status.isCritical ? "very" : "getting") tight. They'll carry on when memory frees up."
     }

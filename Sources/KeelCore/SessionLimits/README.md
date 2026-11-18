@@ -84,8 +84,8 @@ not enforced.
 
 **What the user sees.** Under the memory choice in Settings > Pause agents ("When memory is tight"): **Off** (the default) / **Very tight** (pause at
 Critical) / **Getting tight** (pause at Elevated or Critical). While memory is at or above that level, the working
-agents wait before their next step and carry on by themselves when memory frees up. The Now tab shows "Agents paused
-· memory is very tight", "They carry on by themselves when memory frees up." and **Resume now**; one notification is
+agents wait before their next step and carry on by themselves when memory frees up. The Now tab shows "Agents paused"
+over "Memory is very tight. They carry on by themselves when memory frees up." and **Resume now**; one notification is
 sent when the hold begins (it replaces the memory alert) and none when it lifts.
 
 **Why a waiting hook.** The hook is already there (Session limits installs it), runs before every tool call and

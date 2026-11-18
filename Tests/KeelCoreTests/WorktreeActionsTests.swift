@@ -304,7 +304,7 @@ final class WorktreeNodeModulesTests: XCTestCase {
     }
 }
 
-// MARK: - Delete for good (the default)
+// MARK: - Delete for good (a choice; the Trash is the default)
 
 final class WorktreeDeleteNowTests: XCTestCase {
     private var fx: GitFixture!
@@ -742,21 +742,40 @@ final class WorktreeRemovalSettingTests: XCTestCase {
         try JSONDecoder().decode(Config.self, from: Data(json.utf8))
     }
 
-    func testAnOlderConfigWithoutTheKeyDeletesRightAway() throws {
-        XCTAssertEqual(try decode("{}").worktreeRemoval, .deleteNow)
-        XCTAssertEqual(try decode("{\"staleDays\": 9}").worktreeRemoval, .deleteNow)
-        XCTAssertEqual(Config().worktreeRemoval, .deleteNow)
+    func testNewInstallsAndOlderConfigsWithoutTheKeyMoveToTheTrash() throws {
+        XCTAssertEqual(try decode("{}").worktreeRemoval, .trash)
+        XCTAssertEqual(try decode("{\"staleDays\": 9}").worktreeRemoval, .trash)
+        XCTAssertEqual(Config().worktreeRemoval, .trash)
+        XCTAssertFalse(Config().worktreeRemovalChosen)
     }
 
-    func testTheTwoChoicesAndBadValues() throws {
+    func testAnOldSavedDeleteWithoutTheChosenMarkMeansTheTrash() throws {
+        // Every file written before the mark held "delete" (the old default was saved with the rest), so it is
+        // not a choice the person made.
+        let old = try decode("{\"worktreeRemoval\": \"delete\"}")
+        XCTAssertEqual(old.worktreeRemoval, .trash)
+        XCTAssertFalse(old.worktreeRemovalChosen)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\", \"worktreeRemovalChosen\": false}").worktreeRemoval, .trash)
+    }
+
+    func testAChosenModeIsKept() throws {
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\", \"worktreeRemovalChosen\": true}").worktreeRemoval, .deleteNow)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"trash\", \"worktreeRemovalChosen\": true}").worktreeRemoval, .trash)
         XCTAssertEqual(try decode("{\"worktreeRemoval\": \"trash\"}").worktreeRemoval, .trash)
-        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\"}").worktreeRemoval, .deleteNow)
-        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"rm -rf /\"}").worktreeRemoval, .deleteNow)
-        XCTAssertEqual(try decode("{\"worktreeRemoval\": 3}").worktreeRemoval, .deleteNow)
+    }
+
+    func testBadValuesMeanTheTrash() throws {
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"rm -rf /\", \"worktreeRemovalChosen\": true}").worktreeRemoval, .trash)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": 3, \"worktreeRemovalChosen\": true}").worktreeRemoval, .trash)
+        XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\", \"worktreeRemovalChosen\": \"yes\"}").worktreeRemoval, .trash)
     }
 
     func testTheChoiceSurvivesSavingAndLoading() throws {
-        let data = try JSONEncoder().encode(Config(worktreeRemoval: .trash))
-        XCTAssertEqual(try JSONDecoder().decode(Config.self, from: data).worktreeRemoval, .trash)
+        let deleting = try JSONEncoder().encode(Config(worktreeRemoval: .deleteNow))
+        let loaded = try JSONDecoder().decode(Config.self, from: deleting)
+        XCTAssertEqual(loaded.worktreeRemoval, .deleteNow)
+        XCTAssertTrue(loaded.worktreeRemovalChosen)
+        let trash = try JSONEncoder().encode(Config(worktreeRemoval: .trash, worktreeRemovalChosen: true))
+        XCTAssertEqual(try JSONDecoder().decode(Config.self, from: trash).worktreeRemoval, .trash)
     }
 }
