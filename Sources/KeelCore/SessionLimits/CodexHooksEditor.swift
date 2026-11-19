@@ -21,7 +21,7 @@ public enum CodexHooksEditor {
 
     /// `"<bin>/keel-guard.sh" codex PreToolUse` (quoted: "Application Support" has a space).
     public static func command(binDir: String, event: String) -> String {
-        "\"\(binDir)/\(KeelScripts.guardName)\" codex \(event)"
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.guardName) + " codex \(event)"
     }
 
     /// A reason when `hooks`, "PreToolUse" or "UserPromptSubmit" is not the shape Keel knows (so the

@@ -52,10 +52,21 @@ struct MiniBar: View {
             Capsule()
                 .fill(color ?? Tk.fill(tone))
                 .frame(width: max(clamped * width, clamped > 0 ? 3 : 0), height: 4)
-                // Only the fill, only when the number changes (not on first appear, not on a redraw).
-                .animation(reduceMotion ? nil : Motion.open, value: fraction)
+                // Only the fill, only when the drawn length changes by a visible step (not on first appear, not on a
+                // redraw, and not for the few bytes a size moves on every refresh: the Memory rows' bars are a share
+                // of the biggest row, which changes a little every 2 s, and each 250 ms glide re-renders the row).
+                .animation(reduceMotion ? nil : Motion.open,
+                           value: MiniBar.animationStep(fraction: fraction, width: width))
         }
         .frame(width: width, height: 4)
+    }
+
+    /// The fill's length in half points (one device pixel on a Retina screen), the value the glide is keyed on: a
+    /// change smaller than that cannot be seen, so it is drawn at once instead of starting an animation.
+    static func animationStep(fraction: Double, width: CGFloat) -> Int {
+        guard fraction.isFinite, width.isFinite else { return 0 }
+        let clamped = min(max(fraction, 0), 1)
+        return Int((clamped * Double(width) * 2).rounded())
     }
 }
 

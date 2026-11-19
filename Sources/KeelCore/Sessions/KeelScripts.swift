@@ -46,6 +46,18 @@ public enum KeelScripts {
         }
     }
 
+    /// A script's path as it goes into a hook or status line command (settings.json, hooks.json), quoted for the
+    /// shell that runs the command (Claude Code: `sh -c`; Codex: the user's `$SHELL -lc`). Normally in double quotes,
+    /// the form every Keel version wrote ("Application Support" has a space), so entries written before still match
+    /// exactly. A path with a character that a shell still expands inside double quotes (`"`, `$`, a backtick, `\`,
+    /// `!`) gets single quotes instead, inside which nothing is special: no part of a folder name can ever run as a
+    /// command.
+    public static func quotedPath(binDir: String, name: String) -> String {
+        let path = binDir + "/" + name
+        if !path.contains(where: { "\"$`\\!".contains($0) }) { return "\"" + path + "\"" }
+        return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     /// The text of the script with this (new) name; nil for any other name.
     public static func body(forName name: String) -> String? {
         switch name {
@@ -212,7 +224,9 @@ exit 0
     /// folder with "_" turned into "_u", "/" into "_s" and " " into "_w", one-to-one, as
     /// `GuardFileRules.key(forFolder:)` computes it) or `session-<id>` (one conversation). Line 1 of a file is the
     /// expiry (unix seconds), line 2 the reason.
-    /// A file that is missing, unreadable or past its expiry means "allowed": no output, exit 0. While a
+    /// A file that is missing, unreadable or past its expiry means "allowed": no output, exit 0. So does a file whose
+    /// expiry is more than 20 minutes ahead (`GuardFileRules.maxAheadInScript`): Keel never writes one, so it is a
+    /// forged or broken file, and no file can hold an agent for good. While a
     /// pause holds, the script prints the JSON each tool understands (Claude Code: `continue:false` stops
     /// the agent and shows the reason; Codex ignores `continue:false` on PreToolUse, so it gets a `deny`
     /// that tells the model to stop). It never writes a file. `KEEL_GUARD_OFF=1` (or the older `TEND_GUARD_OFF=1`)
@@ -265,6 +279,9 @@ live() {
   expiry=$(sed -n '1p' "$1" 2>/dev/null | tr -cd '0-9')
   [ -n "$expiry" ] && [ "${#expiry}" -le 12 ] || return 1
   [ "$expiry" -gt "$now" ] 2>/dev/null || return 1
+  # Keel never writes an expiry more than 10 minutes ahead. A file that says more than 20 is not Keel's (or the clock
+  # jumped back; Keel rewrites its file at the next tick): it is ignored, so no file can hold an agent for good.
+  [ "$expiry" -le $((now + 1200)) ] 2>/dev/null || return 1
   reason=$(sed -n '2p' "$1" 2>/dev/null | tr -d '"\\' | tr -d '\000-\037\177' | cut -c 1-300)
   [ -n "$reason" ] || reason="Keel paused this agent. Resume it in Keel."
   return 0
@@ -416,8 +433,9 @@ done
     ///   - The file is one line: agent (`src`), session id, agent id and type, folder, the path of the subagent's
     ///     own log (never read for its text; Keel looks at when it last changed), the process ids, when it
     ///     started, when its last event came, and the tool in flight (name, `tool_use_id`, start time and, for
-    ///     Bash, the first 80 characters of the command: one line, plain ASCII, no quotes or backslashes). Never a
-    ///     prompt, a tool's output or the model's reply. See `SubagentParser` for the format.
+    ///     Bash, the first 80 characters of the command: one line, plain ASCII, no quotes or backslashes, credentials
+    ///     replaced by `***` by the script's `mask`). Never a prompt, a tool's output or the model's reply. See
+    ///     `SubagentParser` for the format.
     /// It prints nothing and always exits 0. Its hook entries have a 5 second timeout (`SubagentHookEditor`).
     public static let subagentScript = #"""
 #!/bin/sh
@@ -427,7 +445,8 @@ done
 # Writes ONE small file per running subagent into Keel's own subagents folder and deletes it on SubagentStop.
 # Saves only: the session id, the subagent's id and type, the folder, where its log file is (a path, never read
 # for its text), the process ids, times, and the name of the tool it is in (for Bash the first 80 characters of the
-# command, on one line, plain ASCII). Never a prompt, a tool's output, the model's reply or any transcript text.
+# command, on one line, plain ASCII, credentials masked). Never a prompt, a tool's output, the model's reply or any
+# transcript text.
 # Prints nothing and always exits 0. A tool event with no "agent_id" (every tool call of the main session) exits at
 # once, before any other work.
 src="$1"
@@ -465,7 +484,60 @@ if [ "$event" != "SubagentStart" ]; then
   prev=$(head -c 4000 "$file" 2>/dev/null)
 fi
 pnum() { printf '%s' "$prev" | grep -o "\"$1\":[0-9]*" | head -n 1 | tr -cd '0-9'; }
-pstr() { printf '%s' "$prev" | grep -o "\"$1\":\"[^\"]*\"" | head -n 1 | sed 's/^[^:]*:"//; s/"$//'; }
+# (Cleaned again: the old file is only trusted to be ours, so a backslash put into it can never break the new one.)
+pstr() { printf '%s' "$prev" | grep -o "\"$1\":\"[^\"]*\"" | head -n 1 | sed 's/^[^:]*:"//; s/"$//' | clean; }
+# mask: the command with anything that looks like a credential replaced by ***, so no key or password is kept on disk
+# (Keel masks again when it shows the text: LibraryRedaction.maskTokens). Masked: the value of NAME=..., --name=... and
+# name:... when the name says key, token, auth, secret, password, cookie or session; the word after Bearer / Basic /
+# token, after such a header ("Authorization:") or flag (--api-key), after -u / --user when it holds a colon, after -p
+# of mysql, docker and sshpass, and -pSECRET of mysql; the password in scheme://user:pass@host; well-known key shapes
+# (sk-..., ghp_..., AKIA..., a JWT ...); and any later word of 32+ letters and digits with both in it.
+mask() {
+  LC_ALL=C awk '
+function rep(c, n,   s) { s = ""; while (n-- > 0) s = s c; return s }
+function secret(n) { n = tolower(n); return n ~ /key|token|auth|secret|passw|pwd|cookie|session|credential/ }
+function opaque(w) { return length(w) >= 32 && w ~ /^[A-Za-z0-9_-]+$/ && w ~ /[0-9]/ && w ~ /[A-Za-z]/ }
+BEGIN {
+  a = "[A-Za-z0-9]"; u = "[A-Za-z0-9_-]"
+  shape = "[^A-Za-z0-9_](sk-" rep(u, 10) "|[sr]k_live_" rep(a, 10) "|[sr]k_test_" rep(a, 10) "|gh[pousr]_" rep(a, 16) \
+    "|github_pat_" rep("[A-Za-z0-9_]", 20) "|glpat-" rep(u, 16) "|xox[abprs]-" rep("[A-Za-z0-9-]", 10) \
+    "|AKIA" rep("[0-9A-Z]", 12) "|AIza" rep(u, 30) "|eyJ" rep(u, 10) u "*[.]" rep(u, 10) "|tvly-" rep("[A-Za-z0-9-]", 10) \
+    "|hf_" rep(a, 20) "|npm_" rep(a, 30) "|pplx-" rep(a, 20) ")"
+}
+{
+  out = ""; nx = 0
+  prog = tolower($1); sub("^.*/", "", prog)
+  for (i = 1; i <= NF; i++) {
+    w = $i; lw = tolower(w); m = nx; nx = 0
+    if (m == 1 && lw !~ /^-/) {
+      if (lw == "bearer" || lw == "basic") nx = 1; else w = "***"
+    } else if (m == 2 && index(w, ":") > 0) {
+      w = "***"
+    } else {
+      if (lw == "bearer" || lw == "basic" || lw == "token") nx = 1
+      else if (lw == "-u" || lw == "--user") nx = 2
+      else if (lw == "-p" && (prog ~ /^mysql/ || prog == "mariadb" || prog == "docker" || prog == "sshpass")) nx = 1
+      else if (i > 1 && index(lw, "=") == 0 && index(lw, ":") == 0 && secret(lw) && (lw ~ /^-/ || lw ~ /_/)) nx = 1
+      else if (lw ~ /:$/ && secret(lw)) nx = 1
+      if (i > 1 && lw ~ /^-p./ && (prog ~ /^mysql/ || prog == "mariadb")) w = "-p***"
+      sub("://[^/@:]*:[^/@]*@", "://***@", w)
+      p = index(w, "=")
+      if (p > 1 && secret(substr(w, 1, p - 1))) w = substr(w, 1, p) "***"
+      else if (p > 0 && opaque(substr(w, p + 1))) w = substr(w, 1, p) "***"
+      else {
+        p = index(w, ":")
+        if (p > 1 && substr(w, p + 1) != "" && substr(w, p + 1, 2) != "//" && secret(substr(w, 1, p - 1))) {
+          if (tolower(substr(w, p + 1)) == "bearer" || tolower(substr(w, p + 1)) == "basic") nx = 1
+          else w = substr(w, 1, p) "***"
+        }
+      }
+      if ((" " w) ~ shape || (i > 1 && opaque(w))) w = "***"
+    }
+    out = (i == 1) ? w : out " " w
+  }
+  print out
+}'
+}
 atype=$(field agent_type | tr -cd 'A-Za-z0-9_.:-' | cut -c 1-60)
 [ -n "$atype" ] || atype=$(pstr type)
 cwd=$(field cwd | clean)
@@ -515,10 +587,11 @@ if [ "$event" = "PreToolUse" ]; then
   since="$now"
   cmd=""
   if [ "$tool" = "Bash" ] && [ "${#input}" -le 200000 ]; then
-    # The command's first 80 characters: escapes turned into spaces, quotes and backslashes dropped, ASCII only.
+    # The command's first 80 characters: escapes turned into spaces, quotes and backslashes dropped, ASCII only,
+    # credentials masked (see mask).
     cmd=$(printf '%s' "$input" | grep -oE '"command"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' | head -n 1 \
       | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\[nrt]/ /g; s/\\u[0-9a-fA-F]\{4\}/ /g' \
-      | tr -d '"\\' | LC_ALL=C tr -cd '\040-\176' | tr -s ' ' | sed 's/^ //' | cut -c 1-80)
+      | tr -d '"\\' | LC_ALL=C tr -cd '\040-\176' | tr -s ' ' | sed 's/^ //' | cut -c 1-400 | mask | cut -c 1-80)
   fi
 elif [ "$event" = "PostToolUse" ] || [ "$event" = "PostToolUseFailure" ]; then
   # The tool that finished is the one in flight (or the file knows of none): nothing is in flight now. A different

@@ -85,7 +85,7 @@ is a reducer with a small sliding window kept in a `useRef`.
 | `FreezeSchedule.swift` | Pure: the timing, one `step` per tick. Begin only while a memory hold is active AND the pressure is Critical; thaw on setting off, hold lifted, 90 s (then 30 s rest) or 10 s below Critical; `manualThaw` (Resume now), `shutdown` (quit), `watchdogDelay`. `FreezeThawReason`, `FreezeState`, `FreezeAction`, `FreezeOutcome`. |
 | `FreezeSnapshotReader.swift` | libproc: every pid's parent, then path and (shells, MCP and agent candidates) arguments only for the processes below the sessions, classified with `ProcessClassifier` and cached by (pid, start time, name). Used only while a freeze stretch is on. |
 | `ProcessFreezer.swift` | The signals. `freeze` verifies (pid, start time), writes the record (`FreezeRecordFile`, `frozen-commands.json`, pids and start times only, atomic, 0600) first, starts the watchdog (`FreezeWatchdog`: a detached `sleep N; kill -CONT <pids>`; if it cannot be started nothing is frozen and the record is put back), then SIGSTOP; `thawAll` and `thawLeftovers` (launch) send SIGCONT only to identities that still match and delete the record. The signal, start-time reader and watchdog are injectable. |
-| `TickPacing.swift` | Pure: how the tick behaves when memory is very tight (Critical). `timerFireShouldRun` (skip the timer fire merged during a slow tick), `selfStorageDue`, `profilesDue`, `dockerInterval`; and `PendingFlag`, the lock-guarded "one extra tick queued at most" behind `refreshSoon`. See docs/flows/tick.md. |
+| `TickPacing.swift` | Pure: how the tick behaves when memory is very tight (Critical). `timerFireShouldRun` (skip the timer fire merged during a slow tick), `selfStorageDue`, `profilesDue`, `dockerInterval`; the tick rhythm (`openInterval`, `pressureInterval`, `closedInterval`) and `leewayMillis(forInterval:)`; and `PendingFlag`, the lock-guarded "one extra tick queued at most" behind `refreshSoon`. See docs/flows/tick.md. |
 | `ProcessStopper.swift` | Sends the signal behind the `ProcessStopping` protocol: `terminate` (SIGTERM), `survivors`, `forceKill` (SIGKILL). Re-verifies identity before every signal and again immediately before each `kill`. |
 
 ## Permissions, safety and privacy
@@ -106,8 +106,11 @@ is a reducer with a small sliding window kept in a `useRef`.
 - One `proc_listpids`, then per process `proc_pidinfo` and `proc_pid_rusage` (cheap). Arguments cost
   a `sysctl` and are read once per process, only for names that look like agents, MCP servers or
   dev tools. Java and Kotlin command lines use an 8192 character window, everything else 1024.
-- Caches (`staticCache`, `previousCPU`) are pruned for dead pids on every scan. Only the current
-  report is kept.
+- Caches (`staticCache`, `previousCPU`) are pruned for dead pids on every scan (only the dead entries
+  are removed from `staticCache`; it is not rebuilt). Only the current report is kept.
+- The tick rhythm (2 s open, 5 s closed under pressure, 15 s closed) and the timer's leeway (0.5 s open,
+  2 s closed, never zero) are in `TickPacing`; `TickPacingTests` checks that the slowest tick plus its
+  leeway fits SessionAssembler's 17 s CPU sample window. Measuring Keel itself: docs/PERFORMANCE.md.
 - Each expanded group keeps at most 50 `ProcMember` values; the rest are `StopTarget` identity
   records, so "Stop this session" still reaches every process.
 - `LeakDetector` keeps at most 11 minutes of points per agent.

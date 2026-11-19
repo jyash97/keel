@@ -14,10 +14,33 @@
 //      changed), and Docker is read every 120 s instead of every 30 s (only while the Memory tab is open anyway).
 //      None of these is needed for the hold, the freeze or the alert.
 //
+// The rhythm itself (2 s with the panel open, 5 s closed under pressure, 15 s closed) and the timer's leeway live here
+// too, so a test can check them against the rule that assumes them (SessionAssembler.cpuSampleWindow).
+//
 // See docs/flows/tick.md ("When memory is very tight").
 import Foundation
 
 public enum TickPacing {
+    // MARK: - The timer's rhythm (AppModel.TickRhythm reads these)
+
+    /// The panel is open: the screen is live.
+    public static let openInterval: TimeInterval = 2
+    /// The panel is closed and memory pressure is Elevated or Critical: alerts and the menu bar stay fresh.
+    public static let pressureInterval: TimeInterval = 5
+    /// The panel is closed and memory is Normal: the slow rhythm.
+    public static let closedInterval: TimeInterval = 15
+    /// How late macOS may run a fire while the panel is open, so it can batch Keel's wake-up with other work.
+    public static let openLeewayMillis = 500
+    /// The same for the closed rhythms. Not more: SessionAssembler's `cpuSampleWindow` (17 s) assumes a CPU sample
+    /// reaches back at most the closed rhythm plus this leeway.
+    public static let closedLeewayMillis = 2_000
+
+    /// The leeway for a timer that repeats every `interval` seconds, in milliseconds: never zero (a zero leeway stops
+    /// macOS from coalescing the wake-up with other work, which costs energy).
+    public static func leewayMillis(forInterval interval: TimeInterval) -> Int {
+        interval > openInterval ? closedLeewayMillis : openLeewayMillis
+    }
+
     /// Keel's own disk use: at most this often (a folder walk).
     public static let selfStorageEvery: TimeInterval = 60
     /// Claude profiles: at most this often when memory is fine...

@@ -35,7 +35,9 @@ safe thing Keel can do: it does not kill anything and does not type into a termi
 - *A file and a script, nothing running.* `keel-guard.sh` reads a guard file Keel wrote. No daemon, no
   socket, no network, no `jq`. The script never writes.
 - *Pauses lapse by themselves.* Line 1 of a guard file is its expiry: the window's reset or 10 minutes from
-  now, whichever is sooner, renewed while less than 5 minutes remain. Files are deleted at launch and quit.
+  now, whichever is sooner, renewed while less than 5 minutes remain. Files are deleted at launch and quit. The
+  script ignores an expiry more than 20 minutes ahead (`GuardFileRules.maxAheadInScript`): Keel never writes one,
+  so a forged "paused until 2050" file cannot hold an agent for good (docs/SECURITY.md).
 - *Claude Code budget = `cost.total_cost_usd`*, Claude Code's own estimate from the status line. Codex budget
   = `(input - cached input) + output` tokens from the rollout's `token_count`. Transcripts are never read.
 - *Opt-in, with a confirm card* listing the files; backups are kept; a Codex hook needs `/hooks` trust.

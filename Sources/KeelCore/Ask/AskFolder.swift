@@ -93,7 +93,9 @@ public final class AskFolder {
                 continue
             }
             let id = String(name.dropLast(".json".count))
-            if age > AskFolder.staleRequestSeconds || !AskRules.isValidId(id) {
+            // A link, folder or pipe is never a request (only the script writes here, and it writes plain files), and
+            // reading a pipe could wait for ever: deleted unread.
+            if age > AskFolder.staleRequestSeconds || !AskRules.isValidId(id) || !isRegularFile(path) {
                 try? fm.removeItem(atPath: path)
                 continue
             }
@@ -159,6 +161,11 @@ public final class AskFolder {
     private func fileAge(_ path: String, now: Date) -> TimeInterval {
         guard let modified = (try? fm.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return 0 }
         return now.timeIntervalSince(modified)
+    }
+
+    /// True for a plain file; false for a link (never followed), a folder or a pipe.
+    private func isRegularFile(_ path: String) -> Bool {
+        ((try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType) == .typeRegular
     }
 
     private func fileSize(_ path: String) -> Int {

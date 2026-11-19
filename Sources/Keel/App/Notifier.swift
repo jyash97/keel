@@ -139,6 +139,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Category of one that is too long or has several lines to be approved from a banner: "Deny" only; the body
     /// click opens the panel, where the whole text is.
     static let askReviewCategory = "KEEL_ASK_REVIEW"
+    /// What a permission request shows in place of its body while macOS hides previews (a locked Mac).
+    static let askHiddenPreview = "An agent is waiting for your answer"
     static let askAllowAction = "KEEL_ASK_ALLOW"
     static let askDenyAction = "KEEL_ASK_DENY"
     /// The id prefix of a permission request notification; what follows is the request id.
@@ -242,10 +244,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // Permission requests: neither button brings Keel forward. Allow also needs an unlocked Mac.
         let askAllow = UNNotificationAction(identifier: Notifier.askAllowAction, title: "Allow", options: [.authenticationRequired])
         let askDeny = UNNotificationAction(identifier: Notifier.askDenyAction, title: "Deny", options: [])
+        // Their body is the command or question itself (it can hold a path or a token). When macOS hides
+        // previews (a locked Mac, "Show previews: When Unlocked"), it shows this line instead of the body.
         let askCategory = UNNotificationCategory(identifier: Notifier.askCategory, actions: [askAllow, askDeny],
-                                                 intentIdentifiers: [], options: [])
+                                                 intentIdentifiers: [],
+                                                 hiddenPreviewsBodyPlaceholder: Notifier.askHiddenPreview,
+                                                 options: [])
         let askReviewCategory = UNNotificationCategory(identifier: Notifier.askReviewCategory, actions: [askDeny],
-                                                       intentIdentifiers: [], options: [])
+                                                       intentIdentifiers: [],
+                                                       hiddenPreviewsBodyPlaceholder: Notifier.askHiddenPreview,
+                                                       options: [])
         center.setNotificationCategories([category, idleCategory, sleepCategory, limitPauseCategory,
                                           askCategory, askReviewCategory])
     }

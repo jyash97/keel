@@ -81,6 +81,54 @@ public enum WorktreeNesting {
     }
 }
 
+/// Proof that a folder really is a linked worktree of the repo, asked right before anything is removed.
+/// `git worktree list` takes each path from `.git/worktrees/<name>/gitdir` without checking that the folder
+/// points back. A stale or crafted gitdir file (a repo restored from a backup, a project unpacked from a
+/// zip with its `.git`) can name ANY other repo, or a subfolder of the main checkout, and the "clean, same
+/// commit" checks would then pass for that other folder. So the folder itself must answer: its top level
+/// is exactly this path, its git folder is one of this repo's `worktrees/` folders, and its common git
+/// folder is this repo's.
+public enum WorktreeIdentity {
+    /// Run inside the worktree folder: top level, git folder, common git folder (one per line, absolute).
+    /// A git older than 2.31 does not know `--path-format` and the answer cannot match: nothing is removed.
+    public static let folderArguments = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir",
+                                         "--git-common-dir"]
+    /// The skip reason when the folder does not confirm it.
+    public static let notConfirmedReason = "not confirmed as a worktree of this repo"
+    /// Run in the main repo: its common git folder.
+    public static let repoArguments = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+
+    /// Pure: true when the answers say `path` is the top of a linked worktree of the repo whose common git
+    /// folder is `repoCommonDir`. `resolve` makes paths comparable (symbolic links, `/private`).
+    public static func isLinkedWorktree(path: String, folderAnswer: String, repoCommonDir: String,
+                                        resolve: (String) -> String = WorktreeIdentity.resolve) -> Bool {
+        let lines = folderAnswer.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            .filter { !$0.isEmpty }
+        guard lines.count == 3, lines.allSatisfy({ $0.hasPrefix("/") }),
+              path.hasPrefix("/"), repoCommonDir.hasPrefix("/") else { return false }
+        let top = resolve(lines[0]), gitDir = resolve(lines[1]), common = resolve(lines[2])
+        let wanted = resolve(repoCommonDir)
+        guard top == resolve(path), common == wanted else { return false }
+        // A linked worktree's git folder is <common>/worktrees/<one name>; the main checkout's is <common>.
+        let prefix = common + "/worktrees/"
+        guard gitDir.hasPrefix(prefix) else { return false }
+        let name = gitDir.dropFirst(prefix.count)
+        return !name.isEmpty && !name.contains("/")
+    }
+
+    /// Asks git (in the folder and in the repo). False when either cannot answer.
+    public static func verify(_ wt: Worktree) -> Bool {
+        let repo = Shell.git(wt.repoPath, repoArguments)
+        let folder = Shell.git(wt.path, folderArguments)
+        guard repo.ok, folder.ok else { return false }
+        return isLinkedWorktree(path: wt.path, folderAnswer: folder.stdout, repoCommonDir: repo.trimmed)
+    }
+
+    public static func resolve(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+}
+
 public final class WorktreeActions {
     public init() {}
 
@@ -110,6 +158,11 @@ public final class WorktreeActions {
             // Re-check right before deleting: the scan may be minutes old.
             if isInUse(wt.path, cwds: cwds) {
                 skipped.append("\(wt.folderName): open in a terminal or editor")
+                continue
+            }
+            // The folder must itself say it is a linked worktree of this repo (see WorktreeIdentity).
+            if !WorktreeIdentity.verify(wt) {
+                skipped.append("\(wt.folderName): \(WorktreeIdentity.notConfirmedReason)")
                 continue
             }
             // Same commit as at scan time (no new commits) and no uncommitted or untracked changes.
@@ -159,13 +212,14 @@ public final class WorktreeActions {
             if !WorktreeRecords.remove(wt) { keptRecords.append(wt.path) }
         }
 
-        // Delete the branch of each merged worktree. -d (never -D) refuses if it is not merged.
+        // Delete the branch of each merged worktree. -d (never -D) refuses if it is not merged. `--` keeps a
+        // name from a (possibly crafted) record from ever being read as an option.
         // `branchToDelete` also refuses the repo's default branch (and main / master / develop ...):
         // a worktree sitting on `main` counts as "merged", but that branch must stay.
         var branchesDeleted = 0
         for wt in removed {
             if let branch = StaleRules.branchToDelete(branch: wt.branch, isMerged: wt.isMerged, defaultRef: wt.defaultBranch),
-               Shell.git(wt.repoPath, ["branch", "-d", branch]).ok {
+               Shell.git(wt.repoPath, ["branch", "-d", "--", branch]).ok {
                 branchesDeleted += 1
             }
         }

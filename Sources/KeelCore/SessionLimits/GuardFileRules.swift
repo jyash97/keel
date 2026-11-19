@@ -19,7 +19,9 @@
 //
 // Expiry: min(the window's reset time, now + 10 minutes). Keel rewrites the file while the pause still
 // holds and less than 5 minutes remain, so if Keel quits or crashes every pause lapses within 10
-// minutes on its own. The script ignores a file whose expiry has passed.
+// minutes on its own. The script ignores a file whose expiry has passed, and also one whose expiry is more than
+// 20 minutes ahead (`maxAheadInScript`): Keel never writes that, so such a file is forged or broken, and no file can
+// hold an agent for good (a same-user process that writes "paused until 2050" is ignored).
 //
 // The `memory` file has the same two lines but a different effect: on PreToolUse the script WAITS until the
 // file is gone or expired and then lets the step run, so the agent carries on by itself. Keel rewrites it on
@@ -36,6 +38,9 @@ public enum GuardFileRules {
     public static let lifetime: TimeInterval = 10 * 60
     /// Rewrite the file while the pause holds and less than this remains.
     public static let refreshWhenLessThan: TimeInterval = 5 * 60
+    /// The script ignores a file whose expiry is further ahead than this (`now + 1200` in `keel-guard.sh`). Longer
+    /// than `lifetime` and `memoryLifetime`, so every file Keel writes counts.
+    public static let maxAheadInScript: TimeInterval = 20 * 60
     /// The longest reason, in UTF-8 bytes.
     public static let maxReasonBytes = 280
 

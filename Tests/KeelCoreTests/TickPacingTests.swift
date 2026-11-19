@@ -72,4 +72,24 @@ final class TickPacingTests: XCTestCase {
         }
         XCTAssertEqual(granted, 1)
     }
+
+    // MARK: - The rhythm and the leeway
+
+    func testTheLeewayIsNeverZeroAndWiderWhileThePanelIsClosed() {
+        XCTAssertEqual(TickPacing.leewayMillis(forInterval: TickPacing.openInterval), 500)
+        XCTAssertEqual(TickPacing.leewayMillis(forInterval: TickPacing.pressureInterval), 2_000)
+        XCTAssertEqual(TickPacing.leewayMillis(forInterval: TickPacing.closedInterval), 2_000)
+        for interval in [TickPacing.openInterval, TickPacing.pressureInterval, TickPacing.closedInterval] {
+            XCTAssertGreaterThan(TickPacing.leewayMillis(forInterval: interval), 0,
+                                 "a zero leeway stops macOS from batching Keel's wake-ups")
+        }
+    }
+
+    func testTheSlowestTickStillFitsTheCpuSampleWindowTheSessionRulesAssume() {
+        let longest = TickPacing.closedInterval + Double(TickPacing.closedLeewayMillis) / 1000
+        XCTAssertLessThanOrEqual(longest, SessionAssembler.cpuSampleWindow,
+                                 "a CPU sample must never reach back further than SessionAssembler.cpuSampleWindow")
+        XCTAssertLessThan(TickPacing.openInterval, TickPacing.pressureInterval)
+        XCTAssertLessThan(TickPacing.pressureInterval, TickPacing.closedInterval)
+    }
 }

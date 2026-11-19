@@ -39,7 +39,10 @@ UpdateRules.parse --> UpdateInfo --> UpdateRules.isNewer (SemanticVersion, minim
 { "version": "0.10.1", "url": "https://github.com/<owner>/keel/releases/download/v0.10.1/Keel-0.10.1.dmg", "notes": "Fixes the panel.", "minimumMacOS": "13.0" }
 ```
 
-`version` and `url` (https only) are required; `notes` (shown as one line, cut at 160 characters) and
+`version` and `url` are required. `url` must be https, without a user name or password, on the version file's own
+host or on github.com (`UpdateRules.isAllowedDownload`, checked when the file is read and again before Download
+opens it), so a changed version file cannot send the button to a `file://` address, an app's own scheme or
+another site; `notes` (shown as one line, cut at 160 characters) and
 `minimumMacOS` are optional; unknown fields are ignored; the file may not be larger than 64 KB.
 
 **Schedule** (`UpdateRules.shouldCheck`): checks are on, there is an address, and the last check was a day
@@ -49,7 +52,8 @@ request, so a failing network is still asked once a day.
 **What goes over the network** (and nothing else, see the README privacy table): one `GET` of the version
 file. No body, no version, no identifier. An ephemeral `URLSession` (no cookies, no cache), a 15 second
 timeout, https. Headers: `User-Agent: Keel`, `Accept-Language: en`, plus URLSession's standard `Accept` and
-`Accept-Encoding`. A redirect is followed only to the same host over https.
+`Accept-Encoding`. A redirect is followed only to the same host over https. An answer larger than 256 KB
+(declared or received) is stopped while it arrives and counts as no answer.
 
 ## Files in reading order
 

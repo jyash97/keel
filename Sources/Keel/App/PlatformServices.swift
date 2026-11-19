@@ -312,6 +312,11 @@ final class PlatformServices: PlatformActions {
     /// Opens the folder in Terminal.app by handing the folder URL to the app. This is a plain
     /// "open with", so macOS asks for no Automation permission.
     func openFolderInTerminal(path: String) -> Bool {
+        // Only a folder: Terminal RUNS a file it is asked to open (a script, a .command).
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            return false
+        }
         guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
             return false
         }

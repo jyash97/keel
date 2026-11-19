@@ -1,6 +1,6 @@
 # Flow: one tick
 
-What runs on every timer fire, on which queue, and how the result reaches the screen. A short version is in [ARCHITECTURE.md](../ARCHITECTURE.md#the-tick-in-short).
+What runs on every timer fire, on which queue, and how the result reaches the screen. A short version is in [ARCHITECTURE.md](../ARCHITECTURE.md#the-tick-in-short). What each step costs, and how to measure Keel itself, is in [PERFORMANCE.md](../PERFORMANCE.md).
 
 ```
  DispatchSourceTimer (`TickRhythm`: 2 s while the panel is open; closed: 5 s when memory is getting or very tight, 15 s when Normal)
@@ -11,8 +11,10 @@ What runs on every timer fire, on which queue, and how the result reaches the sc
    MemoryMonitor.sample()            ── host_statistics64, sysctl
    ProcessScanner.scan()             ── libproc → [ProcInfo] → LeftoverEngine → ReportBuilder → ProcessReport
    LeakDetector.update()             ── pure, keeps ≤ 11 min of history per agent
-   ClaudeIntegration.readState()     ── small JSON files written by the Keel scripts
+   ClaudeIntegration.readState()     ── small JSON files written by the Keel scripts (only the ones that changed
+                                        since the last tick are opened and parsed)
    CodexLimitsReader.readDetailed()  ── at most once a minute (or when the folder to read changes), reads a 256 KB tail
+                                        of a rollout only when it changed since the last look
    ProfileDiscovery.discover()       ── at most every 10 s (60 s while memory is very tight; at once after a change)
    SessionActivity.update()          ── pure: last time each session's CPU was busy (live sessions only),
                                         twice: "work" CPU, and "turn" CPU (every non-MCP process, any age)

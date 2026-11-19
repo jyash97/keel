@@ -265,4 +265,35 @@ final class UpdateStoreAndClientTests: XCTestCase {
         XCTAssertEqual(UpdateClient(transport: FakeTransport(status: 500)).fetch(url), .unreachable)
         XCTAssertEqual(UpdateClient(transport: FakeTransport(error: URLError(.timedOut))).fetch(url), .unreachable)
     }
+
+    // MARK: - Where Download may go
+
+    func testDownloadMayOnlyOpenHttpsOnTheFileHostOrGitHub() {
+        let file = URL(string: "https://raw.githubusercontent.com/o/keel/main/version.json")
+        func allowed(_ text: String) -> Bool {
+            guard let url = URL(string: text) else { return false }
+            return UpdateRules.isAllowedDownload(url, updateURL: file)
+        }
+        XCTAssertTrue(allowed("https://github.com/o/keel/releases/latest"))
+        XCTAssertTrue(allowed("https://GitHub.com/o/keel/releases/latest"))
+        XCTAssertTrue(allowed("https://raw.githubusercontent.com/o/keel/main/Keel.dmg"))
+        XCTAssertFalse(allowed("http://github.com/o/keel/releases/latest"), "not https")
+        XCTAssertFalse(allowed("file:///Applications/Calculator.app"), "a local file")
+        XCTAssertFalse(allowed("x-apple.systempreferences:com.apple.preference.security"), "an app's own scheme")
+        XCTAssertFalse(allowed("https://evil.example/Keel.dmg"), "another site")
+        XCTAssertFalse(allowed("https://github.com@evil.example/Keel.dmg"), "a user name that hides the host")
+        XCTAssertFalse(allowed("https://user:pw@github.com/o/keel"), "a user name and password")
+        XCTAssertFalse(allowed("https://github.com.evil.example/d"), "a look-alike host")
+        // Without a version file address only the trusted hosts count.
+        XCTAssertFalse(UpdateRules.isAllowedDownload(URL(string: "https://t.example/d") ?? URL(fileURLWithPath: "/"),
+                                                     updateURL: nil))
+    }
+
+    func testFetchRefusesADownloadOnAnotherHost() {
+        let url = URL(string: "https://t.example/version.json") ?? URL(fileURLWithPath: "/")
+        let foreign = FakeTransport(status: 200, body: #"{"version":"9.0.0","url":"https://evil.example/Keel.dmg"}"#)
+        XCTAssertEqual(UpdateClient(transport: foreign).fetch(url), .invalid)
+        let release = FakeTransport(status: 200, body: #"{"version":"9.0.0","url":"https://github.com/o/keel/releases/latest"}"#)
+        if case .info = UpdateClient(transport: release).fetch(url) {} else { XCTFail("a GitHub release page is allowed") }
+    }
 }

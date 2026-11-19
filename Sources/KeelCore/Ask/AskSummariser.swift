@@ -133,20 +133,42 @@ public enum AskSummariser {
     }
 
     /// The command of a shell tool: `command` (or `cmd`), a string or a list of words. A list like
-    /// ["bash", "-lc", "ls -la"] shows the script, the part that actually runs.
+    /// ["bash", "-lc", "ls -la"] shows the script, the part that actually runs; only a real shell (sh, bash, zsh ...)
+    /// is dropped that way, so a list such as ["curl", "-c", "jar", "https://..."] is shown whole. Other lists are shown
+    /// as a shell would read them: a word with a space or another special character is in single quotes, so
+    /// ["rm", "-rf", "a b"] is never shown as if it named two folders.
     static func commandText(_ input: [String: Any]) -> String? {
         for key in ["command", "cmd"] {
             if let text = input[key] as? String { return text }
             if let list = input[key] as? [Any] {
                 let words = list.compactMap { $0 as? String }
                 if words.isEmpty { continue }
-                if words.count >= 3, words[1].hasPrefix("-"), words[1].contains("c") {
-                    return words[2...].joined(separator: " ")
+                if words.count >= 3, isShell(words[0]), words[1].hasPrefix("-"), words[1].contains("c") {
+                    // The words after the script are its $0, $1 ...: shown after it, quoted.
+                    return ([words[2]] + words[3...].map(shellQuoted)).joined(separator: " ")
                 }
-                return words.joined(separator: " ")
+                return words.map(shellQuoted).joined(separator: " ")
             }
         }
         return nil
+    }
+
+    /// The shells whose `-c` / `-lc` runs the next word as a script.
+    private static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish"]
+
+    static func isShell(_ word: String) -> Bool {
+        shells.contains(URL(fileURLWithPath: word).lastPathComponent)
+    }
+
+    /// A word as a shell reads it: as it is when it has only letters, digits and `@%+=:,./_-`, otherwise in single quotes.
+    static func shellQuoted(_ word: String) -> String {
+        let safe = !word.isEmpty && word.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 0x30...0x39, 0x41...0x5A, 0x61...0x7A: return true
+            default: return "@%+=:,./_-".unicodeScalars.contains(scalar)
+            }
+        }
+        return safe ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     private static func firstString(_ input: [String: Any], _ keys: [String]) -> String? {

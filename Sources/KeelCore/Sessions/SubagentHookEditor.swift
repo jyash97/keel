@@ -37,7 +37,7 @@ public enum SubagentHookEditor {
 
     /// `"<bin>/keel-subagent.sh" claude SubagentStart` (quoted: "Application Support" has a space).
     public static func command(binDir: String, tool: String, event: String) -> String {
-        "\"\(binDir)/\(KeelScripts.subagentName)\" \(tool) \(event)"
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.subagentName) + " \(tool) \(event)"
     }
 
     /// The matcher of the group: every tool for the three tool events, none for the others.

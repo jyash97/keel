@@ -460,41 +460,78 @@ public final class ClaudeIntegration {
 
     // MARK: - Reading what the scripts wrote
 
-    /// Reads all status and event files (cheap: a handful of tiny files).
+    /// One parsed state file, kept between reads: a file whose size and modification time have not changed is
+    /// not opened or parsed again (the scripts replace a file with `mv`, so every write gives it a new time).
+    /// `value` is nil for a file that did not parse. A value that took the read's `now` (no "t" in the file) is never
+    /// kept, so it is the same as a fresh parse on every read.
+    private struct CachedParse<Value> {
+        var size: Int
+        var modified: Date
+        var value: Value?
+    }
+    private var eventCache: [String: CachedParse<SessionEvent>] = [:]
+    private var statusCache: [String: CachedParse<StatusSnapshot>] = [:]
+    /// `readState` runs on the work queue; the lock only guards the two caches in case it is ever called elsewhere.
+    private let cacheLock = NSLock()
+
+    /// How many parsed files are remembered (tests check that files that are gone are forgotten).
+    var cachedStateFileCount: Int {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return eventCache.count + statusCache.count
+    }
+
+    /// Reads all status and event files (cheap: a handful of tiny files, and only the ones that changed since the
+    /// last read are opened and parsed; the rest come from a small cache keyed by path, size and modification time).
     /// - Event files older than 24 hours are deleted.
     /// - Status files older than 24 hours are deleted too, except the newest one per profile that
     ///   holds rate limits: it is kept so the limits do not vanish after a day off. That old
     ///   snapshot comes back without its pids and folder, so it can never be matched to a session.
     public func readState(now: Date = Date()) -> ClaudeFileState {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+
         var events: [SessionEvent] = []
-        for file in stateFiles(in: paths.eventsDir) {
-            if isOld(file, now: now) {
-                try? fm.removeItem(at: file.url)
+        var nextEvents: [String: CachedParse<SessionEvent>] = [:]
+        for entry in stateEntries(in: paths.eventsDir) {
+            guard let value = parsed(entry, cache: eventCache, into: &nextEvents, now: now,
+                                     parse: { HookEventParser.parse(data: $0, now: $1) }, time: { $0.time }) else {
+                continue   // unreadable right now: skipped, as before
+            }
+            if isOld(entry.modified, now: now) {
+                try? fm.removeItem(at: entry.url)
+                nextEvents[entry.url.path] = nil
                 continue
             }
-            if let e = HookEventParser.parse(data: file.data, now: now) { events.append(e) }
+            if let e = value { events.append(e) }
         }
+        eventCache = nextEvents
 
-        var parsed: [(file: StateFile, snapshot: StatusSnapshot)] = []
-        for file in stateFiles(in: paths.statusDir) {
-            if let s = ClaudeStatusParser.parse(data: file.data, now: now) {
-                parsed.append((file: file, snapshot: s))
-            } else if isOld(file, now: now) {
-                try? fm.removeItem(at: file.url)
+        var parsedStatuses: [(entry: StateEntry, snapshot: StatusSnapshot)] = []
+        var nextStatuses: [String: CachedParse<StatusSnapshot>] = [:]
+        for entry in stateEntries(in: paths.statusDir) {
+            guard let value = parsed(entry, cache: statusCache, into: &nextStatuses, now: now,
+                                     parse: { ClaudeStatusParser.parse(data: $0, now: $1) },
+                                     time: { $0.capturedAt }) else { continue }
+            if let s = value {
+                parsedStatuses.append((entry: entry, snapshot: s))
+            } else if isOld(entry.modified, now: now) {
+                try? fm.removeItem(at: entry.url)
+                nextStatuses[entry.url.path] = nil
             }
         }
         // Per profile, the index of the newest snapshot that carries limits.
         var newestWithLimits: [String: Int] = [:]
-        for (index, item) in parsed.enumerated() where item.snapshot.fiveHour != nil || item.snapshot.weekly != nil {
+        for (index, item) in parsedStatuses.enumerated() where item.snapshot.fiveHour != nil || item.snapshot.weekly != nil {
             if let best = newestWithLimits[item.snapshot.configDir],
-               parsed[best].snapshot.capturedAt >= item.snapshot.capturedAt { continue }
+               parsedStatuses[best].snapshot.capturedAt >= item.snapshot.capturedAt { continue }
             newestWithLimits[item.snapshot.configDir] = index
         }
         let keepIndexes = Set(newestWithLimits.values)
 
         var statuses: [StatusSnapshot] = []
-        for (index, item) in parsed.enumerated() {
-            if !isOld(item.file, now: now) {
+        for (index, item) in parsedStatuses.enumerated() {
+            if !isOld(item.entry.modified, now: now) {
                 statuses.append(item.snapshot)
             } else if keepIndexes.contains(index) {
                 var limitsOnly = item.snapshot
@@ -502,37 +539,59 @@ public final class ClaudeIntegration {
                 limitsOnly.cwd = nil
                 statuses.append(limitsOnly)
             } else {
-                try? fm.removeItem(at: item.file.url)
+                try? fm.removeItem(at: item.entry.url)
+                nextStatuses[item.entry.url.path] = nil
             }
         }
+        statusCache = nextStatuses
         return ClaudeFileState(statuses: statuses, events: events)
     }
 
-    /// One small file read from a state folder.
-    private struct StateFile {
+    /// One file listed in a state folder: where it is, when it was last written and how big it is.
+    private struct StateEntry {
         var url: URL
-        var data: Data
         var modified: Date?
+        var size: Int?
     }
 
-    private func isOld(_ file: StateFile, now: Date) -> Bool {
-        guard let modified = file.modified else { return false }
+    private func isOld(_ modified: Date?, now: Date) -> Bool {
+        guard let modified = modified else { return false }
         return now.timeIntervalSince(modified) > 24 * 3600
     }
 
-    /// Every non-hidden .json file in a folder, with its contents and modification time.
-    private func stateFiles(in dir: String) -> [StateFile] {
+    /// Every non-hidden .json file in a folder, with its modification time and size (one listing call; nothing
+    /// is opened here).
+    private func stateEntries(in dir: String) -> [StateEntry] {
         let url = URL(fileURLWithPath: dir)
         guard let items = try? fm.contentsOfDirectory(at: url,
-                                                      includingPropertiesForKeys: [.contentModificationDateKey],
+                                                      includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
                                                       options: [.skipsHiddenFiles]) else { return [] }
-        var result: [StateFile] = []
+        var result: [StateEntry] = []
         for item in items where item.pathExtension == "json" {
-            let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let data = try? Data(contentsOf: item) {
-                result.append(StateFile(url: item, data: data, modified: modified))
-            }
+            let values = try? item.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            result.append(StateEntry(url: item, modified: values?.contentModificationDate, size: values?.fileSize))
         }
         return result
+    }
+
+    /// The parsed value of one state file: from `cache` when its size and time are unchanged, else read and parsed
+    /// now (and kept in `next`, unless the value took `now` because the file has no time of its own). The outer nil
+    /// means the file could not be read (it vanished between the listing and the read); the inner nil, that it did
+    /// not parse.
+    private func parsed<Value>(_ entry: StateEntry, cache: [String: CachedParse<Value>],
+                               into next: inout [String: CachedParse<Value>], now: Date,
+                               parse: (Data, Date) -> Value?, time: (Value) -> Date) -> Value?? {
+        let path = entry.url.path
+        if let size = entry.size, let modified = entry.modified, let hit = cache[path],
+           hit.size == size, hit.modified == modified {
+            next[path] = hit
+            return .some(hit.value)
+        }
+        guard let data = try? Data(contentsOf: entry.url) else { return nil }
+        let value = parse(data, now)
+        if let size = entry.size, let modified = entry.modified, value.map({ time($0) != now }) ?? true {
+            next[path] = CachedParse(size: size, modified: modified, value: value)
+        }
+        return .some(value)
     }
 }

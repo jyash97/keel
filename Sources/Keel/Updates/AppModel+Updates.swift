@@ -24,8 +24,15 @@ extension AppModel {
     /// Called once from `init`: shows the update found earlier, if it is still newer than this build.
     func loadUpdates() {
         guard config.checkForUpdates else { return }
-        availableUpdate = UpdateRules.visible(updateStore.loadAvailable(), current: AppModel.appVersion,
+        availableUpdate = UpdateRules.visible(rememberedUpdate(), current: AppModel.appVersion,
                                               macOS: AppModel.macOSVersion)
+    }
+
+    /// The update found earlier, only while its address is still one Download may open.
+    private func rememberedUpdate() -> UpdateInfo? {
+        guard let info = updateStore.loadAvailable(),
+              UpdateRules.isAllowedDownload(info.url, updateURL: buildConfig.updateURL) else { return nil }
+        return info
     }
 
     /// Called from `apply` on every refresh, but looks at the schedule at most once a minute: fetches the
@@ -81,7 +88,7 @@ extension AppModel {
         updateConfig { $0.checkForUpdates = on }
         if on {
             checkForUpdateNow(now: Date())   // still at most once a day
-            availableUpdate = UpdateRules.visible(updateStore.loadAvailable(), current: AppModel.appVersion,
+            availableUpdate = UpdateRules.visible(rememberedUpdate(), current: AppModel.appVersion,
                                                   macOS: AppModel.macOSVersion)
         } else {
             availableUpdate = nil
@@ -90,7 +97,9 @@ extension AppModel {
 
     /// "Download": opens the address in the browser.
     func downloadUpdate() {
-        guard let info = availableUpdate else { return }
+        // The address is checked again here: the remembered update comes from UserDefaults.
+        guard let info = availableUpdate,
+              UpdateRules.isAllowedDownload(info.url, updateURL: buildConfig.updateURL) else { return }
         track(.updateDownloadClicked(version: info.version))
         platform.openURL(info.url)
         platform.closePanel()

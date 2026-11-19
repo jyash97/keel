@@ -89,6 +89,61 @@ final class IntegrationFilesTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: paths.eventsDir + "/new.json"))
     }
 
+    // MARK: - Reading only what changed
+
+    /// A whole-second time, so it survives a round trip through the file system unchanged.
+    private func setModified(_ path: String, _ date: Date) throws {
+        try fm.setAttributes([.modificationDate: date], ofItemAtPath: path)
+    }
+
+    func testAStateFileIsReadAgainOnlyWhenItsSizeOrTimeChanges() throws {
+        let now = Date()
+        let stamp = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970) - 60)
+        let path = paths.eventsDir + "/a.json"
+        let first = #"{"t":100,"event":"Stop","cfg":"/p1","pid":10,"gpid":9,"payload":{"session_id":"a","cwd":"/x"}}"#
+        write(first, to: path)
+        try setModified(path, stamp)
+        let integration = ClaudeIntegration(paths: paths)
+        XCTAssertEqual(integration.readState(now: now).events.first?.name, "Stop")
+
+        // Same size and the same time: the kept value is used and the file is not opened again.
+        write(first.replacingOccurrences(of: "Stop", with: "Spot"), to: path)
+        try setModified(path, stamp)
+        XCTAssertEqual(integration.readState(now: now).events.first?.name, "Stop")
+
+        // A new write (the scripts always give the file a new time): read again.
+        try setModified(path, stamp.addingTimeInterval(1))
+        XCTAssertEqual(integration.readState(now: now).events.first?.name, "Spot")
+    }
+
+    func testAStateFileWithoutItsOwnTimeTakesTheTimeOfEachRead() {
+        let json = #"{"event":"Notification","cfg":"/p1","pid":10,"gpid":9,"payload":{"session_id":"a","cwd":"/x"}}"#
+        write(json, to: paths.eventsDir + "/a.json")
+        let integration = ClaudeIntegration(paths: paths)
+        let first = Date()
+        let second = first.addingTimeInterval(5)
+
+        XCTAssertEqual(integration.readState(now: first).events.first?.time, first)
+        XCTAssertEqual(integration.readState(now: second).events.first?.time, second,
+                       "a value that took the read's time is never kept")
+    }
+
+    func testTheParsedFilesOfFilesThatAreGoneAreForgotten() {
+        let now = Date()
+        write(#"{"t":1,"event":"Stop","cfg":"/p1","pid":10,"gpid":9,"payload":{"session_id":"a","cwd":"/x"}}"#,
+              to: paths.eventsDir + "/a.json")
+        write(statusJSON(session: "b", cfg: "/p1", t: now, limits: true), to: paths.statusDir + "/b.json")
+        let integration = ClaudeIntegration(paths: paths)
+        _ = integration.readState(now: now)
+        XCTAssertEqual(integration.cachedStateFileCount, 2)
+
+        try? fm.removeItem(atPath: paths.eventsDir + "/a.json")
+        let state = integration.readState(now: now)
+        XCTAssertTrue(state.events.isEmpty)
+        XCTAssertEqual(state.statuses.map { $0.sessionId }, ["b"])
+        XCTAssertEqual(integration.cachedStateFileCount, 1)
+    }
+
     // MARK: - Launch tidy-up
 
     func testRefreshKeepsCurrentEventsAndDeletesOldPayloads() {
@@ -272,5 +327,31 @@ final class IntegrationFilesTests: XCTestCase {
         let limits = CodexLimitsReader(paths: paths).read(codexHome: home + "/.codex")
 
         XCTAssertEqual(limits?.weekly?.usedPercent, 9)
+    }
+
+    func testCodexReadsARolloutFileAgainOnlyWhenItChanged() throws {
+        func rollout(_ used: Int) -> String {
+            #"{"type":"event","payload":{"rate_limits":{"primary":{"used_percent":\#(used),"window_minutes":300,"resets_at":2000000000}}}}"#
+        }
+        let path = home + "/.codex/sessions/2026/10/20/a.jsonl"
+        let stamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 120)
+        write(rollout(41), to: path)
+        try setModified(path, stamp)
+        let reader = CodexLimitsReader(paths: paths)
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex")?.fiveHour?.usedPercent, 41)
+
+        // Same size and time: the kept reading (the file is not read again).
+        write(rollout(42), to: path)
+        try setModified(path, stamp)
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex")?.fiveHour?.usedPercent, 41)
+
+        // Written again: read again.
+        try setModified(path, stamp.addingTimeInterval(1))
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex")?.fiveHour?.usedPercent, 42)
+        XCTAssertEqual(reader.cachedReadingCount, 1)
+
+        // Another Codex folder never gets this folder's reading.
+        XCTAssertNil(reader.read(codexHome: home + "/.codex-work"))
+        XCTAssertEqual(reader.cachedReadingCount, 0, "only the files listed by the last look are remembered")
     }
 }

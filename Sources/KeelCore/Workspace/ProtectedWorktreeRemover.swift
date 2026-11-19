@@ -51,6 +51,12 @@ public final class ProtectedWorktreeRemover {
                 skipped.append("\(label): in use by \(owner.name)")
                 continue
             }
+            // The folder must itself say it is a linked worktree of this repo: a stale or crafted gitdir
+            // record must never make Keel stash and trash some other repo (see WorktreeIdentity).
+            if !WorktreeIdentity.verify(wt) {
+                skipped.append("\(label): \(WorktreeIdentity.notConfirmedReason)")
+                continue
+            }
             let head = Shell.git(wt.path, ["rev-parse", "HEAD"])
             if !head.ok || head.trimmed != wt.head {
                 skipped.append("\(label): changed since the scan")

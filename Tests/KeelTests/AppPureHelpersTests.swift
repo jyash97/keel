@@ -197,3 +197,26 @@ final class NotifierNameTests: XCTestCase {
                        "com.apple.UNNotificationDefaultActionIdentifier")
     }
 }
+
+// MARK: - MiniBar (render cost)
+
+final class MiniBarAnimationTests: XCTestCase {
+
+    func testTheGlideIsKeyedOnTheDrawnLengthInHalfPoints() {
+        // 40 pt bar: 0.5 -> 20 pt -> 40 half points.
+        XCTAssertEqual(MiniBar.animationStep(fraction: 0.5, width: 40), 40)
+        // A size that moved by a few bytes (far less than a pixel) does not start a 250 ms glide.
+        XCTAssertEqual(MiniBar.animationStep(fraction: 0.5, width: 40),
+                       MiniBar.animationStep(fraction: 0.5004, width: 40))
+        // A visible change does.
+        XCTAssertNotEqual(MiniBar.animationStep(fraction: 0.5, width: 40),
+                          MiniBar.animationStep(fraction: 0.52, width: 40))
+    }
+
+    func testOutOfRangeAndBrokenFractionsAreClamped() {
+        XCTAssertEqual(MiniBar.animationStep(fraction: -1, width: 56), 0)
+        XCTAssertEqual(MiniBar.animationStep(fraction: 3, width: 56), 112)
+        XCTAssertEqual(MiniBar.animationStep(fraction: .nan, width: 56), 0)
+        XCTAssertEqual(MiniBar.animationStep(fraction: .infinity, width: 56), 0)
+    }
+}

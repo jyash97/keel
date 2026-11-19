@@ -398,6 +398,8 @@ final class AppModel: ObservableObject {
     /// each; nothing else. workQueue only.
     private var activityRestored = false
     private var lastActivitySave = Date.distantPast
+    /// What was last written (or read back at launch), so an unchanged set is not written again. workQueue only.
+    private var lastSavedActivity: [String: [Double]]?
     private static let activityKey = "serviceActivityClocks"
     private var lastSelfStorageRead = Date.distantPast
     var workProfiles: [ClaudeProfile] = []
@@ -676,7 +678,7 @@ final class AppModel: ObservableObject {
         // with other work, which saves energy.
         let source = DispatchSource.makeTimerSource(queue: workQueue)
         source.setEventHandler { [weak self] in self?.timerFired() }
-        source.schedule(deadline: .now() + 0.2, repeating: TickRhythm.closed, leeway: .seconds(3))
+        source.schedule(deadline: .now() + 0.2, repeating: TickRhythm.closed, leeway: TickRhythm.leeway(TickRhythm.closed))
         source.resume()
         timer = source
     }
@@ -704,7 +706,7 @@ final class AppModel: ObservableObject {
         // nothing else would load it.
         if selectedTab == .library { startLibraryIfNeeded() }
         currentInterval = TickRhythm.open
-        timer?.schedule(deadline: .now() + 0.05, repeating: TickRhythm.open, leeway: .milliseconds(500))
+        timer?.schedule(deadline: .now() + 0.05, repeating: TickRhythm.open, leeway: TickRhythm.leeway(TickRhythm.open))
     }
 
     /// Called when the popover closes: back to the slow rhythm (see `desiredInterval`).
@@ -722,17 +724,23 @@ final class AppModel: ObservableObject {
             _ = malloc_zone_pressure_relief(nil, 0)
         }
         currentInterval = desiredInterval()
-        timer?.schedule(deadline: .now() + currentInterval, repeating: currentInterval, leeway: .seconds(3))
+        timer?.schedule(deadline: .now() + currentInterval, repeating: currentInterval,
+                        leeway: TickRhythm.leeway(currentInterval))
     }
 
-    /// How often the timer samples, in seconds. The one place these numbers are written.
+    /// How often the timer samples, in seconds, and how late macOS may run a fire (the numbers are in KeelCore's
+    /// TickPacing, next to the test that checks them against SessionAssembler's CPU sample window).
     private enum TickRhythm {
         /// The panel is open: the screen is live.
-        static let open: TimeInterval = 2
+        static let open: TimeInterval = TickPacing.openInterval
         /// The panel is closed and memory pressure is Elevated or Critical: alerts and the menu bar stay fresh.
-        static let pressure: TimeInterval = 5
+        static let pressure: TimeInterval = TickPacing.pressureInterval
         /// The panel is closed and memory is Normal: the slow rhythm.
-        static let closed: TimeInterval = 15
+        static let closed: TimeInterval = TickPacing.closedInterval
+        /// The leeway for a rhythm: 0.5 s open, 2 s closed. Never zero, so macOS can batch the wake-up (energy).
+        static func leeway(_ interval: TimeInterval) -> DispatchTimeInterval {
+            .milliseconds(TickPacing.leewayMillis(forInterval: interval))
+        }
     }
 
     /// `TickRhythm.open` while the panel is open. When it is closed: `pressure` under Elevated / Critical
@@ -747,7 +755,7 @@ final class AppModel: ObservableObject {
         let wanted = desiredInterval()
         guard wanted != currentInterval else { return }
         currentInterval = wanted
-        timer?.schedule(deadline: .now() + wanted, repeating: wanted, leeway: .seconds(wanted > TickRhythm.open ? 2 : 0))
+        timer?.schedule(deadline: .now() + wanted, repeating: wanted, leeway: TickRhythm.leeway(wanted))
     }
 
     /// Releases anything that must not outlive the app.
@@ -796,6 +804,7 @@ final class AppModel: ObservableObject {
             activityRestored = true
             if let saved = UserDefaults.standard.dictionary(forKey: AppModel.activityKey) as? [String: [Double]] {
                 processScanner.restoreActivity(saved)
+                lastSavedActivity = saved
             }
         }
         let now = Date()
@@ -805,7 +814,13 @@ final class AppModel: ObservableObject {
         var processReport = processScanner.scan(idleThreshold: cfg.idleThresholdSeconds,
                                                 codexServiceThreads: codexServiceThreadCounts)
         if now.timeIntervalSince(lastActivitySave) >= 60 {
-            UserDefaults.standard.set(processScanner.activityRecords(), forKey: AppModel.activityKey)
+            // Written only when the clocks changed: on most Macs there is no Codex service and the records stay
+            // empty, and an unchanged write still costs a round trip to cfprefsd and a plist write.
+            let records = processScanner.activityRecords()
+            if records != lastSavedActivity {
+                UserDefaults.standard.set(records, forKey: AppModel.activityKey)
+                lastSavedActivity = records
+            }
             lastActivitySave = now
         }
 

@@ -96,7 +96,7 @@ into the row model, and `ClaudeSettingsEditor` is a JSON patch library with an u
 | `GitBranchReader.swift` | Reads `.git/HEAD` (or follows the `gitdir:` file of a worktree), climbing at most 20 folders, reading at most 4096 bytes, cached for 30 s with at most 64 entries. No git process. |
 | `ProcessAncestry.swift` | Walks parent processes (up to 32 hops) to the first one inside an `.app` bundle. |
 | `TerminalLocator.swift` | Where an agent runs, from three clues: the owning app bundle, the `__CFBundleIdentifier` environment value, `TERM_PROGRAM` (mapped to a bundle id), and the terminal device (`tty`). Used by Jump and by the tab title refresh. |
-| `SubagentModels.swift` | `SubagentActivity` (one running subagent: ids, type, folder, pids, times, the tool in flight and the first 80 characters of a Bash command, the log's modification time) and `SubagentParser` (one state file to it; safe ids only, 16 KB at most, a tool without a start time is dropped). |
+| `SubagentModels.swift` | `SubagentActivity` (one running subagent: ids, type, folder, pids, times, the tool in flight and the first 80 characters of a Bash command with credentials masked by the script, the log's modification time) and `SubagentParser` (one state file to it; safe ids only, 16 KB at most, a tool without a start time is dropped). |
 | `SubagentRules.swift` | Pure. `SubagentRules`: progress = latest of last event, log modification and the last wake or hold of the parent session; the three stuck rules (no tool and quiet over the threshold; Bash over 12 min; any other tool over 35 min); held (parent waits for the person, Keel holds the parent session, or, for rule a, a parent whose turn ended by a hook event; a CPU-only Idle does not count); `owner` (pid in the session's tree or its `agentPids`, else conversation id of a session process older than the subagent), `reports`, `limitHeldSessionKeys` (the sessions a limit pause applies to, by `SessionLimitRules.pause(for:in:)`), `anyStuck`, `shouldRemove` (parent gone, older than 24 h). `SubagentEpisodes`: one notice per episode, keyed by the last REAL progress (`SubagentActivity.lastRealProgress`) or the tool call, so a wake or a hold never starts a new one. |
 | `SubagentClock.swift` | Pure, kept by the app on its work queue: the last wake (the wake notification, or a tick that finds the wall clock moved more than 30 s further than the system uptime), the last tick that held every agent, and per session the last tick a limit pause held it. `resume(forSessionKey:)` is the time from which a subagent is judged again. |
 | `SubagentText.swift` | Pure copy: the notification id (`stuck:<pid>:<start>:<agent id>`), title and body, the row line ("2 subagents working", "1 subagent may be stuck · 14 min"), one detail line per subagent, the Settings strings. A command is masked with `LibraryRedaction.maskTokens`. |
@@ -143,7 +143,11 @@ into the row model, and `ClaudeSettingsEditor` is a JSON patch library with an u
 ## Performance and memory
 
 - The per-tick work is small: a directory listing and a handful of small JSON files, and pure
-  functions. Files are deleted when old; nothing grows.
+  functions. Files are deleted when old; nothing grows. `readState` keeps each file's parsed value
+  with its size and modification time, so a file that did not change since the last tick is listed
+  but not opened or parsed again (the scripts replace a file with `mv`, so every write gives it a new
+  time; a file without its own `t` is parsed again every time, as it takes the read's time). The
+  cache holds only the files listed by the last read.
 - `SessionActivity` is pruned to live sessions on every update. `GitBranchReader` holds at most 64
   entries for 30 s.
 - The read cost is per file on disk, not per write by Claude Code.

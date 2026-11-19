@@ -15,9 +15,10 @@ public enum ClaudeStatusParser {
         let payload = (root["payload"] as? [String: Any]) ?? root
         guard let sessionId = payload["session_id"] as? String, !sessionId.isEmpty else { return nil }
 
+        // A time no clock could give (a broken or tampered file) is not trusted, as in HookEventParser.
         let captured: Date
-        if let t = number(root["t"]) {
-            captured = Date(timeIntervalSince1970: t)
+        if let t = number(root["t"]), let plausible = plausibleDate(Date(timeIntervalSince1970: t)) {
+            captured = plausible
         } else {
             captured = now
         }

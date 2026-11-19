@@ -779,3 +779,97 @@ final class WorktreeRemovalSettingTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Config.self, from: trash).worktreeRemoval, .trash)
     }
 }
+
+// MARK: - The folder must confirm it is a worktree of this repo
+
+/// `git worktree list` trusts `.git/worktrees/<name>/gitdir` without checking that the folder points back.
+/// A stale or crafted record that names another repo (or a subfolder of the main checkout) must never make
+/// Keel stash, trash or delete that folder.
+final class WorktreeIdentityTests: XCTestCase {
+    private var fx: GitFixture!
+    private let actions = WorktreeActions()
+    private let remover = ProtectedWorktreeRemover()
+
+    override func setUpWithError() throws {
+        fx = try GitFixture()
+    }
+
+    override func tearDown() {
+        fx?.cleanUp()
+    }
+
+    /// Points the record of worktree `name` of `repo` at `target` (what a crafted or stale gitdir does).
+    private func pointRecord(of repo: String, name: String, at target: String) throws {
+        try fx.write(target + "/.git\n", to: repo + "/.git/worktrees/" + name + "/gitdir")
+    }
+
+    // MARK: Pure
+
+    func testTheAnswerOfALinkedWorktreeOfThisRepoIsAccepted() {
+        let answer = "/w/wt\n/r/.git/worktrees/wt\n/r/.git\n"
+        XCTAssertTrue(WorktreeIdentity.isLinkedWorktree(path: "/w/wt", folderAnswer: answer, repoCommonDir: "/r/.git",
+                                                        resolve: { $0 }))
+    }
+
+    func testEveryOtherAnswerIsRefused() {
+        let ok: (String, String, String) -> Bool = { path, answer, common in
+            WorktreeIdentity.isLinkedWorktree(path: path, folderAnswer: answer, repoCommonDir: common, resolve: { $0 })
+        }
+        XCTAssertFalse(ok("/r", "/r\n/r/.git\n/r/.git\n", "/r/.git"), "the main checkout")
+        XCTAssertFalse(ok("/r/sub", "/r\n/r/.git\n/r/.git\n", "/r/.git"), "a subfolder of the main checkout")
+        XCTAssertFalse(ok("/other", "/other\n/other/.git\n/other/.git\n", "/r/.git"), "another repo")
+        XCTAssertFalse(ok("/x/wt", "/x/wt\n/x/.git/worktrees/wt\n/x/.git\n", "/r/.git"), "a worktree of another repo")
+        XCTAssertFalse(ok("/w/wt/deep", "/w/wt\n/r/.git/worktrees/wt\n/r/.git\n", "/r/.git"), "a folder inside a worktree")
+        XCTAssertFalse(ok("/w/wt", "/w/wt\n/r/.git/worktrees/a/b\n/r/.git\n", "/r/.git"), "not one level under worktrees/")
+        XCTAssertFalse(ok("/w/wt", "--path-format=absolute\n/w/wt\n/r/.git/worktrees/wt\n/r/.git\n", "/r/.git"),
+                       "an old git that echoes the unknown option")
+        XCTAssertFalse(ok("/w/wt", "", "/r/.git"), "no answer")
+        XCTAssertFalse(ok("/w/wt", "w/wt\nr/.git/worktrees/wt\nr/.git\n", "/r/.git"), "relative paths")
+    }
+
+    // MARK: Real git
+
+    func testARealLinkedWorktreeIsConfirmed() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-real")
+        XCTAssertTrue(WorktreeIdentity.verify(fx.scanned(path, repo: repo, branch: "wt-real")))
+        XCTAssertFalse(WorktreeIdentity.verify(fx.scanned(repo, repo: repo, branch: "main")), "the main checkout")
+    }
+
+    func testARecordPointingAtAnotherRepoNeverDeletesIt() throws {
+        let repo = try fx.makeRepo()
+        _ = fx.addWorktree(repo, name: "wt-record")
+        let victim = try fx.makeRepo(named: "victim")
+        try fx.write("secret\n", to: victim + "/.env")             // a file git ignores: lost for good by rm -rf
+        try fx.write(".env\n", to: victim + "/.git/info/exclude")    // so the other repo looks clean
+        try pointRecord(of: repo, name: "wt-record", at: victim)
+        XCTAssertTrue(fx.listedPaths(repo).contains(victim), "git lists the other repo as a worktree")
+        let wt = fx.scanned(victim, repo: repo, branch: nil)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["victim: " + WorktreeIdentity.notConfirmedReason])
+        XCTAssertTrue(fx.exists(victim + "/a.txt"))
+        XCTAssertTrue(fx.exists(victim + "/.env"))
+    }
+
+    func testTheProtectedRemoverNeverStashesOrTrashesAnotherRepo() throws {
+        let repo = try fx.makeRepo()
+        _ = fx.addWorktree(repo, name: "wt-record")
+        let victim = try fx.makeRepo(named: "victim")
+        try fx.write("work in progress\n", to: victim + "/a.txt")
+        try pointRecord(of: repo, name: "wt-record", at: victim)
+        let wt = fx.scanned(victim, repo: repo, branch: "wt-record", stale: false, dirty: true,
+                            protection: "1 uncommitted file")
+        let item = try XCTUnwrap(ProtectedRemovalPlan.plan(for: [wt], now: Date()).first)
+
+        let outcome = remover.remove([item])
+
+        XCTAssertEqual(outcome.removed, 0)
+        XCTAssertEqual(outcome.stashed, 0)
+        XCTAssertEqual(outcome.skipped, ["victim: " + WorktreeIdentity.notConfirmedReason])
+        XCTAssertEqual(try String(contentsOfFile: victim + "/a.txt", encoding: .utf8), "work in progress\n")
+        XCTAssertEqual(fx.stashList(victim).count, 0)
+    }
+}

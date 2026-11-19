@@ -100,10 +100,13 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 - A scan deletes the hidden folders an interrupted delete left (exact pattern only), in the folders it walks and
   next to the worktrees it lists. This is the one thing a scan writes.
 - Before removing a folder, Keel re-checks it: stale and unprotected, no process of yours has its
-  working directory inside, `HEAD` is the commit seen by the scan, `git status --porcelain` is empty, no
+  working directory inside, the folder itself confirms it is a linked worktree of this repo
+  (`WorktreeIdentity`: `git rev-parse --show-toplevel --git-dir --git-common-dir` inside it must name exactly
+  this folder, one of the repo's `worktrees/` folders and the repo's common git folder, so a stale or crafted
+  `.git/worktrees/*/gitdir` can never point a removal at another repo or a subfolder), `HEAD` is the commit seen by the scan, `git status --porcelain` is empty, no
   commits only here (unless merged), nothing nested. Otherwise it is skipped with a reason and left untouched.
-- Protected worktrees are never pre-selected and never in "Select all". Order: not in use and HEAD
-  unchanged, rescue branch (detached only), `git worktree unlock`, stash, verify clean, Trash, remove
+- Protected worktrees are never pre-selected and never in "Select all". Order: not in use, confirmed as a
+  worktree of this repo (`WorktreeIdentity`) and HEAD unchanged, rescue branch (detached only), `git worktree unlock`, stash, verify clean, Trash, remove
   the record. If unlock or stash fails the worktree is skipped (re-locked) and nothing is deleted.
 - No network. The scan reads only inside the scan folders (default: `code`, `Code`, `dev`,
   `Developer`, `projects`, `Projects`, `src`, `work`, `repos`, `github`, `git` under home; never

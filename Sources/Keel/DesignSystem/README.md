@@ -116,8 +116,10 @@ How to use them:
   `.animation(Motion.opening(reduceMotion: reduceMotion), value: rowIds)` on a parent, where `rowIds` is the list of
   ids (not the rows themselves, so a refresh that only changes numbers does not animate). See `NowView.rowKey`.
 - **A toast or a floating card.** `.keelTransition(.rise)`, with the `.animation(..., value:)` on its parent.
-- **A bar.** `.animation(reduceMotion ? nil : Motion.open, value: fraction)` on the fill only (see `MiniBar`;
-  `UsageBars` keys on each bar's share of the scale, so a rescale glides and "Last 14 days" does not).
+- **A bar.** `.animation(reduceMotion ? nil : Motion.open, value: ...)` on the fill only, keyed on what is drawn (see
+  `MiniBar`, which keys on its fill length in half points, `MiniBar.animationStep`, so a size that moves by a few bytes
+  on every refresh does not start a glide; `UsageBars` keys on each bar's share of the scale, so a rescale glides and
+  "Last 14 days" does not).
 - **Reduce Motion.** In a view: `@Environment(\.accessibilityReduceMotion) var reduceMotion` (not `private` in a
   view that uses the memberwise init) and the `opening(reduceMotion:)` / `closing(reduceMotion:)` helpers. In a
   button action: `Motion.animate` already reads `Motion.reduceMotion`, and with Reduce Motion it runs the change with
@@ -139,7 +141,10 @@ action is reachable only through `AppModel.requestConfirm` (see `Store/`).
 
 Everything is a small value type; no images are loaded and no animation timers exist (the transitions run once
 when something changes, then stop). Fixed widths are
-used instead of `GeometryReader` where possible (the owner bar).
+used instead of `GeometryReader` where possible (the owner bar). A bar animates only when its drawn length changes by
+at least half a point (`MiniBar.animationStep`): the Memory rows' bars are shares of the biggest row, which moves a
+little on every 2 s refresh, and a 250 ms glide on every row every 2 s kept the panel re-rendering a quarter of the
+time.
 
 ## Limits and next steps
 

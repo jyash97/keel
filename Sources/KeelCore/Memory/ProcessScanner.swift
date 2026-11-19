@@ -145,8 +145,9 @@ public final class ProcessScanner: ProcessScanning {
                                   codexResumeId: info.codexResumeId))
         }
 
-        // Forget processes that are gone.
-        staticCache = staticCache.filter { alive.contains($0.key) }
+        // Forget processes that are gone. Only the dead entries are removed: on most scans none died, and
+        // rebuilding the whole cache (hundreds of entries, ~10 strings each) on every tick was pure churn.
+        for pid in staticCache.keys.filter({ !alive.contains($0) }) { staticCache[pid] = nil }
         previousCPU = newCPU
 
         // Sockets: only candidate servers, and only on every 4th scan. Results from other scans

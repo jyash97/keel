@@ -30,7 +30,7 @@ public enum AskHookEditor {
     /// `"<bin>/keel-ask.sh" claude PermissionRequest` (quoted: "Application Support" has a space).
     /// - tool: "claude" or "codex".
     public static func command(binDir: String, tool: String) -> String {
-        "\"\(binDir)/\(KeelScripts.askName)\" \(tool) \(event)"
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.askName) + " \(tool) \(event)"
     }
 
     /// A reason when `hooks` or its `PermissionRequest` list is not the shape Keel knows (so the file is left

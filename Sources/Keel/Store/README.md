@@ -107,8 +107,11 @@ used once after a relaunch). Nothing is sent anywhere.
 
 - The tick work happens off the main thread; the main thread only compares and assigns. Every
   assignment is guarded (`if x != new { x = new }`) so an unchanged value does not re-render.
-- The timer has leeway so macOS can batch wake-ups; the closed panel at normal pressure ticks every 15
-  seconds.
+- The timer has leeway so macOS can batch wake-ups (0.5 s open, 2 s closed, never zero; the numbers are in
+  KeelCore's `TickPacing`); the closed panel at normal pressure ticks every 15 seconds.
+- The idle clocks of the Codex service's processes go to `UserDefaults` at most once a minute, and only when
+  they changed (most Macs have none, so nothing is written).
+- What one tick costs, the budgets to verify and how to measure Keel: [PERFORMANCE.md](../../../docs/PERFORMANCE.md).
 - Dictionaries keyed by session or process (announced events, last statuses, finished tokens) are
   filtered to live keys on every tick.
 
@@ -117,7 +120,7 @@ used once after a relaunch). Nothing is sent anywhere.
 - `AppModel.swift` is long (about 900 lines, about 210 stored properties). The extension files already carry each
   feature's actions; the plan to split the rest is in "Known architecture debt" in
   [ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#known-architecture-debt-and-next-steps).
-- The 2 s, 5 s and 15 s rhythms (`TickRhythm`, inside `AppModel`) and the 60 s, 10 s and 30 minute constants are in code, not settings.
+- The 2 s, 5 s and 15 s rhythms (`TickRhythm`, inside `AppModel`, reading KeelCore's `TickPacing`) and the 60 s, 10 s and 30 minute constants are in code, not settings.
 - Checks that need a Mac (tick rhythm, a banner click): [Manual tests](../../../docs/MANUAL_TESTS.md#panel-and-menu-bar).
 
 ## Usage stats (opt-in)

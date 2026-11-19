@@ -271,6 +271,9 @@ does not blank the UI.
   small structs.
 - The Codex read is at most one pass per minute: seven folder listings, at most 12 file attributes,
   and 256 KB per file until one has limits. It runs on the work queue and never on the main thread.
+  A file whose size and modification time are unchanged since the last pass (for the same Codex
+  folder) is not read again: its reading is kept (`CachedReading`, at most the dozen listed files), so
+  with no Codex running the pass reads no file at all.
 
 ## Limits and next steps
 

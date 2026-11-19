@@ -20,13 +20,13 @@ public enum ClaudeSettingsEditor {
                                                         "PreToolUse": SessionStateResolver.questionTool]
 
     /// The command string stored in settings.json. Quoted because the path contains a space
-    /// ("Application Support").
+    /// ("Application Support"); see `KeelScripts.quotedPath`.
     public static func statusLineCommand(binDir: String) -> String {
-        "\"\(binDir)/keel-statusline.sh\""
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.statusLineName)
     }
 
     public static func hookCommand(binDir: String, event: String) -> String {
-        "\"\(binDir)/keel-hook.sh\" \(event)"
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.hookName) + " \(event)"
     }
 
     /// The two events the guard listens to: before every tool call, and before a prompt is sent.
@@ -50,7 +50,7 @@ public enum ClaudeSettingsEditor {
     /// The guard command for one event, e.g. `"<bin>/keel-guard.sh" claude PreToolUse`. Quoted for
     /// the same reason as the other commands ("Application Support" has a space).
     public static func guardCommand(binDir: String, event: String) -> String {
-        "\"\(binDir)/\(KeelScripts.guardName)\" claude \(event)"
+        KeelScripts.quotedPath(binDir: binDir, name: KeelScripts.guardName) + " claude \(event)"
     }
 
     /// True when the settings already point at Keel's status line script (under its new name, or the

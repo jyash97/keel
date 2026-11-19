@@ -30,7 +30,8 @@ public final class UpdateClient {
             return .unreachable
         case .success(let response):
             guard response.status == 200 else { return .unreachable }
-            if let info = UpdateRules.parse(response.body) { return .info(info) }
+            if let info = UpdateRules.parse(response.body),
+               UpdateRules.isAllowedDownload(info.url, updateURL: url) { return .info(info) }
             return .invalid
         }
     }

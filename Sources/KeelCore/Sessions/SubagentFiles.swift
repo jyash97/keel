@@ -45,8 +45,11 @@ public final class SubagentFiles {
                 if let modified = modified, now.timeIntervalSince(modified) > 60 { try? fm.removeItem(atPath: path) }
                 continue
             }
-            guard name.hasSuffix(".json") else {
-                try? fm.removeItem(atPath: path)        // not ours: nothing of Keel's ever has another name
+            // Not ours: nothing of Keel's ever has another name, and the script writes plain files only (a link is
+            // never followed; a pipe could make the read below wait for ever).
+            guard name.hasSuffix(".json"),
+                  ((try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType) == .typeRegular else {
+                try? fm.removeItem(atPath: path)
                 continue
             }
             // One bounded read: a byte more than the parser accepts, so an oversized file is refused, not read whole.

@@ -136,10 +136,36 @@ read_env() {
   value="${value%$'\r'}"; value="${value%\"}"; value="${value#\"}"
   printf '%s' "$value"
 }
+# Everything copied here ships inside the app, where anyone can read it. So a value that looks like a
+# secret stops the build instead (it would be public forever), and the log never prints one in full.
+looks_secret() {
+  local value="$1"
+  if [[ "$value" =~ ^[A-Za-z][A-Za-z0-9+.-]*://[^/]*@ ]]; then return 0; fi   # user:password@ in an address
+  case "$value" in
+    phx_*|sk-*|sk_*|ghp_*|gho_*|ghs_*|ghu_*|github_pat_*|xox?-*|AKIA*|*"PRIVATE KEY"*) return 0 ;;
+  esac
+  return 1
+}
+# What the log shows: addresses in full; the PostHog project key (public by design) only by its start.
+shown_value() {
+  local key="$1" value="$2"
+  case "$key" in
+    *_URL|*_HOST) printf '%s' "$value" ;;
+    *) printf '%s... (%s characters)' "${value:0:8}" "${#value}" ;;
+  esac
+}
 for key in KEEL_UPDATE_URL TEND_UPDATE_URL KEEL_SPONSOR_URL KEEL_COFFEE_URL KEEL_POSTHOG_KEY KEEL_POSTHOG_HOST; do
   value="$(read_env "$key")"
   [ -n "$value" ] || continue
-  echo "Info.plist: $key=$value"
+  if looks_secret "$value"; then
+    echo "error: $key looks like a secret. Only public values go into Info.plist; the app would ship it." >&2
+    exit 1
+  fi
+  if [ "$key" = KEEL_POSTHOG_KEY ] && [[ "$value" != phc_* ]]; then
+    echo "error: KEEL_POSTHOG_KEY must be a PostHog project key (phc_...), never a personal API key." >&2
+    exit 1
+  fi
+  echo "Info.plist: $key=$(shown_value "$key" "$value")"
   plutil -insert "$key" -string "$value" "$APP/Contents/Info.plist"
 done
 

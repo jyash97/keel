@@ -5,7 +5,8 @@
 // Session files are tried newest first (from the 7 latest day folders, at most 12 files) until one
 // holds rate limits: a Codex session that just started has no limits line yet, and using only the
 // newest file made the Codex row vanish while a new session was running. Only the last 256 KB of
-// each file is read, and any failure quietly returns nil.
+// each file is read, and any failure quietly returns nil. A file whose size and modification time have not
+// changed since the last look is not read again (its reading is kept, see `CachedReading`).
 //
 // Real rollout lines look like {"timestamp":"2025-01-03T12:00:00.000Z","type":"event_msg","payload":
 // {"type":"token_count","info":...,"rate_limits":{"limit_id":..,"plan_type":"plus","primary":{
@@ -95,6 +96,27 @@ public final class CodexLimitsReader {
     private let fm = FileManager.default
     private let tailBytes: UInt64 = 256 * 1024
 
+    /// The reading of each rollout file at its last look, keyed by path, with the file's size and modification time
+    /// then and the Codex folder it was read for. A file that has not changed since is not read again: with no Codex
+    /// running, the once-a-minute look is then a few directory listings and no file reads. Forgotten when the file
+    /// leaves the newest files (`recentSessionFiles`), so this holds at most a dozen small entries.
+    private struct CachedReading {
+        var size: Int
+        var modified: Date
+        var home: String
+        var reading: CodexUsageReading?
+    }
+    private var readingCache: [String: CachedReading] = [:]
+    /// The tick reads on the work queue; the lock only guards the cache in case another queue ever reads too.
+    private let cacheLock = NSLock()
+
+    /// How many files have a remembered reading (tests check that the cache stays small).
+    var cachedReadingCount: Int {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return readingCache.count
+    }
+
     public init(paths: Paths = .standard) {
         self.paths = paths
     }
@@ -113,14 +135,19 @@ public final class CodexLimitsReader {
     /// (`merged`) in up to `parallelFiles` other rollouts written within `parallelSpan` of it: each Codex session
     /// writes the limits of its own last turn, so the newest file can hold older, lower numbers.
     public func readDetailed(codexHome: String? = nil) -> CodexUsageReading? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         let home = codexHome ?? paths.codexHome
         let files = recentSessionFiles(in: home + "/sessions")
+        // Only the files listed now can be asked for again.
+        let listed = Set(files.map { $0.url.path })
+        readingCache = readingCache.filter { listed.contains($0.key) }
         for (index, entry) in files.enumerated() {
-            guard var result = reading(in: entry.url, modified: entry.date, home: home) else { continue }
+            guard var result = cachedReading(entry, home: home) else { continue }
             var others: [CodexUsageReading] = []
             for other in files.dropFirst(index + 1).prefix(CodexLimitsReader.parallelFiles)
             where entry.date.timeIntervalSince(other.date) <= CodexLimitsReader.parallelSpan {
-                if let found = reading(in: other.url, modified: other.date, home: home) { others.append(found) }
+                if let found = cachedReading(other, home: home) { others.append(found) }
             }
             result = CodexLimitsReader.merged(result, with: others, loginAt: CodexLimitsReader.authModified(codexHome: home))
             result.loginTag = CodexLimitsReader.loginTag(codexHome: home, numbersAt: result.limits.asOf)
@@ -167,6 +194,21 @@ public final class CodexLimitsReader {
         return String(Int(modified.timeIntervalSince1970))
     }
 
+    /// `reading(in:)` for a listed file, from the cache when the file's size and time are what they were at the
+    /// last read for the same folder (the reading depends on nothing else: the bytes, the time and the folder).
+    private func cachedReading(_ entry: (url: URL, date: Date, size: Int?), home: String) -> CodexUsageReading? {
+        let path = entry.url.path
+        if let size = entry.size, let hit = readingCache[path],
+           hit.size == size, hit.modified == entry.date, hit.home == home {
+            return hit.reading
+        }
+        let found = reading(in: entry.url, modified: entry.date, home: home)
+        if let size = entry.size {
+            readingCache[path] = CachedReading(size: size, modified: entry.date, home: home, reading: found)
+        }
+        return found
+    }
+
     /// The newest rate-limit line in one file, or nil.
     private func reading(in file: URL, modified: Date, home: String) -> CodexUsageReading? {
         guard let tail = readTail(of: file) else { return nil }
@@ -209,7 +251,7 @@ public final class CodexLimitsReader {
     /// Session files from the 7 most recent day folders (year / month / day), newest first by
     /// modification time, at most 12. A resumed session appends to its original day's file, which
     /// can be older than the newest folder, so several days are looked at.
-    private func recentSessionFiles(in root: String) -> [(url: URL, date: Date)] {
+    private func recentSessionFiles(in root: String) -> [(url: URL, date: Date, size: Int?)] {
         let maxFolders = 7
         var dayFolders: [String] = []
         outer: for year in subfolders(of: root) {
@@ -220,13 +262,14 @@ public final class CodexLimitsReader {
                 }
             }
         }
-        var files: [(url: URL, date: Date)] = []
+        var files: [(url: URL, date: Date, size: Int?)] = []
         for folder in dayFolders {
             let url = URL(fileURLWithPath: folder)
             for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix(".jsonl") {
                 let file = url.appendingPathComponent(name)
-                guard let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { continue }
-                files.append((file, date))
+                let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                guard let date = values?.contentModificationDate else { continue }
+                files.append((file, date, values?.fileSize))
             }
         }
         files.sort { $0.date > $1.date }

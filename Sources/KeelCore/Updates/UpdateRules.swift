@@ -2,7 +2,9 @@
 // Layer: KeelCore / Updates / models + rules (pure).
 // The update notice. Keel may fetch one small JSON file (KEEL_UPDATE_URL) at most once a day:
 //   { "version": "0.8.1", "url": "https://.../Keel-0.8.1.dmg", "notes": "One line", "minimumMacOS": "13.0" }
-// Only `version` and `url` are required, and `url` must be https. If the version is newer than the one
+// Only `version` and `url` are required, and `url` must be https, with no user name or password, on the
+// version file's own host or on github.com (`isAllowedDownload`): a changed version file cannot send the
+// Download button to a file:// address, an app's own scheme or some other site. If the version is newer than the one
 // running (and the Mac is new enough), Keel shows "Keel 0.8.1 is out - Download" in Settings, a quiet line
 // in the panel and one notification per version. Keel never downloads or installs anything itself:
 // Download opens the address in the browser.
@@ -56,6 +58,20 @@ public enum UpdateRules {
             minimum = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return UpdateInfo(version: version, url: url, notes: notes, minimumMacOS: minimum)
+    }
+
+    /// Hosts a Download address may always use, besides the version file's own host (the release page).
+    public static let trustedDownloadHosts: Set<String> = ["github.com"]
+
+    /// True when the Download button may open `url`: https, a host, no user name or password, and the host is
+    /// the version file's own (`updateURL`) or one of `trustedDownloadHosts`. Checked when the file is read and
+    /// again right before the address is opened (the remembered update lives in UserDefaults).
+    public static func isAllowedDownload(_ url: URL, updateURL: URL?) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), !host.isEmpty,
+              url.user == nil, url.password == nil else { return false }
+        if trustedDownloadHosts.contains(host) { return true }
+        guard let own = updateURL?.host?.lowercased(), !own.isEmpty else { return false }
+        return host == own
     }
 
     /// True when `info` is newer than the running `current` version and this Mac can run it.
