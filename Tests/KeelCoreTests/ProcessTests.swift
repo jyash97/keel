@@ -430,6 +430,9 @@ final class CommandLineRedactionTests: XCTestCase {
         child.standardInput = input
         try child.run()
         defer { child.terminate(); child.waitUntilExit() }
+        // macOS's /bin/sh is a small launcher that execs the selected shell (same pid, new exec path): let that
+        // happen first, so both reads below see the same process image.
+        Thread.sleep(forTimeInterval: 0.5)
         let bytes = try XCTUnwrap(Libproc.rawArgs(child.processIdentifier))
         XCTAssertEqual(bytes, argMaxRead(child.processIdentifier))
         XCTAssertGreaterThan(bytes.count, 300_000)

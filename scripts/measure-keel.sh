@@ -44,11 +44,11 @@ usage() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --minutes) minutes="${2:-}"; shift 2 ;;
-        --interval) interval="${2:-}"; shift 2 ;;
-        --samples) samples="${2:-}"; shift 2 ;;
-        --pid) pid="${2:-}"; shift 2 ;;
-        --out) out="${2:-}"; shift 2 ;;
+        --minutes) [ $# -ge 2 ] || { echo "--minutes needs a value" >&2; exit 2; }; minutes="$2"; shift 2 ;;
+        --interval) [ $# -ge 2 ] || { echo "--interval needs a value" >&2; exit 2; }; interval="$2"; shift 2 ;;
+        --samples) [ $# -ge 2 ] || { echo "--samples needs a value" >&2; exit 2; }; samples="$2"; shift 2 ;;
+        --pid) [ $# -ge 2 ] || { echo "--pid needs a value" >&2; exit 2; }; pid="$2"; shift 2 ;;
+        --out) [ $# -ge 2 ] || { echo "--out needs a value" >&2; exit 2; }; out="$2"; shift 2 ;;
         --panel) panel=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "measure-keel: unknown option '$1' (try --help)" >&2; exit 2 ;;
