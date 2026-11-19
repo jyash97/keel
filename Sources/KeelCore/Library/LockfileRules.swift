@@ -294,14 +294,18 @@ public enum LockfileRules {
     // MARK: - Dates
 
     public static func isoString(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        isoFormatter.string(from: date)
     }
 
     public static func date(fromISO text: String) -> Date? {
+        isoFormatter.date(from: text)
+    }
+
+    /// Made once (a scan reads one date per lock entry); ISO8601DateFormatter is thread-safe and this one is
+    /// never changed after it is made.
+    private static let isoFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: text)
-    }
+        return formatter
+    }()
 }

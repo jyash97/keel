@@ -3,6 +3,7 @@
 // Connects / disconnects a Claude Code profile (edits its settings.json, with a backup) and reads
 // the small status and event files that Keel's scripts write. Never reads transcripts.
 import Foundation
+import Darwin
 
 public enum IntegrationError: LocalizedError {
     case profileMissing(String)
@@ -493,14 +494,14 @@ public final class ClaudeIntegration {
 
         var events: [SessionEvent] = []
         var nextEvents: [String: CachedParse<SessionEvent>] = [:]
-        for entry in stateEntries(in: paths.eventsDir) {
+        for entry in stateEntries(in: paths.eventsDir, now: now) {
             guard let value = parsed(entry, cache: eventCache, into: &nextEvents, now: now,
                                      parse: { HookEventParser.parse(data: $0, now: $1) }, time: { $0.time }) else {
                 continue   // unreadable right now: skipped, as before
             }
             if isOld(entry.modified, now: now) {
-                try? fm.removeItem(at: entry.url)
-                nextEvents[entry.url.path] = nil
+                try? fm.removeItem(atPath: entry.path)
+                nextEvents[entry.path] = nil
                 continue
             }
             if let e = value { events.append(e) }
@@ -509,15 +510,15 @@ public final class ClaudeIntegration {
 
         var parsedStatuses: [(entry: StateEntry, snapshot: StatusSnapshot)] = []
         var nextStatuses: [String: CachedParse<StatusSnapshot>] = [:]
-        for entry in stateEntries(in: paths.statusDir) {
+        for entry in stateEntries(in: paths.statusDir, now: now) {
             guard let value = parsed(entry, cache: statusCache, into: &nextStatuses, now: now,
                                      parse: { ClaudeStatusParser.parse(data: $0, now: $1) },
                                      time: { $0.capturedAt }) else { continue }
             if let s = value {
                 parsedStatuses.append((entry: entry, snapshot: s))
             } else if isOld(entry.modified, now: now) {
-                try? fm.removeItem(at: entry.url)
-                nextStatuses[entry.url.path] = nil
+                try? fm.removeItem(atPath: entry.path)
+                nextStatuses[entry.path] = nil
             }
         }
         // Per profile, the index of the newest snapshot that carries limits.
@@ -539,55 +540,94 @@ public final class ClaudeIntegration {
                 limitsOnly.cwd = nil
                 statuses.append(limitsOnly)
             } else {
-                try? fm.removeItem(at: item.entry.url)
-                nextStatuses[item.entry.url.path] = nil
+                try? fm.removeItem(atPath: item.entry.path)
+                nextStatuses[item.entry.path] = nil
             }
         }
         statusCache = nextStatuses
         return ClaudeFileState(statuses: statuses, events: events)
     }
 
-    /// One file listed in a state folder: where it is, when it was last written and how big it is.
+    /// One plain file listed in a state folder: where it is, when it was last written and how big it is.
     private struct StateEntry {
-        var url: URL
+        var path: String
         var modified: Date?
         var size: Int?
     }
+
+    /// The most a status or event file may hold. The scripts write a few KB at most (the status line's payload is the
+    /// biggest); a larger file is not Keel's and is never read.
+    static let maxStateFileBytes = 256 * 1024
+    /// A file over the limit is skipped; once it is older than this it is deleted too.
+    static let oversizedFileGraceSeconds: TimeInterval = 60
 
     private func isOld(_ modified: Date?, now: Date) -> Bool {
         guard let modified = modified else { return false }
         return now.timeIntervalSince(modified) > 24 * 3600
     }
 
-    /// Every non-hidden .json file in a folder, with its modification time and size (one listing call; nothing
-    /// is opened here).
-    private func stateEntries(in dir: String) -> [StateEntry] {
-        let url = URL(fileURLWithPath: dir)
-        guard let items = try? fm.contentsOfDirectory(at: url,
-                                                      includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-                                                      options: [.skipsHiddenFiles]) else { return [] }
+    /// Every non-hidden .json plain file in a folder of at most `maxStateFileBytes`, with its modification time and
+    /// size (one listing and one `lstat` per file; nothing is opened here). The scripts write plain files only, so
+    /// anything else with such a name is not Keel's and is deleted: a link (never followed), a folder, or a pipe
+    /// (which would make a read wait for ever). A bigger file is skipped, and deleted once it is a minute old.
+    private func stateEntries(in dir: String, now: Date) -> [StateEntry] {
+        guard let names = try? fm.contentsOfDirectory(atPath: dir) else { return [] }
         var result: [StateEntry] = []
-        for item in items where item.pathExtension == "json" {
-            let values = try? item.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            result.append(StateEntry(url: item, modified: values?.contentModificationDate, size: values?.fileSize))
+        for name in names where !name.hasPrefix(".") && name.hasSuffix(".json") {
+            let path = dir + "/" + name
+            // `attributesOfItem` describes a link itself (lstat). No attributes: it is gone already.
+            guard let attrs = try? fm.attributesOfItem(atPath: path) else { continue }
+            guard (attrs[.type] as? FileAttributeType) == .typeRegular else {
+                try? fm.removeItem(atPath: path)
+                continue
+            }
+            let modified = attrs[.modificationDate] as? Date
+            let size = (attrs[.size] as? NSNumber)?.intValue
+            if let size = size, size > Self.maxStateFileBytes {
+                if let modified = modified, now.timeIntervalSince(modified) > Self.oversizedFileGraceSeconds {
+                    try? fm.removeItem(atPath: path)
+                }
+                continue
+            }
+            result.append(StateEntry(path: path, modified: modified, size: size))
         }
         return result
     }
 
+    /// The bytes of a plain file of at most `maxBytes`, read in one bounded read. nil when it is gone, is not a plain
+    /// file, or holds more. The type is checked again on the open descriptor, so a file swapped for a pipe or a link
+    /// after the listing is never waited on or followed (`O_NONBLOCK`: opening a pipe does not wait for a writer;
+    /// `O_NOFOLLOW`: a link is refused).
+    static func readPlainFile(atPath path: String, maxBytes: Int) -> Data? {
+        let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            Darwin.close(fd)
+            return nil
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)   // closes `fd` when it goes
+        let chunk: Data?
+        do { chunk = try handle.read(upToCount: maxBytes + 1) } catch { return nil }
+        let data = chunk ?? Data()   // nil: an empty file
+        return data.count <= maxBytes ? data : nil
+    }
+
     /// The parsed value of one state file: from `cache` when its size and time are unchanged, else read and parsed
     /// now (and kept in `next`, unless the value took `now` because the file has no time of its own). The outer nil
-    /// means the file could not be read (it vanished between the listing and the read); the inner nil, that it did
-    /// not parse.
+    /// means the file could not be read (it vanished, grew past the limit or stopped being a plain file between the
+    /// listing and the read); the inner nil, that it did not parse.
     private func parsed<Value>(_ entry: StateEntry, cache: [String: CachedParse<Value>],
                                into next: inout [String: CachedParse<Value>], now: Date,
                                parse: (Data, Date) -> Value?, time: (Value) -> Date) -> Value?? {
-        let path = entry.url.path
+        let path = entry.path
         if let size = entry.size, let modified = entry.modified, let hit = cache[path],
            hit.size == size, hit.modified == modified {
             next[path] = hit
             return .some(hit.value)
         }
-        guard let data = try? Data(contentsOf: entry.url) else { return nil }
+        // A file that grew past the limit since the listing is skipped like one that vanished.
+        guard let data = Self.readPlainFile(atPath: path, maxBytes: Self.maxStateFileBytes) else { return nil }
         let value = parse(data, now)
         if let size = entry.size, let modified = entry.modified, value.map({ time($0) != now }) ?? true {
             next[path] = CachedParse(size: size, modified: modified, value: value)

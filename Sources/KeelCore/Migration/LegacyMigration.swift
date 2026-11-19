@@ -18,7 +18,11 @@
 // What it never does: edit a shell startup file (the old marker block keeps working through the link
 // until Disconnect or the next Connect), overwrite anything in the new folder, remove the link, or make a
 // new backup.
+//
+// Problems go to the unified log through `os.Logger` with the paths and error text marked private (they name the
+// person's folders); NSLog would have logged them in public.
 import Foundation
+import os
 
 /// What `migrateStorage` did.
 public struct StorageMigrationReport: Equatable {
@@ -60,6 +64,8 @@ public struct IntegrationMigrationReport: Equatable {
 }
 
 public final class LegacyMigration {
+    /// The migration's log. Free text in it (paths, error messages) is `.private`.
+    private static let log = Logger(subsystem: "app.keel.mac", category: "migration")
     /// A file operation between two paths (injectable so a test can make it fail).
     public typealias FileOperation = (_ from: String, _ to: String) throws -> Void
 
@@ -92,7 +98,7 @@ public final class LegacyMigration {
         moveSupportFolder(defaults: defaults, into: &report)
         renameLockfile(into: &report)
         copyDefaults(from: legacyDomain, to: defaults, into: &report)
-        for problem in report.problems { NSLog("Keel: migration from Tend: \(problem)") }
+        for problem in report.problems { Self.log.error("migration from Tend: \(problem, privacy: .private)") }
         // The notice is only for a migration that finished; an unsettled folder says its piece in Settings.
         if report.settled && report.changedAnything { defaults.set(true, forKey: MigrationRules.noticePendingKey) }
         return report
@@ -285,7 +291,9 @@ public final class LegacyMigration {
         if !report.failures.isEmpty { stillReferenced = true }
 
         if tidyScripts { handleOldScripts(stillReferenced: stillReferenced, now: now, into: &report) }
-        for failure in report.failures { NSLog("Keel: migration from Tend could not rewrite \(failure)") }
+        for failure in report.failures {
+            Self.log.error("migration from Tend could not rewrite \(failure, privacy: .private)")
+        }
         return report
     }
 
@@ -315,14 +323,14 @@ public final class LegacyMigration {
                 if kind(of: currentPath) != .file {
                     guard let body = KeelScripts.body(forName: current),
                           write(body, to: currentPath) else {
-                        NSLog("Keel: could not install \(current); left \(legacy) as it is")
+                        Self.log.error("could not install \(current, privacy: .public); left \(legacy, privacy: .public) as it is")
                         continue
                     }
                 }
                 if write(MigrationRules.shimContent(forNewName: current), to: path) {
                     report.forwardingScripts += 1
                 } else {
-                    NSLog("Keel: could not replace \(legacy) with a forwarder")
+                    Self.log.error("could not replace \(legacy, privacy: .public) with a forwarder")
                 }
             }
         }

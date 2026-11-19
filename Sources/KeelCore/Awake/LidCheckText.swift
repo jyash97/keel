@@ -206,11 +206,8 @@ public enum LidCheckText {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return "yesterday"
         }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "d MMM"
-        return formatter.string(from: date)
+        // Kept per calendar and time zone (`FixedDateFormatters`), not made on every call.
+        return FixedDateFormatters.formatter(pattern: "d MMM", timeZone: calendar.timeZone, calendar: calendar)
+            .string(from: date)
     }
 }

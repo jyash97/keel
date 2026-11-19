@@ -49,4 +49,31 @@ final class SessionLimitTextTests: XCTestCase {
     func testBudgetLinesAreUnchanged() {
         XCTAssertEqual(SessionLimitText.budgetDetail(provider: .claude, amount: 5.2, budget: 5), "$5.20 of $5 budget")
     }
+
+    // MARK: - Kept formatters
+
+    func testAKeptFormatterIsReusedAndFollowsItsTimeZoneAndAmPm() throws {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)   // Tue 14 Nov 2023, 22:13:20 UTC
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let lower = FixedDateFormatters.formatter(pattern: "EEE h:mm a", timeZone: utc, lowercaseAmPm: true)
+        XCTAssertTrue(lower === FixedDateFormatters.formatter(pattern: "EEE h:mm a", timeZone: utc, lowercaseAmPm: true),
+                      "the same pattern and time zone reuse one formatter")
+        XCTAssertEqual(lower.string(from: date), "Tue 10:13 pm")
+        XCTAssertEqual(FixedDateFormatters.formatter(pattern: "EEE h:mm a", timeZone: utc).string(from: date),
+                       "Tue 10:13 PM")
+        XCTAssertEqual(FixedDateFormatters.formatter(pattern: "EEE h:mm a", timeZone: tokyo, lowercaseAmPm: true)
+                        .string(from: date), "Wed 7:13 am", "another time zone gets its own formatter")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = tokyo
+        XCTAssertEqual(FixedDateFormatters.formatter(pattern: "d MMM", timeZone: tokyo, calendar: calendar)
+                        .string(from: date), "15 Nov")
+        XCTAssertLessThanOrEqual(FixedDateFormatters.count, FixedDateFormatters.maxEntries)
+    }
+
+    func testPauseTimesAreTheSameOnEveryCall() {
+        let later = now.addingTimeInterval(2 * 3600)
+        let first = SessionLimitText.back(later, now: now, timeZone: utc)
+        XCTAssertEqual(SessionLimitText.back(later, now: now, timeZone: utc), first)
+        XCTAssertEqual(first, "back at 2:00 pm")
+    }
 }

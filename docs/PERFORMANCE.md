@@ -34,12 +34,12 @@ Apple silicon Mac); verify them with Time Profiler (below) before acting on them
 | --- | --- | --- | --- |
 | `MemoryMonitor.sample` | every tick | `host_statistics64` and two `sysctl`s | < 0.05 ms |
 | `ProcessScanner.scan`: the process list | every tick | one `proc_listpids` (all 600 pids), one `proc_pidinfo(BSDINFO)` per pid (needed to know the owner: O(all processes)), then one `proc_pid_rusage` per own process (~400). Static facts (path, kind, arguments) are cached per pid and start time; only dead pids are removed from the cache | 1 to 2 ms |
-| ... a process seen for the first time | once per process | `proc_pidpath`; for candidates (node, python, claude, codex, dev tools) one `KERN_PROCARGS2` sysctl into a 1 MB buffer (see "Left for later") | 0.2 to 0.5 ms each |
+| ... a process seen for the first time | once per process | `proc_pidpath`; for candidates (node, python, claude, codex, dev tools) a size probe and one `KERN_PROCARGS2` sysctl into a buffer of that size (a few KB, not zero-filled; the 1 MB `kern.argmax` buffer only when the probe cannot say) | 0.2 to 0.5 ms each |
 | ... agents' folders | every tick | `proc_pidinfo(VNODEPATHINFO)` per agent process | < 0.1 ms |
 | ... sockets | every 4th scan | `PROC_PIDLISTFDS` plus one call per socket, for dev-server candidates and at most 80 processes below a Codex service | 0.1 to 2 ms |
-| `LeftoverEngine` + `ReportBuilder` | every tick | O(processes) grouping; an ancestor walk (at most 32 hops) per leftover candidate and per listed group member; guard checks (string matching) for the 50 listed members of each carried group and every hidden stop target; a bundle-name search in each process path. Only the AI apps and the 8 biggest other apps are carried | 3 to 8 ms: the largest CPU item |
+| `LeftoverEngine` + `ReportBuilder` | every tick | O(processes) grouping; an ancestor walk (at most 32 hops) per leftover candidate and per listed group member; guard checks (string matching) for the 50 listed members of each carried group and every hidden stop target; the bundle name of each process path, worked out once per `ProcInfo` (it was searched several times per process). Only the AI apps and the 8 biggest other apps are carried | 3 to 8 ms: the largest CPU item |
 | `LeakDetector` | every tick | at most 11 minutes of points per agent (330 at 2 s) | < 0.1 ms |
-| `ClaudeIntegration.readState` | every tick | two directory listings (with size and modification time). Only files that changed since the last tick are opened and JSON-parsed; the rest come from a per-file cache (new in this pass: before, every status and event file of the last 24 hours was read and parsed on every tick) | ~0.2 ms + ~0.05 ms per changed file (was ~0.05 to 0.1 ms per file, e.g. 2 to 4 ms for 40 files) |
+| `ClaudeIntegration.readState` | every tick | two directory listings and an `lstat` per file (type, size and modification time; only plain files of at most 256 KB are read). Only files that changed since the last tick are opened and JSON-parsed; the rest come from a per-file cache (new in this pass: before, every status and event file of the last 24 hours was read and parsed on every tick) | ~0.2 ms + ~0.05 ms per changed file (was ~0.05 to 0.1 ms per file, e.g. 2 to 4 ms for 40 files) |
 | Claude login check | rare | `.claude.json` (can be several MB) is read only when a profile's numbers could make a reset event | 0 most ticks |
 | `CodexLimitsReader.readDetailed` | at most once a minute | up to 7 folder listings, 12 file attributes, and the last 256 KB of up to 4 rollouts. A rollout whose size and time did not change is not read again (new in this pass) | ≤ 1 MB read per minute; none while no Codex runs |
 | Profile discovery | every 10 s (60 s when very tight) | lists the home folder, checks marker files, reads and parses each profile's `settings.json` | ~0.5 ms |
@@ -62,7 +62,8 @@ Estimated total on a busy Mac: 10 to 25 ms of CPU per tick, i.e. about 0.5 to 1.
 About 25 guarded compare-and-assign steps (`if x != new { x = new }`, so an unchanged value never re-renders), the
 notification rules, the menu bar state (tooltip strings; the icon is redrawn only when what it draws changes,
 `StatusItemController.IconKey`), Agent Awake (it asks whether an external display is attached), the lid check (one
-IOKit registry read per tick), the guard key (a stat per Codex folder while Session limits or the memory pause is on),
+IOKit registry read per tick, only while a lid-closed run exists, Agent Awake or the lid-closed setting is on, or a
+closed period is open: `LidCheckRules.readsLidOnTick`; none on most Macs), the guard key (a stat per Codex folder while Session limits or the memory pause is on),
 the usage history, credits and burn rules (saved at most once a minute when changed). No file is read on the main
 thread in a normal tick. Estimate: 0.5 to 1 ms.
 
@@ -158,28 +159,20 @@ files that changed only).
 
 ## Left for later
 
-Found in the audit and not changed (each is safe today; these are the next wins, in order of value):
+Found in the audit and not changed (each is safe today; these are the next wins, in order of value). Done since:
+the argument buffer (`Libproc.rawArgs` asks for the size first), `ProcInfo.bundleName` (stored), the lid check (read
+only while it can matter), formatters made per call (`FixedDateFormatters`), and status and event files (plain files
+of at most 256 KB).
 
-- **The 1 MB argument buffer.** `Libproc.rawArgs` allocates and zero-fills `kern.argmax` (1 MB) for every
-  `KERN_PROCARGS2` read and then copies the used part. It runs once per new candidate process in the scan and for up
-  to 64 processes per tick in `CodexCommandProbe`. Asking the size first (`sysctl` with a nil buffer should report the
-  process's argument length; check it against a long command line before relying on it) or reusing one buffer per
-  queue would remove most of that work and the transient
-  footprint. `Core/` was outside this pass.
 - **Member lists while the panel is closed.** `ReportBuilder` builds the 50-member lists (with ancestor walks and guard
   checks) for every carried app group on every tick, though only the open Memory tab shows them; agent sessions need
   theirs (the hook-event matching uses the tree's pids). Skipping the app groups' members while the panel is closed
   would cut the largest CPU item roughly in half on a closed panel, but the first frame after opening needs care.
-- **`bundleName` and the guard checks.** `ProcInfo.bundleName` is a computed `range(of: ".app/")` on the path, called
-  for every process several times per tick; the guard checks lowercase names and command lines for every member. Both
-  could be computed once per process lifetime in `ProcessScanner`'s static cache.
+- **The guard checks** lowercase names and command lines for every member on every tick; they could be computed once
+  per process lifetime in `ProcessScanner`'s static cache. (`ProcInfo.bundleName` is now a stored value, worked out
+  when the `ProcInfo` is made, not a search on every use.)
 - **Codex tails.** A busy rollout is re-parsed in full (the last 64 KB) on every tick it grows. Since the file only
   grows, the lines already parsed could be kept by their end offset and only new lines parsed.
 - **Subagent state files** are read on every tick without a size and time cache (`SubagentFiles.read`), unlike the
   status and event files now.
-- **The lid check** reads the IOKit registry (`IOServiceGetMatchingService` + a property) on the main thread on every
-  tick; keeping the service handle, or reading it only while a lid check or lid-closed run is relevant, would help.
-- **Formatters made per call** on the main thread: `ResetNotice.format` (the menu bar tooltip and the Now tab, for 24
-  hours after an early reset) and `SessionLimitText.format` (while a pause is shown). Caching one formatter per
-  pattern and time zone would remove them.
 - **Keel.app's size** is walked once a minute with the data folders, though it cannot change while Keel runs.

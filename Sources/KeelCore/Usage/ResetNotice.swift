@@ -157,13 +157,10 @@ public enum ResetText {
         return calendar.isDate(a, inSameDayAs: b)
     }
 
-    /// A fixed English pattern in the given time zone. Made on demand: resets are rare, and a
-    /// formatter that follows the time zone cannot go stale.
+    /// A fixed English pattern in the given time zone. The formatter is kept per pattern and time zone
+    /// (`FixedDateFormatters`): this runs for the menu bar tooltip and the Now tab for a day after an early reset,
+    /// and a change of time zone simply gets its own formatter.
     private static func format(_ date: Date, _ pattern: String, _ timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        FixedDateFormatters.formatter(pattern: pattern, timeZone: timeZone).string(from: date)
     }
 }

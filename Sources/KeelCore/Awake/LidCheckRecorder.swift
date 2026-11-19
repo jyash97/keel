@@ -41,6 +41,9 @@ public struct LidCheckRecorder: Equatable {
     /// True while the lid is closed (and Keel has seen it).
     public var inProgress: Bool { return period != nil }
 
+    /// True until the first reading after a launch that found a period marker (that reading settles it).
+    public var awaitsRestoredReading: Bool { return restoredClosedAt != nil }
+
     /// How many readings the open period holds (0 when none is open). For tests: a long closed lid stays compact.
     public var sampleCount: Int { return period?.samples.count ?? 0 }
 

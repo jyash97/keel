@@ -50,11 +50,15 @@ public struct NodeModulesOutcome: Equatable {
     public var bytes: UInt64
     /// Paths of the worktrees where at least one folder was moved.
     public var movedPaths: [String]
+    /// "<folder>: <why>" for each worktree that was left alone because it did not confirm it is a worktree of
+    /// its repo (`WorktreeIdentity`).
+    public var skipped: [String]
 
-    public init(moved: Int, bytes: UInt64, movedPaths: [String] = []) {
+    public init(moved: Int, bytes: UInt64, movedPaths: [String] = [], skipped: [String] = []) {
         self.moved = moved
         self.bytes = bytes
         self.movedPaths = movedPaths
+        self.skipped = skipped
     }
 }
 
@@ -267,16 +271,26 @@ public final class WorktreeActions {
         return .failure(HideProblem(reason: "could not pick a free name"))
     }
 
-    /// Moves every top-level node_modules folder inside the given worktrees to the Trash.
+    /// Moves every outermost node_modules folder inside the given worktrees to the Trash.
     /// Reports how many folders were moved and how many bytes they held (as measured by the scan).
+    /// The same identity check as removal runs first: the folder must itself say it is a linked worktree of its
+    /// repo (`WorktreeIdentity`), else it is skipped. Each node_modules must be a real folder below that worktree,
+    /// reached through no link (`ownNodeModulesPath`), checked right before it moves.
     public func trashNodeModules(in worktrees: [Worktree]) -> NodeModulesOutcome {
         var moved = 0
         var bytes: UInt64 = 0
         var movedPaths: [String] = []
+        var skipped: [String] = []
         let cwds = ProcessScanner.userCwds()
         for wt in worktrees where isEligible(wt) && !isInUse(wt.path, cwds: cwds) {
+            if !WorktreeIdentity.verify(wt) {
+                skipped.append("\(wt.folderName): \(WorktreeIdentity.notConfirmedReason)")
+                continue
+            }
             var movedHere = 0
-            for url in findNodeModules(in: wt.path) {
+            for relative in findNodeModules(in: wt.path) {
+                guard let path = WorktreeActions.ownNodeModulesPath(relative, in: wt.path) else { continue }
+                let url = URL(fileURLWithPath: path, isDirectory: true)
                 if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil { movedHere += 1 }
             }
             if movedHere > 0 {
@@ -285,7 +299,21 @@ public final class WorktreeActions {
                 movedPaths.append(wt.path)
             }
         }
-        return NodeModulesOutcome(moved: moved, bytes: bytes, movedPaths: movedPaths)
+        return NodeModulesOutcome(moved: moved, bytes: bytes, movedPaths: movedPaths, skipped: skipped)
+    }
+
+    /// The full path of the node_modules folder at `relative` inside the worktree at `root`, or nil unless it is a
+    /// real folder named node_modules (by `lstat`: a link is refused), below the worktree, and reached through no
+    /// link on the way: resolving every link in the full path gives exactly the resolved worktree plus `relative`.
+    static func ownNodeModulesPath(_ relative: String, in root: String) -> String? {
+        let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
+        guard root.hasPrefix("/"), parts.last == "node_modules",
+              !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        let path = (root.hasSuffix("/") ? root : root + "/") + relative
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              (attributes[.type] as? FileAttributeType) == .typeDirectory else { return nil }
+        guard WorktreeIdentity.resolve(path) == WorktreeIdentity.resolve(root) + "/" + relative else { return nil }
+        return path
     }
 
     /// Removes exactly these records of deleted folders (the ones the confirm card listed), one
@@ -307,24 +335,19 @@ public final class WorktreeActions {
         cwds.contains { $0 == path || $0.hasPrefix(path + "/") }
     }
 
-    /// node_modules folders, without descending into them (nested ones go with their parent) and
-    /// without looking inside .git.
-    private func findNodeModules(in path: String) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: URL(fileURLWithPath: path),
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [],
-            errorHandler: { _, _ in true }) else { return [] }
-
-        var found: [URL] = []
-        while let url = enumerator.nextObject() as? URL {
-            let name = url.lastPathComponent
-            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            guard isDir else { continue }
+    /// node_modules folders (paths relative to `path`), without descending into them (nested ones go with their
+    /// parent) and without looking inside .git. The path enumerator never follows a link, and its attributes
+    /// describe the item itself, so a link named node_modules (or a link to a folder that holds one) is not listed.
+    private func findNodeModules(in path: String) -> [String] {
+        guard let enumerator = FileManager.default.enumerator(atPath: path) else { return [] }
+        var found: [String] = []
+        while let relative = enumerator.nextObject() as? String {
+            guard (enumerator.fileAttributes?[.type] as? FileAttributeType) == .typeDirectory else { continue }
+            let name = (relative as NSString).lastPathComponent
             if name == ".git" {
                 enumerator.skipDescendants()
             } else if name == "node_modules" {
-                found.append(url)
+                found.append(relative)
                 enumerator.skipDescendants()
             }
         }

@@ -400,4 +400,41 @@ final class CommandLineRedactionTests: XCTestCase {
         XCTAssertTrue(StopPlan.isSameProcess(target, current: ProcIdentity(startSec: 9, uid: 501, name: "2.0.14"), myUid: 501))
         XCTAssertFalse(StopPlan.isSameProcess(target, current: ProcIdentity(startSec: 9, uid: 501, name: "claude"), myUid: 501))
     }
+
+    // MARK: - Argument bytes (KERN_PROCARGS2)
+
+    /// The read as it was before the size probe: one call into a zero-filled `kern.argmax` buffer.
+    private func argMaxRead(_ pid: pid_t) -> [UInt8]? {
+        var maxMib: [Int32] = [CTL_KERN, KERN_ARGMAX]
+        var argmax: Int32 = 0
+        var length = MemoryLayout<Int32>.size
+        guard sysctl(&maxMib, 2, &argmax, &length, nil, 0) == 0, argmax > 0 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = Int(argmax)
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > 0 else { return nil }
+        return Array(buffer.prefix(size))
+    }
+
+    func testRawArgsAreTheSameBytesAsAFullSizeRead() throws {
+        let own = try XCTUnwrap(Libproc.rawArgs(getpid()))
+        XCTAssertEqual(own, argMaxRead(getpid()))
+
+        // A long command line (300 KB) in a child that stays alive while it is read.
+        let long = String(repeating: "a", count: 300_000)
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // `read` is built into sh, so it waits on the open pipe without starting a child of its own.
+        child.arguments = ["-c", "read line", "keel-args-test", long]
+        let input = Pipe()
+        child.standardInput = input
+        try child.run()
+        defer { child.terminate(); child.waitUntilExit() }
+        let bytes = try XCTUnwrap(Libproc.rawArgs(child.processIdentifier))
+        XCTAssertEqual(bytes, argMaxRead(child.processIdentifier))
+        XCTAssertGreaterThan(bytes.count, 300_000)
+        XCTAssertTrue(ProcArgsParser.parse(bytes: bytes)?.args.contains(long) ?? false)
+
+        XCTAssertNil(Libproc.rawArgs(99_999_999), "no such process")
+    }
 }

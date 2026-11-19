@@ -131,6 +131,27 @@ Keel was called Tend before v0.9.0.
 - **Robustness.** A broken number in a Claude or Codex status ("nan", "inf", a far-off reset time) is ignored instead of
   crashing, and edits of `settings.json` and `hooks.json` never run two at once.
 
+### Security and performance
+
+- **Cleanup only removes real worktrees.** Before a worktree (or its `node_modules`) is removed, the folder itself must
+  confirm to git that it is a worktree of that repo, so a stale or tampered record can never point a removal at
+  another project. `node_modules` links are never followed.
+- **Update links stay on known sites.** The Download button only opens Keel's own site or GitHub, whatever the
+  update file says.
+- **Lock-screen placeholder.** When macOS hides notification previews on a locked Mac, a permission question now
+  says "An agent is waiting for your answer", never the command.
+- **Safer hook commands.** A home folder whose path holds `$`, quotes or a backtick can no longer run part of that
+  path as a command; ordinary paths keep exactly the same command as before, also when moving from Tend.
+- **Pauses always end.** A pause file that claims to last more than 20 minutes is ignored, so a broken or forged file
+  cannot hold an agent for good.
+- **Secrets masked in subagent files.** Tokens, passwords and keys in a subagent's Bash command are masked before Keel
+  saves its first 80 characters.
+- **Cheaper refreshes.** Keel reads only the status files that changed, reads at most 256 KB of each (and never a
+  link or a pipe), asks the system for just the room a process's arguments need, reads the lid only while a lid
+  check can matter, and keeps its date formats instead of rebuilding them.
+- **`scripts/measure-keel.sh`** records Keel's memory, CPU, energy, threads and open files over a few minutes and
+  sums them up; `docs/PERFORMANCE.md` says what to expect and how to send results.
+
 ### Under the hood
 
 - **Release.** `release.yml` skips when the release already exists ("Already released?"), so a tag that starts the workflow

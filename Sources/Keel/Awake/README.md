@@ -117,7 +117,9 @@ The verdict is KeelCore's (see `Sources/KeelCore/Awake/README.md`); `AppModel+Li
 and shows the outcome.
 
 ```
-tick (apply -> lidCheckTick)      every 15 s with the panel closed (2 s open, 5 s under memory pressure)
+tick (apply -> lidCheckTick)      every 15 s with the panel closed (2 s open, 5 s under memory pressure); reads
+                                  only when LidCheckRules.readsLidOnTick (a lid-closed run, Agent Awake or the
+                                  setting on, a period open, or a launch marker to settle)
 macWillSleep -> lidCheckWillSleep read the lid first (a lid closed by this sleep starts a period), then note willSleep
 macDidWake   -> lidCheckDidWake   note didWake, then read the lid (an open lid ends the period)
    lidCheckSample: ClamshellReader.isLidClosed(), working sessions (names like "Claude Code in orbit"),

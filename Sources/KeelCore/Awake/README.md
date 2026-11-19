@@ -245,8 +245,9 @@ cause read from the last reading before the first sleep: `settingOff`, `awakeOff
 `hot`, `askingPassword`, `passwordCancelled`, `timeLimit`, `notStarted`, `runEnded` or `ranButSlept`
 (lid-closed mode was holding, yet the Mac slept).
 
-**Evidence** (read by the app side, see `Sources/Keel/Awake/README.md`): the lid (IOKit, every tick and at every
-sleep and wake), sleep and wake notifications, the hole rule, lid-closed mode's phase plus the last `pmset -g`
+**Evidence** (read by the app side, see `Sources/Keel/Awake/README.md`): the lid (IOKit, at every
+sleep and wake, and every tick while `LidCheckRules.readsLidOnTick`: a lid-closed run, Agent Awake or the lid-closed
+setting on, a period open, or a launch marker to settle; otherwise no reading could be relevant), sleep and wake notifications, the hole rule, lid-closed mode's phase plus the last `pmset -g`
 read of the run (`SleepGuardStatus`), and the working sessions (a count and their folder names, in memory only).
 The sessions carry CPU percent but no cumulative CPU time, so "an agent worked" means a session had the Working
 status at a reading. The saved file holds verdicts, times, a count and a cause code: no names, no sentences.

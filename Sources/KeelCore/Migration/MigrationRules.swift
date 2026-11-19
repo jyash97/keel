@@ -239,6 +239,7 @@ public enum MigrationRules {
     ///
     ///   "<old>/bin/tend-hook.sh" Stop         ->  "<binDir>/keel-hook.sh" Stop
     ///   "<old>/bin/tend-guard.sh" claude Pre  ->  "<binDir>/keel-guard.sh" claude Pre
+    ///   "<old>/bin/tend-hook.sh" Stop         ->  '<binDir with $>/keel-hook.sh' Stop
     ///
     /// Everything after the script (the event, the agent name) is kept. A command that is not in the
     /// quoted form Keel wrote (edited by hand) only has the file name and the folder name swapped.
@@ -250,9 +251,11 @@ public enum MigrationRules {
         let after = command[range.upperBound...]
         // The quoted form Keel wrote: the command starts with the quoted script path. A command that merely
         // contains a quoted old script after something else (a wrapper) gets its names swapped instead.
+        // Rebuilt with `KeelScripts.quotedPath`, so it is exactly what Connect writes: the old double-quoted text for
+        // an ordinary path, single quotes for a path with a character a shell expands inside double quotes.
         if before.hasPrefix("\""), !before.dropFirst().contains("\""), after.hasPrefix("\"") {
-            var result = "\"" + binDir + "/" + current
-            result.append(contentsOf: after)
+            var result = KeelScripts.quotedPath(binDir: binDir, name: current)
+            result.append(contentsOf: after.dropFirst())   // the old closing quote is part of `quotedPath`
             return result
         }
         var out = command.replacingOccurrences(of: legacy, with: current)

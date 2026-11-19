@@ -65,6 +65,25 @@ final class MigrationRulesTests: XCTestCase {
                        "\"\(bin)/keel-statusline.sh\"")
     }
 
+    func testTheQuotedFormIsExactlyWhatConnectWrites() {
+        // An ordinary folder: the same double-quoted text as before this change.
+        XCTAssertEqual(MigrationRules.rewrittenCommand("\"\(oldBin)/tend-hook.sh\" Stop", binDir: bin),
+                       ClaudeSettingsEditor.hookCommand(binDir: bin, event: "Stop"))
+        XCTAssertEqual(MigrationRules.rewrittenCommand("\"\(oldBin)/tend-guard.sh\" claude PreToolUse", binDir: bin),
+                       ClaudeSettingsEditor.guardCommand(binDir: bin, event: "PreToolUse"))
+        // A home folder with a character a shell expands inside double quotes: single quotes, as Connect writes.
+        let odd = "/Users/a$b\"c/Library/Application Support/Keel/bin"
+        XCTAssertEqual(MigrationRules.rewrittenCommand("\"\(oldBin)/tend-hook.sh\" Stop", binDir: odd),
+                       ClaudeSettingsEditor.hookCommand(binDir: odd, event: "Stop"))
+        XCTAssertEqual(MigrationRules.rewrittenCommand("\"\(oldBin)/tend-statusline.sh\"", binDir: odd),
+                       "'/Users/a$b\"c/Library/Application Support/Keel/bin/keel-statusline.sh'")
+        XCTAssertEqual(MigrationRules.rewrittenCommand("\"\(oldBin)/tend-statusline.sh\"", binDir: odd),
+                       ClaudeSettingsEditor.statusLineCommand(binDir: odd))
+        let once = MigrationRules.rewrittenCommand("\"\(oldBin)/tend-guard.sh\" codex PreToolUse", binDir: odd) ?? ""
+        XCTAssertEqual(once, CodexHooksEditor.command(binDir: odd, event: "PreToolUse"))
+        XCTAssertNil(MigrationRules.rewrittenCommand(once, binDir: odd), "rewriting twice changes nothing")
+    }
+
     func testAHandEditedCommandOnlyHasTheNamesSwapped() {
         let edited = "HOME_X=1 /Users/me/Library/Application Support/Tend/bin/tend-hook.sh Stop"
         XCTAssertEqual(MigrationRules.rewrittenCommand(edited, binDir: bin),

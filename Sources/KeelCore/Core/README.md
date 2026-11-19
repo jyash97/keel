@@ -29,7 +29,8 @@ they can be enforced for every feature at once:
 - *"Git never runs repo-configured programs"*: `Shell.safeGitConfig` (`core.fsmonitor=false`,
   `core.hooksPath=/dev/null`, `log.showSignature=false`, `submodule.recurse=false`) is added to
   every `Shell.git` call, so there is no way to run git in Keel without it.
-- *"Low memory"*: `Libproc.rawArgs` allocates the argument buffer per call and frees it at once;
+- *"Low memory"*: `Libproc.rawArgs` asks the kernel for the argument size first and allocates only that
+  (not zero-filled), freed at once;
   `Libproc.openFilePaths` caps at 2048 descriptors.
 - *"Nothing destructive without a list"* and file modes: `ConfigStore` and `Paths.ensureSupportDirs`
   create files 0600 and folders 0700.
@@ -99,9 +100,11 @@ version number ("2.0.14"); the UI shows "claude", but every identity check (stop
 
 ## Performance and memory
 
-- `Libproc.listPids` is two calls (size, then fill). `rawArgs` allocates up to `KERN_ARGMAX`
-  (usually 1 MB) per call and frees it on return; callers read it once per process lifetime and
-  only for candidate processes.
+- `Libproc.listPids` is two calls (size, then fill). So is `rawArgs`: a `sysctl` with no buffer
+  gives the process's argument size, and only that (plus 1 KB) is allocated, without zero-filling.
+  When the probe fails, reports `KERN_ARGMAX` (usually 1 MB) or more, or the read comes back bigger
+  than the probe (an exec in between), it reads once into a `KERN_ARGMAX` buffer, as before, and
+  copies out the used part. Callers read it once per process lifetime and only for candidate processes.
 - `SelfUsage.memoryBytes()` is read on every tick (cheap). `SelfUsage.storage` walks folders, so
   the caller reads it at most once a minute.
 - `Shell.run` waits on semaphores, not a poll loop, and `Shell` callers run on background queues.

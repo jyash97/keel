@@ -98,14 +98,10 @@ public enum SessionLimitText {
         "back " + backAt(date, now: now, timeZone: timeZone)
     }
 
+    /// A fixed English pattern (lower-case am / pm) in the given time zone, from a formatter kept per pattern and
+    /// time zone (`FixedDateFormatters`): pause lines are rebuilt on every tick while a pause is shown.
     private static func format(_ date: Date, _ pattern: String, _ timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.amSymbol = "am"
-        formatter.pmSymbol = "pm"
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        FixedDateFormatters.formatter(pattern: pattern, timeZone: timeZone, lowercaseAmPm: true).string(from: date)
     }
 
     // MARK: - Sentences

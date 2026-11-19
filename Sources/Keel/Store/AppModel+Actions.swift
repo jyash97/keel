@@ -4,8 +4,11 @@
 // (Stopping processes lives in AppModel+Stop.swift.) Anything destructive is only reachable through `requestConfirm`.
 import Foundation
 import KeelCore
+import os
 
 extension AppModel {
+    /// The confirm card's log. Card titles can name a folder or a session, so they are `.private` in it.
+    static let confirmLog = Logger(subsystem: "app.keel.mac", category: "confirm")
 
     // MARK: - Confirm step
 
@@ -19,7 +22,8 @@ extension AppModel {
     func requestConfirm(_ request: ConfirmRequest) -> Bool {
         if let open = confirm {
             guard open.title == request.title else {
-                NSLog("Keel: ignored the confirm \"\(request.title)\" because \"\(open.title)\" is open")
+                // The titles can name a folder or a session, so they are private in the log.
+                AppModel.confirmLog.notice("ignored the confirm \"\(request.title, privacy: .private)\" because \"\(open.title, privacy: .private)\" is open")
                 return false
             }
             confirm = request

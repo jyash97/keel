@@ -34,6 +34,16 @@ public enum LidCheckRules {
 
     // MARK: - The moment
 
+    /// Whether a tick reads the lid at all (one IOKit registry read on the main thread). It does while a lid-closed
+    /// run exists (any phase but `.off`), while Agent Awake or the lid-closed setting is on, while a closed period is
+    /// open (to see the lid open again), and for the first reading after a launch that found a period marker.
+    /// Otherwise `isRelevant` is false for every reading, so no period could ever get a verdict: the reading is
+    /// skipped and the result is the same. Sleep and wake always read the lid (they are rare).
+    public static func readsLidOnTick(phase: LidModePhase, awakeOn: Bool, settingOn: Bool,
+                                      periodOpen: Bool, restoredPending: Bool) -> Bool {
+        periodOpen || restoredPending || phase != .off || awakeOn || settingOn
+    }
+
     /// Is this moment worth a check? A lid-closed run is on, or an agent works while Agent Awake or the
     /// lid-closed setting is on. A lid closed on an idle Mac is nobody's business.
     public static func isRelevant(phase: LidModePhase, agentWorking: Bool, awakeOn: Bool, settingOn: Bool) -> Bool {

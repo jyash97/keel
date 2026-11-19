@@ -5,7 +5,8 @@
 // the readings and shows the outcome.
 //
 // Evidence, all read locally and never sent anywhere:
-//   - the lid: IOKit `AppleClamshellState`, read on every tick (every 15 s with the panel closed, so
+//   - the lid: IOKit `AppleClamshellState`, read on every tick while a reading can matter (a lid-closed run,
+//     Agent Awake or the lid-closed setting on, or a closed period open; every 15 s with the panel closed, so
 //     never more than 30 s apart while a lid-closed run is active) and at every sleep and wake;
 //   - sleep: NSWorkspace will-sleep and did-wake (PlatformActions.startSleepWatch, wired in
 //     AppModel+Awake), plus the hole rule: two readings further apart than 3 ticks (45 s at least)
@@ -50,8 +51,17 @@ extension AppModel {
 
     // MARK: - Readings
 
-    /// Every tick (called at the end of `apply`).
+    /// Every tick (called at the end of `apply`). The lid is read only when a reading can matter
+    /// (`LidCheckRules.readsLidOnTick`): with no lid-closed run, Agent Awake and the lid-closed setting off, and no
+    /// period open, there is nothing to check, and the IOKit read on the main thread is skipped.
     func lidCheckTick() {
+        guard LidCheckRules.readsLidOnTick(phase: lidMode.phase, awakeOn: awakeEnabled,
+                                           settingOn: config.lidModeEnabled,
+                                           periodOpen: lidCheck.recorder.inProgress,
+                                           restoredPending: lidCheck.recorder.awaitsRestoredReading) else {
+            lidCheckUpdateActivity()
+            return
+        }
         lidCheckObserve(now: Date())
     }
 

@@ -250,6 +250,27 @@ final class LidCheckCauseTests: XCTestCase {
         XCTAssertFalse(LidCheckRules.isRelevant(phase: .off, agentWorking: true, awakeOn: false, settingOn: false))
     }
 
+    func testTheLidIsReadOnATickOnlyWhenAReadingCanMatter() {
+        func reads(_ phase: LidModePhase, awake: Bool = false, setting: Bool = false, open: Bool = false,
+                   restored: Bool = false) -> Bool {
+            LidCheckRules.readsLidOnTick(phase: phase, awakeOn: awake, settingOn: setting, periodOpen: open,
+                                         restoredPending: restored)
+        }
+        // Nothing on, nothing open: no reading (and no reading could ever be relevant).
+        XCTAssertFalse(reads(.off))
+        for agentWorking in [false, true] {
+            XCTAssertFalse(LidCheckRules.isRelevant(phase: .off, agentWorking: agentWorking, awakeOn: false, settingOn: false))
+        }
+        XCTAssertTrue(reads(.off, awake: true))
+        XCTAssertTrue(reads(.off, setting: true))
+        XCTAssertTrue(reads(.waiting))
+        XCTAssertTrue(reads(.asking))
+        XCTAssertTrue(reads(.active))
+        XCTAssertTrue(reads(.restoring))
+        XCTAssertTrue(reads(.off, open: true), "an open period must see the lid open again")
+        XCTAssertTrue(reads(.off, restored: true), "the marker of the last launch is settled by the first reading")
+    }
+
     func testEveryCauseHasAReasonAndAFix() {
         let all: [LidCheckCause] = [.settingOff, .awakeOff, .noAgentWork, .lowBattery, .hot, .askingPassword,
                                     .passwordCancelled, .timeLimit, .notStarted, .runEnded, .ranButSlept]
@@ -281,6 +302,14 @@ final class LidCheckRecorderTests: XCTestCase {
         XCTAssertEqual(end.pending, .clear)
         XCTAssertEqual(end.result?.verdict, .passed)
         XCTAssertFalse(recorder.inProgress)
+    }
+
+    func testARestoredMarkerAwaitsItsFirstReading() {
+        var recorder = LidCheckRecorder(restoredClosedAt: at(0))
+        XCTAssertTrue(recorder.awaitsRestoredReading)
+        _ = recorder.observe(sample(60, closed: nil), expectedInterval: 15)
+        XCTAssertFalse(recorder.awaitsRestoredReading)
+        XCTAssertFalse(LidCheckRecorder().awaitsRestoredReading)
     }
 
     func testAnIdleLidWritesNoMarkerAndGivesNoResult() {

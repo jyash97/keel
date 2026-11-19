@@ -144,15 +144,48 @@ enum Libproc {
         return 256 * 1024
     }()
 
-    /// Raw KERN_PROCARGS2 bytes for a process. The buffer is allocated per call and freed when
-    /// the function returns, so no large buffer stays resident. See ProcArgsParser for the format.
+    /// Room added to the asked-for size, so a normal read never fills its buffer to the last byte.
+    private static let argsSlack = 1024
+
+    /// Raw KERN_PROCARGS2 bytes for a process. See ProcArgsParser for the format.
+    ///
+    /// The kernel is asked for the size first (`sysctl` with no buffer reports the process's argument length plus
+    /// the 4-byte argc), and only that much (plus `argsSlack`) is allocated, without zero-filling; before, every call
+    /// allocated and zeroed `kern.argmax` (1 MB). The result is the same bytes as a read into a 1 MB buffer:
+    /// - a read that returns more than the probe said (the process ran exec in between, or the kernel cut the
+    ///   arguments to the buffer) is retried once into an `argMax` buffer;
+    /// - a probe that fails (other than "no such process"), reports nothing, or reports `argMax` or more (it does for
+    ///   some processes) goes straight to the `argMax` buffer, as every read did before;
+    /// - a sized read that fails is retried once into the `argMax` buffer, so no read fails that used to work.
+    /// The `argMax` buffer is not zero-filled either (untouched pages are never committed), and its used part is
+    /// copied out so no 1 MB array outlives the call.
     static func rawArgs(_ pid: pid_t) -> [UInt8]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-        var size = argMax
-        var buffer = [UInt8](repeating: 0, count: size)
-        let result = sysctl(&mib, 3, &buffer, &size, nil, 0)
-        guard result == 0, size > 0 else { return nil }
-        return Array(buffer.prefix(size))
+        var probed = 0
+        if sysctl(&mib, 3, nil, &probed, nil, 0) != 0 {
+            if errno == ESRCH { return nil }   // gone: the full read would fail the same way
+            probed = 0
+        }
+        if probed > 0, probed < argMax {
+            if let bytes = readArgs(pid, capacity: min(probed + argsSlack, argMax)), bytes.count <= probed {
+                return bytes
+            }
+        }
+        guard let bytes = readArgs(pid, capacity: argMax) else { return nil }
+        return Array(bytes[...])   // a copy of just the used bytes: the 1 MB buffer is freed here
+    }
+
+    /// One KERN_PROCARGS2 read into an uninitialised buffer of `capacity` bytes; nil when the call fails or returns
+    /// nothing. The array's count is the size the kernel reported.
+    private static func readArgs(_ pid: pid_t, capacity: Int) -> [UInt8]? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var ok = false
+        let bytes = [UInt8](unsafeUninitializedCapacity: capacity) { buffer, initialized in
+            var size = capacity
+            ok = sysctl(&mib, 3, buffer.baseAddress, &size, nil, 0) == 0 && size > 0
+            initialized = ok ? min(size, capacity) : 0
+        }
+        return ok ? bytes : nil
     }
 
     // MARK: - Parent of any process (sysctl KERN_PROC_PID)

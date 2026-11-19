@@ -144,6 +144,94 @@ final class IntegrationFilesTests: XCTestCase {
         XCTAssertEqual(integration.cachedStateFileCount, 1)
     }
 
+    // MARK: - Only plain, bounded state files
+
+    /// A valid event file of exactly `bytes` bytes (the payload's "message" pads it out).
+    private func eventJSON(session: String, bytes: Int) -> String {
+        let head = #"{"t":100,"event":"Stop","cfg":"/p1","pid":10,"gpid":9,"payload":{"session_id":"\#(session)","cwd":"/x","message":""#
+        let tail = #""}}"#
+        return head + String(repeating: "x", count: bytes - head.utf8.count - tail.utf8.count) + tail
+    }
+
+    func testAStateFileThatIsALinkIsDeletedAndNeverFollowed() throws {
+        let target = home + "/elsewhere.json"
+        write(eventJSON(session: "a", bytes: 200), to: target)
+        try fm.createSymbolicLink(atPath: paths.eventsDir + "/link.json", withDestinationPath: target)
+        try fm.createSymbolicLink(atPath: paths.statusDir + "/link.json", withDestinationPath: target)
+
+        let state = ClaudeIntegration(paths: paths).readState(now: Date())
+
+        XCTAssertTrue(state.events.isEmpty)
+        XCTAssertTrue(state.statuses.isEmpty)
+        XCTAssertNil(try? fm.destinationOfSymbolicLink(atPath: paths.eventsDir + "/link.json"))
+        XCTAssertNil(try? fm.destinationOfSymbolicLink(atPath: paths.statusDir + "/link.json"))
+        XCTAssertTrue(fm.fileExists(atPath: target), "the link is removed, never what it points to")
+    }
+
+    func testAStateFileThatIsAPipeOrAFolderIsDeletedWithoutWaiting() throws {
+        try XCTSkipIf(mkfifo(paths.eventsDir + "/pipe.json", 0o600) != 0, "could not make a named pipe here")
+        XCTAssertEqual(mkfifo(paths.statusDir + "/pipe.json", 0o600), 0)
+        try fm.createDirectory(atPath: paths.eventsDir + "/folder.json", withIntermediateDirectories: true)
+        write(eventJSON(session: "a", bytes: 200), to: paths.eventsDir + "/a.json")
+
+        // Before, a pipe made this read wait for ever (no writer ever comes).
+        let state = ClaudeIntegration(paths: paths).readState(now: Date())
+
+        XCTAssertEqual(state.events.map { $0.sessionId }, ["a"])
+        XCTAssertFalse(fm.fileExists(atPath: paths.eventsDir + "/pipe.json"))
+        XCTAssertFalse(fm.fileExists(atPath: paths.statusDir + "/pipe.json"))
+        XCTAssertFalse(fm.fileExists(atPath: paths.eventsDir + "/folder.json"))
+    }
+
+    func testAStateFileOverTheLimitIsSkippedAndDeletedOnceItIsAMinuteOld() {
+        let limit = ClaudeIntegration.maxStateFileBytes
+        let now = Date()
+        write(eventJSON(session: "edge", bytes: limit), to: paths.eventsDir + "/edge.json")
+        write(eventJSON(session: "young", bytes: limit + 1), to: paths.eventsDir + "/young.json", age: 30)
+        write(eventJSON(session: "old", bytes: limit + 1), to: paths.eventsDir + "/old.json", age: 120)
+        write(statusJSON(session: "s", cfg: "/p1", t: now, limits: true)
+                + String(repeating: " ", count: limit), to: paths.statusDir + "/big.json", age: 120)
+
+        let integration = ClaudeIntegration(paths: paths)
+        let state = integration.readState(now: now)
+
+        XCTAssertEqual(state.events.map { $0.sessionId }, ["edge"], "exactly the limit is still read")
+        XCTAssertTrue(state.statuses.isEmpty)
+        XCTAssertTrue(fm.fileExists(atPath: paths.eventsDir + "/young.json"), "a young big file is only skipped")
+        XCTAssertFalse(fm.fileExists(atPath: paths.eventsDir + "/old.json"))
+        XCTAssertFalse(fm.fileExists(atPath: paths.statusDir + "/big.json"))
+        XCTAssertEqual(integration.cachedStateFileCount, 1, "a skipped file is never kept in the cache")
+    }
+
+    func testAStateFileThatGrowsOverTheLimitDropsOutOfTheCache() throws {
+        let now = Date()
+        let path = paths.eventsDir + "/a.json"
+        write(eventJSON(session: "a", bytes: 300), to: path)
+        let integration = ClaudeIntegration(paths: paths)
+        XCTAssertEqual(integration.readState(now: now).events.map { $0.sessionId }, ["a"])
+
+        write(eventJSON(session: "a", bytes: ClaudeIntegration.maxStateFileBytes + 10), to: path)
+        XCTAssertTrue(integration.readState(now: now).events.isEmpty)
+        XCTAssertEqual(integration.cachedStateFileCount, 0)
+    }
+
+    func testReadPlainFileReadsOnlyPlainFilesUpToTheLimit() throws {
+        let file = home + "/f.json"
+        write("12345", to: file)
+        XCTAssertEqual(ClaudeIntegration.readPlainFile(atPath: file, maxBytes: 5), Data("12345".utf8))
+        XCTAssertNil(ClaudeIntegration.readPlainFile(atPath: file, maxBytes: 4))
+        write("", to: home + "/empty.json")
+        XCTAssertEqual(ClaudeIntegration.readPlainFile(atPath: home + "/empty.json", maxBytes: 4), Data())
+        XCTAssertNil(ClaudeIntegration.readPlainFile(atPath: home + "/missing.json", maxBytes: 4))
+        try fm.createSymbolicLink(atPath: home + "/link.json", withDestinationPath: file)
+        XCTAssertNil(ClaudeIntegration.readPlainFile(atPath: home + "/link.json", maxBytes: 64))
+        try fm.createDirectory(atPath: home + "/dir.json", withIntermediateDirectories: true)
+        XCTAssertNil(ClaudeIntegration.readPlainFile(atPath: home + "/dir.json", maxBytes: 64))
+        try XCTSkipIf(mkfifo(home + "/pipe.json", 0o600) != 0, "could not make a named pipe here")
+        XCTAssertNil(ClaudeIntegration.readPlainFile(atPath: home + "/pipe.json", maxBytes: 64),
+                     "a pipe is refused at once, not waited on")
+    }
+
     // MARK: - Launch tidy-up
 
     func testRefreshKeepsCurrentEventsAndDeletesOldPayloads() {

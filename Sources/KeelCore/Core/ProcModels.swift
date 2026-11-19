@@ -63,7 +63,13 @@ public struct ProcInfo: Equatable {
     /// name is a version number ("2.0.14"): those show as "claude". Identity checks (stopping)
     /// always use `name`.
     public var displayName: String
-    public var path: String
+    public var path: String {
+        didSet { if path != oldValue { bundleName = ProcessClassifier.bundleName(fromPath: path) } }
+    }
+    /// "Cursor" for ".../Cursor.app/Contents/...", nil when not inside an app bundle. Worked out once from `path`
+    /// (at init and whenever `path` changes), not on every use: the leftover and report rules ask for it several
+    /// times per process on every tick.
+    public private(set) var bundleName: String?
     /// "Physical footprint": the number Activity Monitor shows as "Memory".
     public var footprint: UInt64
     public var cpuPercent: Double
@@ -120,6 +126,7 @@ public struct ProcInfo: Equatable {
         self.startSec = startSec
         self.name = name
         self.path = path
+        self.bundleName = ProcessClassifier.bundleName(fromPath: path)   // didSet does not run in init
         self.footprint = footprint
         self.cpuPercent = cpuPercent
         self.kind = kind
@@ -128,9 +135,6 @@ public struct ProcInfo: Equatable {
         self.codexHome = codexHome
         self.cwd = cwd
     }
-
-    /// "Cursor" for ".../Cursor.app/Contents/...", nil when not inside an app bundle.
-    public var bundleName: String? { ProcessClassifier.bundleName(fromPath: path) }
 
     public var key: ProcKey { ProcKey(pid: pid, startSec: startSec) }
 

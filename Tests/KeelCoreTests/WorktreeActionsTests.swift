@@ -213,51 +213,50 @@ final class WorktreeActionsTests: XCTestCase {
 
 // MARK: - node_modules
 
+/// Real repos and linked worktrees (GitFixture), because `trashNodeModules` runs the same identity check as
+/// removal (`WorktreeIdentity`): a folder that git does not confirm as a worktree of its repo keeps its node_modules.
 final class WorktreeNodeModulesTests: XCTestCase {
-    private var base: URL!
+    private var fx: GitFixture!
     private let actions = WorktreeActions()
 
     override func setUpWithError() throws {
         try XCTSkipIf(TrashProbe.failure != nil, "The Trash is not available here: \(TrashProbe.failure ?? "")")
-        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("keel-nm-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        base = folder.resolvingSymlinksInPath()
+        fx = try GitFixture()
     }
 
     override func tearDown() {
-        if let folder = base { try? FileManager.default.removeItem(at: folder) }
+        fx?.cleanUp()
     }
 
     private func put(_ relative: String, in root: String, text: String = "x") throws {
-        let path = root + "/" + relative
-        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
-                                                withIntermediateDirectories: true)
-        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        try fx.write(text, to: root + "/" + relative)
     }
 
     private func exists(_ path: String) -> Bool {
-        FileManager.default.fileExists(atPath: path)
+        fx.exists(path)
     }
 
-    private func worktree(_ path: String, stale: Bool = true, protection: String? = nil,
-                          nodeModulesBytes: UInt64? = nil, repoPath: String = "/nonexistent/repo") -> Worktree {
-        Worktree(path: path, repoPath: repoPath, repoName: "repo", branch: "feature", head: "abc123",
-                 isMerged: true, isDirty: false, isLocked: false, isPrunable: false, inUse: false,
-                 localOnlyCommits: 0, lastActivity: nil, protectionReason: protection, isStale: stale,
-                 staleReason: nil, nodeModulesBytes: nodeModulesBytes)
+    /// A real linked worktree of a new repo, as the scan would have listed it.
+    private func linkedWorktree(_ name: String, stale: Bool = true, protection: String? = nil,
+                                nodeModulesBytes: UInt64? = nil) throws -> (repo: String, wt: Worktree) {
+        let repo = try fx.makeRepo(named: "repo-" + name)
+        let path = fx.addWorktree(repo, name: name)
+        return (repo, fx.scanned(path, repo: repo, branch: name, stale: stale, protection: protection,
+                                 nodeModulesBytes: nodeModulesBytes))
     }
 
     func testOnlyTheOutermostNodeModulesFoldersAreMoved() throws {
-        let wt = base.path + "/wt"
+        let (_, worktree) = try linkedWorktree("wt", nodeModulesBytes: 5_000)
+        let wt = worktree.path
         try put("node_modules/pkg/index.js", in: wt)
         try put("node_modules/pkg/node_modules/inner/deep.js", in: wt)
         try put("packages/app/node_modules/dep/index.js", in: wt)
         try put("src/index.js", in: wt)
         try put("docs/node_modules", in: wt)   // a FILE with that name: not a folder, never touched
 
-        let outcome = actions.trashNodeModules(in: [worktree(wt, nodeModulesBytes: 5_000)])
+        let outcome = actions.trashNodeModules(in: [worktree])
 
+        XCTAssertEqual(outcome.skipped, [])
         XCTAssertEqual(outcome.movedPaths, [wt])
         XCTAssertEqual(outcome.moved, 2, "wt/node_modules and wt/packages/app/node_modules; the one inside the first goes along with it")
         XCTAssertEqual(outcome.bytes, 5_000, "the scan's size is counted once per worktree")
@@ -266,41 +265,92 @@ final class WorktreeNodeModulesTests: XCTestCase {
         XCTAssertTrue(exists(wt + "/packages/app"), "only node_modules moved, not its parent")
         XCTAssertTrue(exists(wt + "/src/index.js"))
         XCTAssertTrue(exists(wt + "/docs/node_modules"))
+        XCTAssertTrue(exists(wt + "/a.txt"), "the worktree itself stays")
     }
 
     func testNothingIsMovedFromAWorktreeThatIsNotStaleOrIsProtected() throws {
-        let fresh = base.path + "/fresh"
-        let guarded = base.path + "/guarded"
-        try put("node_modules/a.js", in: fresh)
-        try put("node_modules/a.js", in: guarded)
+        let fresh = try linkedWorktree("fresh", stale: false).wt
+        let guarded = try linkedWorktree("guarded", protection: "locked").wt
+        try put("node_modules/a.js", in: fresh.path)
+        try put("node_modules/a.js", in: guarded.path)
 
-        let outcome = actions.trashNodeModules(in: [worktree(fresh, stale: false),
-                                                    worktree(guarded, protection: "locked")])
+        let outcome = actions.trashNodeModules(in: [fresh, guarded])
 
         XCTAssertEqual(outcome.moved, 0)
         XCTAssertEqual(outcome.bytes, 0)
-        XCTAssertTrue(exists(fresh + "/node_modules/a.js"))
-        XCTAssertTrue(exists(guarded + "/node_modules/a.js"))
+        XCTAssertTrue(exists(fresh.path + "/node_modules/a.js"))
+        XCTAssertTrue(exists(guarded.path + "/node_modules/a.js"))
     }
 
     func testTheMainCheckoutKeepsItsNodeModules() throws {
-        let repo = base.path + "/repo"
+        let repo = try fx.makeRepo()
         try put("node_modules/a.js", in: repo)
 
-        let outcome = actions.trashNodeModules(in: [worktree(repo, repoPath: repo)])
+        let outcome = actions.trashNodeModules(in: [fx.scanned(repo, repo: repo, branch: "main")])
 
         XCTAssertEqual(outcome.moved, 0)
         XCTAssertTrue(exists(repo + "/node_modules/a.js"))
     }
 
     func testAWorktreeWithoutNodeModulesMovesNothing() throws {
-        let wt = base.path + "/clean"
-        try put("src/index.js", in: wt)
+        let (_, worktree) = try linkedWorktree("clean", nodeModulesBytes: 1_000)
+        try put("src/index.js", in: worktree.path)
 
-        let outcome = actions.trashNodeModules(in: [worktree(wt, nodeModulesBytes: 1_000)])
+        let outcome = actions.trashNodeModules(in: [worktree])
 
         XCTAssertEqual(outcome.moved, 0)
         XCTAssertEqual(outcome.bytes, 0, "no bytes are claimed when nothing moved")
+    }
+
+    func testAFolderThatIsNotConfirmedAsAWorktreeKeepsItsNodeModules() throws {
+        // A plain folder (no git at all) named as a worktree of a real repo.
+        let repo = try fx.makeRepo()
+        let plain = fx.root.appendingPathComponent("plain").path
+        try put("node_modules/a.js", in: plain)
+        // A record of the repo pointing at another project (a stale or crafted gitdir).
+        _ = fx.addWorktree(repo, name: "wt-record")
+        let victim = try fx.makeRepo(named: "victim")
+        try put("node_modules/a.js", in: victim)
+        try fx.write(victim + "/.git\n", to: repo + "/.git/worktrees/wt-record/gitdir")
+
+        let outcome = actions.trashNodeModules(in: [
+            Worktree(path: plain, repoPath: repo, repoName: "repo", branch: "plain", head: "abc123",
+                     isMerged: true, isDirty: false, isLocked: false, isPrunable: false, inUse: false,
+                     localOnlyCommits: 0, lastActivity: nil, protectionReason: nil, isStale: true,
+                     staleReason: nil, nodeModulesBytes: 1_000),
+            fx.scanned(victim, repo: repo, branch: nil, nodeModulesBytes: 1_000)
+        ])
+
+        XCTAssertEqual(outcome.moved, 0)
+        XCTAssertEqual(outcome.skipped, ["plain: " + WorktreeIdentity.notConfirmedReason,
+                                         "victim: " + WorktreeIdentity.notConfirmedReason])
+        XCTAssertTrue(exists(plain + "/node_modules/a.js"))
+        XCTAssertTrue(exists(victim + "/node_modules/a.js"))
+    }
+
+    func testALinkIsNeverFollowedOrMoved() throws {
+        let (_, worktree) = try linkedWorktree("wt-links")
+        let wt = worktree.path
+        let elsewhere = fx.root.appendingPathComponent("elsewhere").path
+        try put("node_modules/keep.js", in: elsewhere)
+        try put("lib/keep.js", in: elsewhere)
+        let fm = FileManager.default
+        // node_modules itself a link, and a link to a folder that holds a node_modules.
+        try fm.createSymbolicLink(atPath: wt + "/node_modules", withDestinationPath: elsewhere + "/node_modules")
+        try fm.createSymbolicLink(atPath: wt + "/vendor", withDestinationPath: elsewhere)
+
+        let outcome = actions.trashNodeModules(in: [worktree])
+
+        XCTAssertEqual(outcome.moved, 0)
+        XCTAssertTrue(exists(elsewhere + "/node_modules/keep.js"))
+        XCTAssertNotNil(try? fm.destinationOfSymbolicLink(atPath: wt + "/node_modules"), "the link stays")
+        // The check right before a move refuses both, and anything that is not below the worktree.
+        XCTAssertNil(WorktreeActions.ownNodeModulesPath("node_modules", in: wt))
+        XCTAssertNil(WorktreeActions.ownNodeModulesPath("vendor/node_modules", in: wt))
+        XCTAssertNil(WorktreeActions.ownNodeModulesPath("../elsewhere/node_modules", in: wt))
+        XCTAssertNil(WorktreeActions.ownNodeModulesPath("lib", in: elsewhere), "only folders named node_modules")
+        try put("real/node_modules/a.js", in: wt)
+        XCTAssertEqual(WorktreeActions.ownNodeModulesPath("real/node_modules", in: wt), wt + "/real/node_modules")
     }
 }
 

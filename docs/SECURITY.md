@@ -46,7 +46,7 @@ still parsed, every file stayed inside Keel's own folders with a safe name and m
 | H7 | Another local process **replaces a script** in `bin` | Same-user code (an npm postinstall the agent ran) | `bin` is 0700; Keel rewrites the scripts at every launch and Connect, but does not check them before each run. | Accepted: same-user code can just as well edit `settings.json` / `hooks.json` or `~/.zshrc`. Agent commands in Claude Code's or Codex's sandbox cannot write `~/Library`. | none |
 | H8 | A forged **guard file** pauses an agent (DoS), or deleting one unpauses it | Same-user code | Owner-only folder; Keel deletes every guard file at launch and quit; `KEEL_GUARD_OFF=1` skips the guard. Found: a file saying "paused until 2050" held the agent until Keel restarted, and a forged `memory` file made every tool call wait 540 s. | Fixed (forgery that never lapses). Pausing for up to 20 min, or unpausing, stays possible and is accepted: the guard is a budget feature, not a security control. | `keel-guard.sh` ignores an expiry more than 20 minutes ahead (KeelScripts.swift:284, `GuardFileRules.maxAheadInScript`) |
 | H9 | A forged **ask answer** says `allow` for a dangerous command (or a rewritten request shows a harmless one) | Same-user code | Owner-only folder (0700) and files (0600); 64-bit random id; only the exact first line `allow` / `deny` counts; a FIFO or folder as the answer is skipped (no hang); Keel needs a fresh heartbeat whose pid is alive. Nothing authenticates the answer beyond the folder's owner. | Accepted (residual): a same-user process can list the folder and write `<id>.answer`, but it could equally add `"defaultMode": "bypassPermissions"` to the settings. Not reachable from sandboxed agent commands. | none (a real boundary would need an authenticated channel such as XPC with a code-signing check, which a shell hook cannot do) |
-| H10 | **Symlink / TOCTOU** tricks on the scripts' temp files, or a FIFO that hangs Keel's reader | Same-user code | No `/tmp`: every temp file is in an owner-only folder and renamed in the same folder. Found: a FIFO named `<id>.json` (ask) or `x.json` (subagents) would block Keel's read for ever. | Fixed for ask and subagents; status/events open (see residual) | `AskFolder.swift:98` and `SubagentFiles.swift:51` read plain files only and delete anything else |
+| H10 | **Symlink / TOCTOU** tricks on the scripts' temp files, or a FIFO that hangs Keel's reader | Same-user code | No `/tmp`: every temp file is in an owner-only folder and renamed in the same folder. Found: a FIFO named `<id>.json` (ask) or `x.json` (subagents) would block Keel's read for ever. | Fixed | `AskFolder.swift:98` and `SubagentFiles.swift:51` read plain files only and delete anything else; status and event files too (`ClaudeIntegration.stateEntries`, ClaudeIntegration.swift:573: `lstat`, a link, folder or pipe is deleted; at most 256 KB, a bigger file is skipped and deleted once a minute old; the read itself, `readPlainFile` at :601, opens with `O_NOFOLLOW \| O_NONBLOCK`, checks the type again with `fstat` and reads at most 256 KB + 1 bytes). Tests in IntegrationFilesTests.swift |
 | H11 | Fake **status / event files** show false limits, credits or "needs you" | Same-user code | Owner-only folder; display only. | Accepted | (impossible times: H5) |
 | H12 | Keel's **hook command** in `settings.json` / `hooks.json` runs part of a folder name | A home folder with `"`, `$`, a backtick or `\` in its path | The command was `"<bin>/keel-hook.sh" Stop`: inside double quotes `sh` and `$SHELL -lc` still expand `$(...)` and backticks (reproduced with `sh -c`). macOS account names cannot hold these characters, but a home folder can be set to any path. CLAUDE_CONFIG_DIR is never part of a command. | Fixed | `KeelScripts.quotedPath` (KeelScripts.swift:55): unchanged double quotes for normal paths (existing entries still match), single quotes otherwise; used by every command builder |
 | H13 | A crafted existing **settings.json / hooks.json** makes Keel write something dangerous | Whoever writes that file | Keel edits only a valid JSON object whose `hooks` has a known shape (else it refuses), keeps every other value as it is and only adds its own commands. A symlinked file is resolved and the target edited (the link kept). Backups are copied, then set to 0600. | Not exploitable | none |
@@ -77,9 +77,6 @@ still parsed, every file stayed inside Keel's own folders with a safe name and m
   Codex command's `workdir` is not shown, so `rm -rf *` reads as if it ran in the session's folder. These are product
   choices; showing the full URL, the working folder when it differs, and refusing Allow for writes outside the folder
   would close them.
-- **Status and event files are read whole** (`ClaudeIntegration.readState`, `Data(contentsOf:)`): a same-user FIFO or
-  a huge `*.json` there can stall or bloat Keel. That code is being reworked by the performance audit; it should read
-  plain files only, at most 64 KB each (as `SubagentFiles` does).
 - **Atomic write window**: `settings.json` / `hooks.json` are written with `Data.write(.atomic)` and then given their
   old mode back, so for a moment the new file has the default mode (0644). Only matters if the folder is readable by
   other accounts and the file holds `env` secrets. Creating the temp file with the final mode, then `rename(2)`,
@@ -87,8 +84,9 @@ still parsed, every file stayed inside Keel's own folders with a safe name and m
 - **Backups next to a symlink target**: a `settings.json` linked into a dotfiles repo gets its `.keel-backup` in that
   repo, where it could be committed (it may hold `env` secrets). Worth a `.gitignore` hint in the confirm card.
 - **Codex login shell**: Codex runs hooks with `$SHELL -lc`, so anything the person's login profile prints lands in
-  front of the guard's JSON and the pause is lost (fail open, not a hole). `MigrationRules.rewrittenCommand` (Tend
-  upgrade) still builds the old double-quoted form; only relevant for a home path with `$` or quotes (H12).
+  front of the guard's JSON and the pause is lost (fail open, not a hole). (`MigrationRules.rewrittenCommand`, the
+  Tend upgrade, now builds its commands with `KeelScripts.quotedPath` too, MigrationRules.swift:246: the same text as
+  Connect, H12.)
 - **A new line in `CLAUDE_CONFIG_DIR`** makes that session's status and event files invalid JSON (the session simply
   does not show). The variable is the person's own environment, not attacker input.
 - Two fuzz cases stay open on purpose, both needing a same-user writer: shells drop NUL bytes, so an answer file
@@ -123,8 +121,8 @@ behaviour behind finding A1 with real repositories.
 | A7 | low | `git branch -d <name>` without `--` | fixed |
 | A8 | medium | Website deploy installs dependencies without a lockfile, then runs `wrangler` with the Cloudflare token | open (needs a committed lockfile) |
 | A9 | low | Workflows pin actions by major version; the release keychain imports the key with `-A` | open (recommendation) |
-| A10 | low | `NSLog` lines outside the App area log paths and card titles publicly | open (other owners) |
-| A11 | low | node_modules removal does not run the A1 identity check | open (low impact) |
+| A10 | low | `NSLog` lines outside the App area log paths and card titles publicly | fixed (`os.Logger`, `.private`) |
+| A11 | low | node_modules removal does not run the A1 identity check | fixed |
 
 No critical or high finding. The root path (lid-closed mode) holds up; details below.
 
@@ -209,9 +207,12 @@ for both removers).
 already refuses branch names that start with `-`; this keeps a name from a crafted record from ever being an
 option.
 
-**A11 (low, open).** `trashNodeModules` does not run the identity check. Its worst case is node_modules folders
-of another project moving to the Trash (recoverable, rebuilt by `npm install`). Adding the check needs its tests
-moved to real git fixtures.
+**A11 (low, fixed).** `trashNodeModules` (WorktreeActions.swift:279) now runs `WorktreeIdentity.verify` first, as
+removal does, and skips an unconfirmed folder with the same reason. Each node_modules folder is checked right before
+it moves (`ownNodeModulesPath`, :308): a real folder by `lstat` (a link is refused), below the confirmed worktree,
+reached through no link (resolving every link gives exactly the worktree plus the relative path). The finder uses the
+path enumerator, which never follows a link. Its tests use real repos (`WorktreeNodeModulesTests`: a plain folder, a
+record pointing at another repo, links).
 
 What already held up:
 - Every git call uses an argument array through `Shell.git` with repo-configured programs switched off
@@ -281,9 +282,10 @@ person chose "Always" is a product choice; not changed.
 title, body or path. `PrivilegedRunner` never logs or returns the command or stderr. `TerminalLauncher` logs only
 an exit code.
 
-**A10 (low, open, other owners).** `NSLog` is public in the unified log. `LegacyMigration.swift` (problems and
-paths) and `AppModel+Actions.swift:22` (confirm card titles) log free text. Consider
-`Logger` with `privacy: .private` for the dynamic parts.
+**A10 (low, fixed).** `NSLog` is public in the unified log. `LegacyMigration.swift` (problems and paths, :101, :295)
+and `AppModel+Actions.swift:26` (confirm card titles) now log through `os.Logger` (subsystem `app.keel.mac`,
+categories `migration` and `confirm`) with the free text `privacy: .private`; only fixed script names are public. The
+other `NSLog` lines carry no path or user text (an exit code, an error code, a count, a fixed sentence).
 
 **A6 (low, fixed).** `openFolderInTerminal` hands a path to Terminal.app, which runs a file (a script, a
 `.command`) instead of opening a folder. It now refuses anything that is not a directory
