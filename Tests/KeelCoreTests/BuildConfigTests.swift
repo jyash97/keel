@@ -68,6 +68,24 @@ final class BuildConfigTests: XCTestCase {
         XCTAssertEqual(SupportText.line, "Keel is free. If it saves you time, you can support it.")
         XCTAssertEqual(SupportText.sponsorTitle, "GitHub Sponsors")
         XCTAssertEqual(SupportText.coffeeTitle, "Buy Me a Coffee")
+        XCTAssertEqual(SupportText.starTitle, "Star on GitHub")
+        XCTAssertEqual(SupportText.sponsorShortTitle, "Sponsor")
+        XCTAssertFalse(SupportText.starLine.contains("!"))
+    }
+
+    // MARK: - Star on GitHub (KEEL_REPO_URL)
+
+    func testTheRepositoryDefaultsToKeelsOwnAndCanBeChanged() {
+        XCTAssertEqual(BuildConfig.from(info: nil).repoURL?.absoluteString, "https://github.com/jyash97/keel")
+        XCTAssertEqual(BuildConfig.from(info: ["KEEL_REPO_URL": ""]).repoURL?.absoluteString,
+                       "https://github.com/jyash97/keel")
+        XCTAssertEqual(BuildConfig.from(info: ["KEEL_REPO_URL": "https://github.com/someone/keel"]).repoURL?.absoluteString,
+                       "https://github.com/someone/keel")
+        // Not https: no button rather than another address.
+        XCTAssertNil(BuildConfig.from(info: ["KEEL_REPO_URL": "http://github.com/someone/keel"]).repoURL)
+        // The star is not a support link: Settings > Support Keel still depends on the two pages only.
+        XCTAssertFalse(BuildConfig.from(info: nil).hasSupportLinks)
+        XCTAssertEqual(BuildConfig.from(info: nil), BuildConfig())
     }
 
     // MARK: - Usage stats (KEEL_POSTHOG_KEY, KEEL_POSTHOG_HOST)

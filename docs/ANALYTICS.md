@@ -140,7 +140,7 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
     the new `app_version`. Also an `app_active` trend broken down by `app_version` (share on latest).
 21. **Notification value** (1 hour): `notification_shown` → `notification_clicked`, broken down by `kind`.
     Kinds with many shows and few clicks are noise; consider changing their defaults.
-22. **Support** (30 days): `settings_opened` → `support_clicked`, broken down by `link`. Relate to
+22. **Support** (30 days): `settings_opened` → `support_clicked`, broken down by `link` (`star` comes from the last setup screen, where Sponsor is also offered). Relate to
     `install_age`: do long-time users support more?
 23. **Stats consent source**: `analytics_opted_in` by `source` (onboarding vs the Now card vs Settings).
 

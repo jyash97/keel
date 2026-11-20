@@ -216,10 +216,11 @@ extension AppModel {
 
     /// "GitHub Sponsors" and "Buy Me a Coffee": opens the page in the browser and closes the panel (the
     /// address came from Info.plist and is https only; the buttons are hidden without one).
-    func openSupportPage(_ url: URL?, link: AnalyticsSupportLink) {
+    /// - closesPanel: false on the last setup screen, so the person comes back to "Open Keel".
+    func openSupportPage(_ url: URL?, link: AnalyticsSupportLink, closesPanel: Bool = true) {
         guard let url = url else { return }
         track(.supportClicked(link: link))
         platform.openURL(url)
-        platform.closePanel()
+        if closesPanel { platform.closePanel() }
     }
 }

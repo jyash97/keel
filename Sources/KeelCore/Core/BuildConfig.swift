@@ -9,6 +9,7 @@
 //                     KEEL_UPDATE_URL is not set)
 //   KEEL_SPONSOR_URL  the "GitHub Sponsors" button in Settings > Support Keel
 //   KEEL_COFFEE_URL   the "Buy Me a Coffee" button in Settings > Support Keel
+//   KEEL_REPO_URL     the "Star on GitHub" button on the last setup screen (default: Keel's own repository)
 //   KEEL_POSTHOG_KEY  the PostHog project API key (`phc_...`). It is public by design (it can only add
 //                     events to one project), not a secret. Empty or absent: this build has NO usage stats
 //                     code path at all and shows no usage stats UI.
@@ -26,6 +27,8 @@ public struct BuildConfig: Equatable {
     public var sponsorURL: URL?
     /// The page "Buy Me a Coffee" opens. Nil when absent or not https: the button is hidden.
     public var coffeeURL: URL?
+    /// The repository "Star on GitHub" opens: KEEL_REPO_URL, else Keel's own repository.
+    public var repoURL: URL?
     /// The PostHog project API key. Nil when absent: the build has no usage stats.
     public var analyticsKey: String?
     /// Where events go (https). Nil without a key, or when the host given is not https.
@@ -33,6 +36,9 @@ public struct BuildConfig: Equatable {
 
     /// The host used when a key is set and no host is given.
     public static let defaultAnalyticsHost = "https://us.i.posthog.com"
+
+    /// Where "Star on GitHub" goes when the build names no repository (KEEL_REPO_URL).
+    public static let defaultRepoURL = "https://github.com/jyash97/keel"
 
     /// The app version a dev build (no Info.plist version, for example `swift run`) reports. The one place
     /// the number is written in code: scripts/bump-version.sh rewrites this line together with the VERSION file.
@@ -51,10 +57,12 @@ public struct BuildConfig: Equatable {
     }
 
     public init(updateURL: URL? = nil, sponsorURL: URL? = nil, coffeeURL: URL? = nil,
-                analyticsKey: String? = nil, analyticsHost: URL? = nil) {
+                analyticsKey: String? = nil, analyticsHost: URL? = nil,
+                repoURL: URL? = URL(string: BuildConfig.defaultRepoURL)) {
         self.updateURL = updateURL
         self.sponsorURL = sponsorURL
         self.coffeeURL = coffeeURL
+        self.repoURL = repoURL
         self.analyticsKey = analyticsKey
         self.analyticsHost = analyticsHost
     }
@@ -86,7 +94,8 @@ public struct BuildConfig: Equatable {
         return BuildConfig(updateURL: httpsURL(text("KEEL_UPDATE_URL") ?? text("TEND_UPDATE_URL")),
                            sponsorURL: httpsURL(text("KEEL_SPONSOR_URL")),
                            coffeeURL: httpsURL(text("KEEL_COFFEE_URL")),
-                           analyticsKey: key, analyticsHost: host)
+                           analyticsKey: key, analyticsHost: host,
+                           repoURL: httpsURL(text("KEEL_REPO_URL") ?? defaultRepoURL))
     }
 
     /// The address as a URL, only when it is https and has a host.
@@ -103,4 +112,9 @@ public enum SupportText {
     public static let line = "Keel is free. If it saves you time, you can support it."
     public static let sponsorTitle = "GitHub Sponsors"
     public static let coffeeTitle = "Buy Me a Coffee"
+
+    /// The last setup screen: a quiet ask, after everything is set up.
+    public static let starLine = "If Keel helps, a star on GitHub helps other people find it. And if you\u{2019}re feeling generous, you can sponsor its work."
+    public static let starTitle = "Star on GitHub"
+    public static let sponsorShortTitle = "Sponsor"
 }

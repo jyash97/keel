@@ -112,6 +112,6 @@ This is the complete list, one row per event, with the properties it carries bes
 | `update_available_shown` | `version` | The update check found a newer version (its number). |
 | `update_download_clicked` | `version` | You pressed Download for an update (its number). |
 | `login_item_result` | `status` | What macOS said after you turned on Open at login. |
-| `support_clicked` | `link` | You pressed GitHub Sponsors or Buy Me a Coffee. |
+| `support_clicked` | `link` (`sponsor`, `coffee` or `star`) | You pressed Star on GitHub, GitHub Sponsors or Buy Me a Coffee. |
 | `error_shown` | `area`, `code` | Keel showed an error: the area and a short code. Never the message. |
 | `analytics_opted_in` | `source` | Sent once when you turn stats on, and where you did it. |

@@ -39,7 +39,8 @@ Keel was called Tend before v0.9.0.
   one "Here's what changes" list with the exact files under Details, press Turn on, and see the real result of each thing
   (or why it did not work, with Try again). Open at login is offered on the last screen. Each screen scrolls, with a soft
   fade while more is below, so nothing is cut at the panel's size. "Skip for now" changes nothing,
-  and Settings > Advanced > Play introduction shows the screens again. macOS is asked about notifications from the setup
+  and Settings > Advanced > Play introduction shows the screens again. The last screen ends with a quiet **Star on GitHub**
+  and, if you're feeling generous, **Sponsor**; both just open the page in your browser. macOS is asked about notifications from the setup
   or the first time Keel has something to tell you, not at launch; Macs that already answered are not asked again.
 - **Limits are handled where your sessions are.** The Now tab is one card for each account: its 5-hour and weekly meters
   (number first, a small tick where Keel pauses agents), your daily usage for the last 14 days with whether you are on

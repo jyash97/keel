@@ -5,7 +5,7 @@
 //
 //   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found, five goal rows, "Set up N things"
 //   ChangesScreen  "Here's what changes"           one bullet per change, Details (exact files), Back / Turn on
-//   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Open Keel
+//   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star / Sponsor, Open Keel
 //
 // Keyboard: Return is the primary button on screens 1 and 3 (it only sets up or closes, nothing destructive; on screen 2
 // Return is deliberately NOT "Turn on": that screen is the consent, so it takes a click). Esc is Skip on screen 1
@@ -312,10 +312,8 @@ struct DoneScreen: View {
                         .foregroundStyle(Tk.text3)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 14)
-                    Text(OnboardingModel.freeLine)
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .padding(.top, 4)
+                    support
+                        .padding(.top, 14)
                 }
                 .padding(.horizontal, Intro.side)
                 .padding(.top, 16)
@@ -334,6 +332,51 @@ struct DoneScreen: View {
                 vm.announce(vm.title(of: .done))
             }
         }
+    }
+
+    /// "Keel is free and needs no sign-up." and a quiet ask: Star on GitHub, and Sponsor when this build has a sponsor
+    /// page. Both open the browser and leave this screen open; nothing here is needed to finish.
+    private var support: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(OnboardingModel.freeLine)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+            if vm.showsStar || vm.showsSponsor {
+                Text(vm.supportLine)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if vm.showsStar {
+                        Button(action: { vm.openStar() }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "star")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .accessibilityHidden(true)
+                                Text(vm.starTitle)
+                            }
+                        }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                        .accessibilityHint(Text("Opens Keel\u{2019}s GitHub page in your browser"))
+                    }
+                    if vm.showsSponsor {
+                        Button(action: { vm.openSponsor() }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "heart")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .accessibilityHidden(true)
+                                Text(vm.sponsorTitle)
+                            }
+                        }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                        .accessibilityHint(Text("Opens the sponsor page in your browser"))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// One row per goal that was set up: a check and what is on, or the cause and "Try again".

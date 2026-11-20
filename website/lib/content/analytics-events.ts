@@ -69,7 +69,7 @@ export const analyticsEvents: string[] = [
   'The update check found a newer version (its number).',
   'You pressed Download for an update (its number).',
   'What macOS said after you turned on Open at login.',
-  'You pressed GitHub Sponsors or Buy Me a Coffee.',
+  'You pressed Star on GitHub, GitHub Sponsors or Buy Me a Coffee.',
   'Keel showed an error: the area and a short code. Never the message.',
   'Sent once when you turn stats on, and where you did it.',
 ];
