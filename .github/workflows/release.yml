@@ -22,6 +22,10 @@ name: Release
 on:
   push:
     tags: ['v*.*.*']
+  # A release published by hand on GitHub (Releases > Draft a new release > choose a new tag > Publish): its
+  # disk image is built and uploaded to that release, keeping the notes you wrote.
+  release:
+    types: [published]
   workflow_call:
     inputs:
       tag:
@@ -39,7 +43,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +51,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       KEEL_UPDATE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/version.json
       KEEL_SPONSOR_URL: ${{ vars.KEEL_SPONSOR_URL || 'https://github.com/sponsors/jyash97' }}
       KEEL_COFFEE_URL: ${{ vars.KEEL_COFFEE_URL || 'https://buymeacoffee.com/jyash97' }}
@@ -56,20 +60,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
           fetch-depth: 0
 
-      # With a RELEASE_TOKEN, the tag that "Prepare release" pushes also starts this workflow by itself, next to the
-      # direct call: the second run (it waits for the first, see `concurrency`) finds the release and stops here
-      # instead of building again and failing at "Create the release". A release that exists cannot be made again.
+      # A tag can start this workflow twice (the tag push next to "Prepare release"'s direct call, or next to a release
+      # published by hand). Runs for one tag wait for each other (see `concurrency`):
+      #   - the release exists and already has its disk image: nothing to do (skip)
+      #   - the release exists without it (published by hand on GitHub): build and upload into it (upload)
+      #   - no release yet: build and create it
       - name: Already released?
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          NAME="${TAG#v}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::notice::$TAG is already released; nothing to do."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            ASSETS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')"
+            if printf '%s\n' "$ASSETS" | grep -qx "Keel-$NAME.dmg"; then
+              echo "::notice::$TAG is already released with its disk image; nothing to do."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$TAG exists without a disk image: it will be built and uploaded to that release."
+              echo "upload=true" >> "$GITHUB_OUTPUT"
+              PRE="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q '.isPrerelease')"
+              echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Check the version
@@ -84,10 +99,12 @@ jobs:
             exit 1
           fi
           if [ "$BASE" != "$FILE" ]; then
-            echo "::error::Tag $TAG does not match VERSION ($FILE). Use scripts/prepare-release.sh (docs/RELEASING.md)."
-            exit 1
+            # A tag made by hand (or on GitHub) for a version VERSION does not name yet: build that version anyway.
+            # Only this checkout changes; run scripts/prepare-release.sh to keep VERSION and CHANGELOG in step.
+            echo "::warning::Tag $TAG does not match VERSION ($FILE); building $BASE. Update VERSION on main afterwards."
+            printf '%s\n' "$BASE" > VERSION
           fi
-          if [ "$NAME" != "$BASE" ]; then
+          if [ "$NAME" != "$BASE" ] || [ "${{ steps.exists.outputs.prerelease }}" = "true" ]; then
             BETA=true
             SECTION="Unreleased"
             echo "> **Beta.** A test build of Keel $BASE for people who want to try it early. It does not show up" > "$RUNNER_TEMP/notes.md"
@@ -97,8 +114,12 @@ jobs:
             BETA=false
             SECTION="$BASE"
             if ! grep -q "^## \[$BASE\]" CHANGELOG.md; then
-              echo "::error::CHANGELOG.md has no '## [$BASE]' section."
-              exit 1
+              if [ "${{ steps.exists.outputs.upload }}" = "true" ]; then
+                SECTION=""   # the notes written on GitHub are kept, so none are needed here
+              else
+                echo "::warning::CHANGELOG.md has no '## [$BASE]' section; using the [Unreleased] notes."
+                SECTION="Unreleased"
+              fi
             fi
             : > "$RUNNER_TEMP/notes.md"
           fi
@@ -157,7 +178,8 @@ jobs:
         run: |
           ./scripts/make-dmg.sh --universal
           # A beta's files carry its full name, so they never look like the stable release.
-          if [ "${{ steps.version.outputs.beta }}" = "true" ]; then
+          if [ "${{ steps.version.outputs.beta }}" = "true" ] && \
+             [ "${{ steps.version.outputs.name }}" != "${{ steps.version.outputs.version }}" ]; then
             cd dist
             mv "Keel-${{ steps.version.outputs.version }}.dmg" "Keel-${{ steps.version.outputs.name }}.dmg"
             shasum -a 256 "Keel-${{ steps.version.outputs.name }}.dmg" > "Keel-${{ steps.version.outputs.name }}.dmg.sha256"
@@ -171,7 +193,14 @@ jobs:
         run: |
           NAME="${{ steps.version.outputs.name }}"
           FILES=("dist/Keel-$NAME.dmg" "dist/Keel-$NAME.dmg.sha256")
-          if [ "${{ steps.version.outputs.beta }}" = "true" ]; then
+          if [ "${{ steps.exists.outputs.upload }}" = "true" ]; then
+            # Published by hand on GitHub: add the files to that release and keep its title and notes.
+            if [ "${{ steps.version.outputs.beta }}" != "true" ]; then
+              cp "dist/Keel-$NAME.dmg" dist/Keel.dmg
+              FILES+=(dist/Keel.dmg)
+            fi
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          elif [ "${{ steps.version.outputs.beta }}" = "true" ]; then
             gh release create "$TAG" "${FILES[@]}" --prerelease \
               --title "Keel $NAME" --notes-file "$RUNNER_TEMP/notes.md"
           else
@@ -192,6 +221,7 @@ jobs:
           URL="https://github.com/${{ github.repository }}/releases/download/v$VERSION/Keel-$VERSION.dmg"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- VERSION 2>/dev/null || true   # "Check the version" may have set it for this build only
           git fetch origin main
           git checkout -B main origin/main
           python3 - "$VERSION" "$URL" "$NOTES" <<'PY'

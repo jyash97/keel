@@ -58,6 +58,18 @@ That's all. The workflow:
 The same thing from a terminal: `./scripts/prepare-release.sh minor --push` (add `--dry-run` to see it first).
 For the first public release, or any exact number, give the version instead: `1.0.0`.
 
+## Or: publish a release on GitHub
+
+If you prefer GitHub's own page: **Releases > Draft a new release**, type a new tag such as `v0.12.0`, write
+the notes and press **Publish release**. The *Release* workflow starts by itself, builds the disk image on a
+Mac, and uploads `Keel-0.12.0.dmg`, its SHA-256 and `Keel.dmg` to that release about 15–25 minutes later. Your
+title and notes are kept. A stable release also updates `version.json` and the website, as above. Tick
+**Set as a pre-release** (or use a tag like `v0.12.0-beta.1`) for a beta: no `Keel.dmg`, no update notice.
+
+This path does not edit `VERSION` or `CHANGELOG.md` on `main`: the build uses the tag's version and the run
+shows a warning when `VERSION` disagrees. Run **Prepare release** next time (or update `VERSION` by hand) so
+the two stay in step. The one-click flow above does all of that for you.
+
 ## Betas
 
 For a change you want tried before everyone gets it (a new feature, anything touching files or processes):
@@ -104,6 +116,9 @@ Never delete a tag or reuse a version number: people may already have that build
   (listed at the top of `.github/workflows/release.yml`).
 - **Signing and notarization** (removes the "cannot be verified" warning; needs an Apple Developer account):
   the six `MACOS_*` / `NOTARY_*` secrets listed in the same file. Without them releases are signed ad hoc.
+  Ad hoc is fine to start with: the DMG works, but on first launch macOS says Keel "cannot be verified". On macOS
+  15 people open **System Settings > Privacy & Security** and click **Open Anyway** (on 13 and 14: right-click
+  Keel > Open). The website's download section and the README say this.
 
 ## Files
 
