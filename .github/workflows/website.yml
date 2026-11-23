@@ -12,10 +12,10 @@
 #
 # One-time setup:
 #   1. In Cloudflare: Workers & Pages > Create > Pages > "Upload assets" (Direct Upload), name the project
-#      "keel" (or change PROJECT below). Add your domain under the project's Custom domains.
+#      "keel" (or change PROJECT below). Under the project's Custom domains, add keel.jyash97.com.
 #   2. In GitHub: Settings > Secrets and variables > Actions:
 #        Secrets:   CLOUDFLARE_API_TOKEN (a token with "Cloudflare Pages: Edit"), CLOUDFLARE_ACCOUNT_ID
-#        Variables: NEXT_PUBLIC_SITE_URL (optional, e.g. https://keel.app; defaults to keel.pages.dev)
+#        Variables: NEXT_PUBLIC_SITE_URL (optional; defaults to https://keel.jyash97.com)
 name: Website
 
 on:

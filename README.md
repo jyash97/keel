@@ -4,12 +4,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black.svg)
 
-A quiet macOS menu bar app that keeps your Mac healthy while Claude Code and Codex work.
+A quiet macOS menu bar app that keeps Claude Code and Codex running.
 
-Keel watches memory and the processes agents leave behind, shows your Claude Code and Codex usage limits,
-finds stale git worktrees, keeps the Mac awake during long agent runs, and can pause an agent before it hits a
-limit. It is native Swift (SwiftUI + AppKit) with no third-party dependencies, no web views, no account and no
-telemetry. It aims to idle under 30 MB of memory at close to 0% CPU.
+**Website:** [keel.jyash97.com](https://keel.jyash97.com) · **Download:** [latest release](https://github.com/jyash97/keel/releases/latest)
+
+Keel shows how much of your Claude Code and Codex limits is left and pauses agents before they run out, tells you
+the moment one needs you (or a subagent looks stuck), holds agents when memory runs out, keeps the Mac awake
+during long runs, and clears the worktrees and processes agents leave behind. It is native Swift (SwiftUI +
+AppKit) with no third-party dependencies, no web views and no account. Usage stats are off unless you opt in.
+It is built to stay small and nearly idle; [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the targets and how to
+measure them.
 
 Keel is free and open source under the [MIT license](LICENSE).
 

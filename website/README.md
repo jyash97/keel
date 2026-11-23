@@ -30,8 +30,11 @@ merged to `main` go live with the next release. Once:
 1. Cloudflare dashboard > Workers & Pages > Create > Pages > *Upload assets*, project name `keel`.
 2. GitHub repo > Settings > Secrets and variables > Actions: add the secrets `CLOUDFLARE_API_TOKEN` (an API
    token with *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`.
-3. Optional: the variable `NEXT_PUBLIC_SITE_URL` (your domain, used for link previews and the sitemap), and a
-   custom domain on the Pages project.
+3. The site's address is `https://keel.jyash97.com` (`lib/site.ts`; the variable `NEXT_PUBLIC_SITE_URL`
+   overrides it). In the Pages project: *Custom domains > Set up a domain* > `keel.jyash97.com`. If
+   jyash97.com's DNS is on Cloudflare, the record is added for you; otherwise add a `CNAME` record
+   `keel` → `keel.pages.dev` at your DNS provider first. `keel.pages.dev` stays reachable but is
+   kept out of search results (`public/_headers`).
 
 **By hand.** `npx wrangler login`, then `npm run deploy`.
 

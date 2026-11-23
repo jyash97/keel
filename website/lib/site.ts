@@ -10,8 +10,8 @@ function withScheme(address: string): string {
 
 export const site = {
   name: 'Keel',
-  /** The site's own address (for links in previews and the sitemap). Set NEXT_PUBLIC_SITE_URL once a domain is attached. */
-  url: withScheme(process.env.NEXT_PUBLIC_SITE_URL || 'https://keel.pages.dev'),
+  /** The site's own address (for links in previews and the sitemap). NEXT_PUBLIC_SITE_URL overrides it. */
+  url: withScheme(process.env.NEXT_PUBLIC_SITE_URL || 'https://keel.jyash97.com'),
   description:
     'A quiet macOS menu bar app that keeps Claude Code and Codex running: see how much of your limits is left, pause agents before they run out, and know the moment one needs you. It also clears the memory and disk they leave behind. Free and open source.',
   repoUrl: `https://github.com/${repo}`,
