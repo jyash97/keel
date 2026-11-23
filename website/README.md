@@ -36,6 +36,18 @@ merged to `main` go live with the next release. Once:
    `keel` → `keel.pages.dev` at your DNS provider first. `keel.pages.dev` stays reachable but is
    kept out of search results (`public/_headers`).
 
+**Or Vercel** (with jyash97.com's DNS on Cloudflare). `vercel.json` has the build settings and the same security
+headers as `public/_headers`:
+
+1. vercel.com > Add New > Project > import `jyash97/keel`, set **Root Directory** to `website`, Deploy.
+2. Project > Settings > Domains > add `keel.jyash97.com`. Vercel shows the DNS record it wants.
+3. Cloudflare > jyash97.com > DNS > Add record: type `CNAME`, name `keel`, target the value Vercel showed
+   (for example `cname.vercel-dns.com`), proxy status **DNS only** (grey cloud), so Vercel can issue the certificate.
+4. Wait for the domain to show *Valid Configuration* in Vercel. Leave the Cloudflare secrets unset in GitHub, so
+   the *Website* workflow only builds and checks the site and never deploys to Cloudflare too.
+
+Vercel deploys every push to `main` (and gives each pull request a preview, which Vercel keeps out of search).
+
 **By hand.** `npx wrangler login`, then `npm run deploy`.
 
 **Or Cloudflare's Git integration.** Connect the repo in Pages with root directory `website`, build command
