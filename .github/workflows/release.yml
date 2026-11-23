@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag to release again, e.g. v0.11.0
+        description: 'An EXISTING tag to release again, e.g. v0.11.0 (for a new version use Prepare release)'
         required: true
         type: string
 
@@ -59,6 +59,17 @@ jobs:
       KEEL_POSTHOG_KEY: ${{ vars.KEEL_POSTHOG_KEY }}
       KEEL_POSTHOG_HOST: ${{ vars.KEEL_POSTHOG_HOST }}
     steps:
+      # This workflow releases a tag that already exists. A new version is made by "Prepare release", which
+      # creates the tag first; say so plainly instead of failing at the checkout with "pathspec did not match".
+      - name: Does the tag exist?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::There is no tag $TAG yet. To make a new release, run Actions > Prepare release (it creates the tag and then this workflow). This workflow only releases an existing tag again."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
