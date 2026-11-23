@@ -1,0 +1,143 @@
+/* tokens.css — Keel design tokens, transcribed from Sources/Keel/DesignSystem/Tokens.swift (HEAD 8a6ab86).
+   Tk.* colours are dark / light pairs; Sp.* spacing, Rad.* radii, Typo.* sizes. 1 pt = 1 CSS px. */
+
+:root, [data-theme="dark"] {
+  /* Surfaces */
+  --bg: #17181B;
+  --raise: #1F2024;
+  --raise2: #292B30;
+  --raise3: #34363C;
+  --pressed: #3E4148;
+  --line: rgba(255,255,255,0.07);
+  --track: rgba(255,255,255,0.10);
+  --shadow: rgba(0,0,0,0.50);
+  --scrim: rgba(0,0,0,0.55);
+  /* Segmented */
+  --segTrack: #1F2024;
+  --segInset: #17181B;
+  --segOn: #34363C;
+  /* Text */
+  --text: #EDEEF0;
+  --text2: #A3A6AE;
+  --text3: #9296A0;
+  /* Meaning */
+  --goodFill: #3FD47A;
+  --goodText: #3FD47A;
+  --warnFill: #F5B53D;
+  --warnText: #F5B53D;
+  --critFill: #FF6B5E;
+  --critText: #FF6B5E;
+  --warnSoft: rgba(245,181,61,0.10);
+  --critSoft: rgba(255,107,94,0.14);
+  --goodSoft: rgba(63,212,122,0.14);
+  /* Buttons */
+  --primaryLabel: #111214;
+  --primaryHover: #FFFFFF;
+  --primaryPressed: #C9CACE;
+  --critLabel: #1A0B09;
+  --critPressed: #E5584B;
+  /* Switch */
+  --switchThumb: #FFFFFF;
+  --switchTrackOff: #48484A;
+  /* Owner colours (Memory tab) */
+  --cat0: #A5B4FC;
+  --cat1: #93C5FD;
+  --cat2: #C4B5FD;
+  --cat3: #5EEAD4;
+  --agentsOwner: #FDBA74;
+  --otherOwner: #5E626B;
+  /* Profile colours: Office blue, Personal purple, Client pink */
+  --profile0: #5B9DFF;
+  --profile1: #B48CFF;
+  --profile2: #FF7EB6;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #F7F7F5;
+  --raise: #FFFFFF;
+  --raise2: #ECECE8;
+  --raise3: #DEDEDA;
+  --pressed: #D3D5D9;
+  --line: rgba(0,0,0,0.07);
+  --track: rgba(0,0,0,0.09);
+  --shadow: rgba(0,0,0,0.20);
+  --scrim: rgba(0,0,0,0.28);
+  --segTrack: #ECECE8;
+  --segInset: #ECECE8;
+  --segOn: #FFFFFF;
+  --text: #16171A;
+  --text2: #4F535C;
+  --text3: #676B74;
+  --goodFill: #2FA862;
+  --goodText: #16703B;
+  --warnFill: #B57F12;
+  --warnText: #8F5A0A;
+  --critFill: #C43328;
+  --critText: #B52E24;
+  --warnSoft: rgba(217,154,30,0.12);
+  --critSoft: rgba(217,74,61,0.10);
+  --goodSoft: rgba(47,168,98,0.12);
+  --primaryLabel: #FFFFFF;
+  --primaryHover: #2A2C31;
+  --primaryPressed: #4A4C52;
+  --critLabel: #FFFFFF;
+  --critPressed: #A82B21;
+  --switchThumb: #FFFFFF;
+  --switchTrackOff: #D1D1D6;
+  --cat0: #4F46E5;
+  --cat1: #2563EB;
+  --cat2: #7C3AED;
+  --cat3: #0D9488;
+  --agentsOwner: #C2410C;
+  --otherOwner: #B9BCC4;
+  --profile0: #2563D0;
+  --profile1: #7A4FD6;
+  --profile2: #B8336F;
+  color-scheme: light;
+}
+
+:root {
+  /* Sp */
+  --panelWidth: 380px;
+  --panelHeight: 600px;
+  --pad: 16px;
+  --rowH: 12px;
+  --rowV: 10px;
+  --section: 20px;
+  --heading: 10px;
+  --contentWidth: 348px;
+  /* Rad */
+  --rad-panel: 14px;
+  --rad-sheet: 12px;
+  --rad-group: 10px;
+  --rad-button: 8px;
+  --rad-compact: 7px;
+  --rad-track: 9px;
+  --rad-segment: 7px;
+  --rad-checkbox: 5px;
+  /* Type (SF Pro stand-in; SF is not installed here) */
+  --font: -apple-system, "SF Pro Text", "Helvetica Neue", Inter, sans-serif;
+  --mono: "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+}
+
+/* Typo.* — all tabular digits */
+.t-big     { font: 600 28px/34px var(--font); }
+.t-title   { font: 600 15px/18px var(--font); }
+.t-section { font: 600 13px/16px var(--font); }
+.t-body    { font: 400 13px/16px var(--font); }
+.t-name    { font: 500 13px/16px var(--font); }
+.t-label   { font: 500 12px/15px var(--font); }
+.t-meta    { font: 400 12px/15px var(--font); }
+.t-caption { font: 400 11px/13px var(--font); }
+.t-mono    { font: 400 12px/15px var(--mono); }
+.t-monoS   { font: 400 11px/14px var(--mono); }
+.ls2       { line-height: calc(1em * 1.25 + 2px); } /* .lineSpacing(2) */
+[class^="t-"], [class*=" t-"] { font-variant-numeric: tabular-nums; }
+
+.c-text  { color: var(--text); }
+.c-text2 { color: var(--text2); }
+.c-text3 { color: var(--text3); }
+.c-good  { color: var(--goodText); }
+.c-warn  { color: var(--warnText); }
+.c-crit  { color: var(--critText); }
