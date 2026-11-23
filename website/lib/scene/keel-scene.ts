@@ -1878,11 +1878,12 @@ void main() {
       // the header's Sponsor icon is always there (the link always exists)
       sponsorNav: 'inline-flex',
       hdrLine: st.scrolled ? 'var(--line)' : 'transparent',
-      nav_features: st.navAt === 'features' ? 'true' : 'false',
-      nav_privacy: st.navAt === 'privacy' ? 'true' : 'false',
-      nav_download: st.navAt === 'download' ? 'true' : 'false',
-      nav_faq: st.navAt === 'faq' ? 'true' : 'false',
-      menuOpen: st.menuOpen ? 'true' : 'false',
+      // `as const`: React's types want exactly 'true' | 'false' for aria-current and aria-expanded, not any string.
+      nav_features: st.navAt === 'features' ? ('true' as const) : ('false' as const),
+      nav_privacy: st.navAt === 'privacy' ? ('true' as const) : ('false' as const),
+      nav_download: st.navAt === 'download' ? ('true' as const) : ('false' as const),
+      nav_faq: st.navAt === 'faq' ? ('true' as const) : ('false' as const),
+      menuOpen: st.menuOpen ? ('true' as const) : ('false' as const),
       menuDisplay: st.menuOpen ? 'block' : 'none',
       toggleMenu: this.toggleMenu,
       closeMenu: this.closeMenu,
@@ -1990,11 +1991,11 @@ void main() {
       clock: clock,
       heroOpacity: hero.toFixed(3),
       heroScrim: scrim(0.55 * hero),
-      heroPointer: hero > 0.5 ? 'auto' : 'none',
+      heroPointer: hero > 0.5 ? ('auto' as const) : ('none' as const),
       ctaOpacity: cta.toFixed(3),
       ctaScrim: scrim(cta * 0.72),
       ctaBlur: (cta * 14).toFixed(1) + 'px',
-      ctaPointer: cta > 0.5 ? 'auto' : 'none',
+      ctaPointer: cta > 0.5 ? ('auto' as const) : ('none' as const),
     };
   }
 
