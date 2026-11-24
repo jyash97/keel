@@ -63,6 +63,54 @@ public enum WorkspaceText {
         return "Kept safe: \(total) \(dash) unsaved work, or open right now"
     }
 
+    // MARK: - Folders the scan could not read (see BlockedFolders.swift)
+
+    /// The name of the place macOS keeps Keel out of, as macOS names it in its own prompt: "Desktop",
+    /// "Documents", "Downloads", "iCloud Drive", the volume's name ("USB"), or the folder ("~/code/private").
+    public static func blockedName(_ folder: BlockedFolder, home: String) -> String {
+        switch folder.kind {
+        case .desktop: return "Desktop"
+        case .documents: return "Documents"
+        case .downloads: return "Downloads"
+        case .iCloudDrive: return "iCloud Drive"
+        case .removableVolume, .networkVolume:
+            return ProtectedFolderKind.volumeName(of: folder.path) ?? tilde(folder.path, home: home)
+        case .other: return tilde(folder.path, home: home)
+        }
+    }
+
+    /// The card's title: "macOS isn't letting Keel read Desktop".
+    public static func blockedTitle(name: String) -> String {
+        "macOS isn't letting Keel read \(name)"
+    }
+
+    /// The card's sentence. Names "Ask again" only when the card has that button.
+    public static func blockedBody(kind: ProtectedFolderKind, canAskAgain: Bool) -> String {
+        let missing = "Keel can't look for worktrees there, so anything in it is missing from this list."
+        if canAskAgain {
+            return missing + " If you pressed Don't Allow, ask again, or turn Keel on in System Settings."
+        }
+        if kind == .other {
+            return missing + " Check that you can open the folder in Finder, or remove it from the list."
+        }
+        return missing + " Turn Keel on in System Settings, under Files and Folders."
+    }
+
+    /// The Now tab's quiet line: "Keel can't read Desktop", "Keel can't read Desktop and Documents".
+    public static func blockedShortLine(names: [String]) -> String {
+        "Keel can't read \(joined(names))"
+    }
+
+    /// The Cleanup heading when nothing is old but some folders could not be read: it must not say "nothing".
+    public static let nothingFoundReadable = "Nothing found in the folders Keel could read"
+
+    /// "/Users/me/code" -> "~/code" (pure; no FileManager).
+    static func tilde(_ path: String, home: String) -> String {
+        let h = ProtectedFolderKind.trimmed(home)
+        if h.count > 1 && (path == h || path.hasPrefix(h + "/")) { return "~" + String(path.dropFirst(h.count)) }
+        return path
+    }
+
     /// "a", "a and b", "a, b and c".
     private static func joined(_ parts: [String]) -> String {
         guard parts.count > 1, let last = parts.last else { return parts.first ?? "" }

@@ -60,7 +60,10 @@ scan (on demand: first Scan, Rescan, after an action, ~5 s after launch from the
         activity    newest of last commit time, mtime of the worktree's private index and HEAD
         in use?     some process has its cwd inside it
         StaleRules.protectionReason / isStale
-  -> WorktreeReport (worktrees, repoCount, repoPaths, scannedAt)
+                                         a folder it cannot list for lack of permission (macOS privacy after
+                                         "Don't Allow", or chmod) -> BlockedFolder, when it is a scan folder or a
+                                         protected place itself (FolderAccessRules.shouldReport)
+  -> WorktreeReport (worktrees, repoCount, repoPaths, scannedAt, blocked)
 sizes, one worktree at a time on its own queue: WorktreeSizer.measure (disk allocation, node_modules part)
 cache: WorkspaceCacheStore.save after the scan and after sizing
 ```
@@ -75,10 +78,11 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 | --- | --- |
 | `WorktreeModels.swift` | `RawWorktree` (as git printed it), `Worktree` (analysed, `Codable`: merged, dirty, locked, prunable, in use and by whom, local-only commits, last activity, protection and stale reasons, sizes, `repoHasOwnFilters`, `hasSubmodules`), `WorktreeReport` (`stale`, `repoPaths`). Decoding is tolerant so an older cache file still loads. |
 | `WorktreePorcelainParser.swift` | Pure: the text of `git worktree list --porcelain` to `[RawWorktree]` (path, HEAD, branch, detached, locked, prunable). |
-| `RepoDiscovery.swift` | Breadth-first walk, depth 4, skipping `node_modules`, `Library`, `build`, `dist`, `Pods`, `vendor`, `target`, `.build`, hidden folders and symlinks. A `.git` directory marks a repo (not searched further); a `.git` file is a linked worktree and is skipped (its main repo lists it). `discover` also returns the leftovers of an interrupted delete (exact `.keel-deleting-` names), which are never repos. |
+| `RepoDiscovery.swift` | Breadth-first walk, depth 4, skipping `node_modules`, `Library`, `build`, `dist`, `Pods`, `vendor`, `target`, `.build`, hidden folders and symlinks. A `.git` directory marks a repo (not searched further); a `.git` file is a linked worktree and is skipped (its main repo lists it). `discover` also returns the leftovers of an interrupted delete (exact `.keel-deleting-` names), which are never repos, and `blocked`: folders it could not list because permission was denied (`FolderAccessRules.isPermissionDenied`: Cocoa 257, POSIX EPERM or EACCES), one per folder, only scan folders and protected places themselves (`home:` is a parameter for tests). |
+| `BlockedFolders.swift` | Pure: `ProtectedFolderKind.of(path:home:)` (`.desktop`, `.documents`, `.downloads`, `.removableVolume` for `/Volumes/<name>` other than the startup disk, `.networkVolume` when the caller says the volume is not local, `.iCloudDrive` for `~/Library/Mobile Documents`, `.other`), `location(of:home:)`, `tccService` (SystemPolicyDesktopFolder, ...DocumentsFolder, ...DownloadsFolder, ...RemovableVolumes, ...NetworkVolumes; nil otherwise); `BlockedFolder` (path, the scan folder it was under, kind); `FolderAccessRules`: `isPermissionDenied`, `shouldReport`, `deduplicated`, `resetArguments(service:bundleId:)` (`["reset", service, id]` only for those five services and a plain, non-empty bundle id), `canAskAgain`, `resetFailureText`, `settingsAddress` (Files and Folders). |
 | `GitFilterRules.swift` | Pure: asks git where `filter.*` settings come from; `system` and `global` scopes are yours, `local`, `worktree`, `command` or unreadable count as the repo's own. Also the fixed arguments for `status` and for listing submodule paths. |
 | `StaleRules.swift` | Pure: `protectionReason` (uncommitted changes, locked, commits not pushed), `isStale` (not protected, not in use, not prunable, and merged and idle for 1 day, or idle for the configured days), `staleReason` ("Merged and untouched for 14 days"), `branchToDelete` (only merged branches; never the default branch or `main`, `master`, `develop`, `development`, `trunk`), `activityText`. |
-| `WorkspaceText.swift` | Pure plain-language text for the Cleanup tab: `bigSuffix` (" in 6 old worktrees"), `keptReason` ("Has changes you haven't saved — kept"), `keptTitle` ("Kept safe: 3 — they have unsaved work"). Computed from `Worktree` fields at display time; tested in `WorkspaceTextTests`. |
+| `WorkspaceText.swift` | Pure plain-language text for the Cleanup tab: `bigSuffix` (" in 6 old worktrees"), `keptReason` ("Has changes you haven't saved — kept"), `keptTitle` ("Kept safe: 3 — they have unsaved work"), and the blocked-folder card's words (`blockedName`, `blockedTitle` "macOS isn't letting Keel read Desktop", `blockedBody`, `blockedShortLine` "Keel can't read Desktop", `nothingFoundReadable`). Computed from `Worktree` fields at display time; tested in `WorkspaceTextTests`. |
 | `WorktreeService.swift` | Runs the scan above through the `WorktreeScanning` protocol. A check that fails is "could not inspect" (protected), never "dirty". |
 | `WorktreeSizer.swift` | Walks a folder with `FileManager.enumerator` inside an `autoreleasepool` per entry and returns total and `node_modules` bytes. Also used by `SelfUsage`. |
 | `WorktreeRecords.swift` | `remove` (one `git worktree remove <path>`, never `--force`, only when the folder is really gone), `prune` (skips drives that are not connected under `/Volumes`, locked records, folders that came back; a detached worktree whose commit is not in the default branch first gets a rescue branch), `createRescueBranch`. |
@@ -86,7 +90,7 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 | `DeletingFolders.swift` | The delete-for-good parts: names (`hiddenName`, `isLeftoverName`), the path guard (`refusal`), `delete` (`/bin/rm -rf -- <path>`, chmod and one retry), `deleteInBackground` (own queue, never twice for one path), `leftovers(in:)`. |
 | `ProtectedRemovalPlan.swift` | Pure: which protected worktrees can be ticked (`blockedReason`: in use, main checkout, own filters, submodules, folder gone), the ordered steps (rescue branch, unlock, stash), the risks, the confirm texts and button label. |
 | `ProtectedWorktreeRemover.swift` | Runs the plan: re-check, rescue branch, unlock, `git stash push --include-untracked`, verify clean, Trash, then remove the record. Any failure skips that worktree (and re-locks it). The branch is never deleted. |
-| `WorkspaceCacheStore.swift` | `workspace-cache.json` (0600, versioned, atomic). Stores paths, names, commit ids, flags and sizes, never file contents; nothing from the cache is trusted for an action. |
+| `WorkspaceCacheStore.swift` | `workspace-cache.json` (0600, versioned, atomic). Stores paths, names, commit ids, flags and sizes, never file contents; nothing from the cache is trusted for an action. `WorktreeReport.blocked` is not stored (macOS's answer can change at any time; the refresh after launch finds it again). |
 
 ## Permissions, safety and privacy
 
@@ -111,6 +115,9 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 - No network. The scan reads only inside the scan folders (default: `code`, `Code`, `dev`,
   `Developer`, `projects`, `Projects`, `src`, `work`, `repos`, `github`, `git` under home; never
   Documents, Desktop or Downloads, which trigger macOS privacy prompts).
+- A scan folder macOS keeps Keel out of (after "Don't Allow") is no longer skipped in silence: it comes back in
+  `WorktreeReport.blocked` and the Cleanup tab shows a card. This side never runs `tccutil`; it only builds the
+  arguments (`FolderAccessRules.resetArguments`) the app layer runs when the person presses Ask again.
 
 ## Performance and memory
 
@@ -141,7 +148,9 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
 and `WorktreeRecordsGitTests` (`WorktreeRecordsTests.swift`, the latter uses real temporary git repos);
 `WorkspaceCacheTests`; `WorktreeActionsTests.swift` (real git and folders): `WorktreeActionsTests` (Trash),
 `WorktreeDeleteNowTests` (rename, record, branch, skipped cases), `DeletingFoldersTests` (names, guard, leftovers,
-sweep by a scan) and `WorktreeRemovalSettingTests` (the config key).
+sweep by a scan) and `WorktreeRemovalSettingTests` (the config key); `BlockedFoldersTests.swift`:
+`ProtectedFolderKindTests`, `FolderAccessRulesTests`, `BlockedFolderTextTests`, `BlockedFolderReportTests` (never
+cached) and `RepoDiscoveryBlockedTests` (real `chmod 000` folders; skipped as root).
 
 ```
 swift test --filter WorktreePorcelainParserTests
@@ -152,6 +161,7 @@ swift test --filter WorktreeRecordsGitTests
 swift test --filter WorkspaceCacheTests
 swift test --filter WorktreeDeleteNowTests
 swift test --filter DeletingFoldersTests
+swift test --filter RepoDiscoveryBlockedTests
 ```
 
 `WorktreeService` and `WorktreeActions` run real git against real folders and are exercised by hand.

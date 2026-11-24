@@ -83,7 +83,8 @@ PlatformServices (implements PlatformActions)
    folder and file pickers, Finder, openFolderInTerminal (NSWorkspace, no Automation permission),
    quit an app (bundleIdentifier(atPath:), runningAppPid(bundleId:bundlePath:) for the Memory tab's choice of the main process, then askToQuit / isRunning / forceQuit by that exact pid only, answering sent / notFound / refused; terminate() only asks, forceTerminate() only after the Memory tab's check and confirm), hasExternalDisplay, sleep and wake observers, clipboard,
    login item, notify* / notificationStatus / sendTestNotification / openNotificationSettings (-> Notifier), terminalTabTitles (-> TerminalTitleReader), activateTerminal
-   (-> TerminalLauncher)
+   (-> TerminalLauncher), the Cleanup tab's blocked-folder card: openFilesAndFoldersSettings, ownBundleIdentifier,
+   resetFolderAccess (`/usr/bin/tccutil reset <service> <own bundle id>` through Shell.run, background queue)
 ```
 
 In React terms: `main.swift` and `AppDelegate` are the `index.tsx` that mounts the app and injects the

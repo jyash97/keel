@@ -135,6 +135,8 @@ final class AppModel: ObservableObject {
     @Published var isScanningWorktrees = false
     @Published var isSizingWorktrees = false
     @Published var isWorkspaceBusy = false
+    /// True while the Cleanup tab's "Ask again" runs `tccutil reset` (its button is greyed). Main thread only.
+    @Published var isResettingFolderAccess = false
     /// "Removing 3 worktrees…" while a Cleanup action runs in the background (nil otherwise). The Cleanup tab
     /// shows it as one quiet line; the list itself is already updated. Main thread only.
     @Published var workspaceActionNote: String? = nil
@@ -543,6 +545,10 @@ final class AppModel: ObservableObject {
     /// Set when an action asked for a scan while one was already running; the running scan starts
     /// one more when it ends (see scanWorkspace). Main thread only.
     var rescanAfterCurrentScan = false
+    /// Set when the Cleanup tab sent the person to System Settings > Files and Folders: the next time Keel becomes
+    /// the active app, the workspace is scanned again so a folder turned on there is read (see AppModel+FolderAccess).
+    /// Main thread only.
+    var rescanWhenActiveAgain = false
     /// Old worktrees the person confirmed while a scan was running: their rows are already off the list, and
     /// the removal starts as soon as that scan ends (see trashWorktrees). Main thread only.
     var removalAfterScan: (rows: [Worktree], unticked: Set<String>, mode: WorktreeRemovalMode)?

@@ -79,11 +79,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model?.analyticsNotificationPermission(answer)
             model?.refreshNotificationStatus()
         }
-        // Back from System Settings (or any other app): the notification status may have changed there.
+        // Back from System Settings (or any other app): the notification status may have changed there, and so
+        // may Keel's access to a folder the Cleanup scan could not read.
         becameActiveObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: OperationQueue.main
         ) { [weak model] _ in
             model?.refreshNotificationStatus()
+            model?.rescanIfFolderAccessMayHaveChanged()
         }
 
         model.start()

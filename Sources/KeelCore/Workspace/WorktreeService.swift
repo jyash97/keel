@@ -5,6 +5,7 @@
 // the pure StaleRules; this class only gathers facts by running read-only git commands.
 // One exception to "only reads": a scan also deletes the hidden `.<name>.keel-deleting-<8 hex>` folders that an
 // interrupted delete left in the folders it walks (and next to the worktrees it lists), on a queue of its own.
+// Folders it could not read for lack of permission come back in `WorktreeReport.blocked` (see RepoDiscovery).
 // Blocking: run it on a background queue.
 import Foundation
 
@@ -16,7 +17,7 @@ public final class WorktreeService: WorktreeScanning {
     public init() {}
 
     public func scan(roots: [String], staleDays: Int, now: Date) -> WorktreeReport {
-        let (repos, leftovers) = RepoDiscovery.discover(roots: roots)
+        let (repos, leftovers, blocked) = RepoDiscovery.discover(roots: roots)
         DeletingFolders.deleteInBackground(leftovers)
         // One pass over all processes tells us which folders are currently open somewhere.
         let cwds = ProcessScanner.userCwdOwners()
@@ -26,7 +27,8 @@ public final class WorktreeService: WorktreeScanning {
             all.append(contentsOf: inspectRepo(repo, staleDays: staleDays, now: now, cwds: cwds))
         }
         all.sort { ($0.repoName, $0.path) < ($1.repoName, $1.path) }
-        return WorktreeReport(worktrees: all, repoCount: repos.count, repoPaths: repos, scannedAt: now)
+        return WorktreeReport(worktrees: all, repoCount: repos.count, repoPaths: repos, scannedAt: now,
+                              blocked: blocked)
     }
 
     // MARK: - One repository

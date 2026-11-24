@@ -172,12 +172,19 @@ public struct WorktreeReport: Equatable, Codable {
     /// these; nothing is crawled again for it.
     public var repoPaths: [String]
     public var scannedAt: Date
+    /// Scan folders (or protected places met on the way, like ~/Desktop) the scan could not read because
+    /// permission was denied. Anything in them is missing from `worktrees`; the Cleanup tab says so.
+    /// Not saved in the workspace cache: whether macOS lets Keel read a folder can change at any time (System
+    /// Settings, Ask again), so only a scan of this run says it. A report loaded from the cache has none.
+    public var blocked: [BlockedFolder]
 
-    public init(worktrees: [Worktree], repoCount: Int, repoPaths: [String] = [], scannedAt: Date) {
+    public init(worktrees: [Worktree], repoCount: Int, repoPaths: [String] = [], scannedAt: Date,
+                blocked: [BlockedFolder] = []) {
         self.worktrees = worktrees
         self.repoCount = repoCount
         self.repoPaths = repoPaths
         self.scannedAt = scannedAt
+        self.blocked = blocked
     }
 
     public static let empty = WorktreeReport(worktrees: [], repoCount: 0, repoPaths: [],
@@ -187,6 +194,7 @@ public struct WorktreeReport: Equatable, Codable {
     //
     // A cache written before `repoPaths` existed still loads (the list is then empty until the next
     // scan); otherwise the Workspace tab would come up empty after the update.
+    // `blocked` is neither written nor read (see its comment); `encode(to:)` is spelled out so that stays so.
 
     private enum CodingKeys: String, CodingKey {
         case worktrees, repoCount, repoPaths, scannedAt
@@ -199,6 +207,14 @@ public struct WorktreeReport: Equatable, Codable {
         let paths: [String]? = try c.decodeIfPresent([String].self, forKey: .repoPaths)
         let when = try c.decode(Date.self, forKey: .scannedAt)
         self.init(worktrees: list, repoCount: count, repoPaths: paths ?? [], scannedAt: when)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(worktrees, forKey: .worktrees)
+        try c.encode(repoCount, forKey: .repoCount)
+        try c.encode(repoPaths, forKey: .repoPaths)
+        try c.encode(scannedAt, forKey: .scannedAt)
     }
 
     public var stale: [Worktree] { worktrees.filter { $0.isStale } }

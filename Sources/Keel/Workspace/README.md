@@ -28,6 +28,14 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
   Finder and Open in Terminal), the red "Remove N anyway · size" button that appears only once one is ticked,
   and "N deleted folders are still listed by git" with "Clear N entries". Nothing old: "Nothing to clean up"
   with the reason, and the Old worktrees list is left out.
+- **Blocked folders** (any scanned state, above the results): when the scan could not read a scan folder (or a
+  protected place under one, like `~/Desktop` under `~`) because macOS said no, one warning card per place
+  (`BlockedFolderCardModel`, several scan folders in one place share a card): "macOS isn't letting Keel read
+  Desktop" (Documents, Downloads, iCloud Drive, a volume's name, or `~/folder` for a plain unreadable folder) and
+  "Keel can't look for worktrees there, so anything in it is missing from this list. If you pressed Don't Allow, ask
+  again, or turn Keel on in System Settings." Buttons: **Ask again** (only with a privacy service to reset and an
+  app bundle id, so not under `swift run`), **Open System Settings**, and for each scan folder in that place a quiet
+  **Remove folder**. The heading then reads "Nothing found in the folders Keel could read", never "Nothing to clean up".
 
 **The sticky action bar.** The removal buttons are not in the scrolling list: `WorkspaceActionBar` (in
 `WorkspaceView.swift`) is pinned under it, so "Move to Trash" is never hidden below the rows. `PanelView` draws it
@@ -46,7 +54,9 @@ Every confirm card is one sentence ("Delete 6 old worktrees permanently?") with 
 open when it has 5 lines or fewer (`ConfirmRequest.listDetails`) and behind a closed Details link above that.
 
 The Now tab also shows a one-line cleanup row ("1.4 GB · 3 old worktrees you can remove", built in
-`NowViewModel`) that links here. It is left out when a scan found nothing old.
+`NowViewModel`) that links here. It is left out when a scan found nothing old, unless a scan folder could not be
+read: then it is "Keel can't read Desktop" · "Old copies there are missing from Cleanup" with **Fix**, which opens
+this tab.
 
 **Why.** To get disk space back from forgotten worktrees without ever risking unsaved work. Decisions
 (from `docs/DECISIONS.md`) that shape this side:
@@ -90,7 +100,18 @@ WorkspaceView (SwiftUI)  --taps-->  WorkspaceViewModel  --intents-->  AppModel (
    saves the cache, starts **sizing** (one worktree at a time, cancellable with a `CancelToken`,
    published progressively), and tells the Library that repos may have changed
    (`workspaceReposMayHaveChanged`).
-4. **Actions** (`trashWorktrees`, `removeProtectedWorktrees`, `trashNodeModules`, `pruneWorktreeRecords`)
+4. **Blocked folders** (`AppModel+FolderAccess.swift`). `blockedScanFolders` is `worktrees.blocked` limited to scan
+   folders still in the list. **Ask again** calls `PlatformActions.resetFolderAccess(service:)`: `/usr/bin/tccutil
+   reset <service> <Bundle.main.bundleIdentifier>` with an argument array (no shell, no admin rights: it resets a
+   user-level service for Keel's own app) on a background queue, greying the button (`isResettingFolderAccess`).
+   On success a scan starts at once (after a running clean-up action if one runs); its first read of the folder
+   brings back macOS's prompt, and Allow lets that same scan find the repos. On failure a red toast says why
+   ("Keel couldn't ask macOS again: …") and System Settings opens 1.5 s later. **Open System Settings** opens Files
+   and Folders (`FolderAccessRules.settingsAddress`), closes the panel and sets `rescanWhenActiveAgain`: the next
+   time Keel becomes the active app (`AppDelegate`'s didBecomeActive observer) it scans once. **Remove folder** is
+   `removeScanFolder` plus dropping that folder's blocked entries at once. A build signed ad hoc is a new identity
+   to macOS after each rebuild, so it may be asked as a new app. No notification is sent for any of this.
+5. **Actions** (`trashWorktrees`, `removeProtectedWorktrees`, `trashNodeModules`, `pruneWorktreeRecords`)
    are optimistic. On the main queue, at once: `isWorkspaceBusy`, sizing cancelled, `workspaceActionNote`
    ("Removing 3 worktrees…", drawn as one quiet line), and the chosen rows leave `worktrees.worktrees` with their
    ticks (`removeRowsNow`). Then the work runs on `actionQueue`. When it ends (main queue): worktrees an action
@@ -118,17 +139,22 @@ and handlers, `PanelUIState` is state lifted out of the component tree so it sur
 | --- | --- |
 | `AppModel+Workspace.swift` | The store side: `scanRoots` (the user's list or the default folders that exist), the cache restore and save, `scanWorkspace`, `finishScan`, progressive sizing, the optimistic list helpers (`removeRowsNow`, `putBack`, `finishWorkspaceAction`), the four actions with their toasts, `openFolderInTerminal`. |
 | `WorkspaceViewModel.swift` | `Phase`, the row models (`WorktreeRowModel`, `ProtectedRowModel`), every label and number ("Delete 3 · 2.1 GB"), the selection (stored in `PanelUIState`), and the plain-language reasons (from `WorkspaceText`), the intents that build confirm cards (`requestTrash`, `requestTrashNodeModules`, `requestRemoveProtected`, `requestPrune`). The buttons are disabled while a scan or an action runs, so a scan cannot publish an older list over an action's result. `actionNote` is the "Removing N worktrees…" line. |
+| `AppModel+FolderAccess.swift` | The blocked-folder card's intents: `blockedScanFolders`, `canAskFolderAccessAgain`, `askFolderAccessAgain(kind:)` (tccutil reset, then scan), `openFilesAndFoldersSettings`, `rescanIfFolderAccessMayHaveChanged` (called when Keel becomes active), `removeBlockedScanFolder`. |
 | `WorkspaceView.swift` | Rendering only: the four phases, the closed "Folders and age" section under the results (`foldersAndAge`: the scan folders with Remove and "Add a folder…", and "Counts as old after"), the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky bar with the choice, the main button and Remove node_modules, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
 
 Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard`, `EmptyNote`,
 `SectionHeader`, `RowGroup`, `Checkbox`, `TabSubtitle` (Panel), `TextButton` (DesignSystem), `PanelViewModel` (creates the
-`WorkspaceViewModel`), and `PlatformActions.revealInFinder` / `openFolderInTerminal` (App).
+`WorkspaceViewModel`), and `PlatformActions.revealInFinder` / `openFolderInTerminal` / `openFilesAndFoldersSettings` /
+`resetFolderAccess` / `ownBundleIdentifier` (App).
 
 ## Permissions, safety and privacy
 
 - A scan only reads (git read-only commands with repo-configured programs switched off; see the
   KeelCore README). Reading `~/Documents`, `~/Desktop` and `~/Downloads` is never done unless you add
   those folders yourself (**Add a folder…** under "Folders and age" on this tab).
+- `tccutil` runs only when you press **Ask again** on a blocked-folder card, only for Keel's own bundle id
+  (read in the platform layer, never passed in) and only for the five services in
+  `FolderAccessRules.resettableServices`. Which folders were blocked is never written to the cache.
 - Old worktrees go to the Trash by default (after the safety re-checks; the "Move to Trash | Delete for good" choice in the bar at the bottom of this tab can delete them for good instead);
   `node_modules` and kept-safe worktrees always go to the Trash. Branches are removed only with `git branch -d`,
   never the default branch.

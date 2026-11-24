@@ -6,6 +6,7 @@
 //
 // What is stored: worktree paths, repo and branch names, commit ids, flags (merged, dirty,
 // protected ...) and measured sizes. Never file contents. The file is owner-only (0600).
+// Not stored: the folders the scan could not read (`WorktreeReport.blocked`); the refresh after launch finds them.
 // Nothing here is trusted for actions: every clean-up re-checks the worktree with git right before
 // it touches anything, exactly as after a fresh scan.
 import Foundation

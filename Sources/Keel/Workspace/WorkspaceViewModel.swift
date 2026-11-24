@@ -32,6 +32,21 @@ struct ProtectedRowModel: Identifiable {
     var blockedText: String?
 }
 
+/// One card above the Cleanup results: a place macOS does not let Keel read ("macOS isn't letting Keel read
+/// Desktop"). Several blocked scan folders in the same place share one card.
+struct BlockedFolderCardModel: Identifiable {
+    /// The place's path ("/Users/me/Desktop"), or the folder's for a folder that is not a protected place.
+    var id: String
+    var kind: ProtectedFolderKind
+    var title: String
+    var body: String
+    /// "Ask again" is drawn (there is a privacy service to reset and Keel runs as an app).
+    var canAskAgain: Bool
+    /// The scan folders in this place, each with its own "Remove folder". Empty when the blocked folder was met
+    /// under a wider scan folder (~/Desktop under ~): removing that one would drop far more than this place.
+    var scanFolders: [FolderRowModel]
+}
+
 final class WorkspaceViewModel: ObservableObject {
     enum Phase {
         case noFolders
@@ -179,9 +194,50 @@ final class WorkspaceViewModel: ObservableObject {
             : WorkspaceText.bigSuffix(selected: selectedWorktrees.count, total: staleWorktrees.count)
     }
 
-    /// When nothing is old: the heading says so, and this says why in one sentence.
-    var nothingToCleanText: String { "Nothing to clean up" }
-    var nothingToCleanReason: String { "Everything is in use, recent, or has work that is not saved elsewhere." }
+    /// When nothing is old: the heading says so, and this says why in one sentence. With folders Keel could not
+    /// read it does not claim "nothing": the cards above say what is missing.
+    var nothingToCleanText: String {
+        blockedCards.isEmpty ? "Nothing to clean up" : WorkspaceText.nothingFoundReadable
+    }
+    var nothingToCleanReason: String {
+        blockedCards.isEmpty
+            ? "Everything is in use, recent, or has work that is not saved elsewhere."
+            : "Everything Keel could read is in use, recent, or has work that is not saved elsewhere."
+    }
+
+    // MARK: - Folders macOS does not let Keel read
+
+    /// One card per place (Desktop, Documents, a volume, or a folder), in the order the scan met them.
+    var blockedCards: [BlockedFolderCardModel] {
+        let home = app.paths.home
+        var cards: [BlockedFolderCardModel] = []
+        for folder in app.blockedScanFolders {
+            let key = folder.kind.location(of: folder.path, home: home) ?? folder.path
+            let root: FolderRowModel? = folder.isScanRoot
+                ? FolderRowModel(id: folder.root, display: (folder.root as NSString).abbreviatingWithTildeInPath)
+                : nil
+            if let index = cards.firstIndex(where: { $0.id == key }) {
+                if let root = root, !cards[index].scanFolders.contains(where: { $0.id == root.id }) {
+                    cards[index].scanFolders.append(root)
+                }
+                continue
+            }
+            let canAsk = app.canAskFolderAccessAgain(folder.kind)
+            cards.append(BlockedFolderCardModel(
+                id: key, kind: folder.kind,
+                title: WorkspaceText.blockedTitle(name: WorkspaceText.blockedName(folder, home: home)),
+                body: WorkspaceText.blockedBody(kind: folder.kind, canAskAgain: canAsk),
+                canAskAgain: canAsk,
+                scanFolders: root.map { [$0] } ?? []))
+        }
+        return cards
+    }
+
+    /// Greyed while tccutil runs or a scan is already reading the folders again.
+    var canAskAgain: Bool { !app.isResettingFolderAccess && !app.isScanningWorktrees }
+    func askAgain(_ card: BlockedFolderCardModel) { app.askFolderAccessAgain(kind: card.kind) }
+    func openFolderSettings() { app.openFilesAndFoldersSettings() }
+    func removeBlockedFolder(_ id: String) { app.removeBlockedScanFolder(id) }
 
     /// "6 worktrees in 3 repos · scanned 2 min ago".
     var subtitle: String {

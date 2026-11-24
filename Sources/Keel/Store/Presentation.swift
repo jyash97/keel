@@ -287,6 +287,15 @@ protocol PlatformActions: AnyObject {
     func sendTestNotification(completion: @escaping (NotificationTestResult) -> Void)
     /// Opens System Settings > Notifications (at Keel where macOS supports it).
     func openNotificationSettings()
+    /// Opens System Settings > Privacy & Security > Files and Folders (the Cleanup tab's blocked-folder card).
+    func openFilesAndFoldersSettings()
+    /// Keel's own bundle identifier ("app.keel.mac"); nil when it runs without an app bundle (`swift run`).
+    var ownBundleIdentifier: String? { get }
+    /// The Cleanup tab's "Ask again": runs `/usr/bin/tccutil reset <service> <Keel's own bundle id>` (no shell,
+    /// off the main thread) so macOS forgets its earlier answer for that place and asks again at the next read.
+    /// Only the services in `FolderAccessRules.resettableServices`, never another app's bundle id. `completion`
+    /// (main thread) gets nil when it worked, else a few words on why not.
+    func resetFolderAccess(service: String, completion: @escaping (String?) -> Void)
     func notify(id: String, title: String, body: String, cooldown: TimeInterval)
     /// Like `notify`, with a "Review leftovers" action button. Choosing it opens the panel.
     func notifyLeftovers(id: String, title: String, body: String, cooldown: TimeInterval)

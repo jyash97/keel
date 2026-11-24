@@ -147,6 +147,20 @@ README: [Workspace (engine)](../Sources/KeelCore/Workspace/README.md), [Workspac
 - [ ] "Remove node_modules": the size and the node_modules amount drop at once, no scan follows.
 - [ ] Under the results, a closed **Folders and age** section holds the scanned folders (**Remove**, **Add a folder…**) and "Counts as old after". It is below the list, not above it, and the folders and the age are not in Settings.
 
+### Folders macOS does not let Keel read
+
+Start clean with `tccutil reset SystemPolicyDesktopFolder app.keel.mac`, and keep a repo with an old worktree on the Desktop.
+
+- [ ] Add `~/Desktop` under Folders and age and press **Check again**. macOS asks "Keel would like to access files in your Desktop folder": press **Don't Allow**. A warning card above the results reads "macOS isn't letting Keel read Desktop" and "Keel can't look for worktrees there, so anything in it is missing from this list. If you pressed Don't Allow, ask again, or turn Keel on in System Settings.", with **Ask again**, **Open System Settings** and `~/Desktop` with **Remove folder**. With nothing else old, the heading reads "Nothing found in the folders Keel could read", not "Nothing to clean up".
+- [ ] On the Now tab, **Worth a look** shows "Keel can't read Desktop" · "Old copies there are missing from Cleanup" with **Fix**; Fix opens the Cleanup tab.
+- [ ] Press **Ask again**: the button greys for a moment, "Looking…" runs, and macOS asks again. Press **Allow**: the scan finds the Desktop repo's old worktree and the card is gone. (If macOS does not ask, quit and reopen Keel, then press Check again, and note it here as a bug.)
+- [ ] Deny again, then press **Open System Settings**: Privacy & Security > Files and Folders opens and the panel closes. Switch Keel's Desktop Folder on, come back and open the panel: Keel has scanned again and the card is gone.
+- [ ] Make Ask again fail (for example run the bare executable with `swift run`): there is no Ask again button under `swift run`, and the card says "Turn Keel on in System Settings, under Files and Folders." With the app, a failing `tccutil` shows a red toast "Keel couldn't ask macOS again: …" and System Settings opens.
+- [ ] **Remove folder** on the card takes `~/Desktop` off Folders and age and the card goes at once.
+- [ ] Scan folder `~` (home) with Desktop denied: the card names Desktop and has no Remove folder (removing `~` would drop far more).
+- [ ] A scan folder you cannot read for other reasons (`mkdir ~/locked && chmod 000 ~/locked`, add it): the card reads "macOS isn't letting Keel read ~/locked", has Open System Settings and Remove folder, no Ask again. `chmod 755 ~/locked` afterwards.
+- [ ] Quit and reopen Keel with Desktop still denied: the saved list shows without a card, and the card comes back with the refresh a few seconds later. Both themes and VoiceOver: the card's title reads as a heading and each button by its name.
+
 ## Skills tab
 
 README: [Library (engine)](../Sources/KeelCore/Library/README.md), [Library (screen)](../Sources/Keel/Library/README.md).

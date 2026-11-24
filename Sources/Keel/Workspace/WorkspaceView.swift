@@ -12,6 +12,8 @@
 // Motion (DesignSystem/Motion.swift): removed worktrees fade and shrink out of the list (and come back with a small
 // drop if a removal skipped them); the main button's words crossfade when the selection changes; "Folders and age"
 // and "Kept safe" open with a turning chevron and a fade. Reduce Motion: fades only.
+// Folders macOS does not let Keel read (a "Don't Allow" on Desktop, say) get a warning card above the results:
+// "macOS isn't letting Keel read Desktop", with Ask again, Open System Settings and Remove folder.
 import SwiftUI
 
 struct WorkspaceView: View {
@@ -120,6 +122,8 @@ struct WorkspaceView: View {
 
     private var scanned: some View {
         VStack(alignment: .leading, spacing: Sp.section) {
+            // What the results below cannot include, before the results themselves.
+            blockedSection
             summary
             // One quiet line while an action runs in the background; the list above is already updated. While the
             // sticky action bar is on screen the line is in the bar instead.
@@ -133,6 +137,22 @@ struct WorkspaceView: View {
             protectedSection
             // Settings come after the results, so the list is the first thing under the number.
             foldersAndAge
+        }
+    }
+
+    /// One warning card per place macOS keeps Keel out of. Nothing is drawn when every folder could be read.
+    @ViewBuilder
+    private var blockedSection: some View {
+        let cards = vm.blockedCards
+        if !cards.isEmpty {
+            VStack(alignment: .leading, spacing: Sp.heading) {
+                ForEach(cards) { card in
+                    BlockedFolderCard(model: card, askEnabled: vm.canAskAgain,
+                                      onAskAgain: { vm.askAgain(card) },
+                                      onOpenSettings: { vm.openFolderSettings() },
+                                      onRemove: { vm.removeBlockedFolder($0) })
+                }
+            }
         }
     }
 
@@ -314,6 +334,74 @@ struct WorkspaceActionBar: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Cleanup actions")
         }
+    }
+}
+
+// MARK: - Folders macOS does not let Keel read
+
+/// "macOS isn't letting Keel read Desktop": a warning sign (the title says it in words too), one sentence, then
+/// Ask again (only when it can work) and Open System Settings, and under them each scan folder in that place with a
+/// quiet "Remove folder". Same look as the other alert cards: warn tint, group radius, no shadow.
+private struct BlockedFolderCard: View {
+    let model: BlockedFolderCardModel
+    /// False while tccutil runs or a scan is reading the folders again.
+    let askEnabled: Bool
+    let onAskAgain: () -> Void
+    let onOpenSettings: () -> Void
+    let onRemove: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Tk.warnText)
+                    .frame(width: 16, height: 18)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.title)
+                        .font(Typo.name)
+                        .foregroundStyle(Tk.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(model.body)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                if model.canAskAgain {
+                    Button("Ask again", action: onAskAgain)
+                        .buttonStyle(KeelButtonStyle(kind: .primary))
+                        .disabled(!askEnabled)
+                }
+                Button("Open System Settings", action: onOpenSettings)
+                    .buttonStyle(KeelButtonStyle(kind: model.canAskAgain ? .secondary : .primary))
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 26)
+            ForEach(model.scanFolders) { folder in
+                HStack(spacing: 8) {
+                    Text(folder.display)
+                        .font(Typo.mono)
+                        .foregroundStyle(Tk.text2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button("Remove folder") { onRemove(folder.id) }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .accessibilityLabel(Text("Remove folder \(folder.display)"))
+                }
+                .padding(.leading, 26)
+            }
+        }
+        .padding(Sp.rowH)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.warnSoft))
+        .accessibilityElement(children: .contain)
     }
 }
 

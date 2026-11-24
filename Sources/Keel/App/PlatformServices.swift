@@ -235,6 +235,38 @@ final class PlatformServices: PlatformActions {
         NSWorkspace.shared.open(url)
     }
 
+    /// Privacy & Security > Files and Folders, where Keel's switches for Desktop, Documents, Downloads and
+    /// volumes are (macOS 13 and later understand this address).
+    func openFilesAndFoldersSettings() {
+        guard let url = URL(string: FolderAccessRules.settingsAddress) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    var ownBundleIdentifier: String? {
+        guard let id = Bundle.main.bundleIdentifier, !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// `tccutil reset <service> <bundle id>` for Keel's own bundle id only (read here, never passed in), with an
+    /// argument array (no shell). Resetting a user-level privacy service (Desktop, Documents, Downloads,
+    /// removable and network volumes) for one's own app needs no admin rights. After it, macOS shows its
+    /// "Keel would like to access files in your Desktop folder" prompt again at Keel's next read there.
+    /// Note for development: an ad-hoc signed build is a new identity after each rebuild, so TCC may treat it as a
+    /// new app (it asks again anyway, and a reset may find nothing to clear for it).
+    func resetFolderAccess(service: String, completion: @escaping (String?) -> Void) {
+        guard let args = FolderAccessRules.resetArguments(service: service, bundleId: ownBundleIdentifier) else {
+            completion("Keel can only ask again when it runs as an app")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Shell.run(executable: FolderAccessRules.tccutilPath, args: args, timeout: 10, mergeStderr: true)
+            let failure: String? = result.ok ? nil
+                : FolderAccessRules.resetFailureText(exitCode: result.exitCode, output: result.stdout,
+                                                     timedOut: result.timedOut)
+            DispatchQueue.main.async { completion(failure) }
+        }
+    }
+
     func notify(id: String, title: String, body: String, cooldown: TimeInterval) {
         notifier.notify(id: id, title: title, body: body, cooldown: cooldown)
     }

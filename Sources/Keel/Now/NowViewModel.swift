@@ -160,7 +160,7 @@ struct WorthLookRowModel: Identifiable {
     var icon: String
     var title: String
     var subtitle: String
-    /// "Review" or "Check now".
+    /// "Review", "Check now", or "Fix" (a folder Keel cannot read).
     var button: String
     var action: Action
 }
@@ -679,14 +679,27 @@ final class NowViewModel: ObservableObject {
 
     /// The one cleanup suggestion, as one sentence with the amount first ("1.4 GB \u{00B7} 3 old worktrees"). nil once
     /// a scan found nothing old: the line is then left out instead of saying "none". Before the first scan it is a
-    /// line with "Check now", so the tab can be found and started from here.
+    /// line with "Check now", so the tab can be found and started from here. When nothing is old but macOS kept Keel
+    /// out of a scan folder, a quiet "Keel can't read Desktop" line with "Fix" opens the Cleanup tab's card.
     private var worktreeRow: WorthLookRowModel? {
         guard app.hasScannedWorktrees else {
             return WorthLookRowModel(id: "worktrees", icon: Self.worktreeIcon, title: "Old copies of your projects",
                                      subtitle: "Not checked yet", button: "Check now", action: .cleanup)
         }
         let stale = app.worktrees.stale
-        if stale.isEmpty { return nil }
+        if stale.isEmpty {
+            let blocked = app.blockedScanFolders
+            guard !blocked.isEmpty else { return nil }
+            var names: [String] = []
+            for folder in blocked {
+                let name = WorkspaceText.blockedName(folder, home: app.paths.home)
+                if !names.contains(name) { names.append(name) }
+            }
+            return WorthLookRowModel(id: "worktrees", icon: "folder.badge.questionmark",
+                                     title: WorkspaceText.blockedShortLine(names: names),
+                                     subtitle: "Old copies there are missing from Cleanup", button: "Fix",
+                                     action: .cleanup)
+        }
         let bytes = stale.compactMap { $0.sizeBytes }.reduce(UInt64(0), +)
         let sentence = "\(stale.count) old \(stale.count == 1 ? "worktree" : "worktrees")"
         let title = app.isSizingWorktrees && bytes == 0 ? sentence : "\(Fmt.bytes(bytes)) \u{00B7} \(sentence)"

@@ -5,6 +5,11 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Cleanup says when macOS keeps it out of a folder.** After **Don't Allow** on "Keel would like to access files in your
+  Desktop folder" (or Documents, Downloads, a drive), the scan used to find nothing there without saying why. Now a card
+  reads "macOS isn't letting Keel read Desktop", with **Ask again** (Keel resets its own answer with `tccutil` and scans,
+  so macOS asks again), **Open System Settings** and **Remove folder**; the heading says "Nothing found in the folders
+  Keel could read", and the Now tab's Worth a look shows "Keel can't read Desktop" with **Fix**.
 - **Keel tells you when a subagent may be stuck, when an account starts using credits, and which session eats your
   limit.** Notifications are easier to check and more reliable, and the first run is shorter.
 
