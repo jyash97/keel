@@ -242,6 +242,54 @@ final class AccountMigrationTests: XCTestCase {
         XCTAssertTrue(AccountRules.sharedLoginGroups(accounts: list, identities: [:]).isEmpty)
     }
 
+    func testTwoAccountsOnTheSameFolderAreNotASharedLogin() {
+        // A hand-edited config.json lists ~/.claude-work twice: one folder, one .claude.json, one login.
+        let list = [account("work", "Work"), account("work-copy", "Work copy", dir: "/Users/y/.claude-work/")]
+        let same = ["work": ClaudeIdentity(emailAddress: "me@work.com"),
+                    "work-copy": ClaudeIdentity(emailAddress: "me@work.com")]
+        XCTAssertTrue(AccountRules.sharedLoginGroups(accounts: list, identities: same).isEmpty)
+        // A third account in another folder with the same email is a shared login, named once per folder.
+        let three = list + [account("personal", "Personal")]
+        var identities = same
+        identities["personal"] = ClaudeIdentity(emailAddress: "ME@work.com")
+        let groups = AccountRules.sharedLoginGroups(accounts: three, identities: identities)
+        XCTAssertEqual(groups.map { $0.map { $0.id } }, [["work", "personal"]])
+        // Sessions in that folder belong to the first account that lists it.
+        XCTAssertEqual(AccountRules.account(forClaudeDir: "/Users/y/.claude-work", accounts: list,
+                                            defaultClaudeDir: "/Users/y/.claude")?.id, "work")
+    }
+
+    func testWorkInTheDefaultFolderAndAPersonalAccount() {
+        // The user's setup: work stays in ~/.claude (no CLAUDE_CONFIG_DIR), personal is added next to it.
+        let work = account("default", "Work", dir: "/Users/y/.claude", codex: "/Users/y/.codex", isDefault: true)
+        let personal = AccountRules.proposal(name: "Personal", home: home, accounts: [work], exists: { _ in false })
+        XCTAssertEqual(personal?.id, "personal")
+        XCTAssertEqual(personal?.claudeDir, "/Users/y/.claude-personal")
+        XCTAssertEqual(personal?.codexHome, "/Users/y/.codex-personal")
+        let added = Account(id: "personal", label: "Personal", colorIndex: 1, claudeDir: "/Users/y/.claude-personal",
+                            codexHome: "/Users/y/.codex-personal", isDefault: false)
+        let list = [work, added]
+        // A session with no CLAUDE_CONFIG_DIR (or one set to ~/.claude by hand) is Work; the personal folder is Personal.
+        XCTAssertEqual(AccountRules.account(forClaudeDir: nil, accounts: list, defaultClaudeDir: "/Users/y/.claude")?.id, "default")
+        XCTAssertEqual(AccountRules.account(forClaudeDir: "/Users/y/.claude/", accounts: list, defaultClaudeDir: "/Users/y/.claude")?.id, "default")
+        XCTAssertEqual(AccountRules.account(forClaudeDir: "/Users/y/.claude-personal", accounts: list, defaultClaudeDir: "/Users/y/.claude")?.id, "personal")
+        XCTAssertEqual(AccountRules.account(forCodexHome: nil, accounts: list, defaultCodexHome: "/Users/y/.codex")?.id, "default")
+        XCTAssertEqual(AccountRules.account(forCodexHome: "/Users/y/.codex-personal/", accounts: list, defaultCodexHome: "/Users/y/.codex")?.id, "personal")
+        // Different emails: no warning.
+        XCTAssertTrue(AccountRules.sharedLoginGroups(accounts: list, identities: [
+            "default": ClaudeIdentity(emailAddress: "me@work.com"),
+            "personal": ClaudeIdentity(emailAddress: "me@home.com")]).isEmpty)
+    }
+
+    func testProposalNeverReusesACodexFolderAnotherAccountHas() {
+        // Lab was paired with ~/.codex-personal by hand: a new "Personal" must not sign in to that Codex.
+        let lab = account("lab", "Lab", codex: "/Users/y/.codex-personal")
+        let proposal = AccountRules.proposal(name: "Personal", home: home, accounts: [lab], exists: { _ in false })
+        XCTAssertEqual(proposal?.id, "personal-2")
+        XCTAssertEqual(proposal?.claudeDir, "/Users/y/.claude-personal-2")
+        XCTAssertEqual(proposal?.codexHome, "/Users/y/.codex-personal-2")
+    }
+
     func testTheWarningSaysWhatToDo() {
         let text = AccountRules.sharedLoginWarning(labels: ["Work", "Personal"])
         XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account; sign in again in one of them so each has its own.")

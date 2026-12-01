@@ -317,8 +317,10 @@ public enum AccountRules {
     // MARK: - Add account
 
     /// What "Add account" would create for a typed name: `~/.claude-<slug>` and `~/.codex-<slug>`.
-    /// A folder that already exists is used as it is and not listed for creation. A slug or folder
-    /// that an account already has gets "-2", "-3" ... nil when the name is empty.
+    /// A folder that already exists is used as it is and not listed for creation. A slug, Claude folder
+    /// or Codex folder that an account already has gets "-2", "-3" ... (so a new account never shares
+    /// a Codex login with an account that was paired with `~/.codex-<slug>` by hand). nil when the name
+    /// is empty.
     public static func proposal(name: String, home: String, accounts: [Account],
                                 exists: (String) -> Bool) -> AccountProposal? {
         let label = cleanLabel(name)
@@ -326,9 +328,10 @@ public enum AccountRules {
         let base = slug(from: label)
         let ids = Set(accounts.map { $0.id })
         let dirs = Set(accounts.map { ProfileDiscovery.normalize($0.claudeDir) })
+        let codexDirs = Set(accounts.compactMap { $0.codexHome }.map { ProfileDiscovery.normalize($0) })
         var id = base
         var n = 2
-        while ids.contains(id) || dirs.contains(home + "/.claude-" + id) {
+        while ids.contains(id) || dirs.contains(home + "/.claude-" + id) || codexDirs.contains(home + "/.codex-" + id) {
             id = base + "-" + String(n)
             n += 1
         }
@@ -444,15 +447,22 @@ public enum AccountRules {
 
     // MARK: - Shared login
 
-    /// Groups of two or more accounts whose Claude email is the same (case does not matter).
-    /// Accounts without a known email are never grouped.
+    /// Groups of two or more accounts whose Claude email is the same (case does not matter) in two or
+    /// more different Claude folders. Accounts without a known email are never grouped. Two accounts that
+    /// point at the SAME folder (a hand-edited config.json) read the same `.claude.json`, so they are one
+    /// login, not a shared one: only the first account of each folder is counted, and the warning ("sign
+    /// in again in one of them") is never shown for them.
     public static func sharedLoginGroups(accounts: [Account], identities: [String: ClaudeIdentity]) -> [[Account]] {
         var order: [String] = []
         var byEmail: [String: [Account]] = [:]
+        var seenFolders = Set<String>()
         for account in accounts {
             guard let raw = identities[account.id]?.emailAddress else { continue }
             let email = raw.trimmingCharacters(in: .whitespaces).lowercased()
             if email.isEmpty { continue }
+            let folder = ProfileDiscovery.normalize(account.claudeDir)
+            if seenFolders.contains(folder) { continue }
+            seenFolders.insert(folder)
             if byEmail[email] == nil { order.append(email) }
             byEmail[email, default: []].append(account)
         }

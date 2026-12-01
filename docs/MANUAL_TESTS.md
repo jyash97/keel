@@ -190,6 +190,73 @@ README: [Accounts (engine)](../Sources/KeelCore/Accounts/README.md), [Accounts (
 - [ ] Turn the Dock setting on, switch, restart Cursor. Cursor uses the new account.
 - [ ] Switch the active account. The first menu bar badge changes while the letters stay put.
 
+### Keep work, add personal, switch
+
+Start from a Mac where Claude Code (and Codex) are signed in to the WORK account in `~/.claude`, `~/.claude.json` and
+`~/.codex`, with no `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in your shell files, and no Keel accounts yet (a fresh
+`config.json`). Before you start, note what must not change:
+`ls -la ~/.claude ~/.codex > /tmp/work-before.txt; shasum ~/.claude.json ~/.claude/settings.json ~/.codex/auth.json >> /tmp/work-before.txt`
+(leave out a file you do not have), and in a terminal run `claude`, then `/status`: note the work email. Below, "a
+terminal prints `[...]`" means `echo "[$CLAUDE_CONFIG_DIR]"` typed in it prints that (`[]` is the work account).
+
+First run:
+
+- [ ] Settings > Accounts lists one account, "Default", with "Current", "Claude signed in" and the work email in its open row. No naming card shows on the Now tab.
+- [ ] `cat ~/Library/Application\ Support/Keel/active-account.sh` has `unset CLAUDE_CONFIG_DIR`, `unset CODEX_HOME` and `KEEL_ACCOUNT='Default'`. The file is `-rw-------`.
+- [ ] Rename "Default" to "Work" in its row (click elsewhere to save). `active-account.sh` now says `KEEL_ACCOUNT='Work'`; the id in `config.json` is still `default`.
+
+Add Personal:
+
+- [ ] Type `Personal`, press Add. The card is titled `Add "Personal"?` and, under Details, names `~/.claude-personal (new, empty) and ~/.codex-personal (new, empty)` and "Never copied: sign-ins, history, connected tools.".
+- [ ] Cancel. Neither folder exists (`ls -d ~/.claude-personal ~/.codex-personal` fails).
+- [ ] Add again, tick the copy box, press Add. `ls -ld ~/.claude-personal ~/.codex-personal` shows `drwx------`. Inside are only the copied `commands`, `agents`, `CLAUDE.md` (Codex: `prompts`, `AGENTS.md`) and skill links if "Keep every account up to date" is on; no `.claude.json`, `.credentials.json`, `projects`, `history.jsonl`, `auth.json` or `config.toml`.
+- [ ] Type a name an account already has (`work`): a toast says there is already an account called work; nothing is made.
+- [ ] Type `../x` or `a/b`: the card proposes `~/.claude-x` / `~/.claude-a-b` (one hidden folder in your home, never a path outside it).
+
+Sign in to Personal:
+
+- [ ] The "Next: sign in to Personal" card shows. Sign in to Claude opens a NEW window (not a tab, not an existing window, also when Terminal was not running), titled Personal. It shows `CLAUDE_CONFIG_DIR is now: /Users/<you>/.claude-personal` and `It should be /Users/<you>/.claude-personal.`
+- [ ] Repeat with "Open terminal in" set to iTerm2: a new iTerm2 window, same lines.
+- [ ] In that window type `claude`, then `/login`, and sign in with the PERSONAL account. `/status` shows the personal email. Within a few seconds (panel open) Settings shows Personal as "Claude signed in" and its open row "Signed in as <personal email>". `~/.claude-personal/.claude.json` exists; `~/.claude.json` is unchanged (`shasum`).
+- [ ] Sign in to Codex: the window runs `codex login` (browser opens). After it, `~/.codex-personal/auth.json` exists and the row reads "Codex signed in". `~/.codex/auth.json` is unchanged.
+- [ ] fish only: the same two buttons work in fish (the lines use `set -gx`, `[ ... ] && ...`).
+- [ ] No shared-login warning under the list (the two emails differ).
+
+The work login still works:
+
+- [ ] With Work current, open a new terminal: `echo "[$CLAUDE_CONFIG_DIR]"` prints `[]`; `claude`, then `/status` shows the WORK email and works without signing in again. `codex login status` says logged in.
+- [ ] `ls -la ~/.claude ~/.codex` and the `shasum` lines match `/tmp/work-before.txt`, except files Claude Code itself rewrites while you use it (`~/.claude.json`'s size, `history.jsonl`, `projects/`) and, if you turned it on for Work, `settings.json` with its `settings.json.keel-backup`.
+- [ ] Optional: Keychain Access, search "Claude Code": the work entry is still there and a separate entry exists for the personal folder. If there is only one, this Claude Code shares one sign-in across folders: stop and note `claude --version`.
+
+Switch:
+
+- [ ] Click the pill, choose Personal. The pill, the dropdown's "Current" and the menu bar menu's tick move to Personal at once. Toast: "Switched to Personal. New terminals use Personal; open ones keep their account." (or the "turn on" wording while the hook is off).
+- [ ] Without the hook: a new terminal still prints `[]`. Turn on "New terminals use the selected account" (read the card: one block in `~/.zshrc`, a backup `~/.zshrc.keel-backup`). Then a new terminal (Cmd-N and a new tab) prints `[/Users/<you>/.claude-personal]`, `echo $CODEX_HOME` prints `~/.codex-personal` expanded, and `/status` shows the personal email.
+- [ ] A terminal opened BEFORE the switch still prints `[]`, and a `claude` session that was running there keeps working as Work; on the Now tab its row has Work's dot and the new one Personal's.
+- [ ] Switch back with **Use** on Work in Settings. A new terminal prints `[]` and `/status` shows the work email.
+- [ ] Press the dropdown's terminal icon on Personal while Work is current: in that window `echo "[$CLAUDE_CONFIG_DIR]"` prints `[/Users/<you>/.claude-personal]`; in a new ordinary terminal it still prints `[]`.
+- [ ] Dock setting on (Advanced), Personal current: `launchctl getenv CLAUDE_CONFIG_DIR` prints the personal folder. Switch to Work: it prints nothing (unset). Turn the setting off: both `launchctl getenv CLAUDE_CONFIG_DIR` and `launchctl getenv CODEX_HOME` print nothing.
+
+Limits per account:
+
+- [ ] Turn on Show limits and status in Personal's row. Only `~/.claude-personal/settings.json` (and its `.keel-backup` if it existed) changes; `~/.claude/settings.json` is unchanged.
+- [ ] Run one reply in each account. The Now tab has one card per account with its own numbers, each session row under its own card.
+- [ ] Sign Personal in with the WORK email (or copy one login into both): Settings shows "Work and Personal are signed in to the same Claude account…", and the usage chart shows one history, not two.
+
+Remove, rename, colour:
+
+- [ ] Rename Personal to "Home". The id in `config.json` stays `personal`; with Home current, `active-account.sh` says `KEEL_ACCOUNT='Home'` and the folders are unchanged.
+- [ ] Change Home's colour: the dot changes in the pill, dropdown, rows and Now tab; no file in the account folders changes.
+- [ ] With Home current, Remove it. The card says "This only removes it from Keel's list. No folder or sign-in is deleted." and that Keel switches to Work. After it, Work is current, `active-account.sh` unsets `CLAUDE_CONFIG_DIR`, and `~/.claude-personal`, `~/.codex-personal` still exist. "Found 1 more Claude account on this Mac" lists it; Add asks for a name and brings it back signed in.
+- [ ] Remove is off when only one account is left.
+
+Edges:
+
+- [ ] Put `export CLAUDE_CONFIG_DIR="$HOME/.claude-other"` in `~/.zshrc` by hand, then turn the hook on: the card says your `~/.zshrc` also sets CLAUDE_CONFIG_DIR and that the active account wins. A new terminal with Work current prints `[]`.
+- [ ] Delete `~/.codex-personal` in Finder while Personal is an account: the row reads "Codex not detected" or "Codex not signed in" and nothing crashes; Personal stays in the list.
+- [ ] Set Personal's Codex folder to "None" (Advanced): its status line drops the Codex part and "Sign in to Codex" is gone; a new Personal terminal prints an empty `$CODEX_HOME`.
+- [ ] Quit Keel and open it again: the accounts, the current one and `active-account.sh` are as they were.
+
 ## Usage limits and resets
 
 README: [Usage (engine)](../Sources/KeelCore/Usage/README.md), [Usage (screen)](../Sources/Keel/Usage/README.md).

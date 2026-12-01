@@ -50,6 +50,14 @@ public struct AccountDiscovery {
 
     // MARK: - Creating (after the confirm card)
 
+    /// True for `<home>/.<name>`: one hidden folder directly in the home folder, not "~/.", "~/.." or
+    /// anything deeper. Pure (no disk).
+    static func isHiddenFolderInHome(_ path: String, home: String) -> Bool {
+        guard !home.isEmpty, path.hasPrefix(home + "/.") else { return false }
+        let name = String(path.dropFirst(home.count + 1))
+        return name != "." && name != ".." && !name.contains("/")
+    }
+
     /// Creates the folders the proposal says are new. Existing folders are never touched.
     public func createFolders(for proposal: AccountProposal) throws {
         var toCreate: [String] = []
@@ -57,8 +65,9 @@ public struct AccountDiscovery {
         if proposal.createCodexHome { toCreate.append(proposal.codexHome) }
         let fm = FileManager.default
         for path in toCreate {
-            // Defence in depth: only a dot-folder directly inside the home folder.
-            guard path.hasPrefix(paths.home + "/."), !path.dropFirst(paths.home.count + 1).contains("/") else {
+            // Defence in depth: only a dot-folder directly inside the home folder ("." and ".." are not
+            // folders of their own: "~/.." is the folder above home).
+            guard AccountDiscovery.isHiddenFolderInHome(path, home: paths.home) else {
                 throw AccountError.foldersFailed("\(path) is not a hidden folder in your home folder")
             }
             do {

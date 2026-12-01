@@ -206,9 +206,10 @@ public final class AccountIdentityReader {
     }
 
     /// The identity of a profile folder, or nil when there is no file or no login in it. For the
-    /// default profile, ~/.claude.json decides when it exists and was read completely, even if it holds
-    /// no login (then the profile is logged out); ~/.claude/.claude.json is looked at only when
-    /// ~/.claude.json is missing, so an old file there cannot show a stale email.
+    /// default profile, ~/.claude.json decides whenever it exists, even if it holds no login (then the
+    /// profile is logged out), is too big, or is cut in half while Claude Code saves it (then the last
+    /// good answer for it, or nil); ~/.claude/.claude.json is looked at only when ~/.claude.json is
+    /// missing, so an old file there cannot show a stale email.
     /// - force: read a changed file now, even if it was read less than `reparseFloor` ago.
     /// - now: for tests.
     public func identity(forClaudeDir dir: String, isDefault: Bool, force: Bool = false,
@@ -216,7 +217,14 @@ public final class AccountIdentityReader {
         let candidates = AccountIdentityReader.candidatePaths(claudeDir: dir, isDefault: isDefault, home: paths.home)
         for (index, path) in candidates.enumerated() {
             let decidesAlone = isDefault && index == 0
-            guard let stamp = stampOf(path), stamp.size <= maxBytes else { continue }
+            guard let stamp = stampOf(path) else { continue }
+            // ~/.claude.json exists, so it decides for the default profile even when it cannot be read
+            // now (too big, or cut in half below): the older ~/.claude/.claude.json must never stand in
+            // for it, or a stale email from a file Claude Code no longer uses would show.
+            if stamp.size > maxBytes {
+                if decidesAlone { return lastGoodIdentity(path) }
+                continue
+            }
             if let entry = cachedEntry(path, matching: stamp) {
                 if entry.identity != nil || decidesAlone { return entry.identity }
                 continue
@@ -242,6 +250,7 @@ public final class AccountIdentityReader {
             if half {
                 // Keep the last good answer for this file; look again next time.
                 if let last = lastGoodIdentity(path) { return last }
+                if decidesAlone { return nil }
                 continue
             }
             store(path, Entry(stamp: stamp, identity: parsed, parsedAt: now))

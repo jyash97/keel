@@ -98,6 +98,61 @@ With **Session limits** on (v0.7.0), Connect also adds two more hooks, `PreToolU
 
 To undo: open Settings, open the account and switch off **Show limits and status** (it removes Keel's hooks and restores your original status line; a `settings.json` that Keel created and that is empty afterwards is removed). The backup restores the file as it was before your last Connect, so copying it back (`cp ~/.claude/settings.json.keel-backup ~/.claude/settings.json`) also drops any change you made to the file since.
 
+## Accounts (work and personal)
+
+An account is one Claude Code folder plus the Codex folder that goes with it, with a name and a colour. Claude Code
+picks its folder from `CLAUDE_CONFIG_DIR` (none set means `~/.claude`, with the login in `~/.claude.json`), and Codex
+from `CODEX_HOME` (none set means `~/.codex`). Switching accounts only changes which folder **new** terminals use.
+Keel never moves, copies or reads a sign-in.
+
+**Keep work in `~/.claude` and add a personal account.**
+
+1. On the first launch Keel lists the setup it finds: `~/.claude` becomes one account called "Default" (rename it to
+   "Work" in its row in **Settings > Accounts**). Nothing in `~/.claude` or `~/.claude.json` is changed.
+2. In **Settings > Accounts**, type `Personal` under the list and press **Add**. The card says which two folders it makes:
+   `~/.claude-personal` and `~/.codex-personal`, new, empty and readable only by you. An existing folder of that name is
+   used as it is. The optional "Copy my commands and instructions from Work" copies `commands/`, `agents/`, Codex
+   `prompts/`, `CLAUDE.md` and `AGENTS.md` once, into the new folders only; it never copies sign-ins, history or MCP
+   servers and never overwrites anything. **Add** makes the folders; your work folders are only read.
+3. The **Next: sign in to Personal** card appears. **Sign in to Claude** opens a NEW Terminal or iTerm2 window for
+   Personal and prints `CLAUDE_CONFIG_DIR` as that window really has it, with the value it should have
+   (`/Users/you/.claude-personal`). If the two match, type `claude`, then `/login`. If they do not match (your terminal
+   runs another shell, or a startup file sets the variable again), close the window and do not sign in there: you would
+   sign in the work folder. **Sign in to Codex** runs `codex login` only when `CODEX_HOME` in that window is
+   `~/.codex-personal`; otherwise it prints why it did not run. The row then reads "Claude signed in" (Keel reads the
+   email in `~/.claude-personal/.claude.json`; for the work account it reads `~/.claude.json`).
+4. Switch with the pill in the header, the menu bar icon's right-click menu, or **Use** in Settings. New terminals use
+   the account once **New terminals use the selected account** is on (one marked line in your shell file, after a
+   card). Terminals that are already open, and the Claude and Codex sessions in them, keep their account. To open a
+   terminal as an account without switching, use the terminal icon in the dropdown.
+5. Check any terminal with `echo $CLAUDE_CONFIG_DIR` (empty means `~/.claude`, the work account) or with `/status`
+   inside `claude`.
+
+**What follows the account.** Each session row on the Now tab gets the colour dot of its account, from the
+`CLAUDE_CONFIG_DIR` / `CODEX_HOME` the process was started with (none means the default folders). Limits are per account:
+switch on **Show limits and status** in each account's row (it edits only that folder's `settings.json`). Pausing near a
+limit pauses only that account's folder. If two accounts report the same Claude email, Settings says so; their limits
+and credits are counted once.
+
+**Apps opened from the Dock** (Settings > Advanced, off by default) also sets the two variables with `launchctl`, so VS
+Code or Cursor opened next use the selected account. For the default account it removes them. Turning the setting off
+removes both; quitting Keel leaves them until the next switch, the setting is turned off, or the Mac restarts.
+
+**Remove** takes an account off Keel's list only: no folder or sign-in is deleted, and if it was the current account
+Keel switches to the default one. Renaming keeps the account's id and folders, and rewrites `KEEL_ACCOUNT` for new
+terminals.
+
+**If you already set `CLAUDE_CONFIG_DIR` yourself** in your shell file: with the hook on, Keel's line comes last and
+wins, and for the default account it *removes* the variable, so Claude Code reads `~/.claude.json` instead of the
+`.claude.json` inside the folder you named. Before you turn the hook on, either remove your own line or add the folder
+you set as its own account (it shows under "Found on this Mac" once a Claude session has run there) and make that
+account current.
+
+**Limits.** A folder deleted outside Keel stays in the list (Claude Code makes it again on first use; Codex does not
+start with a `CODEX_HOME` folder that is missing, so make the folder again or change the account's Codex folder under
+Advanced). Some older Claude Code versions keep one sign-in for every folder on macOS: if signing in to Personal also
+changes what `/status` shows in a new work terminal, update Claude Code and sign in to Work again.
+
 ## Answer permission prompts in Keel (optional)
 
 Turn on **Settings > Alerts and prompts > Answer permission prompts in Keel**. Keel asks first and lists the files it will edit

@@ -87,8 +87,25 @@ final class AccountFilesTests: XCTestCase {
         XCTAssertTrue(work.contains("set -gx CODEX_HOME '/Users/y/.codex-work'\n"))
         XCTAssertFalse(work.contains("export "))
         let standard = ActiveAccountWriter.fishContent(for: defaultAccount, home: "/Users/y")
-        XCTAssertTrue(standard.contains("set -e CLAUDE_CONFIG_DIR\n"))
-        XCTAssertTrue(standard.contains("set -e CODEX_HOME\n"))
+        XCTAssertTrue(standard.contains("set -e -g CLAUDE_CONFIG_DIR\n"))
+        XCTAssertTrue(standard.contains("set -e -g CODEX_HOME\n"))
+    }
+
+    /// A bare `set -e NAME` erases the smallest scope that has the variable; with no global one (no
+    /// inherited value) that is the user's own universal variable (`set -Ux CODEX_HOME ...`), deleted
+    /// for every fish session for good. The fish file only ever erases the global scope.
+    func testFishFileNeverErasesAUniversalVariable() {
+        var noCodex = workAccount
+        noCodex.codexHome = nil
+        for account in [defaultAccount, noCodex] {
+            let fish = ActiveAccountWriter.fishContent(for: account, home: "/Users/y")
+            for line in fish.split(separator: "\n") where line.hasPrefix("set -e") {
+                XCTAssertTrue(line.hasPrefix("set -e -g "), String(line))
+            }
+            XCTAssertFalse(fish.contains("set -e CLAUDE_CONFIG_DIR"))
+            XCTAssertFalse(fish.contains("set -e CODEX_HOME"))
+        }
+        XCTAssertTrue(ActiveAccountWriter.fishContent(for: noCodex, home: "/Users/y").contains("set -e -g CODEX_HOME\n"))
     }
 
     func testTheFilesHoldNoSecretWords() {
@@ -131,6 +148,53 @@ final class AccountFilesTests: XCTestCase {
     func testTerminalLineCanRunACommand() {
         let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: "codex login")
         XCTAssertTrue(line.hasSuffix("; codex login"))
+        XCTAssertFalse(line.contains("clear"))
+    }
+
+    func testTheFishTerminalLineNeverErasesAUniversalVariable() {
+        // "Open terminal as Default" in fish: a bare `set -e CODEX_HOME` would delete the user's own
+        // `set -Ux CODEX_HOME ...` for every fish session when no global one exists. Only the global scope.
+        let line = TerminalCommandRules.setupCommand(account: defaultAccount, home: "/Users/y", shell: .fish, extra: nil)
+        XCTAssertTrue(line.hasPrefix("set -e -g CLAUDE_CONFIG_DIR; set -e -g CODEX_HOME; set -gx KEEL_ACCOUNT 'Default'"))
+        XCTAssertFalse(line.contains("set -e CLAUDE_CONFIG_DIR"))
+        XCTAssertFalse(line.contains("set -e CODEX_HOME"))
+    }
+
+    func testSignInToClaudeShowsTheLiveFolderInsteadOfHidingIt() {
+        let note = TerminalCommandRules.claudeSignInNote(account: workAccount, home: "/Users/y", shell: .zsh)
+        XCTAssertEqual(note, "clear; echo 'Keel: this terminal is Work. CLAUDE_CONFIG_DIR is now:' \"$CLAUDE_CONFIG_DIR\"; "
+                       + "echo 'It should be /Users/y/.claude-work.'; "
+                       + "echo 'If it is, type claude, then /login. If not, close this window and do not sign in here.'")
+        let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: note)
+        XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; "))
+        XCTAssertTrue(line.hasSuffix("do not sign in here.'"))
+        // The default account: the variable should be empty.
+        let standard = TerminalCommandRules.claudeSignInNote(account: defaultAccount, home: "/Users/y", shell: .bash)
+        XCTAssertTrue(standard.contains("echo 'It should be empty (Claude Code then uses ~/.claude).'"))
+        // A name with a quote stays one quoted word, for sh and for fish.
+        let odd = Account(id: "odd", label: "O'Neil", colorIndex: 0, claudeDir: "/Users/y/.claude-o'neil",
+                          codexHome: nil, isDefault: false)
+        XCTAssertTrue(TerminalCommandRules.claudeSignInNote(account: odd, home: "/Users/y", shell: .zsh)
+            .contains("echo 'Keel: this terminal is O'\\''Neil. CLAUDE_CONFIG_DIR is now:' \"$CLAUDE_CONFIG_DIR\""))
+        XCTAssertTrue(TerminalCommandRules.claudeSignInNote(account: odd, home: "/Users/y", shell: .fish)
+            .contains("echo 'It should be /Users/y/.claude-o\\'neil.'"))
+    }
+
+    func testSignInToCodexRunsOnlyWhenCodexHomeIsTheAccountsFolder() {
+        let command = TerminalCommandRules.codexLoginCommand(account: workAccount, home: "/Users/y", shell: .zsh)
+        XCTAssertEqual(command, "[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ] && codex login; "
+                       + "[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ] || echo 'Keel: CODEX_HOME in this terminal is not "
+                       + "/Users/y/.codex-work, so codex login did not run. Close this window and try again from Keel.'")
+        // An account on ~/.codex (the default account): the variable must be empty.
+        let standard = TerminalCommandRules.codexLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
+        XCTAssertTrue(standard.hasPrefix("[ -z \"$CODEX_HOME\" ] && codex login; [ -z \"$CODEX_HOME\" ] || echo "))
+        // fish quoting.
+        let odd = Account(id: "odd", label: "Odd", colorIndex: 0, claudeDir: "/Users/y/.claude-odd",
+                          codexHome: "/Users/y/.codex-o'x", isDefault: false)
+        XCTAssertTrue(TerminalCommandRules.codexLoginCommand(account: odd, home: "/Users/y", shell: .fish)
+            .hasPrefix("[ \"$CODEX_HOME\" = '/Users/y/.codex-o\\'x' ] && codex login; "))
+        let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: command)
+        XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; export CODEX_HOME='/Users/y/.codex-work'; "))
         XCTAssertFalse(line.contains("clear"))
     }
 
@@ -208,6 +272,43 @@ final class AccountFilesTests: XCTestCase {
                                      createClaudeDir: true, createCodexHome: false)
         XCTAssertThrowsError(try AccountDiscovery(paths: paths).createFolders(for: nested))
         XCTAssertFalse(fm.fileExists(atPath: home + "/Documents"))
+        let above = AccountProposal(id: "x", label: "X", claudeDir: home + "/..", codexHome: home + "/.codex-x",
+                                    createClaudeDir: true, createCodexHome: false)
+        XCTAssertThrowsError(try AccountDiscovery(paths: paths).createFolders(for: above))
+    }
+
+    func testOnlyAHiddenFolderDirectlyInHomeIsAccepted() {
+        XCTAssertTrue(AccountDiscovery.isHiddenFolderInHome("/Users/y/.claude-personal", home: "/Users/y"))
+        XCTAssertTrue(AccountDiscovery.isHiddenFolderInHome("/Users/y/.codex-personal", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/Users/y/..", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/Users/y/.", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/Users/y/.claude/x", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/Users/yz/.claude-x", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/Users/y/claude", home: "/Users/y"))
+        XCTAssertFalse(AccountDiscovery.isHiddenFolderInHome("/.claude", home: ""))
+    }
+
+    func testAddingPersonalNeverWritesInTheWorkFolders() throws {
+        // Work lives in ~/.claude and ~/.codex. Adding Personal creates two new folders and changes nothing else.
+        let work = home + "/.claude"
+        try fm.createDirectory(atPath: work, withIntermediateDirectories: true)
+        fm.createFile(atPath: home + "/.claude.json", contents: Data(#"{"oauthAccount":{"emailAddress":"me@work.com"}}"#.utf8))
+        fm.createFile(atPath: work + "/settings.json", contents: Data("{}".utf8))
+        let before = (try? fm.contentsOfDirectory(atPath: home))?.sorted() ?? []
+        let workBefore = (try? fm.contentsOfDirectory(atPath: work))?.sorted() ?? []
+        let workAccountHere = Account(id: "default", label: "Work", colorIndex: 0, claudeDir: work,
+                                      codexHome: home + "/.codex", isDefault: true)
+        let discovery = AccountDiscovery(paths: paths)
+        guard let proposal = AccountRules.proposal(name: "Personal", home: home, accounts: [workAccountHere],
+                                                   exists: { discovery.folderExists($0) }) else {
+            return XCTFail("no proposal")
+        }
+        try discovery.createFolders(for: proposal)
+        let after = (try? fm.contentsOfDirectory(atPath: home))?.sorted() ?? []
+        XCTAssertEqual(Set(after).subtracting(before), [".claude-personal", ".codex-personal"])
+        XCTAssertEqual((try? fm.contentsOfDirectory(atPath: work))?.sorted() ?? [], workBefore)
+        XCTAssertEqual(mode(of: home + "/.claude-personal"), 0o700)
+        XCTAssertEqual(mode(of: home + "/.codex-personal"), 0o700)
     }
 
     // MARK: - Keel's own CODEX_HOME

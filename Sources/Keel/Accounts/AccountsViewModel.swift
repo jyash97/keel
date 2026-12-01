@@ -337,8 +337,9 @@ final class AccountsViewModel: ObservableObject {
     /// An empty path means "None".
     func chooseCodexHome(_ id: String, path: String) { app.setAccountCodexHome(id, path: path.isEmpty ? nil : path) }
     func makeActive(_ id: String) { app.switchAccount(to: id, source: .settings) }
-    /// "Sign in to Claude": the terminal opens as this account; the card says to type claude, then /login.
-    func signInToClaude(_ id: String) { app.openTerminal(forAccount: id) }
+    /// "Sign in to Claude": the terminal opens as this account and prints the folder it really uses; the card
+    /// says to type claude, then /login.
+    func signInToClaude(_ id: String) { app.openTerminal(forAccount: id, signInToClaude: true) }
     func loginToCodex(_ id: String) { app.openTerminal(forAccount: id, loginToCodex: true) }
     /// "Show limits and status": the old Connect / Disconnect of the Claude hooks (a confirm card first).
     func toggleClaudeHooks(_ id: String) { app.requestToggleClaudeConnection(accountId: id) }

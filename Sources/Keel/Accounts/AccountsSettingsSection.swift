@@ -45,7 +45,15 @@ struct AccountsSettingsSection: View {
                                        onRename: { vm.rename(row.id, to: $0) },
                                        onColor: { vm.setColor(row.id, index: $0) },
                                        onMakeActive: { vm.makeActive(row.id) },
-                                       onOpenTerminal: { vm.openTerminal(row.id) },
+                                       // Not signed in yet: the row says "open a terminal, type claude, then
+                                       // /login", so the window shows which folder it uses first.
+                                       onOpenTerminal: {
+                                           if row.claudeNeedsSignIn {
+                                               vm.signInToClaude(row.id)
+                                           } else {
+                                               vm.openTerminal(row.id)
+                                           }
+                                       },
                                        onLoginToCodex: { vm.loginToCodex(row.id) },
                                        onToggleHooks: { vm.toggleClaudeHooks(row.id) },
                                        onRemove: { vm.remove(row.id) })
@@ -110,7 +118,7 @@ struct AccountsSettingsSection: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("A terminal opens. For Claude, type claude, then /login.")
+            Text("A new terminal window opens and shows which folder it uses. For Claude, type claude, then /login.")
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text3)
                 .lineSpacing(2)

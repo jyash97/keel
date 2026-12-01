@@ -214,8 +214,11 @@ extension AppModel {
     // MARK: - Open terminal as an account
 
     /// Opens a new Terminal or iTerm2 window with one account's folders set, without switching.
-    /// - loginToCodex: runs `codex login` in it (the Codex login for this account).
-    func openTerminal(forAccount id: String, loginToCodex: Bool = false) {
+    /// - loginToCodex: runs `codex login` in it (the Codex login for this account), only when CODEX_HOME in
+    ///   the new shell is really the account's folder (`TerminalCommandRules.codexLoginCommand`).
+    /// - signInToClaude: prints which Claude folder the new shell really uses before the person types
+    ///   claude and /login (`TerminalCommandRules.claudeSignInNote`), instead of a plain `clear`.
+    func openTerminal(forAccount id: String, loginToCodex: Bool = false, signInToClaude: Bool = false) {
         guard let account = config.accounts.first(where: { $0.id == id }) else { return }
         if loginToCodex && account.codexHome == nil {
             showToast(AccountText.chooseCodexFolderFirst(label: account.label), isError: true)
@@ -231,8 +234,15 @@ extension AppModel {
         let hosts = sessions.compactMap { $0.host }
         let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
                                                   iterm2Installed: platform.isITerm2Installed())
-        let command = TerminalCommandRules.setupCommand(account: account, home: paths.home, shell: currentShell(),
-                                                        extra: loginToCodex ? "codex login" : nil)
+        let shell = currentShell()
+        var extra: String? = nil
+        if loginToCodex {
+            extra = TerminalCommandRules.codexLoginCommand(account: account, home: paths.home, shell: shell)
+        } else if signInToClaude {
+            extra = TerminalCommandRules.claudeSignInNote(account: account, home: paths.home, shell: shell)
+        }
+        let command = TerminalCommandRules.setupCommand(account: account, home: paths.home, shell: shell,
+                                                        extra: extra)
         let title = AccountText.terminalTitle(label: account.label, codexLogin: loginToCodex)
         platform.openTerminal(TerminalLaunch(app: app, command: command, title: title))
         track(.terminalOpened(app: app == .iterm2 ? .iterm2 : .terminal))

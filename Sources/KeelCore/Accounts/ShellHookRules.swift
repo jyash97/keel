@@ -229,10 +229,13 @@ public enum ShellHookRules {
     }
 
     /// Adds the block at the end of the text. A text that already has the block (or a damaged one) is
-    /// returned as it is, so connecting twice never adds it twice.
+    /// returned as it is, so connecting twice never adds it twice. The block always uses "\n": zsh,
+    /// bash and sh read a "\r" as part of the word, so a CRLF block ends in `fi\r`, which is not `fi`
+    /// (a syntax error at every new terminal, and the hook does nothing). One CRLF line anywhere in
+    /// the file (a pasted comment) was enough to trigger that. `remove` gives the original back either way.
     public static func insert(into text: String) -> String {
         if state(of: text) != .absent { return text }
-        let eol = lineEnding(of: text)
+        let eol = "\n"
         let block = [beginMarker, posixSourceLine, endMarker].joined(separator: eol)
         if let last = text.last, !isLineBreak(last) {
             // The file does not end with a line break: start the block on a new line and leave the

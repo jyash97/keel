@@ -88,8 +88,11 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   blue"), "Signed in as ..." when known, the **Show limits and status** switch (the old Connect /
   Disconnect of the Claude hooks, still behind its confirm card), Open terminal ("Open terminal" opens a new
   window, not a tab), **Sign in to Codex** (only when Codex is not signed in) and Remove. Under the rows: the
-  shared-login warning (one sentence) when two accounts report the same email, a "Next: sign in" card after
-  Add account (Sign in to Claude, Sign in to Codex, Done), one line "Found 2 more Claude setups on this Mac
+  shared-login warning (one sentence) when two accounts in different folders report the same email, a "Next: sign in"
+  card after Add account (Sign in to Claude, Sign in to Codex, Done; both open a new window as that account. Sign in to
+  Claude prints the live `CLAUDE_CONFIG_DIR` next to the value it should have before you type claude and /login, and
+  Sign in to Codex runs `codex login` only when `CODEX_HOME` really is the account's folder. Open terminal in a row
+  that is not signed in to Claude yet prints the same lines), one line "Found 2 more Claude setups on this Mac
   · Add" that opens to list them, **Add account** (a name field and Add), and one switch, **New terminals use the selected account**
   (the shell hook; its confirm card is one sentence with the file under Details). **Settings > Advanced** keeps
   the rest: the shell hook's state in words and the exact line with Copy line, "Apps opened from the Dock

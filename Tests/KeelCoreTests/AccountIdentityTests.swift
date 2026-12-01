@@ -191,6 +191,39 @@ final class AccountIdentityTests: XCTestCase {
         XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude", isDefault: true)?.emailAddress, "me@work.com")
     }
 
+    func testAHalfWrittenHomeClaudeJsonNeverLetsTheOldFileStandIn() throws {
+        // The work account is the default one: Claude Code saves ~/.claude.json while Keel looks for the first
+        // time. The old ~/.claude/.claude.json (from a time CLAUDE_CONFIG_DIR was set) must not show its email.
+        writeFile(#"{"oauthAccount":{"emailAddress":"old@past.com"}}"#, to: home + "/.claude/.claude.json")
+        writeFile(#"{"oauthAccount":{"emailAddress":"me@wo"#, to: home + "/.claude.json")
+        let reader = AccountIdentityReader(paths: Paths(home: home))
+        XCTAssertNil(reader.identity(forClaudeDir: home + "/.claude", isDefault: true, force: true))
+        XCTAssertNil(reader.hasLogin(forClaudeDir: home + "/.claude", isDefault: true), "unknown, not logged out")
+        // Saved whole: its own email.
+        writeFile(sample, to: home + "/.claude.json")
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: home + "/.claude.json")
+        XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude", isDefault: true, force: true)?.emailAddress,
+                       "me@work.com")
+        // Cut in half again: the last good answer of ~/.claude.json, still not the old file.
+        writeFile(#"{"oauthAccount":{"emailAddress":"me@wo"#, to: home + "/.claude.json")
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: home + "/.claude.json")
+        XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude", isDefault: true, force: true)?.emailAddress,
+                       "me@work.com")
+    }
+
+    func testANamedFolderNeverReadsTheHomeFile() {
+        // A personal account added next to the work one: its login is only ever its own folder's file.
+        writeFile(sample, to: home + "/.claude.json")
+        let reader = AccountIdentityReader(paths: Paths(home: home))
+        XCTAssertNil(reader.identity(forClaudeDir: home + "/.claude-personal", isDefault: false))
+        XCTAssertNil(reader.hasLogin(forClaudeDir: home + "/.claude-personal", isDefault: false))
+        writeFile(#"{"oauthAccount":{"emailAddress":"me@home.com"}}"#, to: home + "/.claude-personal/.claude.json")
+        XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude-personal", isDefault: false)?.emailAddress,
+                       "me@home.com")
+        // The work account still reads ~/.claude.json.
+        XCTAssertEqual(reader.identity(forClaudeDir: home + "/.claude", isDefault: true)?.emailAddress, "me@work.com")
+    }
+
     func testHasLoginIsTrueFalseOrUnknown() {
         let reader = AccountIdentityReader(paths: Paths(home: home))
         writeFile(#"{"oauthAccount":{"emailAddress":"w@work.com"}}"#, to: home + "/.claude-work/.claude.json")
