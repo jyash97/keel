@@ -37,7 +37,11 @@ Keel is free and open source under the [MIT license](LICENSE).
 - **Skills** - every skill, MCP server, plugin, command, hook and instruction file across Claude Code, Codex,
   Gemini CLI and Cursor, in one section for each kind. It has a security check, an exportable lockfile, and a
   **Use everywhere** switch that shares a skill with every agent and account as links.
-- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch.
+- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch. Each folder keeps its
+  own sign-in; Keel checks it with `claude auth status`, says when a variable such as `ANTHROPIC_API_KEY` makes every
+  account use one sign-in, and offers "Sign in again" when two accounts share one. Managed settings
+  (`forceLoginOrgUUID`, `apiKeyHelper`) apply to every folder, and the Claude desktop app keeps its own sign-in and
+  ignores Keel.
 - **Agent Awake** - keeps the Mac from idle-sleeping while agents work, with battery, heat and time limits.
   Agent Awake stops after 4 hours and below a battery floor you set. Optional lid-closed mode (asks for your password; a watchdog restores sleep, and after a crash it comes back at the next restart or with Keel's restore button). After the lid opens, a
   lid check says whether the Mac really stayed awake.

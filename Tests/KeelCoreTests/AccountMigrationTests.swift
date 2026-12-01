@@ -292,7 +292,9 @@ final class AccountMigrationTests: XCTestCase {
 
     func testTheWarningSaysWhatToDo() {
         let text = AccountRules.sharedLoginWarning(labels: ["Work", "Personal"])
-        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account; sign in again in one of them so each has its own.")
+        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account. Usually one of them was signed in from a terminal of the other account, or a variable set for every terminal picks the sign-in (listed below if Keel found one). Sign in again in the account that should use another login.")
+        // It no longer blames Claude Code for keeping one login for all folders: each folder has its own.
+        XCTAssertFalse(text.contains("versions"))
         XCTAssertTrue(AccountRules.sharedLoginWarning(labels: ["A", "B", "C"]).hasPrefix("A, B and C are signed in"))
     }
 }

@@ -140,6 +140,7 @@ final class PanelViewModel: ObservableObject {
     }
 
     func acceptConfirm() { app.acceptConfirm() }
+    func acceptConfirmAlternate() { app.acceptConfirmAlternate() }
     func cancelConfirm() { app.cancelConfirm() }
     func forceQuit() { app.forceQuitSurvivors() }
     func dismissSurvivors() { app.dismissSurvivors() }

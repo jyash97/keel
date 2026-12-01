@@ -47,6 +47,7 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | `AppModel+AddAccount.swift` | The Add account card, creating the folders after the confirm, and the naming step of "Found on this Mac > Add". |
 | `AppModel+ShellHook.swift` | The shell hook: Connect / Disconnect after a confirm card, and the line to copy. |
 | `AppModel+AccountDetails.swift` | Rename, recolour, re-pair Codex, remove, Connect / Disconnect of the Claude hooks per account, the editor restart, and the refresh of emails and Codex logins. |
+| `AppModel+AccountLogin.swift` | `claude auth status` per account (every 10 minutes, and when its row opens) and `claude --version` once, the environment scan (credential variables, apiKeyHelper, the user's own `CLAUDE_CONFIG_DIR`), "keep my CLAUDE_CONFIG_DIR", and the shared-login groups handed to the work queue for the pauses. |
 | `AccountRows.swift` | The display models (props): pill, dropdown row, settings row, hook, found profile, next steps, editor card. Plain values. |
 | `AccountsViewModel.swift` | Builds those models from the state (all the wording is here) and forwards taps. |
 | `AccountPill.swift` | The header pill. |
@@ -55,9 +56,9 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | `SetupNaming.swift` | The wording and card choice for the "Name this account" card (Accounts builds it for "Found on this Mac > Add"; the Now view model can still ask for it, but no view draws it). |
 | `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save and Later or Cancel. |
 | `AddAccountCard.swift` | The Add account card: one sentence and one checkbox; the steps, "How switching works", the individual copy rows, the global skills line and what is never copied sit under Details. |
-| `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning, "Next: sign in", found setups, Add account, the one terminals switch). |
+| `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning with "Sign in again in <account>", the note about credential variables, the Claude Code version line, "Next: sign in", found setups, Add account, the one terminals switch). |
 | `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name, status; opened in place it holds the rename field, colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. |
-| `AccountsAdvancedSection.swift` | The Accounts part of Advanced (`AccountsAdvancedSection`, `CodexFolderRow`): Apps opened from the Dock, which terminal to open, the shell line with Copy line, each account's Codex folder. |
+| `AccountsAdvancedSection.swift` | The Accounts part of Advanced (`AccountsAdvancedSection`, `CodexFolderRow`): Apps opened from the Dock, which terminal to open, the shell line with Copy line, "Default keeps your CLAUDE_CONFIG_DIR" (while it is on or applies), each account's Codex folder. |
 
 Shared pieces it touches: `PanelViewModel` owns an `AccountsViewModel`; `PanelView` draws the pill and
 overlays; `SettingsView` draws `AccountsSettingsSection` first and `AccountsAdvancedSection` inside Advanced; `StatusItemController` adds the
@@ -88,7 +89,7 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   blue"), "Signed in as ..." when known, the **Show limits and status** switch (the old Connect /
   Disconnect of the Claude hooks, still behind its confirm card), Open terminal ("Open terminal" opens a new
   window, not a tab), **Sign in to Codex** (only when Codex is not signed in) and Remove. Under the rows: the
-  shared-login warning (one sentence) when two accounts in different folders report the same email, a "Next: sign in"
+  shared-login warning (with its Sign in again buttons) when two accounts in different folders report the same email, a "Next: sign in"
   card after Add account (Sign in to Claude, Sign in to Codex, Done; both open a new window as that account. Sign in to
   Claude prints the live `CLAUDE_CONFIG_DIR` next to the value it should have before you type claude and /login, and
   Sign in to Codex runs `codex login` only when `CODEX_HOME` really is the account's folder. Open terminal in a row
@@ -122,6 +123,23 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   the account's name in front of the message, because the message replaces the usual second line.
   Account names and colours come from the account first, then from the profile.
 
+- **Who is really signed in.** The open row shows what `claude auth status` said: "Signed in", "Not signed in · Sign in"
+  (the button opens the same terminal as Sign in to Claude) or "Uses an API key (ANTHROPIC_API_KEY)" ("apiKeyHelper" or
+  another variable when the scan found it). The status line ("Claude signed in") follows that answer when there is one,
+  else the email. An account on another account's Codex folder reads "Shares Default's Codex sign-in" and has no Sign in
+  to Codex.
+- **Shared login.** The warning card names the accounts, says the same account was signed in twice, and has one
+  **Sign in again in <account>** button per account that should get its own login (a new window as that account runs
+  `claude auth logout; claude auth login` only when `CLAUDE_CONFIG_DIR` there is the account's).
+- **Notes under the list.** One note when a credential variable or an apiKeyHelper decides the sign-in ("ANTHROPIC_API_KEY
+  is set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who
+  Claude Code bills."), and one line when Claude Code is older than 2.1.88. Icon and grey text, no colour.
+- **The terminals switch, when your own file sets `CLAUDE_CONFIG_DIR=~/.claude`.** Its confirm card says the default
+  account would clear it (a separate sign-in for Claude Code) and has a second button, **Turn on and keep it**. The confirm
+  card can carry a second button for this (`ConfirmRequest.alternateLabel`; it goes on its own line when three do not fit).
+- **A Codex folder that was deleted** is made again before Keel sets `CODEX_HOME` to it, with one toast (a notification
+  when the panel is closed): "Codex folder was missing; Keel made it again, sign in to Codex."
+
 Every status is a word as well as a colour.
 
 ## Permissions and safety
@@ -133,7 +151,9 @@ Every status is a word as well as a colour.
 - An editor is restarted only after a confirm card, with a graceful quit (like Cmd-Q: unsaved work
   prompts). Keel waits up to a minute, then opens it again; if it never quits, it is left alone.
 - Terminals are opened with AppleScript, so macOS asks once, per app, whether Keel may control it.
-- Nothing reads a Keychain, a token or `auth.json`.
+- Nothing reads a Keychain, a token or `auth.json`. `claude auth status` and `launchctl getenv` run on
+  `accountCheckQueue`; only `loggedIn` / `authMethod` and "is it set" are kept, never a value of a credential variable.
+  Nothing is unset.
 - The naming card changes a label and nothing else. The copy in Add account never touches sign-ins, history or MCP
   files, never overwrites, and only runs inside the two account folders.
 - With "Keep every account up to date" on, Add account (and adding a found Claude folder as an account) also makes
@@ -179,6 +199,9 @@ Every status is a word as well as a colour.
 - A removed account whose folder still exists shows up again under "Found on this Mac".
 - Terminals other than Terminal and iTerm2 (Ghostty, WezTerm, Warp) are not supported yet; the
   `.zshrc` hook still works in them.
+- Terminal: "Open terminal" always uses `do script` without a window, so the line never goes into a restored window;
+  when Terminal was not running it may also show its own empty window.
+- Keel never switches accounts by itself, also not when a limit is reached.
 
 ## How to test
 

@@ -5,6 +5,19 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Accounts tell you who is really signed in, and what decides it.** Each account's row in Settings says what Claude
+  Code itself reports ("Signed in", "Not signed in · Sign in", "Uses an API key (ANTHROPIC_API_KEY)"), not only the last
+  email in `.claude.json`. When two accounts show the same email, the warning now says the same account was signed in
+  twice (each folder has its own sign-in) and offers **Sign in again in <account>**, which runs `claude auth logout;
+  claude auth login` only in that account's folder. One calm note says when `ANTHROPIC_API_KEY` (or another credential
+  variable, in a shell file or `launchctl`) or an `apiKeyHelper` makes switching pointless; Keel never shows or unsets
+  the value. A Claude Code older than 2.1.88 gets one quiet "update with `claude update`" line. If your own shell file
+  sets `CLAUDE_CONFIG_DIR=~/.claude`, the card for **New terminals use the selected account** warns that the default
+  account would look signed out and offers **Turn on and keep it**, which keeps your exact text. An account that uses
+  another one's Codex folder says "Shares Default's Codex sign-in"; a deleted Codex folder is made again before
+  `CODEX_HOME` points at it. Folders signed in to one account share one limit pause. Two spellings of one folder
+  (`/a/b/`, `/a//b`) now match everywhere. zsh's `ZDOTDIR` is found in more forms (`: ${ZDOTDIR:=...}`, `export
+  ZDOTDIR`). "Open terminal" in Terminal always uses a new window, never a restored one.
 - **Cleanup says when macOS keeps it out of a folder.** After **Don't Allow** on "Keel would like to access files in your
   Desktop folder" (or Documents, Downloads, a drive), the scan used to find nothing there without saying why. Now a card
   reads "macOS isn't letting Keel read Desktop", with **Ask again** (Keel resets its own answer with `tccutil` and scans,

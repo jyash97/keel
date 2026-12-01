@@ -90,6 +90,13 @@ public struct Config: Equatable, Codable {
     public var appsFollowSwitch: Bool
     /// Which terminal app "Open terminal" uses. Automatic = Terminal unless iTerm2 hosts more sessions.
     public var terminalChoice: TerminalChoice
+    /// "Keep my CLAUDE_CONFIG_DIR for <Default>": the user's own shell file or launchd sets CLAUDE_CONFIG_DIR to the
+    /// default folder, and they chose (on the confirm card of "New terminals use the selected account") that the
+    /// default account keeps that value instead of unsetting it. Off by default; older files get off.
+    public var defaultAccountKeepsConfigDir: Bool
+    /// The text that value had when it was kept, exactly as the variable holds it ("/Users/me/.claude"): Claude Code
+    /// hashes it as written, so Keel never cleans it. nil: none kept.
+    public var defaultAccountConfigDir: String?
     /// "Keep running with the lid closed (asks for your password)". Off by default. It can only be
     /// true once `lidModeWarned` is true: a hand-edited file cannot switch it on without the card.
     public var lidModeEnabled: Bool
@@ -177,6 +184,7 @@ public struct Config: Equatable, Codable {
                 appearance: AppearanceMode = .system, notifyIdle: Bool = true,
                 notifyFinished: Bool = false, accounts: [Account] = [], activeAccountId: String? = nil,
                 appsFollowSwitch: Bool = false, terminalChoice: TerminalChoice = .automatic,
+                defaultAccountKeepsConfigDir: Bool = false, defaultAccountConfigDir: String? = nil,
                 lidModeEnabled: Bool = false, lidModeWarned: Bool = false, lidModeHours: Int = LidModeRules.defaultHours,
                 lidRunOpen: Bool = false, notifyLimitReset: Bool = true,
                 notifyScheduledReset: Bool = false, confirmedAccountNames: [String] = [],
@@ -218,6 +226,8 @@ public struct Config: Equatable, Codable {
         self.activeAccountId = activeAccountId
         self.appsFollowSwitch = appsFollowSwitch
         self.terminalChoice = terminalChoice
+        self.defaultAccountKeepsConfigDir = defaultAccountKeepsConfigDir
+        self.defaultAccountConfigDir = defaultAccountConfigDir
         self.notifyIdle = notifyIdle
         self.notifyFinished = notifyFinished
         self.idleMinutes = Config.nearestIdleChoice(idleMinutes)
@@ -239,6 +249,7 @@ public struct Config: Equatable, Codable {
         case scanRoots, staleDays, worktreeRemoval, worktreeRemovalChosen, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
         case idleMinutes, menuBarMode, warnAt, appearance, notifyIdle, notifyFinished
         case accounts, activeAccountId, appsFollowSwitch, terminalChoice
+        case defaultAccountKeepsConfigDir, defaultAccountConfigDir
         case lidModeEnabled, lidModeWarned, lidModeHours, lidRunOpen
         case notifyLimitReset, notifyScheduledReset, confirmedAccountNames, confirmedNamesSeeded
         case sessionLimits, checkForUpdates, onboardingDone, openAtLogin, loginItemPath, loginItemStamp
@@ -304,6 +315,11 @@ public struct Config: Equatable, Codable {
         activeAccountId = activeId
         appsFollowSwitch = (try? c.decodeIfPresent(Bool.self, forKey: .appsFollowSwitch)) ?? d.appsFollowSwitch
         terminalChoice = (try? c.decodeIfPresent(TerminalChoice.self, forKey: .terminalChoice)) ?? d.terminalChoice
+        // Keep my CLAUDE_CONFIG_DIR: missing or wrong-typed means off; the text is kept exactly (an empty one is none).
+        defaultAccountKeepsConfigDir = (try? c.decodeIfPresent(Bool.self, forKey: .defaultAccountKeepsConfigDir))
+            ?? d.defaultAccountKeepsConfigDir
+        let keptDir: String? = try? c.decodeIfPresent(String.self, forKey: .defaultAccountConfigDir)
+        defaultAccountConfigDir = (keptDir?.isEmpty ?? true) ? nil : keptDir
         // Lid-closed mode: off unless the warning card was accepted; hours clamped to 1 through 8.
         let warned = (try? c.decodeIfPresent(Bool.self, forKey: .lidModeWarned)) ?? d.lidModeWarned
         let lidOn = (try? c.decodeIfPresent(Bool.self, forKey: .lidModeEnabled)) ?? d.lidModeEnabled

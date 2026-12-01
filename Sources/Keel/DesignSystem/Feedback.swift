@@ -102,8 +102,11 @@ struct ConfirmCard: View {
     var isDestructive = false
     /// Cannot be undone: the title is red too. The button is red through `isDestructive`.
     var isPermanent = false
+    /// A second way to say yes, drawn as a secondary button between Cancel and the confirm button. nil: none.
+    var alternateLabel: String? = nil
     let onCancel: () -> Void
     let onConfirm: () -> Void
+    var onAlternate: () -> Void = {}
 
     /// A request whose details start with this marker shows them behind a closed "Details" disclosure
     /// instead of open under the message: one plain sentence first, every line still one click away.
@@ -124,15 +127,18 @@ struct ConfirmCard: View {
 
     // Explicit init: the private focus state would make the memberwise init private.
     init(title: String, message: String, details: [String], confirmLabel: String, isDestructive: Bool = false,
-         isPermanent: Bool = false, onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
+         isPermanent: Bool = false, alternateLabel: String? = nil, onCancel: @escaping () -> Void,
+         onConfirm: @escaping () -> Void, onAlternate: @escaping () -> Void = {}) {
         self.title = title
         self.message = message
         self.details = details
         self.confirmLabel = confirmLabel
         self.isDestructive = isDestructive
         self.isPermanent = isPermanent
+        self.alternateLabel = alternateLabel
         self.onCancel = onCancel
         self.onConfirm = onConfirm
+        self.onAlternate = onAlternate
     }
 
     private var folds: Bool { details.first == ConfirmCard.foldMarker }
@@ -190,13 +196,32 @@ struct ConfirmCard: View {
                     detailList
                 }
             }
-            HStack(spacing: 8) {
-                Spacer()
-                // Esc cancels. Return confirms only when the action is not destructive: a destructive card has no default.
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
-                    .keyboardShortcut(.cancelAction)
-                confirmButton
+            if let alternate = alternateLabel {
+                // Three buttons may not fit on one line of the 332 pt card: then the second way to say yes sits
+                // on its own line above Cancel and the confirm button.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        cancelButton
+                        alternateButton(alternate)
+                        confirmButton
+                    }
+                    VStack(alignment: .trailing, spacing: 8) {
+                        alternateButton(alternate)
+                        HStack(spacing: 8) {
+                            Spacer()
+                            cancelButton
+                            confirmButton
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Spacer()
+                    cancelButton
+                    confirmButton
+                }
             }
         }
         .padding(Sp.pad)
@@ -205,6 +230,18 @@ struct ConfirmCard: View {
         .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
         .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+    }
+
+    /// Esc cancels. Return confirms only when the action is not destructive: a destructive card has no default.
+    private var cancelButton: some View {
+        Button("Cancel", action: onCancel)
+            .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
+            .keyboardShortcut(.cancelAction)
+    }
+
+    private func alternateButton(_ label: String) -> some View {
+        Button(label, action: onAlternate)
+            .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
     }
 
     @ViewBuilder

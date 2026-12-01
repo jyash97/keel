@@ -14,6 +14,8 @@ struct AccountSettingsRow: View {
     let onMakeActive: () -> Void
     let onOpenTerminal: () -> Void
     let onLoginToCodex: () -> Void
+    /// "Sign in" next to "Not signed in" (what Claude Code itself said about this account).
+    let onSignInToClaude: () -> Void
     let onToggleHooks: () -> Void
     let onRemove: () -> Void
 
@@ -31,6 +33,7 @@ struct AccountSettingsRow: View {
          onMakeActive: @escaping () -> Void,
          onOpenTerminal: @escaping () -> Void,
          onLoginToCodex: @escaping () -> Void,
+         onSignInToClaude: @escaping () -> Void,
          onToggleHooks: @escaping () -> Void,
          onRemove: @escaping () -> Void) {
         self.model = model
@@ -40,6 +43,7 @@ struct AccountSettingsRow: View {
         self.onMakeActive = onMakeActive
         self.onOpenTerminal = onOpenTerminal
         self.onLoginToCodex = onLoginToCodex
+        self.onSignInToClaude = onSignInToClaude
         self.onToggleHooks = onToggleHooks
         self.onRemove = onRemove
         _draft = State(initialValue: model.label)
@@ -111,6 +115,26 @@ struct AccountSettingsRow: View {
                     .foregroundStyle(Tk.text3)
                     .lineLimit(1)
                     .truncationMode(.middle)
+            }
+            if let login = model.claudeLoginLine {
+                // What Claude Code itself says about this account's sign-in (claude auth status).
+                HStack(spacing: 6) {
+                    Text(login)
+                        .font(Typo.meta)
+                        .foregroundStyle(model.offersClaudeSignIn ? Tk.warnText : Tk.text3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.offersClaudeSignIn {
+                        Text("\u{00B7}")
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                            .accessibilityHidden(true)
+                        Button(AccountText.signInButton, action: onSignInToClaude)
+                            .buttonStyle(KeelButtonStyle(kind: .ghost))
+                            .accessibilityLabel(Text("Sign in to Claude as " + model.label))
+                    }
+                    Spacer(minLength: 0)
+                }
             }
             if model.claudeNeedsSignIn {
                 Text("To sign in to Claude, open a terminal, type claude, then /login.")

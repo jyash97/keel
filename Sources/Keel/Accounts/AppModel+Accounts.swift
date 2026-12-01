@@ -8,7 +8,9 @@
 //   - AppModel+AddAccount.swift: the Add account card, creating accounts, naming a setup Keel found;
 //   - AppModel+ShellHook.swift: the shell hook (Connect / Disconnect, "Or add this line yourself");
 //   - AppModel+AccountDetails.swift: rename, recolour, re-pair, remove, Claude hooks per account, the
-//     editor restart, and what each account is logged in to.
+//     editor restart, and what each account is logged in to;
+//   - AppModel+AccountLogin.swift: `claude auth status` and `claude --version`, the scan for variables that make
+//     every account use one sign-in, "keep my CLAUDE_CONFIG_DIR", and the shared-login groups for the pauses.
 //
 // Start-up: on the first launch of v0.4.0, build the accounts from the Claude profiles that exist
 // (AccountRules.migrate); on every launch, write the active-account files again and repeat the
@@ -66,7 +68,8 @@ extension AppModel {
     /// The Claude profile (Connect / Disconnect lives there) of an account. A profile Keel has not
     /// listed yet (a folder that was just made) is described from the account itself.
     func claudeProfile(for account: Account) -> ClaudeProfile {
-        if let found = profiles.first(where: { $0.dir == account.claudeDir }) { return found }
+        let key = ProfileDiscovery.matchKey(account.claudeDir)
+        if let found = profiles.first(where: { ProfileDiscovery.matchKey($0.dir) == key }) { return found }
         return ClaudeProfile(dir: account.claudeDir, label: account.label, colorIndex: account.colorIndex,
                              isConnected: false, isDefault: account.isDefault)
     }

@@ -3,6 +3,10 @@
 // the one calm toast, "Apps opened from the Dock follow the switch", "Open terminal as ..." and the
 // dropdown. If the files cannot be written, the previous account's files are put back and the pill
 // goes back too. Files and `launchctl` are touched on `accountQueue`.
+// Before CODEX_HOME is written or exported (the files, launchctl, "Open terminal"), a Codex folder that is gone
+// is made again, empty and 0700 (AccountDiscovery.recreateMissingCodexFolder), and the user is told once to sign
+// in to Codex. With "keep my CLAUDE_CONFIG_DIR" on, every one of those paths gets the user's text for the default
+// account (`Config.defaultConfigDirToKeep`).
 import Foundation
 import KeelCore
 
@@ -38,29 +42,36 @@ extension AppModel {
         let writer = accountWriter
         let home = paths.home
         let useLaunchctl = config.appsFollowSwitch
-        accountQueue.async {
+        let keep = config.defaultConfigDirToKeep
+        let discovery = accountDiscovery
+        let codexHome = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keep).codexHome
+        accountQueue.async { [weak self] in
             var result = AccountDiskResult()
+            let recreated = discovery.recreateMissingCodexFolder(codexHome)
             do {
-                try writer.write(account)
+                try writer.write(account, keepDefaultConfigDir: keep)
             } catch {
                 result.filesError = error.localizedDescription
             }
             if result.filesError != nil, let old = previous {
                 do {
-                    try writer.write(old)
+                    try writer.write(old, keepDefaultConfigDir: keep)
                     result.restored = true
                 } catch {
                     result.restored = false
                 }
             }
             if result.filesError == nil && useLaunchctl {
-                let ok = LaunchctlEnv.run(LaunchctlEnv.commands(for: account, home: home))
+                let ok = LaunchctlEnv.run(LaunchctlEnv.commands(for: account, home: home, keepDefaultConfigDir: keep))
                 if !ok {
                     result.launchctlError = AccountText.dockUpdateRefusedOnSwitch
                 }
             }
             let finished = result
-            DispatchQueue.main.async { completion(finished) }
+            DispatchQueue.main.async {
+                if recreated { self?.tellCodexFolderRecreated() }
+                completion(finished)
+            }
         }
     }
 
@@ -181,16 +192,27 @@ extension AppModel {
         updateConfig { $0.appsFollowSwitch = on }
         let account = config.activeAccount
         let home = paths.home
+        let keep = config.defaultConfigDirToKeep
+        let discovery = accountDiscovery
         if !on { editorsToRestart = [] }
         accountQueue.async { [weak self] in
             var ok = true
+            var recreated = false
             if on {
-                if let account = account { ok = LaunchctlEnv.run(LaunchctlEnv.commands(for: account, home: home)) }
+                if let account = account {
+                    let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keep)
+                    recreated = discovery.recreateMissingCodexFolder(env.codexHome)
+                    ok = LaunchctlEnv.run(LaunchctlEnv.commands(for: account, home: home, keepDefaultConfigDir: keep))
+                }
             } else {
                 ok = LaunchctlEnv.run(LaunchctlEnv.clearCommands())
             }
             let accepted = ok
-            DispatchQueue.main.async { self?.finishAppsFollowSwitch(on: on, accepted: accepted, name: account?.label) }
+            let made = recreated
+            DispatchQueue.main.async {
+                if made { self?.tellCodexFolderRecreated() }
+                self?.finishAppsFollowSwitch(on: on, accepted: accepted, name: account?.label)
+            }
         }
     }
 
@@ -218,7 +240,11 @@ extension AppModel {
     ///   the new shell is really the account's folder (`TerminalCommandRules.codexLoginCommand`).
     /// - signInToClaude: prints which Claude folder the new shell really uses before the person types
     ///   claude and /login (`TerminalCommandRules.claudeSignInNote`), instead of a plain `clear`.
-    func openTerminal(forAccount id: String, loginToCodex: Bool = false, signInToClaude: Bool = false) {
+    /// - signInAgain: "Sign in again in <account>" (two folders report one Claude email): runs
+    ///   `claude auth logout; claude auth login`, only when CLAUDE_CONFIG_DIR in the new shell is the account's
+    ///   (`TerminalCommandRules.claudeReloginCommand`).
+    func openTerminal(forAccount id: String, loginToCodex: Bool = false, signInToClaude: Bool = false,
+                      signInAgain: Bool = false) {
         guard let account = config.accounts.first(where: { $0.id == id }) else { return }
         if loginToCodex && account.codexHome == nil {
             showToast(AccountText.chooseCodexFolderFirst(label: account.label), isError: true)
@@ -235,18 +261,52 @@ extension AppModel {
         let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
                                                   iterm2Installed: platform.isITerm2Installed())
         let shell = currentShell()
+        let home = paths.home
+        let keep = config.defaultConfigDirToKeep
         var extra: String? = nil
         if loginToCodex {
-            extra = TerminalCommandRules.codexLoginCommand(account: account, home: paths.home, shell: shell)
+            extra = TerminalCommandRules.codexLoginCommand(account: account, home: home, shell: shell)
+        } else if signInAgain {
+            extra = TerminalCommandRules.claudeReloginCommand(account: account, home: home, shell: shell,
+                                                              keepDefaultConfigDir: keep)
         } else if signInToClaude {
-            extra = TerminalCommandRules.claudeSignInNote(account: account, home: paths.home, shell: shell)
+            extra = TerminalCommandRules.claudeSignInNote(account: account, home: home, shell: shell,
+                                                          keepDefaultConfigDir: keep)
         }
-        let command = TerminalCommandRules.setupCommand(account: account, home: paths.home, shell: shell,
-                                                        extra: extra)
-        let title = AccountText.terminalTitle(label: account.label, codexLogin: loginToCodex)
-        platform.openTerminal(TerminalLaunch(app: app, command: command, title: title))
+        let command = TerminalCommandRules.setupCommand(account: account, home: home, shell: shell,
+                                                        extra: extra, keepDefaultConfigDir: keep)
+        let title = signInAgain ? AccountText.reloginTerminalTitle(label: account.label)
+                                : AccountText.terminalTitle(label: account.label, codexLogin: loginToCodex)
+        let launch = TerminalLaunch(app: app, command: command, title: title)
+        // The Codex folder is looked at (and made again when it is gone) before the line exports it.
+        let discovery = accountDiscovery
+        let codexHome = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keep).codexHome
         track(.terminalOpened(app: app == .iterm2 ? .iterm2 : .terminal))
-        platform.closePanel()
+        accountQueue.async { [weak self] in
+            let recreated = discovery.recreateMissingCodexFolder(codexHome)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.platform.openTerminal(launch)
+                self.platform.closePanel()
+                // The panel is closing, so a toast would not be seen: a notification says it.
+                if recreated { self.tellCodexFolderRecreated(panelClosing: true) }
+            }
+        }
+        if signInAgain || signInToClaude {
+            // The sign-in happens in that window: ask Claude Code again the next time the details refresh.
+            lastClaudeAuthCheck[account.id] = nil
+        }
+    }
+
+    /// "Codex folder was missing; Keel made it again, sign in to Codex.": a toast while the panel is open, a
+    /// notification when it is closed (a switch from the menu bar, or "Open terminal", which closes the panel).
+    func tellCodexFolderRecreated(panelClosing: Bool = false) {
+        if panelOpen && !panelClosing {
+            showToast(AccountText.codexFolderRecreated)
+        } else {
+            platform.notify(id: "codex-folder-recreated", title: "Keel", body: AccountText.codexFolderRecreated, cooldown: 0)
+        }
+        refreshAccountDetails(full: false, forceCodex: true)
     }
 
     // MARK: - Dropdown

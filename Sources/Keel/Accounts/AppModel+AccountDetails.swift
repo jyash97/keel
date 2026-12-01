@@ -97,6 +97,9 @@ extension AppModel {
         namingLater.remove(id)
         accountIdentities.removeValue(forKey: id)
         codexStates.removeValue(forKey: id)
+        claudeAuthStates.removeValue(forKey: id)
+        lastClaudeAuthCheck.removeValue(forKey: id)
+        pushSharedClaudeGroups()
         if newAccountId == id { newAccountId = nil }
         updateMenuBar(now: Date())
         if wasActive, let next = config.activeAccount {
@@ -212,6 +215,10 @@ extension AppModel {
         if list.isEmpty { return }
         let now = Date()
         refreshCodexStates(for: list, now: now, force: forceCodex)
+        // `claude auth status` (each account at most every 10 minutes) and, once per launch, `claude --version`.
+        refreshClaudeLogins(now: now)
+        // Credential variables, apiKeyHelper and the user's own CLAUDE_CONFIG_DIR: when the panel or Settings opens.
+        if full { scanAccountEnvironment() }
         if accountRefreshBusy { return }
         if !full && !forceCodex && now.timeIntervalSince(lastAccountRefresh) < 5 { return }
         lastAccountRefresh = now
@@ -315,7 +322,14 @@ extension AppModel {
         accountRefreshBusy = false
         let ids = Set(config.accounts.map { $0.id })
         let keptIdentities = identities.filter { ids.contains($0.key) }
-        if keptIdentities != accountIdentities { accountIdentities = keptIdentities }
+        if keptIdentities != accountIdentities {
+            // A login that changed (a new email, or one that appeared or went) is checked with Claude Code again soon.
+            for id in ids where keptIdentities[id] != accountIdentities[id] { lastClaudeAuthCheck[id] = nil }
+            accountIdentities = keptIdentities
+            pushSharedClaudeGroups()
+        } else if !accountIdentitiesLoaded {
+            pushSharedClaudeGroups()
+        }
         accountIdentitiesLoaded = true
         if let hook = hook, hook != shellHookState { shellHookState = hook }
         if let follows = follows, follows != shellHookFollows { shellHookFollows = follows }

@@ -242,6 +242,61 @@ public enum SessionLimitRules {
     }
 }
 
+// MARK: - Folders signed in to one account
+
+extension SessionLimitRules {
+
+    /// Claude folders signed in to the same account share ONE usage limit (`AccountRules.sharedLoginGroups`), so a
+    /// window pause (near the limit, or before credits) of one folder holds every folder of its group. `pauses` plus,
+    /// for each Claude folder pause, a copy for every other folder of its group that has no pause of its own and
+    /// whose settings file has the guard (`guarded`, target ids such as "claude:/Users/me/.claude-work"; a pause
+    /// nothing can enforce is never made). A copy has the other folder as its target, `sharedFrom` set to the
+    /// original's target and the original's notification key (one limit is announced once). Budget pauses belong
+    /// to one conversation and Codex folders have no shared login, so neither is copied. Folders are matched by
+    /// `ProfileDiscovery.matchKey`; a copy's target is the folder as `groups` spells it, without trailing slashes.
+    /// Sorted like `evaluate` (by target id).
+    public static func expandingSharedLogins(_ pauses: [LimitPause], groups: [[String]],
+                                             guarded: Set<String>) -> [LimitPause] {
+        let multi = groups.filter { $0.count >= 2 }
+        if multi.isEmpty { return pauses }
+        var result = pauses
+        var taken = Set(pauses.compactMap { pause -> String? in
+            if case .claudeProfile(let dir) = pause.target { return ProfileDiscovery.matchKey(dir) }
+            return nil
+        })
+        let guardedKeys = Set(guarded.compactMap { id -> String? in
+            id.hasPrefix("claude:") ? ProfileDiscovery.matchKey(String(id.dropFirst("claude:".count))) : nil
+        })
+        for pause in pauses where pause.kind != .budget && pause.sharedFrom == nil {
+            guard case .claudeProfile(let dir) = pause.target else { continue }
+            let key = ProfileDiscovery.matchKey(dir)
+            guard let group = multi.first(where: { members in
+                members.contains { member in ProfileDiscovery.matchKey(member) == key }
+            }) else { continue }
+            for other in group {
+                let otherKey = ProfileDiscovery.matchKey(other)
+                guard guardedKeys.contains(otherKey), taken.insert(otherKey).inserted else { continue }
+                var copy = pause
+                copy.target = .claudeProfile(GuardFileRules.withoutTrailingSlashes(ProfileDiscovery.normalize(other)))
+                copy.sharedFrom = pause.target
+                result.append(copy)
+            }
+        }
+        return result.sorted { $0.id < $1.id }
+    }
+
+    /// The pause Resume really acts on: for a copy made for a shared login, the pause it was copied from (in
+    /// `pauses`; when that one is not listed, the copy with its original target put back). Otherwise the pause itself.
+    public static func resumeSource(for pause: LimitPause, in pauses: [LimitPause]) -> LimitPause {
+        guard let origin = pause.sharedFrom else { return pause }
+        if let found = pauses.first(where: { $0.target == origin && $0.sharedFrom == nil }) { return found }
+        var source = pause
+        source.target = origin
+        source.sharedFrom = nil
+        return source
+    }
+}
+
 // MARK: - Which session is paused?
 
 extension SessionLimitRules {

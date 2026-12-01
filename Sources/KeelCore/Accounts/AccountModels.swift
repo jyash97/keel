@@ -258,4 +258,12 @@ extension Config {
     public var activeAccount: Account? {
         AccountRules.active(accounts: accounts, activeId: activeAccountId)
     }
+
+    /// The user's own CLAUDE_CONFIG_DIR text the default account exports instead of unsetting the variable, or nil
+    /// (the switch is off, or no text was kept). Pass it as `keepDefaultConfigDir` to AccountRules.environment,
+    /// ActiveAccountWriter, TerminalCommandRules and LaunchctlEnv.
+    public var defaultConfigDirToKeep: String? {
+        guard defaultAccountKeepsConfigDir, let text = defaultAccountConfigDir, !text.isEmpty else { return nil }
+        return text
+    }
 }

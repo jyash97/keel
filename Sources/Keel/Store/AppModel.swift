@@ -228,6 +228,14 @@ final class AppModel: ObservableObject {
     @Published var accountIdentities: [String: ClaudeIdentity] = [:]
     /// Whether each paired Codex folder is logged in (account id -> state), from `codex login status`.
     @Published var codexStates: [String: CodexLoginState] = [:]
+    /// What `claude auth status --json` said for each account (account id -> `loggedIn` and `authMethod` only),
+    /// see AppModel+AccountLogin.swift. Missing: not asked yet, `claude` not found, or no `.claude.json` there.
+    @Published var claudeAuthStates: [String: ClaudeAuthStatus] = [:]
+    /// The output of `claude --version`, read once per launch (nil: not read yet or `claude` not found).
+    @Published var claudeVersionOutput: String? = nil
+    /// What the last environment scan found: variables or apiKeyHelper that make every account use one sign-in,
+    /// and the user's own CLAUDE_CONFIG_DIR when it names the default folder (AccountEnvironmentScan).
+    @Published var accountEnvironment = AccountEnvironmentReport()
     /// True while the account dropdown under the header pill is open.
     @Published var accountsDropdownOpen = false
     /// Whether the shell hook ("New terminals follow the switch") is in the user's shell files.
@@ -296,6 +304,8 @@ final class AppModel: ObservableObject {
     let shellHookInstaller: ShellHookInstaller
     let identityReader: AccountIdentityReader
     let codexLogin: CodexLoginChecker
+    let claudeLogin: ClaudeLoginChecker
+    let environmentScanner: AccountEnvironmentScanner
     let accountDiscovery: AccountDiscovery
     /// Reads the event types of Codex sessions' rollout logs. workQueue only.
     let codexRollouts: CodexRolloutReader
@@ -444,6 +454,10 @@ final class AppModel: ObservableObject {
     /// Work queue only: the target ids ("claude:<dir>", "codex:<dir>") whose settings file really has the
     /// guard. Only these are ever paused: a pause nothing can enforce would be a lie.
     var workGuarded = Set<String>()
+    /// Work queue only: the Claude folders signed in to one account (`AccountRules.sharedLoginGroups`, as folders),
+    /// pushed from the main thread when the logins are read. A limit pause of one folder holds its whole group
+    /// (`SessionLimitRules.expandingSharedLogins`).
+    var workSharedClaudeGroups: [[String]] = []
     var workCodexConversations: [String: CodexConversationFacts] = [:]
     /// When the rollout of each of those conversations last changed (session key -> file time), for the credits
     /// and token-burn readings (see Usage/AppModel+Spend.swift). Work queue only.
@@ -538,6 +552,13 @@ final class AppModel: ObservableObject {
     var accountRefreshBusy = false
     /// True while a `codex login status` round is running on `accountCheckQueue`. Main thread only.
     var codexCheckBusy = false
+    /// When `claude auth status` was last asked for each account (account id), whether a round is running on
+    /// `accountCheckQueue`, whether `claude --version` was read in this run, and when the environment scan last ran.
+    /// Main thread only.
+    var lastClaudeAuthCheck: [String: Date] = [:]
+    var claudeAuthBusy = false
+    var claudeVersionRead = false
+    var lastEnvironmentScan = Date.distantPast
     /// Folder sizes already measured, by worktree path, with the commit they were measured at.
     /// After an action only git re-runs; a worktree at the same commit keeps its size. A manual
     /// "Rescan" clears this. Main thread only. Small: one entry per stale / protected worktree.
@@ -609,6 +630,8 @@ final class AppModel: ObservableObject {
         self.shellHookInstaller = ShellHookInstaller(paths: paths)
         self.identityReader = AccountIdentityReader(paths: paths)
         self.codexLogin = CodexLoginChecker(paths: paths)
+        self.claudeLogin = ClaudeLoginChecker(paths: paths)
+        self.environmentScanner = AccountEnvironmentScanner(paths: paths)
         self.accountDiscovery = AccountDiscovery(paths: paths)
         self.codexRollouts = CodexRolloutReader(paths: paths)
         self.guardFiles = GuardFiles(paths: paths)

@@ -140,9 +140,12 @@ extension AppModel {
             workResumes = pruned
             sessionLimitStore.saveResumes(pruned)
         }
-        let pauses = SessionLimitRules.evaluate(settings: settings, limits: inputs.limits,
-                                                conversations: inputs.conversations, resumes: workResumes, now: now,
-                                                pauseBeforeCredits: cfg.pauseBeforeCredits)
+        let decided = SessionLimitRules.evaluate(settings: settings, limits: inputs.limits,
+                                                 conversations: inputs.conversations, resumes: workResumes, now: now,
+                                                 pauseBeforeCredits: cfg.pauseBeforeCredits)
+        // Claude folders signed in to one account share one limit: a window pause holds every guarded folder of
+        // the group (a copy per folder, announced once).
+        let pauses = SessionLimitRules.expandingSharedLogins(decided, groups: workSharedClaudeGroups, guarded: workGuarded)
         guardFiles.sync(pauses, now: now)
         return pauses
     }
@@ -160,7 +163,9 @@ extension AppModel {
             var folder = GuardFileRules.withoutTrailingSlashes(limits.profileDir)
             if folder.isEmpty { folder = defaultClaude }
             // Numbers from a profile that has since been disconnected would show a pause nothing enforces.
-            if let known = workProfiles.first(where: { $0.dir == folder }), !known.isConnected { continue }
+            let folderKey = ProfileDiscovery.matchKey(folder)
+            if let known = workProfiles.first(where: { ProfileDiscovery.matchKey($0.dir) == folderKey }),
+               !known.isConnected { continue }
             // Nor is a pause made where the guard is not in the settings file (a failed edit, a folder Keel
             // never asked about): it could not stop anything.
             if !workGuarded.contains(PauseTarget.claudeProfile(folder).id) { continue }
@@ -168,7 +173,7 @@ extension AppModel {
             if severalProfiles {
                 let owner = AccountRules.account(forClaudeDir: folder, accounts: cfg.accounts,
                                                  defaultClaudeDir: paths.defaultClaudeDir)
-                let profile = workProfiles.first(where: { $0.dir == folder })
+                let profile = workProfiles.first(where: { ProfileDiscovery.matchKey($0.dir) == folderKey })
                 label = owner?.label ?? profile?.label ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
             }
             inputs.limits.append(AccountLimitInput(provider: .claude, folder: folder, label: label,
@@ -260,19 +265,24 @@ extension AppModel {
     /// and removes the file, so the next prompt or tool call is allowed again (the agent already ended its
     /// turn: the user sends it a message to continue).
     func resumeLimitPause(id: String) {
-        guard let pause = limitPauses.first(where: { $0.id == id }) else { return }
-        limitPauses.removeAll { $0.id == id }
+        guard let shown = limitPauses.first(where: { $0.id == id }) else { return }
+        // A copy made for a folder signed in to the same account resumes the pause it came from (one limit), and
+        // with it every copy of that pause.
+        let pause = SessionLimitRules.resumeSource(for: shown, in: limitPauses)
+        limitPauses.removeAll { $0.id == id || $0.id == pause.id || $0.sharedFrom == pause.target }
         track(.sessionResumed(tool: AnalyticsRules.agent(pause.provider)))
         let now = Date()
         workQueue.async { [weak self] in
             guard let self = self, !self.workShuttingDown else { return }
             self.workResumes = self.workResumes.resuming(pause, now: now)
             self.sessionLimitStore.saveResumes(self.workResumes)
-            let pauses = SessionLimitRules.evaluate(settings: self.workConfig.sessionLimits,
-                                                    limits: self.workLimitInputs.limits,
-                                                    conversations: self.workLimitInputs.conversations,
-                                                    resumes: self.workResumes, now: now,
-                                                    pauseBeforeCredits: self.workConfig.pauseBeforeCredits)
+            let decided = SessionLimitRules.evaluate(settings: self.workConfig.sessionLimits,
+                                                     limits: self.workLimitInputs.limits,
+                                                     conversations: self.workLimitInputs.conversations,
+                                                     resumes: self.workResumes, now: now,
+                                                     pauseBeforeCredits: self.workConfig.pauseBeforeCredits)
+            let pauses = SessionLimitRules.expandingSharedLogins(decided, groups: self.workSharedClaudeGroups,
+                                                                 guarded: self.workGuarded)
             self.guardFiles.sync(pauses, now: now)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }

@@ -71,6 +71,28 @@ public struct ProfileDiscovery {
         return d
     }
 
+    /// The key two spellings of one folder share, for MATCHING only: `normalize`, then every run of "/" made one
+    /// ("/Users/me//.claude-work/" and "/Users/me/.claude-work" give the same key). Never store or export it:
+    /// Claude Code names its Keychain entry after a hash of CLAUDE_CONFIG_DIR exactly as written, so the text a
+    /// folder was given in stays the text Keel writes back.
+    public static func matchKey(_ dir: String) -> String {
+        let trimmed = normalize(dir)
+        var out = ""
+        var lastWasSlash = false
+        for character in trimmed {
+            if character == "/" {
+                if lastWasSlash { continue }
+                lastWasSlash = true
+            } else {
+                lastWasSlash = false
+            }
+            out.append(character)
+        }
+        // A run of slashes at the end ("/a//") was collapsed to one: take that one off too ("/" alone stays).
+        while out.count > 1 && out.hasSuffix("/") { out.removeLast() }
+        return out
+    }
+
     /// "Default" for ~/.claude; ".claude-work" -> "Work"; anything else -> its folder name capitalised.
     public static func defaultLabel(forDir dir: String, home: String) -> String {
         if dir == home + "/.claude" { return "Default" }

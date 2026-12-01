@@ -190,8 +190,23 @@ Format: **Decision**: why. *(where it lives)*
 ## Accounts
 
 - **Switching uses separate folders (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), never credential swapping.**
-  Known caveat: some Claude Code versions share one macOS Keychain login across folders; Keel shows each
-  profile's email and warns when two match. *(Accounts)*
+  Claude Code keeps one sign-in per `CLAUDE_CONFIG_DIR` (a Keychain entry named after a hash of the path as written;
+  unset is its own entry), Codex one per `CODEX_HOME`. When two folders report the same email, the same account was
+  signed in twice (from a terminal of the other account, or through a global variable): Keel says so and offers
+  "Sign in again in <account>" (a guarded `claude auth logout; claude auth login`), instead of blaming Claude Code. *(Accounts)*
+- **Keel checks the real login and names what overrides it, read-only (2026-12).** `claude auth status --json` per
+  account (only `loggedIn` and `authMethod` kept; at most every 10 minutes, only where `.claude.json` exists),
+  `claude --version` once per launch (below 2.1.88: one quiet line), and one note when `ANTHROPIC_API_KEY` and the
+  other credential variables are set in a shell file or `launchctl`, or an `apiKeyHelper` in an account's settings.json.
+  Never a value, never an unset. *(ClaudeAuthStatus, AccountEnvironmentScan)*
+- **The user's own `CLAUDE_CONFIG_DIR=~/.claude` is kept on request, as written.** Unsetting it for the default account
+  would move those terminals to another Keychain entry; the shell hook's card warns and offers "Turn on and keep it"
+  (`Config.defaultAccountKeepsConfigDir`), which exports exactly the user's text everywhere Keel writes the default
+  account. Folder paths are normalised for MATCHING only (trailing slashes, `//`), never for what Keel stores or exports.
+  *(AccountRules.environment, ProfileDiscovery.matchKey)*
+- **Folders on one login share one limit pause** (a copy of the pause per guarded folder, announced once, Resume on any
+  resumes all). **No automatic switching to another account at a limit**: Keel must not encourage using several
+  accounts to get past usage limits. *(SessionLimitRules.expandingSharedLogins)*
 - **The switch changes new terminals (via a marked shell block, added only on Connect, backed up first),
   "Open terminal as" tabs, and optionally Dock-launched editors (launchctl), the user's choice. No
   auto-switch by folder** (the user did not choose it). *(ShellHookRules, LaunchctlEnv)*

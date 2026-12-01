@@ -37,10 +37,14 @@ public enum Shell {
     ///   runs `codex login status` with CODEX_HOME and PATH set). Empty by default.
     /// - mergeStderr: true to read the child's error output together with its normal output
     ///   (`codex login status` prints its answer there). False by default: errors are dropped.
+    /// - unsetting: variables of Keel's own environment the child must NOT get (`claude auth status` for the
+    ///   default account runs without CLAUDE_CONFIG_DIR, as a terminal of that account would). Applied after
+    ///   `environment`. Empty by default.
     public static func run(executable: String, args: [String], cwd: String? = nil,
                            timeout: TimeInterval = 20,
                            environment: [String: String] = [:],
-                           mergeStderr: Bool = false) -> ShellResult {
+                           mergeStderr: Bool = false,
+                           unsetting: [String] = []) -> ShellResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = args
@@ -52,6 +56,7 @@ public enum Shell {
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_OPTIONAL_LOCKS"] = "0"
         for (key, value) in environment { env[key] = value }
+        for key in unsetting { env.removeValue(forKey: key) }
         process.environment = env
 
         let pipe = Pipe()

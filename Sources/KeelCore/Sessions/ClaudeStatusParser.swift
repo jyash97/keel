@@ -98,17 +98,20 @@ public enum ClaudeStatusParser {
     /// Code process writes the numbers of its own last reply, so the session that redrew last can show an older,
     /// lower percent than another one, and that dip is not a reset.
     /// Result is sorted by profile folder, so the order never changes when another profile updates.
+    /// Two spellings of one folder ("/Users/me/.claude-work/" and "/Users/me//.claude-work") are one profile
+    /// (`ProfileDiscovery.matchKey`); its `profileDir` is the text of the newest snapshot, unchanged.
     public static func limits(from snapshots: [StatusSnapshot]) -> [ProfileLimits] {
         var byFolder: [String: [StatusSnapshot]] = [:]
         var newest: [String: StatusSnapshot] = [:]
         for s in snapshots where s.fiveHour != nil || s.weekly != nil {
-            byFolder[s.configDir, default: []].append(s)
-            if let current = newest[s.configDir], current.capturedAt >= s.capturedAt { continue }
-            newest[s.configDir] = s
+            let key = ProfileDiscovery.matchKey(s.configDir)
+            byFolder[key, default: []].append(s)
+            if let current = newest[key], current.capturedAt >= s.capturedAt { continue }
+            newest[key] = s
         }
         return newest.values
             .map { base -> ProfileLimits in
-                let all = byFolder[base.configDir] ?? []
+                let all = byFolder[ProfileDiscovery.matchKey(base.configDir)] ?? []
                 return ProfileLimits(profileDir: base.configDir,
                                      fiveHour: LimitMerge.window(base: base.fiveHour, others: all.compactMap { $0.fiveHour }),
                                      weekly: LimitMerge.window(base: base.weekly, others: all.compactMap { $0.weekly }),

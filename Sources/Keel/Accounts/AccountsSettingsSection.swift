@@ -6,8 +6,9 @@
 // or "Use"). A click on the row opens it in place (one at a time): rename, colour, the "Show limits and
 // status" switch (the old Connect / Disconnect of the Claude hooks, still behind its confirm card), Open
 // terminal, Sign in to Codex (only when Codex is not signed in) and Remove. Below the list: the shared-login
-// warning, the "Next: sign in" card after Add, one line for Claude folders found on this Mac, the Add form,
-// and the one switch "New terminals use the selected account".
+// warning (with "Sign in again in <account>"), one calm note when a variable or apiKeyHelper makes accounts use one
+// sign-in, a quiet line when Claude Code is too old for separate sign-ins, the "Next: sign in" card after Add, one
+// line for Claude folders found on this Mac, the Add form, and the one switch "New terminals use the selected account".
 //
 // Pure rendering of AccountsSettingsModel (AccountRows.swift); every action goes to AccountsViewModel.
 // Every button is a KeelButtonStyle button or has its own .contentShape. Only the shared folds and the press
@@ -55,12 +56,21 @@ struct AccountsSettingsSection: View {
                                            }
                                        },
                                        onLoginToCodex: { vm.loginToCodex(row.id) },
+                                       onSignInToClaude: { vm.signInToClaude(row.id) },
                                        onToggleHooks: { vm.toggleClaudeHooks(row.id) },
                                        onRemove: { vm.remove(row.id) })
                 }
             }
-            ForEach(Array(model.sharedLoginWarnings.enumerated()), id: \.offset) { _, text in
-                warningCard(text)
+            ForEach(model.sharedLoginWarnings) { warning in
+                warningCard(warning.text, fixes: warning.fixes)
+                    .padding(.top, Sp.heading)
+            }
+            if let note = model.overrideNote {
+                quietNote(note, icon: "key")
+                    .padding(.top, Sp.heading)
+            }
+            if let note = model.versionNote {
+                quietNote(note, icon: "arrow.up.circle")
                     .padding(.top, Sp.heading)
             }
             if let card = model.newAccount {
@@ -76,23 +86,55 @@ struct AccountsSettingsSection: View {
         }
     }
 
-    /// Two accounts that report the same Claude email. Calm: an icon and one sentence.
-    private func warningCard(_ text: String) -> some View {
+    /// Two accounts that report the same Claude email. Calm: an icon, the sentence and one button per account that
+    /// should sign in again (a terminal opens as that account and runs claude auth logout, then claude auth login).
+    private func warningCard(_ text: String, fixes: [SharedLoginFixModel]) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 13))
                 .foregroundStyle(Tk.warnText)
                 .frame(width: 16, height: 18)
-            Text(text)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text2)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !fixes.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(fixes) { fix in
+                            Button(fix.title) { vm.signInAgain(fix.id) }
+                                .buttonStyle(KeelButtonStyle(kind: .secondary))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(Sp.rowH)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.warnSoft))
+    }
+
+    /// A quiet line under the accounts: an icon and one or two sentences, no colour of its own.
+    private func quietNote(_ text: String, icon: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 12))
+                .foregroundStyle(Tk.text3)
+                .frame(width: 16, height: 18)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Sp.rowH)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// After Add: sign in (two buttons), the "Show limits and status" switch with its one sentence (the

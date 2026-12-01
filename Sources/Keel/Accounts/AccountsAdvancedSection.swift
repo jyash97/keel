@@ -34,6 +34,12 @@ struct AccountsAdvancedSection: View {
                 }
                 Hairline(inset: Sp.rowH)
                 shellLine(model.hook)
+                if let keep = model.keepConfigDir {
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: keep.title, caption: keep.caption) {
+                        Switch(isOn: keep.isOn, label: keep.title, onChange: { vm.setKeepConfigDir($0) })
+                    }
+                }
             }
             Text("The selected account is the one new terminals use. Switching never touches a sign-in: Keel only sets CLAUDE_CONFIG_DIR and CODEX_HOME.")
                 .font(Typo.meta)

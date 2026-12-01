@@ -157,10 +157,12 @@ public enum SessionAssembler {
     /// timer's leeway (2 s). See `AppModel.TickRhythm`.
     static let cpuSampleWindow: TimeInterval = 17
 
-    private static func folderKey(_ cwd: String, _ profile: String) -> String { profile + "\u{0}" + cwd }
+    private static func folderKey(_ cwd: String, _ profile: String) -> String { ProfileDiscovery.matchKey(profile) + "\u{0}" + cwd }
 
-    private static func sameProfile(_ eventDir: String?, _ agentDir: String, _ defaultDir: String) -> Bool {
-        let e = (eventDir ?? "").isEmpty ? defaultDir : eventDir!
-        return e == agentDir
+    /// True when the event's folder is the agent's. Two spellings of one folder ("/a/b/", "/a//b") match
+    /// (`ProfileDiscovery.matchKey`, the same rule as account matching).
+    static func sameProfile(_ eventDir: String?, _ agentDir: String, _ defaultDir: String) -> Bool {
+        let e = (eventDir ?? "").isEmpty ? defaultDir : (eventDir ?? defaultDir)
+        return ProfileDiscovery.matchKey(e) == ProfileDiscovery.matchKey(agentDir)
     }
 }

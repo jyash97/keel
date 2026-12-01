@@ -2,6 +2,9 @@
 // Layer: Features. The shell hook ("New terminals use the selected account"): Connect / Disconnect
 // after a confirm card that lists exactly which files change, and the line the user can copy to add
 // by hand. The files are written on `accountQueue`, ordered with every other account job.
+// Before the Connect card, the environment is scanned once more: when the user's own file (or launchd) sets
+// CLAUDE_CONFIG_DIR to the default folder, the card says that the default account would clear it (Claude Code
+// treats that as another sign-in) and offers "Turn on and keep it" (`Config.defaultAccountKeepsConfigDir`).
 import Foundation
 import KeelCore
 
@@ -54,6 +57,14 @@ extension AppModel {
             trackError(.connect, .blocked)
             return
         }
+        // A fresh look at the user's own CLAUDE_CONFIG_DIR first (off the main thread), then the card.
+        scanAccountEnvironment(force: true) { [weak self] report in
+            self?.showConnectShellHookCard(shell: shell, report: report)
+        }
+    }
+
+    private func showConnectShellHookCard(shell: ShellKind, report: AccountEnvironmentReport) {
+        let installer = shellHookInstaller
         let targets = installer.targets(for: shell)
         var details: [String] = []
         switch shell {
@@ -81,13 +92,32 @@ extension AppModel {
             details.append(AccountText.hookUserExport(path: entry.path, names: entry.names, shellIsFish: shell == .fish))
         }
         details.append(AccountText.hookDisconnectNote(shellIsFish: shell == .fish))
+        var message = AccountText.connectHookMessage
+        var alternateLabel: String? = nil
+        var onAlternate: (() -> Void)? = nil
+        // The user's own CLAUDE_CONFIG_DIR names the default folder and the default account would clear it.
+        if let own = report.defaultConfigDir, !config.defaultAccountKeepsConfigDir,
+           let defaultAccount = config.accounts.first(where: { $0.isDefault }) {
+            let shown = accountDisplayPath(own.value)
+            message = AccountText.defaultConfigDirWarning(source: own.source, value: shown, defaultName: defaultAccount.label)
+            details.append(AccountText.keepConfigDirDetail(value: shown, defaultName: defaultAccount.label))
+            alternateLabel = AccountText.keepConfigDirButton
+            let value = own.value
+            onAlternate = { [weak self] in
+                // The files are rewritten for the kept value first (accountQueue), then the hook is added.
+                self?.setDefaultAccountKeepsConfigDir(true, value: value)
+                self?.connectShellHook(shell)
+            }
+        }
         requestConfirm(ConfirmRequest(
             title: AccountText.connectHookTitle,
-            message: AccountText.connectHookMessage,
+            message: message,
             details: ConfirmCard.folded([AccountText.connectHookLead(shellName: shell.displayName)] + details),
             confirmLabel: AccountText.turnOn,
             onConfirm: { [weak self] in self?.connectShellHook(shell) },
-            shownEvent: .accountConnectShown(.shell)))
+            shownEvent: .accountConnectShown(.shell),
+            alternateLabel: alternateLabel,
+            onAlternate: onAlternate))
     }
 
     private func requestDisconnectShellHook() {

@@ -48,6 +48,35 @@ struct AccountSettingsRowModel: Identifiable, Equatable {
     /// "Sign in to Codex" is offered: the account has a Codex folder and Codex is not signed in.
     var showsCodexSignIn: Bool
     var canRemove: Bool
+    /// What `claude auth status` said, for the open row: "Signed in", "Not signed in", "Uses an API key
+    /// (ANTHROPIC_API_KEY)". nil when Claude Code was not asked or did not say.
+    var claudeLoginLine: String? = nil
+    /// "Not signed in": a "Sign in" button follows the line.
+    var offersClaudeSignIn = false
+}
+
+/// The shared-login warning for one group of accounts, with a "Sign in again in <account>" button per account that
+/// should get its own login.
+struct SharedLoginWarningModel: Identifiable, Equatable {
+    /// The ids of the group, joined (stable while the group is the same).
+    var id: String
+    var text: String
+    var fixes: [SharedLoginFixModel]
+}
+
+struct SharedLoginFixModel: Identifiable, Equatable {
+    /// The account id.
+    var id: String
+    /// "Sign in again in Personal".
+    var title: String
+}
+
+/// Settings > Advanced: "<Default> keeps your CLAUDE_CONFIG_DIR". Shown while it is on, or while the user's own
+/// file or launchd sets CLAUDE_CONFIG_DIR to the default folder.
+struct KeepConfigDirModel: Equatable {
+    var title: String
+    var caption: String
+    var isOn: Bool
 }
 
 /// One account's Codex folder, in Settings > Advanced.
@@ -182,8 +211,14 @@ struct AccountsSettingsModel {
     var foundExpanded: Bool
     var found: [FoundProfileModel]
     var newAccount: NewAccountCardModel?
-    /// One sentence per group of accounts that share a Claude login.
-    var sharedLoginWarnings: [String]
+    /// One warning per group of accounts that share a Claude login, each with its fix buttons.
+    var sharedLoginWarnings: [SharedLoginWarningModel]
+    /// One calm note when a variable or apiKeyHelper makes accounts use one sign-in; nil when none was found.
+    var overrideNote: String? = nil
+    /// "Separate sign-ins per account need a recent Claude Code. ..." when `claude --version` is older than 2.1.88.
+    var versionNote: String? = nil
+    /// Advanced: keep the user's own CLAUDE_CONFIG_DIR for the default account; nil when it does not apply.
+    var keepConfigDir: KeepConfigDirModel? = nil
     var hook: ShellHookModel
     var appsFollowSwitch: Bool
     /// The words under "Apps opened from the Dock follow the switch" (Advanced).

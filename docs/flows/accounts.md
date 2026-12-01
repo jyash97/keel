@@ -25,6 +25,12 @@
             .claude.json, a stat each) and the hook state, on accountQueue;
             CodexLoginChecker (codex login status, at most 1 per minute while open) on accountCheckQueue,
             so a slow codex never delays a switch -> accountIdentities, codexStates, shellHookFollows
+            ClaudeLoginChecker (claude auth status --json, each account at most every 10 min and when its row
+            opens, only where .claude.json exists; claude --version once) on accountCheckQueue -> claudeAuthStates
+            AccountEnvironmentScanner (shell files, launchctl getenv, apiKeyHelper; panel open, at most 1 per
+            minute) on accountCheckQueue -> accountEnvironment (one note; the hook card's "keep it" warning)
+ shared     identities -> AccountRules.sharedLoginGroups -> workSharedClaudeGroups (work queue) ->
+            SessionLimitRules.expandingSharedLogins: a limit pause holds every guarded folder of one login
 ```
 
 Accounts live in `Config.accounts` (tolerant decode: a broken entry is dropped alone). Keel never reads the Keychain, a token or `auth.json`; it sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and lets the tools do their own login. Creating folders (Add account, through its own card that explains the steps and offers a one-time copy of skills, commands, instructions and settings (links followed; settings.json without keys or Keel's hooks)), editing a shell file (Connect), restarting an editor and removing an account each ask first. A setup Keel named itself ("Default", or a folder-derived label) is confirmed by the user through the "Name your current setup" card (`Config.confirmedAccountNames`); only the label changes. See `Sources/KeelCore/Accounts/README.md` and `Sources/Keel/Accounts/README.md`.

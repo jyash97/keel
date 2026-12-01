@@ -26,8 +26,11 @@ public enum TerminalCommandRules {
 
     /// The line to type into a new shell for `account`.
     /// - extra: a command to run after the variables are set (for example "codex login"); nil clears the screen.
-    public static func setupCommand(account: Account, home: String, shell: ShellKind, extra: String?) -> String {
-        let env = AccountRules.environment(for: account, home: home)
+    /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (see AccountRules.environment). The same value must be
+    ///   passed to the sign-in lines below, so their check matches what this line set.
+    public static func setupCommand(account: Account, home: String, shell: ShellKind, extra: String?,
+                                    keepDefaultConfigDir: String? = nil) -> String {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         var parts: [String] = []
         switch shell {
         case .fish:
@@ -71,8 +74,9 @@ public enum TerminalCommandRules {
     /// was not taken (a terminal profile that runs another shell, a startup file that sets the variable
     /// again), a plain `clear` would hide that and the person would sign in to the work account's folder
     /// by mistake. Every text is single-quoted for the shell; only "$CLAUDE_CONFIG_DIR" is expanded.
-    public static func claudeSignInNote(account: Account, home: String, shell: ShellKind) -> String {
-        let env = AccountRules.environment(for: account, home: home)
+    public static func claudeSignInNote(account: Account, home: String, shell: ShellKind,
+                                        keepDefaultConfigDir: String? = nil) -> String {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         let first = "Keel: this terminal is \(env.label). CLAUDE_CONFIG_DIR is now:"
         var expected = "It should be "
         if let dir = env.claudeConfigDir {
@@ -105,6 +109,28 @@ public enum TerminalCommandRules {
         }
         let warning = "Keel: CODEX_HOME in this terminal is not \(expected), so codex login did not run. Close this window and try again from Keel."
         return check + " && codex login; " + check + " || echo " + quote(warning)
+    }
+
+    /// "Sign in again in <account>" (two folders report the same Claude email): signs this account's folder out
+    /// and in again, `claude auth logout; claude auth login`, but only when CLAUDE_CONFIG_DIR in this shell really
+    /// is the account's text (unset for the default account, or the user's own kept text), the same guard as
+    /// `codexLoginCommand`. Claude Code keeps one sign-in per CLAUDE_CONFIG_DIR, so the logout touches this
+    /// account's sign-in only. Otherwise one line says why nothing ran. Works in sh, zsh, bash and fish 3.
+    public static func claudeReloginCommand(account: Account, home: String, shell: ShellKind,
+                                            keepDefaultConfigDir: String? = nil) -> String {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
+        let quote: (String) -> String = { shell == .fish ? ShellHookRules.fishQuote($0) : ShellHookRules.quote($0) }
+        let check: String
+        let expected: String
+        if let dir = env.claudeConfigDir {
+            check = "[ \"$CLAUDE_CONFIG_DIR\" = " + quote(dir) + " ]"
+            expected = dir
+        } else {
+            check = "[ -z \"$CLAUDE_CONFIG_DIR\" ]"
+            expected = "empty"
+        }
+        let warning = "Keel: CLAUDE_CONFIG_DIR in this terminal is not \(expected), so Keel did not sign out or in. Close this window and try again from Keel."
+        return check + " && claude auth logout; " + check + " && claude auth login; " + check + " || echo " + quote(warning)
     }
 
     /// Which terminal app opens. An explicit choice wins (iTerm2 falls back to Terminal when it is

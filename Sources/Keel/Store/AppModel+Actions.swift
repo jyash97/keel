@@ -40,6 +40,13 @@ extension AppModel {
         request.onConfirm()
     }
 
+    /// The card's second button (`ConfirmRequest.alternateLabel`), when it has one.
+    func acceptConfirmAlternate() {
+        guard let request = confirm, let action = request.onAlternate else { return }
+        confirm = nil
+        action()
+    }
+
     func cancelConfirm() {
         if let event = confirm?.cancelEvent { track(event) }
         confirm = nil

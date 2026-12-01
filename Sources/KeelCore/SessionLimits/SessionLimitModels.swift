@@ -138,6 +138,10 @@ public struct LimitPause: Equatable, Identifiable {
     /// Names this pause for notifications: a new window (another reset time) or conversation is a new
     /// key, so it notifies once and not again on every tick.
     public var notifyKey: String
+    /// Set on a copy made for another Claude folder signed in to the same account (one login, one limit; see
+    /// `SessionLimitRules.expandingSharedLogins`): the target of the pause it was copied from. Resume on the copy
+    /// resumes that one. nil for every pause the engine decided itself.
+    public var sharedFrom: PauseTarget? = nil
 
     public init(target: PauseTarget, provider: LimitProvider, kind: LimitPauseKind, value: Double,
                 threshold: Double, resetsAt: Date?, tripped: [TrippedWindow], title: String,

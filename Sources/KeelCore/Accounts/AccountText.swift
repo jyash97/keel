@@ -105,7 +105,7 @@ public enum AccountText {
     /// The caption under the Dock switch in Settings > Advanced.
     /// - terminalsFollow: new terminals already follow the switch (the shell hook is on).
     public static func dockSwitchCaption(terminalsFollow: Bool) -> String {
-        var text = "VS Code, Cursor and other apps do not read your shell files. This sets the account for every app you open next. Apps that are already open keep theirs until restarted. Off by default."
+        var text = "VS Code, Cursor and other apps do not read your shell files. This applies only to apps you open after a switch: apps that are already open keep their account until restarted. The Claude desktop app keeps its own sign-in and does not follow it. Off by default."
         if !terminalsFollow { text += " " + terminalAppsNote }
         return text
     }
@@ -123,6 +123,10 @@ public enum AccountText {
     public static func terminalTitle(label: String, codexLogin: Bool) -> String {
         codexLogin ? label + " \u{00B7} Codex login" : label
     }
+
+    /// The toast when an account's Codex folder was gone and Keel made it again (empty, 0700) before setting
+    /// CODEX_HOME to it.
+    public static let codexFolderRecreated = "Codex folder was missing; Keel made it again, sign in to Codex."
 
     // MARK: - Add an account
 
@@ -374,6 +378,70 @@ public enum AccountText {
 
     // MARK: - Settings > Accounts
 
+    /// The button under the shared-login warning: "Sign in again in Personal". It opens a terminal as that account
+    /// that runs `claude auth logout; claude auth login` (TerminalCommandRules.claudeReloginCommand).
+    public static func signInAgain(label: String) -> String {
+        "Sign in again in \(label)"
+    }
+
+    /// The title of that terminal window: "Personal · Sign in again".
+    public static func reloginTerminalTitle(label: String) -> String {
+        label + " \u{00B7} Sign in again"
+    }
+
+    /// The one calm note when something makes every account use one sign-in. `first` is the first finding;
+    /// `more` the names of the others ("ANTHROPIC_PROFILE (launchctl)"), listed after it. The value is never shown.
+    /// - accountLabel: for apiKeyHelper, the account whose settings.json has it (it only affects that account).
+    public static func credentialOverrideNote(name: String, source: String, accountLabel: String?,
+                                              more: [String]) -> String {
+        var text: String
+        if let label = accountLabel {
+            text = "\(name) is set in \(source). While it is set, \(label) uses the key it gives instead of its own sign-in, so switching to \(label) does not change who Claude Code bills."
+        } else {
+            text = "\(name) is set in \(source). While it is set, every account uses that one sign-in, so switching accounts does not change who Claude Code bills."
+        }
+        if !more.isEmpty { text += " Also set: " + more.joined(separator: ", ") + "." }
+        return text
+    }
+
+    /// The quiet line when `claude --version` is older than 2.1.88.
+    public static let claudeVersionNote = "Separate sign-ins per account need a recent Claude Code. Update with `claude update`."
+
+    /// The line in an account's open row from `claude auth status`.
+    public static let claudeLoginSignedIn = "Signed in"
+    public static let claudeLoginNotSignedIn = "Not signed in"
+    /// "Uses an API key (ANTHROPIC_API_KEY)"; `source` is the variable or apiKeyHelper when Keel found it.
+    public static func claudeLoginApiKey(source: String?) -> String {
+        guard let name = source else { return "Uses an API key" }
+        return "Uses an API key (\(name))"
+    }
+    /// "Uses a token (CLAUDE_CODE_OAUTH_TOKEN)".
+    public static let claudeLoginToken = "Uses a token (CLAUDE_CODE_OAUTH_TOKEN)"
+    /// The button next to "Not signed in".
+    public static let signInButton = "Sign in"
+
+    /// The Codex part of the row of an account that uses the same Codex folder as another one: "Shares Default's
+    /// Codex sign-in".
+    public static func codexShared(with label: String) -> String {
+        "Shares \(label)'s Codex sign-in"
+    }
+
+    /// The warning on the confirm card of "New terminals use the selected account" when the user's own file (or
+    /// launchd) sets CLAUDE_CONFIG_DIR to the default folder. `source` is "~/.zshrc" or "launchctl"; `value` the
+    /// folder as the screen shows it ("~/.claude"); `defaultName` the default account's name.
+    public static func defaultConfigDirWarning(source: String, value: String, defaultName: String) -> String {
+        let who = source == "launchctl" ? "Your launchctl environment" : "Your \(source)"
+        return "\(who) sets CLAUDE_CONFIG_DIR to \(value). Claude Code treats that as a separate sign-in from leaving it unset, so with this on, new terminals for \(defaultName) may ask you to sign in again."
+    }
+
+    /// The second button on that card: turn the hook on, and the default account keeps the user's value.
+    public static let keepConfigDirButton = "Turn on and keep it"
+
+    /// The line under Details that says what "Turn on and keep it" does.
+    public static func keepConfigDirDetail(value: String, defaultName: String) -> String {
+        "Turn on and keep it: \(defaultName) sets CLAUDE_CONFIG_DIR to \(value) exactly as your file does, instead of clearing it, so its sign-in stays the one you use now."
+    }
+
     /// "Found 1 more Claude setup on this Mac" / "Found 2 more Claude setups on this Mac".
     public static func foundTitle(count: Int) -> String {
         "Found \(count) more Claude \(count == 1 ? "account" : "accounts") on this Mac"
@@ -503,14 +571,21 @@ public enum AccountText {
     /// with no Codex folder of its own (it uses the shared ~/.codex; Advanced shows that).
     /// With `limitsOn` the line ends with "Limits on" or "Limits off" (Show limits and status for the account's
     /// Claude folder), so nobody has to open each row to see it; nil leaves that part out.
-    public static func statusLine(claudeSignedIn: Bool, codex: CodexStatus, limitsOn: Bool? = nil) -> String {
+    /// - codexSharedWith: the name of the account whose Codex folder (and so sign-in) this one uses too; its
+    ///   Codex part then says "Shares Default's Codex sign-in" instead.
+    public static func statusLine(claudeSignedIn: Bool, codex: CodexStatus, limitsOn: Bool? = nil,
+                                  codexSharedWith: String? = nil) -> String {
         var parts = [claudeSignedIn ? "Claude signed in" : "Claude not signed in"]
-        switch codex {
-        case .noFolder: break
-        case .checking: parts.append("Checking Codex")
-        case .signedIn: parts.append("Codex signed in")
-        case .notSignedIn: parts.append("Codex not signed in")
-        case .unknown: parts.append("Codex not detected")
+        if let owner = codexSharedWith {
+            parts.append(codexShared(with: owner))
+        } else {
+            switch codex {
+            case .noFolder: break
+            case .checking: parts.append("Checking Codex")
+            case .signedIn: parts.append("Codex signed in")
+            case .notSignedIn: parts.append("Codex not signed in")
+            case .unknown: parts.append("Codex not detected")
+            }
         }
         if let on = limitsOn { parts.append(on ? "Limits on" : "Limits off") }
         return parts.joined(separator: " \u{00B7} ")

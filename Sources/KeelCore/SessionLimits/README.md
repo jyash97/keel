@@ -90,6 +90,13 @@ not enforced.
   pressed at and lower ones (`WindowResume.threshold`): a higher line chosen afterwards pauses the same window
   again once usage reaches it (a resume saved before this field covers any line). A resumed conversation is
   never budget-paused again.
+- **Folders on one login** (`expandingSharedLogins`): Claude folders signed in to the same account
+  (`AccountRules.sharedLoginGroups`) share one limit, so a window pause (near the limit or before credits) of one of
+  them is copied to every other folder of the group that has the guard and no pause of its own. A copy carries
+  `sharedFrom` (the original's target) and the original's `notifyKey`, so the limit is announced once
+  (`SessionLimitNotices.fresh` keeps one pause per key); Resume on a copy resumes the original and with it every copy
+  (`resumeSource`). Budget pauses (one conversation) and Codex folders are never copied. Keel never switches to another
+  account at a limit.
 - A pause belongs to the account, not to a session: a session started while the account is already over its
   line is stopped at its first prompt (`UserPromptSubmit`) and at its first tool call, with the same sentence.
   When Keel does not know the numbers yet (they come with Claude Code's first reply, or Codex's first

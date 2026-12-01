@@ -86,18 +86,24 @@ final class AccountsViewModel: ObservableObject {
         let seen = app.report.agents.filter { $0.kind == .codex }.compactMap { $0.codexHome }
         let folders = AccountRules.codexHomeChoices(discovered: app.discoveredCodexHomes, seen: seen,
                                                     accounts: accounts, home: app.paths.home)
+        let overrides = app.accountEnvironment.overrides
         let rows = accounts.map { (account: Account) -> AccountSettingsRowModel in
             let codex = codexSignIn(for: account)
+            let login = app.claudeLoginState(for: account.id)
+            // An account that shares another one's Codex folder shares its sign-in: no button of its own.
+            let sharesCodex = AccountRules.codexSharedWith(account, accounts: accounts, home: app.paths.home) != nil
             return AccountSettingsRowModel(
                 id: account.id, label: account.label, colorIndex: account.colorIndex,
                 isCurrent: account.id == activeId,
                 statusLine: statusLine(for: account),
                 isExpanded: expandedId == account.id,
                 signedInLine: signedInLine(for: account),
-                claudeNeedsSignIn: app.accountIdentities[account.id] == nil,
+                claudeNeedsSignIn: !app.claudeSignedIn(account.id),
                 hooksConnected: app.claudeProfile(for: account).isConnected,
-                showsCodexSignIn: codex == .notSignedIn || codex == .unknown,
-                canRemove: accounts.count > 1)
+                showsCodexSignIn: !sharesCodex && (codex == .notSignedIn || codex == .unknown),
+                canRemove: accounts.count > 1,
+                claudeLoginLine: claudeLoginLine(login, account: account, overrides: overrides),
+                offersClaudeSignIn: login == .notSignedIn)
         }
 
         // Settings > Advanced: each account's Codex folder.
@@ -131,7 +137,14 @@ final class AccountsViewModel: ObservableObject {
         }
 
         let groups = AccountRules.sharedLoginGroups(accounts: accounts, identities: app.accountIdentities)
-        let warnings = groups.map { AccountRules.sharedLoginWarning(labels: $0.map { $0.label }) }
+        let warnings = groups.map { (group: [Account]) -> SharedLoginWarningModel in
+            let fixes = AccountRules.sharedLoginFixTargets(group: group).map {
+                SharedLoginFixModel(id: $0.id, title: AccountText.signInAgain(label: $0.label))
+            }
+            return SharedLoginWarningModel(id: group.map { $0.id }.joined(separator: "|"),
+                                           text: AccountRules.sharedLoginWarning(labels: group.map { $0.label }),
+                                           fixes: fixes)
+        }
 
         let current = app.config.terminalChoice
         let terminalChoices = [
@@ -147,11 +160,61 @@ final class AccountsViewModel: ObservableObject {
         var addingCaption: String? = nil
         if let adding = app.accountBeingAdded { addingCaption = AccountText.adding(name: adding) }
 
+        var versionNote: String? = nil
+        if ClaudeLoginRules.needsUpdate(versionOutput: app.claudeVersionOutput) { versionNote = AccountText.claudeVersionNote }
+
         return AccountsSettingsModel(rows: rows, foundTitle: foundTitle, foundExpanded: foundExpanded, found: found,
                                      newAccount: card, sharedLoginWarnings: warnings,
+                                     overrideNote: overrideNote(overrides, accounts: accounts),
+                                     versionNote: versionNote,
+                                     keepConfigDir: keepConfigDirModel(accounts: accounts),
                                      hook: hookModel, appsFollowSwitch: app.config.appsFollowSwitch,
                                      appsFollowCaption: appsCaption, terminalChoices: terminalChoices,
                                      codexFolders: codexFolders, addingCaption: addingCaption)
+    }
+
+    /// The one calm note about variables (or an apiKeyHelper) that make accounts use one sign-in. The first finding
+    /// is the sentence; the others are named after it. Never the value.
+    private func overrideNote(_ overrides: [CredentialOverride], accounts: [Account]) -> String? {
+        guard let first = overrides.first else { return nil }
+        let label = first.accountId.flatMap { id in accounts.first(where: { $0.id == id })?.label }
+        let more = overrides.dropFirst().map { (item: CredentialOverride) -> String in
+            item.name + " (" + item.source + ")"
+        }
+        return AccountText.credentialOverrideNote(name: first.name, source: first.source,
+                                                  accountLabel: first.accountId == nil ? nil : (label ?? first.accountId),
+                                                  more: Array(more))
+    }
+
+    /// Settings > Advanced: the switch for the default account's CLAUDE_CONFIG_DIR, while it is on or applies.
+    private func keepConfigDirModel(accounts: [Account]) -> KeepConfigDirModel? {
+        guard let defaultAccount = accounts.first(where: { $0.isDefault }) else { return nil }
+        let isOn = app.config.defaultAccountKeepsConfigDir
+        let value = (isOn ? app.config.defaultAccountConfigDir : nil) ?? app.accountEnvironment.defaultConfigDir?.value
+        guard let text = value, isOn || app.accountEnvironment.defaultConfigDir != nil else { return nil }
+        let shown = app.accountDisplayPath(text)
+        return KeepConfigDirModel(
+            title: "\(defaultAccount.label) keeps your CLAUDE_CONFIG_DIR",
+            caption: "On: \(defaultAccount.label) sets CLAUDE_CONFIG_DIR to \(shown), exactly as your own setting does. Off: it clears the variable, which Claude Code treats as a separate sign-in.",
+            isOn: isOn)
+    }
+
+    /// The open row's line from `claude auth status`: "Signed in", "Not signed in", "Uses an API key (...)".
+    private func claudeLoginLine(_ state: ClaudeLoginState, account: Account, overrides: [CredentialOverride]) -> String? {
+        switch state {
+        case .signedIn: return AccountText.claudeLoginSignedIn
+        case .notSignedIn: return AccountText.claudeLoginNotSignedIn
+        case .token: return AccountText.claudeLoginToken
+        case .unknown: return nil
+        case .apiKey:
+            // Name what gives the key when the scan found it: this account's apiKeyHelper first, then a variable.
+            if overrides.contains(where: { $0.name == "apiKeyHelper" && $0.accountId == account.id }) {
+                return AccountText.claudeLoginApiKey(source: "apiKeyHelper")
+            }
+            let keyNames = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]
+            let variable = overrides.first(where: { $0.accountId == nil && keyNames.contains($0.name) })?.name
+            return AccountText.claudeLoginApiKey(source: variable)
+        }
     }
 
     private var hookModel: ShellHookModel {
@@ -290,9 +353,11 @@ final class AccountsViewModel: ObservableObject {
     /// "Claude signed in · Codex signed in", "Claude not signed in". The Codex part is left out for an
     /// account with no Codex folder of its own (it uses the shared ~/.codex; Advanced shows that).
     private func statusLine(for account: Account) -> String {
-        AccountText.statusLine(claudeSignedIn: app.accountIdentities[account.id] != nil,
-                               codex: codexSignIn(for: account),
-                               limitsOn: app.claudeProfile(for: account).isConnected)
+        let owner = AccountRules.codexSharedWith(account, accounts: app.accounts, home: app.paths.home)
+        return AccountText.statusLine(claudeSignedIn: app.claudeSignedIn(account.id),
+                                      codex: codexSignIn(for: account),
+                                      limitsOn: app.claudeProfile(for: account).isConnected,
+                                      codexSharedWith: owner?.label)
     }
 
     /// "Signed in as me@work.com \u{00B7} Acme" for the open row, nil when Keel found no Claude login.
@@ -326,8 +391,16 @@ final class AccountsViewModel: ObservableObject {
 
     // MARK: - Settings intents
 
-    /// Opens an account row in place (and closes the one that was open); a second tap closes it.
-    func toggleExpanded(_ id: String) { expandedId = expandedId == id ? nil : id }
+    /// Opens an account row in place (and closes the one that was open); a second tap closes it. Opening a row asks
+    /// Claude Code about that account's login now (off the main thread).
+    func toggleExpanded(_ id: String) {
+        expandedId = expandedId == id ? nil : id
+        if expandedId == id { app.refreshClaudeLogins(forcing: id) }
+    }
+    /// "Sign in again in <account>" under the shared-login warning.
+    func signInAgain(_ id: String) { app.openTerminal(forAccount: id, signInAgain: true) }
+    /// Advanced: keep (or stop keeping) the user's own CLAUDE_CONFIG_DIR for the default account.
+    func setKeepConfigDir(_ on: Bool) { app.setDefaultAccountKeepsConfigDir(on) }
     /// Opens or closes "Found on this Mac".
     func toggleFound() { foundOpen.toggle() }
 

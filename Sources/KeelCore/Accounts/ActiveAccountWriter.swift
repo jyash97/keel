@@ -16,6 +16,10 @@
 //     export CODEX_HOME='/Users/y/.codex-work'
 //     export KEEL_ACCOUNT='Work'
 //     export TEND_ACCOUNT='Work'      (the name before v0.9.0, so a prompt theme that reads it keeps working)
+//
+// With "keep my CLAUDE_CONFIG_DIR" (Config.defaultAccountKeepsConfigDir) the default account exports the
+// user's own text (`export CLAUDE_CONFIG_DIR='/Users/y/.claude'`) instead of unsetting it: see
+// AccountRules.environment.
 import Foundation
 
 public struct ActiveAccountWriter {
@@ -33,8 +37,9 @@ public struct ActiveAccountWriter {
     ]
 
     /// The sh / zsh / bash file for an account.
-    public static func shContent(for account: Account, home: String) -> String {
-        let env = AccountRules.environment(for: account, home: home)
+    /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (see AccountRules.environment).
+    public static func shContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         var lines = shHeader
         if let dir = env.claudeConfigDir {
             lines.append("export CLAUDE_CONFIG_DIR=" + ShellHookRules.quote(dir))
@@ -57,8 +62,8 @@ public struct ActiveAccountWriter {
     /// that is the universal one, deleted for every fish session for good. `-g` only clears what
     /// this shell inherited; a universal variable of the user's is left alone (and then wins, like
     /// a line in config.fish).
-    public static func fishContent(for account: Account, home: String) -> String {
-        let env = AccountRules.environment(for: account, home: home)
+    public static func fishContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         var lines = shHeader
         if let dir = env.claudeConfigDir {
             lines.append("set -gx CLAUDE_CONFIG_DIR " + ShellHookRules.fishQuote(dir))
@@ -78,14 +83,16 @@ public struct ActiveAccountWriter {
     // MARK: - Writing
 
     /// Rewrites both files for `account`. Throws AccountError.writeFailed when a file cannot be written.
-    public func write(_ account: Account) throws {
+    public func write(_ account: Account, keepDefaultConfigDir: String? = nil) throws {
         do {
             try paths.ensureSupportDirs()
         } catch {
             throw AccountError.writeFailed(error.localizedDescription)
         }
-        try writeFile(ActiveAccountWriter.shContent(for: account, home: paths.home), to: paths.activeAccountShFile)
-        try writeFile(ActiveAccountWriter.fishContent(for: account, home: paths.home), to: paths.activeAccountFishFile)
+        try writeFile(ActiveAccountWriter.shContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir),
+                      to: paths.activeAccountShFile)
+        try writeFile(ActiveAccountWriter.fishContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir),
+                      to: paths.activeAccountFishFile)
     }
 
     private func writeFile(_ text: String, to path: String) throws {

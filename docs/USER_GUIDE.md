@@ -125,18 +125,49 @@ Keel never moves, copies or reads a sign-in.
    the account once **New terminals use the selected account** is on (one marked line in your shell file, after a
    card). Terminals that are already open, and the Claude and Codex sessions in them, keep their account. To open a
    terminal as an account without switching, use the terminal icon in the dropdown.
-5. Check any terminal with `echo $CLAUDE_CONFIG_DIR` (empty means `~/.claude`, the work account) or with `/status`
-   inside `claude`.
+5. Check which account a terminal uses: `echo $CLAUDE_CONFIG_DIR` and `claude auth status`. Empty means `~/.claude`,
+   the work account. Claude Code keeps a separate sign-in for each `CLAUDE_CONFIG_DIR` (in the macOS Keychain, under a
+   name made from the folder exactly as written), so each account signs in once on its own.
 
 **What follows the account.** Each session row on the Now tab gets the colour dot of its account, from the
 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` the process was started with (none means the default folders). Limits are per account:
 switch on **Show limits and status** in each account's row (it edits only that folder's `settings.json`). Pausing near a
-limit pauses only that account's folder. If two accounts report the same Claude email, Settings says so; their limits
-and credits are counted once.
+limit pauses that account's folder, and every other folder signed in to the same Claude account (they share one
+limit); Resume on any of them resumes all of them.
+
+**Who is really signed in.** Each account's row says what Claude Code itself reports (`claude auth status`, asked at
+most every 10 minutes and when you open the row, only for a folder that already has a `.claude.json`): **Signed in**,
+**Not signed in · Sign in**, or **Uses an API key (ANTHROPIC_API_KEY)**. Keel keeps only that answer, never a token or
+the email Claude Code prints. If your Claude Code is older than 2.1.88, Settings says "Separate sign-ins per account
+need a recent Claude Code. Update with `claude update`."
+
+**Two accounts on one sign-in.** If two accounts in different folders report the same Claude email, the same Claude
+account was signed in twice: usually one of them was signed in from a terminal of the other account, or a variable set
+for every terminal decides the sign-in (see below). Settings says so and offers **Sign in again in Personal**: a new
+window opens as Personal and runs `claude auth logout; claude auth login`, but only when `CLAUDE_CONFIG_DIR` in that
+window really is Personal's folder (empty for the default account); otherwise it prints why it did nothing. Until then
+their limits and credits are counted once.
+
+**Settings that make every account use one sign-in.** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+`CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_SECURESTORAGE_CONFIG_DIR`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK` and
+`CLAUDE_CODE_USE_VERTEX` win over the folder. Keel looks for them in the shell files your shell reads and in `launchctl`,
+and for an `apiKeyHelper` in each account's `settings.json`, and shows one calm note, for example "ANTHROPIC_API_KEY is
+set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who Claude
+Code bills." It never reads or shows the value and never unsets anything. Managed settings (from your organisation:
+`forceLoginOrgUUID`, `apiKeyHelper`) apply to every folder too. The Claude desktop app keeps its own sign-in and does not
+follow Keel's accounts.
+
+**Codex.** An account without a Codex folder of its own uses `~/.codex`, and so the same Codex sign-in as the account
+that has `~/.codex`: its row says "Shares Default's Codex sign-in". If an account's Codex folder was deleted, Keel makes
+it again (empty, readable only by you) before it sets `CODEX_HOME` to it, and says "Codex folder was missing; Keel made
+it again, sign in to Codex." Sign-ins to MCP servers that Codex keeps (its OAuth credentials for connected tools) are
+shared by all Codex folders on this Mac, so they do not change with the account.
 
 **Apps opened from the Dock** (Settings > Advanced, off by default) also sets the two variables with `launchctl`, so VS
-Code or Cursor opened next use the selected account. For the default account it removes them. Turning the setting off
-removes both; quitting Keel leaves them until the next switch, the setting is turned off, or the Mac restarts.
+Code or Cursor opened next use the selected account. It applies only to apps opened after a switch: an app that is
+already open keeps its account until you restart it. For the default account it removes them. Turning the setting off
+removes both; quitting Keel leaves them until the next switch, the setting is turned off, or the Mac restarts. The
+Claude desktop app keeps its own sign-in and ignores it.
 
 **Remove** takes an account off Keel's list only: no folder or sign-in is deleted, and if it was the current account
 Keel switches to the default one. Renaming keeps the account's id and folders, and rewrites `KEEL_ACCOUNT` for new
@@ -144,14 +175,20 @@ terminals.
 
 **If you already set `CLAUDE_CONFIG_DIR` yourself** in your shell file: with the hook on, Keel's line comes last and
 wins, and for the default account it *removes* the variable, so Claude Code reads `~/.claude.json` instead of the
-`.claude.json` inside the folder you named. Before you turn the hook on, either remove your own line or add the folder
-you set as its own account (it shows under "Found on this Mac" once a Claude session has run there) and make that
-account current.
+`.claude.json` inside the folder you named. If your line names the default folder itself (`export
+CLAUDE_CONFIG_DIR=~/.claude`), the card of **New terminals use the selected account** warns: "Your ~/.zshrc sets
+CLAUDE_CONFIG_DIR to ~/.claude. Claude Code treats that as a separate sign-in from leaving it unset, so with this on, new
+terminals for Default may ask you to sign in again." Choose **Turn on and keep it**: the default account then sets
+`CLAUDE_CONFIG_DIR` to exactly your text (the same characters, a trailing slash included, because Claude Code names the
+sign-in after it) in new terminals, "Open terminal" and `launchctl`. You can change this later under Settings > Advanced
+("Default keeps your CLAUDE_CONFIG_DIR"). For any other folder, either remove your own line or add the folder you set as
+its own account (it shows under "Found on this Mac" once a Claude session has run there) and make that account current.
 
 **Limits.** A folder deleted outside Keel stays in the list (Claude Code makes it again on first use; Codex does not
 start with a `CODEX_HOME` folder that is missing, so make the folder again or change the account's Codex folder under
-Advanced). Some older Claude Code versions keep one sign-in for every folder on macOS: if signing in to Personal also
-changes what `/status` shows in a new work terminal, update Claude Code and sign in to Work again.
+Advanced). Setting `CLAUDE_CONFIG_DIR` to the default folder by hand (`~/.claude`) is a different sign-in from leaving
+it unset, so such a terminal may look signed out: see above. Keel never switches accounts by itself, also not when a
+limit is reached.
 
 ## Answer permission prompts in Keel (optional)
 

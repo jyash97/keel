@@ -58,6 +58,32 @@ public struct AccountDiscovery {
         return name != "." && name != ".." && !name.contains("/")
     }
 
+    /// Before CODEX_HOME is written or exported for an account (the active-account files, "Open terminal",
+    /// launchctl): if its Codex folder is gone, make it again, empty, with mode 0700, so `codex login` has a
+    /// place to write and Codex does not fail on a missing CODEX_HOME. Only a hidden folder directly in the home
+    /// folder (the same check as Add account); ~/.codex is never made (it is not exported). Returns true when the
+    /// folder was made now (the caller says "sign in to Codex" once), false when it existed or is not Keel's to make.
+    @discardableResult
+    public func recreateMissingCodexFolder(_ path: String?) -> Bool {
+        guard let folder = path, !folder.isEmpty else { return false }
+        let clean = ProfileDiscovery.normalize(folder)
+        if ProfileDiscovery.matchKey(clean) == ProfileDiscovery.matchKey(paths.defaultCodexDir) { return false }
+        guard AccountDiscovery.isHiddenFolderInHome(clean, home: paths.home) else { return false }
+        // Something already there (a folder, a file, a link) is never touched.
+        if FileManager.default.fileExists(atPath: clean) { return false }
+        var isLink = false
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: clean),
+           attributes[.type] as? FileAttributeType == .typeSymbolicLink { isLink = true }
+        if isLink { return false }   // a dangling link: not Keel's to replace
+        do {
+            try FileManager.default.createDirectory(atPath: clean, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Creates the folders the proposal says are new. Existing folders are never touched.
     public func createFolders(for proposal: AccountProposal) throws {
         var toCreate: [String] = []

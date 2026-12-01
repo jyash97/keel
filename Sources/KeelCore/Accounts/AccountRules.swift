@@ -180,8 +180,8 @@ public enum AccountRules {
     /// Claude profiles Keel can see that no account uses (a folder made later, or one whose account
     /// was removed). Settings offers an Add button for each.
     public static func unlisted(profiles: [ClaudeProfile], accounts: [Account]) -> [ClaudeProfile] {
-        let known = Set(accounts.map { ProfileDiscovery.normalize($0.claudeDir) })
-        return profiles.filter { !known.contains(ProfileDiscovery.normalize($0.dir)) }
+        let known = Set(accounts.map { ProfileDiscovery.matchKey($0.claudeDir) })
+        return profiles.filter { !known.contains(ProfileDiscovery.matchKey($0.dir)) }
     }
 
     // MARK: - Asking the user to name a setup Keel found
@@ -327,11 +327,12 @@ public enum AccountRules {
         guard !label.isEmpty else { return nil }
         let base = slug(from: label)
         let ids = Set(accounts.map { $0.id })
-        let dirs = Set(accounts.map { ProfileDiscovery.normalize($0.claudeDir) })
-        let codexDirs = Set(accounts.compactMap { $0.codexHome }.map { ProfileDiscovery.normalize($0) })
+        let dirs = Set(accounts.map { ProfileDiscovery.matchKey($0.claudeDir) })
+        let codexDirs = Set(accounts.compactMap { $0.codexHome }.map { ProfileDiscovery.matchKey($0) })
         var id = base
         var n = 2
-        while ids.contains(id) || dirs.contains(home + "/.claude-" + id) || codexDirs.contains(home + "/.codex-" + id) {
+        while ids.contains(id) || dirs.contains(ProfileDiscovery.matchKey(home + "/.claude-" + id))
+                || codexDirs.contains(ProfileDiscovery.matchKey(home + "/.codex-" + id)) {
             id = base + "-" + String(n)
             n += 1
         }
@@ -365,23 +366,44 @@ public enum AccountRules {
 
     // MARK: - Which account does a session belong to?
 
-    /// The account whose Claude folder a session runs in (nil or empty `dir` = the default folder).
+    /// The account whose Claude folder a session runs in (nil or empty `dir` = the default folder). Two
+    /// spellings of one folder ("/a//b/", "/a/b") match (`ProfileDiscovery.matchKey`).
     public static func account(forClaudeDir dir: String?, accounts: [Account], defaultClaudeDir: String) -> Account? {
         var wanted = defaultClaudeDir
         if let dir = dir, !dir.isEmpty { wanted = dir }
-        wanted = ProfileDiscovery.normalize(wanted)
-        return accounts.first { ProfileDiscovery.normalize($0.claudeDir) == wanted }
+        wanted = ProfileDiscovery.matchKey(wanted)
+        return accounts.first { ProfileDiscovery.matchKey($0.claudeDir) == wanted }
     }
 
     /// The account whose Codex folder a Codex session runs in (nil or empty = the default folder).
     public static func account(forCodexHome home: String?, accounts: [Account], defaultCodexHome: String) -> Account? {
         var wanted = defaultCodexHome
         if let home = home, !home.isEmpty { wanted = home }
-        wanted = ProfileDiscovery.normalize(wanted)
+        wanted = ProfileDiscovery.matchKey(wanted)
         return accounts.first { account in
             guard let codex = account.codexHome else { return false }
-            return ProfileDiscovery.normalize(codex) == wanted
+            return ProfileDiscovery.matchKey(codex) == wanted
         }
+    }
+
+    // MARK: - Two accounts on one Codex folder
+
+    /// The Codex folder an account really uses, as a matching key: its own folder, or ~/.codex when it has
+    /// none (CODEX_HOME is then cleared, so Codex uses ~/.codex).
+    static func codexFolderKey(of account: Account, home: String) -> String {
+        ProfileDiscovery.matchKey(account.codexHome ?? (home + "/.codex"))
+    }
+
+    /// The account whose Codex sign-in `account` shares: another account that uses the same Codex folder and
+    /// comes first (the default account first, then the order of the list). nil when the account is that first
+    /// one, or no other account uses its folder. Codex keeps one sign-in per folder, so the row says
+    /// "Shares Default's Codex sign-in" instead of pretending the two are separate.
+    public static func codexSharedWith(_ account: Account, accounts: [Account], home: String) -> Account? {
+        let key = codexFolderKey(of: account, home: home)
+        let users = accounts.filter { codexFolderKey(of: $0, home: home) == key }
+        guard users.count >= 2 else { return nil }
+        let owner = users.first(where: { $0.isDefault }) ?? users[0]
+        return owner.id == account.id ? nil : owner
     }
 
     // MARK: - Badge letters
@@ -435,11 +457,19 @@ public enum AccountRules {
 
     /// CLAUDE_CONFIG_DIR is unset for the default account; CODEX_HOME is unset when Codex is not
     /// paired or paired with ~/.codex (the default needs no variable).
-    public static func environment(for account: Account, home: String) -> AccountEnvironment {
+    /// - keepDefaultConfigDir: the user's own CLAUDE_CONFIG_DIR for the default account, exactly as their shell
+    ///   file or launchd sets it (`Config.defaultConfigDirToKeep`). When given, the default account EXPORTS that
+    ///   text instead of unsetting the variable: Claude Code names the Keychain entry after the variable as written
+    ///   and treats "unset" as another sign-in, so unsetting it would look logged out. nil or empty: unset, as before.
+    public static func environment(for account: Account, home: String,
+                                   keepDefaultConfigDir: String? = nil) -> AccountEnvironment {
         var claude: String? = account.claudeDir
-        if account.isDefault || account.claudeDir == home + "/.claude" { claude = nil }
+        if account.isDefault || ProfileDiscovery.matchKey(account.claudeDir) == ProfileDiscovery.matchKey(home + "/.claude") {
+            claude = nil
+            if let kept = keepDefaultConfigDir, !kept.isEmpty { claude = kept }
+        }
         var codex: String? = account.codexHome
-        if let value = codex, value == home + "/.codex" { codex = nil }
+        if let value = codex, ProfileDiscovery.matchKey(value) == ProfileDiscovery.matchKey(home + "/.codex") { codex = nil }
         let label = cleanLabel(account.label)
         return AccountEnvironment(claudeConfigDir: claude, codexHome: codex,
                                   label: label.isEmpty ? account.id : label)
@@ -460,7 +490,7 @@ public enum AccountRules {
             guard let raw = identities[account.id]?.emailAddress else { continue }
             let email = raw.trimmingCharacters(in: .whitespaces).lowercased()
             if email.isEmpty { continue }
-            let folder = ProfileDiscovery.normalize(account.claudeDir)
+            let folder = ProfileDiscovery.matchKey(account.claudeDir)
             if seenFolders.contains(folder) { continue }
             seenFolders.insert(folder)
             if byEmail[email] == nil { order.append(email) }
@@ -473,7 +503,11 @@ public enum AccountRules {
         return groups
     }
 
-    /// The calm one-sentence warning for one group, with the accounts' names: "Work and Personal are signed in ...".
+    /// The calm warning for one group, with the accounts' names: "Work and Personal are signed in ...". Claude
+    /// Code keeps one sign-in per folder, so the same email in two folders means the same account was signed in
+    /// twice: usually from a terminal of the other account, or through a variable that applies to every account
+    /// (Settings lists such a variable under the accounts when Keel finds one). The fix is a button per account
+    /// (`sharedLoginFixTargets`).
     public static func sharedLoginWarning(labels: [String]) -> String {
         var names = ""
         if labels.count <= 1 {
@@ -483,6 +517,16 @@ public enum AccountRules {
         } else {
             names = labels.dropLast().joined(separator: ", ") + " and " + (labels.last ?? "")
         }
-        return names + " are signed in to the same Claude account; sign in again in one of them so each has its own."
+        return names + " are signed in to the same Claude account. Usually one of them was signed in from a terminal"
+            + " of the other account, or a variable set for every terminal picks the sign-in (listed below if Keel"
+            + " found one). Sign in again in the account that should use another login."
+    }
+
+    /// The accounts of a shared-login group that get a "Sign in again in <account>" button: all but the one that
+    /// keeps the login (the default account when it is in the group, else the first).
+    public static func sharedLoginFixTargets(group: [Account]) -> [Account] {
+        guard group.count >= 2 else { return [] }
+        let keeper = group.first(where: { $0.isDefault }) ?? group[0]
+        return group.filter { $0.id != keeper.id }
     }
 }

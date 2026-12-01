@@ -18,8 +18,9 @@ public enum LaunchctlEnv {
 
     /// The calls that make launchd's CLAUDE_CONFIG_DIR and CODEX_HOME match `account`.
     /// Each entry is the argument list for /bin/launchctl.
-    public static func commands(for account: Account, home: String) -> [[String]] {
-        let env = AccountRules.environment(for: account, home: home)
+    /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (the default account then sets the user's own text).
+    public static func commands(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> [[String]] {
+        let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         var result: [[String]] = []
         if let dir = env.claudeConfigDir {
             result.append(["setenv", "CLAUDE_CONFIG_DIR", dir])

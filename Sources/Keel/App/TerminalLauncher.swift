@@ -136,34 +136,25 @@ enum TerminalLauncher {
     /// Opens a new window in Terminal or iTerm2, types `launch.command` into its shell and names the
     /// tab. The command (built by TerminalCommandRules) sets CLAUDE_CONFIG_DIR and CODEX_HOME for one
     /// account; no shell file is touched. This uses AppleScript (in the background), so macOS asks
-    /// once, per app, for permission to control it. Terminal opens a new window with `do script`;
-    /// iTerm2 gets `create window with default profile` and `write text`.
+    /// once, per app, for permission to control it. Terminal opens a new window with a plain `do script`
+    /// (never `in window 1`, which could be a restored window); iTerm2 gets `create window with default
+    /// profile` and `write text` into that new window's current session.
     static func openTerminal(_ launch: TerminalLaunch) {
         let command = appleScriptEscape(launch.command)
         let title = appleScriptEscape(launch.title)
         let script: String
         switch launch.app {
         case .terminal:
+            // `do script` without `in window ...` always makes a NEW window with a fresh shell, so the line
+            // never lands in a window that was already there. (Typing into `window 1` after a short wait,
+            // when Terminal was not running, could hit a window macOS restored from the last session, with
+            // its own account and maybe a program running in it.) When Terminal starts it may also open its
+            // usual empty window; that one is left alone.
             // The title is a nicety: if Terminal refuses it, the window and the command still stand.
-            // When Terminal was not running, it opens with a window of its own: the command goes
-            // into that one (a plain `do script` would open a second window). If that window is not
-            // there yet, the plain `do script` is the fallback.
             script = """
-            set wasRunning to application "Terminal" is running
             tell application "Terminal"
                 activate
-                set newTab to missing value
-                if wasRunning then
-                    set newTab to do script "\(command)"
-                else
-                    delay 0.3
-                    try
-                        set newTab to do script "\(command)" in window 1
-                    end try
-                    if newTab is missing value then
-                        set newTab to do script "\(command)"
-                    end if
-                end if
+                set newTab to do script "\(command)"
                 try
                     set custom title of newTab to "\(title)"
                 end try

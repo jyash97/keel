@@ -11,9 +11,11 @@ public enum SessionLimitNotices {
     /// How long an announced key is remembered.
     public static let keepFor: TimeInterval = 24 * 3600
 
-    /// The pauses whose key has not been announced yet.
+    /// The pauses whose key has not been announced yet, one per key (a copy for a folder signed in to the same
+    /// account carries its original's key: one limit, one notification; the first in the list wins).
     public static func fresh(_ pauses: [LimitPause], announced: [String: Date]) -> [LimitPause] {
-        pauses.filter { announced[$0.notifyKey] == nil }
+        var seen = Set<String>()
+        return pauses.filter { announced[$0.notifyKey] == nil && seen.insert($0.notifyKey).inserted }
     }
 
     /// `announced` with `pauses` added and keys older than a day dropped, except the key of a pause that

@@ -241,7 +241,9 @@ Limits per account:
 
 - [ ] Turn on Show limits and status in Personal's row. Only `~/.claude-personal/settings.json` (and its `.keel-backup` if it existed) changes; `~/.claude/settings.json` is unchanged.
 - [ ] Run one reply in each account. The Now tab has one card per account with its own numbers, each session row under its own card.
-- [ ] Sign Personal in with the WORK email (or copy one login into both): Settings shows "Work and Personal are signed in to the same Claude account…", and the usage chart shows one history, not two.
+- [ ] Sign Personal in with the WORK email (or copy one login into both): Settings shows "Work and Personal are signed in to the same Claude account. Usually one of them was signed in from a terminal of the other account…", with a **Sign in again in Personal** button, and the usage chart shows one history, not two.
+- [ ] Press **Sign in again in Personal**: a NEW Terminal window opens titled "Personal · Sign in again" and runs `claude auth logout`, then `claude auth login` (browser). Sign in with the personal email: within 10 minutes (or after opening Personal's row) the warning is gone. In a window whose `CLAUDE_CONFIG_DIR` is not Personal's (break the line by hand), it prints "Keel: CLAUDE_CONFIG_DIR in this terminal is not …, so Keel did not sign out or in." and runs nothing.
+- [ ] Both accounts on one login, Pause agents near a limit on and Show limits and status on in both: when Work reaches the pause line, a Personal session is paused too (its card says Paused), one notification is sent, and Resume on either card resumes both.
 
 Remove, rename, colour:
 
@@ -253,9 +255,33 @@ Remove, rename, colour:
 Edges:
 
 - [ ] Put `export CLAUDE_CONFIG_DIR="$HOME/.claude-other"` in `~/.zshrc` by hand, then turn the hook on: the card says your `~/.zshrc` also sets CLAUDE_CONFIG_DIR and that the active account wins. A new terminal with Work current prints `[]`.
-- [ ] Delete `~/.codex-personal` in Finder while Personal is an account: the row reads "Codex not detected" or "Codex not signed in" and nothing crashes; Personal stays in the list.
+- [ ] Delete `~/.codex-personal` in Finder while Personal is an account (and not current): the row reads "Codex not detected" or "Codex not signed in" and nothing crashes; Personal stays in the list. The folder comes back only when Keel next sets `CODEX_HOME` to it (see Codex folders below).
 - [ ] Set Personal's Codex folder to "None" (Advanced): its status line drops the Codex part and "Sign in to Codex" is gone; a new Personal terminal prints an empty `$CODEX_HOME`.
 - [ ] Quit Keel and open it again: the accounts, the current one and `active-account.sh` are as they were.
+
+Real sign-in, overriding settings, Claude Code version:
+
+- [ ] Open Work's row in Settings: within a few seconds it reads "Signed in". Run `claude auth logout` in a Work terminal and open the row again: "Not signed in · Sign in"; **Sign in** opens a terminal as Work.
+- [ ] An account whose folder is empty (just added, never signed in): Keel does not run `claude auth status` there, and no `.claude.json` appears in that folder until you sign in.
+- [ ] `export ANTHROPIC_API_KEY=sk-test` in `~/.zshrc`, reopen Settings: one note "ANTHROPIC_API_KEY is set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who Claude Code bills." The key is shown nowhere (Settings, logs). Remove the line: the note goes (within a minute of reopening Settings).
+- [ ] `launchctl setenv CLAUDE_CODE_USE_BEDROCK 1`: the note names it with "launchctl". `launchctl unsetenv CLAUDE_CODE_USE_BEDROCK` afterwards (Keel never unsets it).
+- [ ] `"apiKeyHelper": "~/bin/key.sh"` in `~/.claude-personal/settings.json`: the note says Personal uses the key it gives, and Personal's row (after `claude auth status` reports api_key) reads "Uses an API key (apiKeyHelper)".
+- [ ] With Claude Code older than 2.1.88 on the PATH places Keel looks in: Settings > Accounts shows "Separate sign-ins per account need a recent Claude Code. Update with `claude update`." After `claude update` and a relaunch it is gone. With no `claude` installed nothing is shown.
+
+Your own CLAUDE_CONFIG_DIR set to the default folder:
+
+- [ ] Put `export CLAUDE_CONFIG_DIR=~/.claude` in `~/.zshrc` (hook off). Turn on New terminals use the selected account: the card says "Your ~/.zshrc sets CLAUDE_CONFIG_DIR to ~/.claude. Claude Code treats that as a separate sign-in from leaving it unset, so with this on, new terminals for Default may ask you to sign in again." and has **Turn on and keep it**.
+- [ ] **Turn on**: `active-account.sh` with Default current says `unset CLAUDE_CONFIG_DIR` (as before). **Turn on and keep it** instead: it says `export CLAUDE_CONFIG_DIR='/Users/you/.claude'` (exactly what `~/.claude` gives in your shell), "Open terminal" for Default types the same, `launchctl getenv CLAUDE_CONFIG_DIR` (Dock setting on) prints it, and `claude auth status` in a new Default terminal says logged in without a new sign-in.
+- [ ] Change the line to `"$HOME/.claude/"` and reopen Settings: `active-account.sh` follows, with the trailing slash. Advanced shows "Default keeps your CLAUDE_CONFIG_DIR"; turning it off goes back to `unset`.
+
+Codex folders:
+
+- [ ] Personal with Codex folder "None" while Default uses `~/.codex`: Personal's row reads "Claude signed in · Shares Default's Codex sign-in" and has no Sign in to Codex.
+- [ ] Delete `~/.codex-personal`, then switch to Personal (or Open terminal as Personal): Keel makes `~/.codex-personal` again (mode 700, empty) and says "Codex folder was missing; Keel made it again, sign in to Codex." once (a notification when the panel is closed). `~/.codex` is never made this way.
+
+Terminal window:
+
+- [ ] Quit Terminal with a window open and "Reopen windows" on, then Open terminal as Personal from Keel: the line goes into a NEW window, never into the restored one (an extra empty window from Terminal's own start is fine).
 
 ## Usage limits and resets
 

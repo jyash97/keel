@@ -92,6 +92,10 @@ struct ConfirmRequest {
     /// Both nil for a card that is not part of a funnel. `AppModel.requestConfirm` / `cancelConfirm` send them.
     var shownEvent: AnalyticsEvent? = nil
     var cancelEvent: AnalyticsEvent? = nil
+    /// A second way to say yes, drawn as a secondary button left of the confirm button ("Turn on and keep it").
+    /// nil (the usual case): only Cancel and the confirm button. Both closures run after the slot is emptied.
+    var alternateLabel: String? = nil
+    var onAlternate: (() -> Void)? = nil
 }
 
 extension ConfirmRequest {
