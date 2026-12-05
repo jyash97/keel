@@ -1864,3 +1864,552 @@ span.fxs {
     animation: none !important;
   }
 }
+
+/* ==== "Also in Keel" (components/sections/FeatureGrid.tsx) ====
+   A grid of small tiles: a still picture (a piece of the wallpaper with a piece of the Keel panel on it, in the
+   panel's own `--a-*` colours), then the term and one line. 4 columns from 1100 px, 2 below, 1 under 360 px. The
+   pictures are a fixed height, so every term in a row starts on the same line. Hover (with a pointer that hovers):
+   the tile lifts 2 px and the picture's accent (.ak-acc) glows; transform and opacity only, none with Reduce
+   motion. */
+.ak {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 40px 24px 104px;
+}
+.ak-h {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.ak-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 16px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 360px) {
+  .ak-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .ak-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 40px 20px;
+  }
+}
+.ak-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ak-term {
+  margin: 14px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.ak-text {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text2);
+  text-wrap: pretty;
+}
+
+/* The picture: the wallpaper, with what it shows centred on it. */
+.ak-art {
+  position: relative;
+  isolation: isolate;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 12px;
+  background:
+    radial-gradient(110% 90% at 18% 8%, var(--wpB), transparent 62%),
+    radial-gradient(100% 90% at 88% 92%, var(--wpD), transparent 60%), linear-gradient(160deg, var(--wpA), var(--wpC));
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--font-geist), sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--a-text);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ak-art .m-dot {
+  --dot: 6px;
+}
+.ak-card {
+  position: relative;
+  width: min(100%, 200px);
+  border-radius: 9px;
+  background: var(--a-raise);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 8px 20px rgba(0, 0, 0, 0.14);
+}
+.ak-pad {
+  padding: 9px 10px;
+}
+.ak-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ak-row.m-dl {
+  align-items: baseline;
+}
+.ak-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ak-b {
+  font-weight: 600;
+}
+.ak-t3 {
+  color: var(--a-text3);
+}
+.ak-good {
+  color: var(--a-goodText);
+  font-weight: 500;
+}
+.ak-ln {
+  display: inline-block;
+  flex: 0 0 auto;
+  height: 5px;
+  border-radius: 9px;
+  background: var(--a-raise3);
+}
+
+/* The accent and its glow: a soft halo in the accent's colour (--ak-c) that fades in on hover. */
+.ak-acc {
+  --ak-c: var(--a-text2);
+  position: relative;
+}
+.ak-acc::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: 999px;
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--ak-c) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .ak-tile {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ak-tile:hover {
+    transform: translateY(-2px);
+  }
+  .ak-tile:hover .ak-acc::after {
+    opacity: 1;
+  }
+}
+
+/* Menu bar */
+.ak-mb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  background: var(--glass);
+  box-shadow: 0 1px 0 var(--line);
+  color: var(--text);
+  font-weight: 500;
+}
+.ak-mb-menus {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  height: 5px;
+  overflow: hidden;
+}
+.ak-mb-menus .ak-ln {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.ak-mb-keel {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.ak-mb-warn {
+  --ak-c: var(--a-warn);
+  color: var(--warn);
+  font-weight: 600;
+}
+.ak-mb-x {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ak-mb-x svg {
+  display: block;
+}
+.ak-drop {
+  position: absolute;
+  top: 34px;
+  right: 8px;
+  width: min(calc(100% - 16px), 136px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--a-bg);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 8px 20px rgba(0, 0, 0, 0.16);
+}
+.ak-meter {
+  position: relative;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--a-track);
+}
+.ak-meter-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: var(--a-text2);
+}
+.ak-meter-warn {
+  background: var(--a-warn);
+}
+
+/* Fast sessions */
+.ak-note {
+  --ak-c: var(--a-warn);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-warn) 14%, transparent);
+  color: var(--a-warnText);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ak-note svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+/* Skills */
+.ak-skills {
+  display: flex;
+  align-items: center;
+  width: min(100%, 196px);
+}
+.ak-agents {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ak-agents b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--a-raise);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--a-text);
+}
+.ak-wires {
+  flex: 1 1 auto;
+  min-width: 20px;
+  height: 72px;
+  margin: 0 -1px;
+  overflow: visible;
+}
+.ak-wires path {
+  fill: none;
+  stroke: var(--a-text3);
+  stroke-width: 1.25;
+  opacity: 0.7;
+}
+.ak-skill {
+  --ak-c: var(--a-good);
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--a-raise);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 16px rgba(0, 0, 0, 0.14);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Stop a session */
+.ak-stop {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.ak-tree {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ak-kid {
+  position: relative;
+  padding-left: 16px;
+  color: var(--a-text2);
+}
+.ak-kid2 {
+  margin-left: 12px;
+}
+/* the tree's elbow, from the parent's dot down and across */
+.ak-kid::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: -6px;
+  width: 8px;
+  height: 12px;
+  border-left: 1px solid var(--a-text3);
+  border-bottom: 1px solid var(--a-text3);
+  border-bottom-left-radius: 3px;
+  opacity: 0.7;
+}
+.ak-btn-stop {
+  --ak-c: var(--a-crit);
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--a-crit) 14%, transparent);
+  color: var(--a-critText);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Memory by app */
+.ak-stack {
+  --ak-c: var(--a-agents);
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 9px 0 8px;
+  border-radius: 9px;
+  background: var(--a-track);
+}
+.ak-stack i {
+  display: block;
+  height: 100%;
+}
+.ak-stack i:first-child {
+  border-radius: 9px 0 0 9px;
+}
+.ak-legend {
+  display: flex;
+  gap: 9px;
+  color: var(--a-text2);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Docker */
+.ak-box {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--a-text2);
+}
+.ak-box-head {
+  margin-bottom: 6px;
+}
+.ak-ctr {
+  padding: 3px 0;
+  border-top: 1px solid var(--a-line);
+}
+.ak-ctr .ak-acc {
+  --ak-c: var(--a-good);
+}
+
+/* Notification check */
+.ak-notify {
+  width: min(100%, 200px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.ak-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 8px 20px rgba(0, 0, 0, 0.14);
+  color: var(--text);
+}
+.ak-banner .ak-t3 {
+  align-self: flex-start;
+  font-size: 10px;
+  color: var(--text3);
+}
+.ak-appicon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--a-primary);
+  color: var(--a-primaryLabel);
+}
+.ak-appicon svg {
+  display: block;
+}
+.ak-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ak-banner-text .ak-ln {
+  max-width: 100%;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.ak-allowed {
+  padding: 0 2px 0 4px;
+}
+.ak-tick {
+  --ak-c: var(--a-good);
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--a-good);
+}
+.ak-tick svg {
+  display: block;
+}
+.ak-pill {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--a-raise);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  font-weight: 500;
+}
+
+/* Keyboard and VoiceOver */
+.ak-keys {
+  display: flex;
+  gap: 8px;
+}
+.ak-key {
+  --ak-c: var(--a-text2);
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--a-raise);
+  box-shadow:
+    0 0 0 1px var(--a-line),
+    inset 0 -2px 0 var(--a-raise2),
+    0 2px 3px rgba(0, 0, 0, 0.14);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--a-text);
+}
+.ak-key-wide {
+  min-width: 46px;
+  font-size: 12px;
+}
+/* Narrow tiles (two columns on a phone): the pictures tighten up so nothing is cut. */
+@container (max-width: 170px) {
+  .ak-keys {
+    gap: 5px;
+  }
+  .ak-key {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 4px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  .ak-key-wide {
+    min-width: 38px;
+    font-size: 11px;
+  }
+  .ak-banner .ak-t3 {
+    display: none;
+  }
+}
+@media (hover: hover) {
+  .ak-key-on {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ak-tile:hover .ak-key-on {
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ak-tile,
+  .ak-key-on {
+    transition: none;
+  }
+  .ak-tile:hover,
+  .ak-tile:hover .ak-key-on {
+    transform: none;
+  }
+}

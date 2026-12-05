@@ -143,7 +143,12 @@
   }
 }
 #feature-grid {
-  contain-intrinsic-size: auto 1060px;
+  contain-intrinsic-size: auto 500px;
+}
+@media (max-width: 1099px) {
+  #feature-grid {
+    contain-intrinsic-size: auto 850px;
+  }
 }
 #privacy {
   contain-intrinsic-size: auto 520px;
@@ -162,7 +167,7 @@
     contain-intrinsic-size: auto 12150px;
   }
   #feature-grid {
-    contain-intrinsic-size: auto 2040px;
+    contain-intrinsic-size: auto 950px;
   }
   #privacy {
     contain-intrinsic-size: auto 950px;
