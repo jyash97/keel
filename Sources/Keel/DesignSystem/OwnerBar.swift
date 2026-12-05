@@ -91,18 +91,24 @@ struct OwnerLegend: View {
         let columns = [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)]
         LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
             ForEach(segments) { segment in
-                HStack(spacing: 6) {
+                // The swatch is the owner's dot: the same gap and centring as every other dot and its words.
+                DotLabel(textSize: Typo.labelSize) {
                     SwatchSquare(swatch: segment.swatch)
-                    Text(segment.name)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineLimit(1)
-                    Text(segment.bytesText)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(segment.name)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text2)
+                            .lineLimit(1)
+                        Text(segment.bytesText)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
                 }
+                // One VoiceOver line per owner: "Cursor 2.1 GB".
+                .accessibilityElement(children: .combine)
             }
         }
     }

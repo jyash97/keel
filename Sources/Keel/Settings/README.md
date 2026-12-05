@@ -71,7 +71,7 @@ Advanced):
    introduction again" row with a **Play introduction** button. (Scan folders, "Counts as old after" and the removal
    mode are on the Cleanup tab: "Folders and age" under the results, and "Move to Trash | Delete for good" in the
    bar at the bottom; the Trash is the default.)
-8. **Support Keel** (only when the build has its links), then the version and **Quit Keel**.
+8. **Support Keel** (**Star Keel on GitHub**; only when the build's repository address is https), then the version and **Quit Keel**.
 
 **Why.** Decisions:
 
@@ -148,11 +148,11 @@ means the defaults, so new default folders are picked up by updates).
 
 ## Updates and Support Keel
 
-Settings starts with the "Keel X is out" line (`UpdateBanner`), and the "Check for updates" switch (`UpdateCheckSection`) sits in Advanced; both are in `UpdatesSettingsSection.swift`, drawn from `UpdatesViewModel`, which `SettingsView` takes as a third view model (`updates:`). **Support Keel** sits near the end, above the version and Quit: one line ("Keel is free. If it saves you time, you can support it.") and the buttons **GitHub Sponsors** and **Buy Me a Coffee**, which open `KEEL_SPONSOR_URL` and `KEEL_COFFEE_URL` from Info.plist in the browser (`SettingsViewModel` reads them from `BuildConfig`). A button is hidden when its address is empty or not https, and the whole section is hidden when both are. Outside a bundle the version text reads "Keel (dev build)". See `Sources/Keel/Updates/README.md`.
+Settings starts with the "Keel X is out" line (`UpdateBanner`), and the "Check for updates" switch (`UpdateCheckSection`) sits in Advanced; both are in `UpdatesSettingsSection.swift`, drawn from `UpdatesViewModel`, which `SettingsView` takes as a third view model (`updates:`). **Support Keel** sits near the end, above the version and Quit: one line ("If Keel helps, a star on GitHub helps other people find it.") and one button, **Star Keel on GitHub**, which opens `KEEL_REPO_URL` from Info.plist (Keel's own repository by default) in the browser (`SettingsViewModel` reads it from `BuildConfig`). Keel asks for nothing else. The section is hidden when the address is not https. Outside a bundle the version text reads "Keel (dev build)". See `Sources/Keel/Updates/README.md`.
 
 ## Usage stats (opt-in)
 
-**Usage stats** sits in Advanced: the switch "Share anonymous usage stats", the line "Off by default. Helps decide what to build next. No names, paths, prompts or code, ever.", and a **What's sent** disclosure with every event (generated from the app's own list) and the sentence about events from the current run. It is drawn by `AnalyticsSettingsSection` from `AnalyticsViewModel` (`SettingsView` takes it as a fourth view model, `analytics:`), and it exists only in a build with a PostHog key. The switch ends in `AppModel.setAnalyticsConsent`. Support Keel's buttons and the notify-finished switch also raise a usage event (`support_clicked`, `feature_toggled`). See `Sources/Keel/Analytics/README.md`.
+**Usage stats** sits in Advanced: the switch "Share anonymous usage stats", the line "Off by default. Helps decide what to build next. No names, paths, prompts or code, ever.", and a **What's sent** disclosure with every event (generated from the app's own list) and the sentence about events from the current run. It is drawn by `AnalyticsSettingsSection` from `AnalyticsViewModel` (`SettingsView` takes it as a fourth view model, `analytics:`), and it exists only in a build with a PostHog key. The switch ends in `AppModel.setAnalyticsConsent`. Star Keel on GitHub and the notify-finished switch also raise a usage event (`support_clicked`, `feature_toggled`). See `Sources/Keel/Analytics/README.md`.
 
 ## Tests
 

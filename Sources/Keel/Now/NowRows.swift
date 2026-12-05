@@ -56,7 +56,7 @@ struct SleepNoticeCard: View {
     var body: some View {
         RowGroup {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Sp.tileGap) {
                     IconTile(systemName: "moon.zzz")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(model.title)
@@ -96,17 +96,22 @@ struct LidCheckCard: View {
     var body: some View {
         RowGroup {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: Sp.tileGap) {
                     IconTile(systemName: "laptopcomputer")
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
+                        // "Lid check  ● Passed": the dot belongs to the verdict word (6 pt), the pair stands 8 pt
+                        // from the title, all on one baseline.
+                        HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
                             Text(model.title)
                                 .font(Typo.name)
                                 .foregroundStyle(Tk.text)
-                            dot
-                            Text(model.word)
-                                .font(Typo.meta)
-                                .foregroundStyle(wordColor)
+                            DotLabel(textSize: Typo.labelSize) {
+                                dot
+                            } label: {
+                                Text(model.word)
+                                    .font(Typo.meta)
+                                    .foregroundStyle(wordColor)
+                            }
                         }
                         .accessibilityElement(children: .combine)
                         Text(model.summary)
@@ -171,7 +176,7 @@ struct AskRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Sp.tileGap) {
                 IconTile(systemName: "hand.raised")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.who)
@@ -225,7 +230,7 @@ struct LimitPauseRowView: View {
     let onResume: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Sp.tileGap) {
             IconTile(systemName: "pause")
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
@@ -259,25 +264,30 @@ struct SessionRowView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Button(action: { vm.jump(pid: model.pid) }) {
-                HStack(spacing: 10) {
-                    dot
-                    VStack(alignment: .leading, spacing: 2) {
-                        headline
-                            .lineLimit(1)
-                        Text(model.subtitle)
-                            .font(Typo.meta)
-                            .foregroundStyle(model.dot == .idle ? Tk.text3 : Tk.text2)
-                            // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
-                            .lineLimit(model.dot == .needsYou ? 3 : 2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        // One extra line at most: a stuck subagent, else using tokens fast, else the subagents at work.
-                        // Words as well as colour: "may be stuck", "fast" and "runs out" are in the text itself.
-                        if let line = model.extraLine {
-                            Text(line.text)
+                HStack(spacing: 0) {
+                    // The dot is the row's leading column (10 pt to the text, like the "3 idle" fold) and sits on the
+                    // name's capital letters, so it stays beside the first line when the row wraps to three.
+                    DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
+                        dot
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            headline
+                                .lineLimit(1)
+                            Text(model.subtitle)
                                 .font(Typo.meta)
-                                .foregroundStyle(line.tone == .neutral ? Tk.text3 : Tk.textColor(line.tone))
-                                .lineLimit(2)
+                                .foregroundStyle(model.dot == .idle ? Tk.text3 : Tk.text2)
+                                // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
+                                .lineLimit(model.dot == .needsYou ? 3 : 2)
                                 .fixedSize(horizontal: false, vertical: true)
+                            // One extra line at most: a stuck subagent, else using tokens fast, else the subagents at work.
+                            // Words as well as colour: "may be stuck", "fast" and "runs out" are in the text itself.
+                            if let line = model.extraLine {
+                                Text(line.text)
+                                    .font(Typo.meta)
+                                    .foregroundStyle(line.tone == .neutral ? Tk.text3 : Tk.textColor(line.tone))
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                     Spacer(minLength: 0)
@@ -386,7 +396,7 @@ struct WorthLookRowView: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Sp.tileGap) {
                 IconTile(systemName: model.icon)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title)

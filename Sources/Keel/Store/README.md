@@ -134,7 +134,7 @@ used once after a relaunch). Nothing is sent anywhere.
 
 ## Updates and build settings
 
-`AppModel` builds a `BuildConfig` (the three addresses in Info.plist) in `init`, runs `RetiredLicenseCleanup` right after the storage migration, calls `loadUpdates()` after `loadSessionLimits()`, and calls `updateTick(now:)` from `apply` (the schedule is looked at once a minute). The only network call is the version file, on `updateQueue` through `updateTransport`. `PlatformActions.openURL` opens https addresses. `openFromNotification` sends `update:` ids to Settings. The behaviour is in `Sources/Keel/Updates/README.md`.
+`AppModel` builds a `BuildConfig` (the public values in Info.plist) in `init`, runs `RetiredLicenseCleanup` right after the storage migration, calls `loadUpdates()` after `loadSessionLimits()`, and calls `updateTick(now:)` from `apply` (the schedule is looked at once a minute). The only network call is the version file, on `updateQueue` through `updateTransport`. `PlatformActions.openURL` opens https addresses. `openFromNotification` sends `update:` ids to Settings. The behaviour is in `Sources/Keel/Updates/README.md`.
 
 ## Tests
 

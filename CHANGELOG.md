@@ -5,6 +5,7 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- Keel no longer asks for sponsorship or coffee; the setup's last screen and Settings only offer to star Keel on GitHub.
 - **Each account's menu bar badge takes its colour.** With two or more Claude accounts, the badge of each one is filled
   with its colour from Settings > Accounts (blue, purple or pink); the letter stays, and the numbers still turn amber and
   red near a limit. Turn it off in Settings > Appearance > **Colour account badges in the menu bar**.
@@ -23,9 +24,8 @@ Keel was called Tend before v0.9.0.
 - **Your own hooks are never mistaken for Keel's.** Keel now recognises its scripts in `settings.json` and Codex's
   hooks by their exact file name, so Disconnect can't remove a hook of yours whose path only contains `keel-hook`.
 - **Smaller fixes:** reset times read "Thu 9:00 am" like the rest of the app; the menu bar tooltip says "Memory is fine";
-  the setup's support line no longer mentions sponsoring when the build has no sponsor link; Global skills never read a
-  `SKILL.md` that links outside its skill, and the Skills scan reads files without following links swapped in
-  mid-scan.
+  Global skills never read a `SKILL.md` that links outside its skill, and the Skills scan reads files without following
+  links swapped in mid-scan.
 - **Accounts tell you who is really signed in, and what decides it.** Each account's row in Settings says what Claude
   Code itself reports ("Signed in", "Not signed in · Sign in", "Uses an API key (ANTHROPIC_API_KEY)"), not only the last
   email in `.claude.json`. When two accounts show the same email, the warning now says the same account was signed in
@@ -79,8 +79,8 @@ Keel was called Tend before v0.9.0.
   (or why it did not work, with Try again). Open at login is offered on the last screen. Each screen scrolls, with a soft
   fade while more is below, so nothing is cut at the panel's size. "Skip for now" changes nothing,
   and Settings > Advanced > Play introduction shows the screens again. The last screen ends with a quiet **Star on GitHub**
-  and, if you're feeling generous, **Sponsor**; both just open the page in your browser. macOS is asked about notifications from the setup
-  or the first time Keel has something to tell you, not at launch; Macs that already answered are not asked again.
+  that just opens the page in your browser. macOS is asked about notifications from the setup or the first time Keel has
+  something to tell you, not at launch; Macs that already answered are not asked again.
 - **Limits are handled where your sessions are.** The Now tab is one card for each account: its 5-hour and weekly meters
   (number first, a small tick where Keel pauses agents), your daily usage for the last 14 days with whether you are on
   pace, and the account's own sessions. One line, "Pause at 90% · Budget $5 a chat", sets the level and a per-conversation

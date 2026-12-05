@@ -56,7 +56,7 @@ struct AddAccountCard: View {
                     .disabled(model.isBusy)
             }
         }
-        .padding(16)
+        .padding(Sp.pad)
         .frame(width: 332)
         .floatingSheet()
     }
@@ -66,9 +66,10 @@ struct AddAccountCard: View {
     /// "Copy my commands and instructions from Work". The whole row is the button.
     private func copyAllRow(_ label: String) -> some View {
         Button { onToggle(AddAccountCardModel.allRowsId) } label: {
-            HStack(alignment: .top, spacing: 8) {
+            // The box sits on the first line's capital letters (`centeredOnCapHeight`), however the words wrap.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Checkbox(isOn: model.copyAllOn, isMixed: model.copyMixed)
-                    .padding(.top, 1)
+                    .centeredOnCapHeight(Typo.bodySize)
                 Text(label)
                     .font(Typo.body)
                     .foregroundStyle(Tk.text)
@@ -182,9 +183,9 @@ private struct CopyChoiceRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Checkbox(isOn: model.isOn)
-                    .padding(.top, 1)
+                    .centeredOnCapHeight(Typo.bodySize)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.title)
                         .font(Typo.body)

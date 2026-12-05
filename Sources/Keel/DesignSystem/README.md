@@ -22,7 +22,9 @@ Written for a senior React/TypeScript developer who is new to Swift.
   buttons), `InlineMenu` (a setting written inside a sentence: "Pause at 90%" with a chevron, which opens a menu;
   entries are `InlineMenuEntry`) and `SegmentedChoice` (also the tab bar).
 - *Layout*: `SectionHeader`, `RowGroup`, `Hairline`, `DividedList`, `IconTile`.
-- *Indicators*: `StatusDot`, `HollowDot`, `MiniBar`, `LimitMeter` (a fixed-width `MiniBar` with a 1.5 x 10 pt tick at the
+- *Indicators*: `StatusDot`, `HollowDot`, `DotLabel` (the one way to put a dot before words: an 8 pt dot, `Sp.dotGap` (6 pt)
+  to the words, the dot centred on the capital letters of the first line; rows whose dot leads the row pass
+  `spacing: Sp.leadGap`), `MiniBar`, `LimitMeter` (a fixed-width `MiniBar` with a 1.5 x 10 pt tick at the
   pause level), `Pill`, `AgentBadgeView`.
 - *Daily usage chart* (`UsageBars.swift`): `UsageBars` (14 hand-drawn bars from a `UsageChartModel`, no Swift Charts; a bar whose number changes grows to its new height) and `EmptyUsageNote`.
 - *Memory bar*: `OwnerBar`, `OwnerLegend`, `HatchedFill`, and the swatch shapes.
@@ -64,6 +66,11 @@ components".
   title (6.2:1 light, 5.8:1 dark) beside the red button; a card that can be undone (the Trash) stays neutral.
 - *Hit area rule.* Every button's `.contentShape` covers its whole visible, padded area, because SwiftUI
   ignores clicks on transparent parts. Buttons are never nested.
+- *Dots, marks and words line up the same way everywhere.* A dot before words is a `DotLabel` (8 pt dot, 6 pt gap); any
+  other small mark beside text (a checkbox, an icon, a meter, a chevron) sits in an `HStack(alignment:
+  .firstTextBaseline)` with `.centeredOnCapHeight(size)`, so it is on the first line's capital letters and stays there
+  when the text wraps. Gaps come from `Sp`, never a raw number. Small controls are never under 24 x 24 pt
+  (`TextButton`, `DetailsDisclosure`, `InlineMenu` and `Switch` take a 24 pt minimum height).
 - *Group by space first, then by shared background (a row group), and a hairline only as a last
   resort.* Text uses tabular digits so changing numbers do not jitter, with 11 points as the floor.
 - *Shapes, not images.* Everything is drawn with SwiftUI shapes and `Canvas` (the stripes for
@@ -84,12 +91,12 @@ NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / LimitMe
 | File | What it is |
 | --- | --- |
 | `Motion.swift` | `Motion` (the timing tokens, distances, `reduceMotion`, `opening(reduceMotion:)`, `closing(reduceMotion:)`, `animate(opening:)`), `KeelTransition` with `.keelTransition(_:)`, and `PressFeedback` with `.pressFeedback(_:)`. |
-| `Tokens.swift` | The colour helpers (private), then `Tk` (surfaces `bg`, `raise`, `raise2`, `raise3`, `pressed`, lines, scrim, text steps, good, warn and crit fills and soft backgrounds, owner colours, `fill(tone)`, `swatch(_:)`, `profileColor(_:)`), `Typo` (big 28, title 15, section 13, body 13, name 13, label 12, meta 12, caption 11, mono), `.noteStyle()`, `Sp` (panel 380 by 600, padding 16, rows 12 and 10, section 20, heading 10) and `Rad`. |
+| `Tokens.swift` | The colour helpers (private), then `Tk` (surfaces `bg`, `raise`, `raise2`, `raise3`, `pressed`, lines, scrim, text steps, good, warn and crit fills and soft backgrounds, owner colours, `fill(tone)`, `swatch(_:)`, `profileColor(_:)`), `Typo` (big 28, title 15, section 13, body 13, name 13, label 12, meta 12, caption 11, mono), `.noteStyle()`, `.centeredOnCapHeight(_:)` (sits a dot, checkbox, icon or bar on the middle of the capital letters of the text beside it, in an `HStack(alignment: .firstTextBaseline)`; `Typo.bodySize` / `labelSize` / `captionSize` name the sizes), `Sp` (panel 380 by 600, padding 16, rows 12 and 10, section 20, heading 10, and the in-line gaps `lineGap` 2, `dotGap` 6, `buttonGap` 8, `leadGap` 10, `tileGap` 12, `trackInset` 3) and `Rad` (the segment is the track minus `trackInset`, so the two stay concentric). |
 | `Layout.swift` | `SectionHeader` (title, an optional coloured word after it, a quiet note on the right), `RowGroup` (the raised box), `Hairline`, `DividedList`, `IconTile`. |
 | `KeelMark.swift` | `KeelMark`, the SwiftUI `Shape` of the Keel mark (all four parts, or one with `part:`), drawn from `KeelCore/Core/KeelMarkData` so it matches the menu bar image. |
 | `Controls.swift` | The button style (with the press feedback) and the buttons (`IconButton`: stop and quit icons, the meaning is in the tooltip and the accessibility label), `DisclosureRow` (animates its own action), `DisclosureChevron` (turns from right to down; the Memory rows pass a smaller look), `Checkbox`, `Switch`, `StepperControl` ("- 7 +"), `InlineMenu` (a setting inside a sentence; a menu of `InlineMenuEntry` choices, the label is the current one) and `DetailsDisclosure` (a closed "Details" fold; plain words stay on the screen, file names and commands go inside). |
 | `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. The selected pill slides to a new choice (`matchedGeometryEffect`), or crossfades with Reduce Motion. A danger choice (`isDestructive`) is red, and its chosen pill red with a warning sign; `spoken` replaces the title for VoiceOver. |
-| `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; drawn by `MenuBarIcon.badgeImage` in `App/`, so the panel and the menu bar match). |
+| `Indicators.swift` | Read-only value shapes: dots and `DotLabel` (a dot and its words), thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; drawn by `MenuBarIcon.badgeImage` in `App/`, so the panel and the menu bar match). |
 | `OwnerBar.swift` | The by-owner memory bar and legend and the hatched fill for Leftovers. Owners keep distinct hues (indigo, blue, violet and teal for the 4 largest apps, orange for AI agents, grey for the rest, striped red for Leftovers), always next to the owner's name. |
 | `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones have a red button, permanent ones (`isPermanent`) a red title with a warning sign too), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it), and `.floatingSheet()`. |
 

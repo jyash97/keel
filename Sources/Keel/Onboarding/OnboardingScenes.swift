@@ -5,7 +5,7 @@
 //
 //   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found, five goal rows, "Set up N things"
 //   ChangesScreen  "Here's what changes"           one bullet per change, Details (exact files), Back / Turn on
-//   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star / Sponsor, Open Keel
+//   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star on GitHub, Open Keel
 //
 // Keyboard: Return is the primary button on screens 1 and 3 (it only sets up or closes, nothing destructive; on screen 2
 // Return is deliberately NOT "Turn on": that screen is the consent, so it takes a click). Esc is Skip on screen 1
@@ -14,10 +14,11 @@
 import SwiftUI
 import KeelCore
 
-/// The one type size the app's scale does not have (a 20 pt screen title).
+/// The one type size the app's scale does not have (a 20 pt screen title), and the screens' side margin: the
+/// panel's 16 pt, so the words and buttons start on the same edge as the Keel mark in the header above them.
 private enum Intro {
     static let title = Font.system(size: 20, weight: .semibold)
-    static let side: CGFloat = 20
+    static let side: CGFloat = Sp.pad
 }
 
 // MARK: - Pieces
@@ -64,7 +65,8 @@ private struct SoftBox<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
-            .padding(14)
+            // The row padding every other raised group uses.
+            .padding(Sp.rowH)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Tk.raise)
             .clipShape(RoundedRectangle(cornerRadius: Rad.group, style: .continuous))
@@ -148,7 +150,7 @@ struct GoalsScreen: View {
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text2)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
+                        .padding(.top, 12)
                     RowGroup {
                         DividedList(items: vm.goalRows, inset: Sp.rowH) { row in
                             GoalRowView(row: row, onTap: { vm.toggle(row.goal) })
@@ -184,9 +186,10 @@ private struct GoalRowView: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
+                // On the title's capital letters, like every other tick box.
                 Checkbox(isOn: row.isOn)
-                    .padding(.top, 1)
+                    .centeredOnCapHeight(Typo.bodySize)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                         .font(Typo.name)
@@ -226,11 +229,12 @@ struct ChangesScreen: View {
                                   subtitle: OnboardingModel.changesSubtitle)
                     SoftBox {
                         ForEach(Array(vm.changeBullets.enumerated()), id: \.offset) { _, text in
-                            HStack(alignment: .top, spacing: 10) {
+                            // The bullet sits on the first line's capital letters, however the words wrap.
+                            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
                                 Circle()
                                     .fill(Tk.text3)
                                     .frame(width: 5, height: 5)
-                                    .padding(.top, 6)
+                                    .centeredOnCapHeight(Typo.bodySize)
                                     .accessibilityHidden(true)
                                 Text(text)
                                     .font(Typo.body)
@@ -305,15 +309,16 @@ struct DoneScreen: View {
                     ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingModel.doneTitle, subtitle: vm.doneSubtitle)
                     results
                     if let note = vm.codexNote { codexNote(note) }
+                    // 16 pt between the blocks of this screen (the 4 pt grid; inside a block, 4 to 10).
                     switches
-                        .padding(.top, 14)
+                        .padding(.top, 16)
                     Text(OnboardingModel.tabHints)
                         .font(Typo.caption)
                         .foregroundStyle(Tk.text3)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
+                        .padding(.top, 16)
                     support
-                        .padding(.top, 14)
+                        .padding(.top, 16)
                 }
                 .padding(.horizontal, Intro.side)
                 .padding(.top, 16)
@@ -334,46 +339,39 @@ struct DoneScreen: View {
         }
     }
 
-    /// "Keel is free and needs no sign-up." and a quiet ask: Star on GitHub, and Sponsor when this build has a sponsor
-    /// page. Both open the browser and leave this screen open; nothing here is needed to finish.
+    /// "Keel is free and needs no sign-up." and a quiet ask: Star on GitHub (hidden when the build's repository address
+    /// is not https). It opens the browser and leaves this screen open; nothing here is needed to finish.
     private var support: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(OnboardingModel.freeLine)
-                .font(Typo.caption)
-                .foregroundStyle(Tk.text3)
-            if vm.showsStar || vm.showsSponsor {
-                Text(vm.supportLine)
+        // Grouped by space: the two lines of words belong together (4 pt), the button stands apart under them (10 pt),
+        // its box on the same leading edge as the words.
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(OnboardingModel.freeLine)
                     .font(Typo.caption)
-                    .foregroundStyle(Tk.text2)
-                    .lineSpacing(2)
+                    .foregroundStyle(Tk.text3)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    if vm.showsStar {
-                        Button(action: { vm.openStar() }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "star")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .accessibilityHidden(true)
-                                Text(vm.starTitle)
-                            }
-                        }
-                        .buttonStyle(KeelButtonStyle(kind: .secondary))
-                        .accessibilityHint(Text("Opens Keel\u{2019}s GitHub page in your browser"))
-                    }
-                    if vm.showsSponsor {
-                        Button(action: { vm.openSponsor() }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "heart")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .accessibilityHidden(true)
-                                Text(vm.sponsorTitle)
-                            }
-                        }
-                        .buttonStyle(KeelButtonStyle(kind: .secondary))
-                        .accessibilityHint(Text("Opens the sponsor page in your browser"))
-                    }
-                    Spacer(minLength: 0)
+                if vm.showsStar {
+                    Text(vm.supportLine)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            if vm.showsStar {
+                Button(action: { vm.openStar() }) {
+                    // The star is a small glyph before its words: the same 6 pt gap as a dot, on the words' capital
+                    // letters.
+                    HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
+                        Image(systemName: "star")
+                            .font(.system(size: 11, weight: .semibold))
+                            .centeredOnCapHeight(Typo.labelSize)
+                            .accessibilityHidden(true)
+                        Text(vm.starTitle)
+                    }
+                }
+                .buttonStyle(KeelButtonStyle(kind: .secondary))
+                .accessibilityHint(Text("Opens Keel\u{2019}s GitHub page in your browser"))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -395,11 +393,11 @@ struct DoneScreen: View {
 
     /// "One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel."
     private func codexNote(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
             Image(systemName: "arrow.right.circle")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Tk.warnText)
-                .padding(.top, 1)
+                .centeredOnCapHeight(Typo.labelSize)
                 .accessibilityHidden(true)
             Text(text)
                 .font(Typo.meta)
@@ -471,9 +469,11 @@ private struct DoneRowView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // The mark sits on the goal's capital letters, and Try again on its baseline, however the words wrap.
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             icon
-                .frame(width: 14, height: 16)
+                .frame(width: 14, height: 14)
+                .centeredOnCapHeight(Typo.bodySize)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
@@ -505,7 +505,8 @@ private struct DoneRowView: View {
     private var icon: some View {
         switch row.state {
         case .working:
-            HollowDot(size: 10)
+            // The house 8 pt state dot (hollow: still being set up).
+            HollowDot()
         case .done:
             Image(systemName: "checkmark")
                 .font(.system(size: 11, weight: .bold))

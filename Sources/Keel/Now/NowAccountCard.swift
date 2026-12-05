@@ -40,17 +40,20 @@ struct AccountCardView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Sp.buttonGap) {
             // The same badge as in the menu bar, so "[W] 86%" up there is this card.
             AgentBadgeView(badge: model.badge)
             if let color = model.colorIndex {
-                StatusDot(color: Tk.profileColor(color), size: 8)
+                // "● Work": the account's dot and its name, like the header pill.
+                DotLabel(textSize: Typo.bodySize) {
+                    StatusDot(color: Tk.profileColor(color))
+                } label: {
+                    name
+                }
+            } else {
+                name
             }
-            Text(model.name)
-                .font(Typo.name)
-                .foregroundStyle(Tk.text)
-                .lineLimit(1)
-            Spacer(minLength: 8)
+            Spacer(minLength: Sp.buttonGap)
             if let pauseId = model.pauseId {
                 Pill(text: "Paused", tone: .warn)
                 Button("Resume") { vm.resumePause(id: pauseId) }
@@ -63,6 +66,14 @@ struct AccountCardView: View {
         .padding(.top, Sp.rowV)
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
+    }
+
+    private var name: some View {
+        Text(model.name)
+            .font(Typo.name)
+            .foregroundStyle(Tk.text)
+            .lineLimit(1)
+            .truncationMode(.tail)
     }
 
     // MARK: Meters and controls
@@ -179,7 +190,7 @@ struct PlanLineView: View {
     let model: PlanLineModel
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
             if model.showsCreditsSymbol {
                 Image(systemName: "creditcard")
                     .font(Typo.caption)
@@ -203,16 +214,21 @@ struct MeterRowView: View {
     let model: AccountMeterModel
 
     var body: some View {
-        HStack(spacing: 8) {
+        // On one baseline: the 13 pt number and the 12 pt words would sit half a point apart if centred; the meter
+        // sits on the middle of their capital letters.
+        HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
             Text(model.percentText)
                 .font(Typo.name)
                 .foregroundStyle(model.tone == .neutral ? Tk.text : Tk.textColor(model.tone))
+                .lineLimit(1)
                 .frame(width: 40, alignment: .trailing)
             Text(model.window)
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text2)
+                .lineLimit(1)
                 .frame(width: 44, alignment: .leading)
             LimitMeter(fraction: model.fraction, tone: model.tone, pauseAt: model.pauseAt, width: 120)
+                .centeredOnCapHeight(Typo.labelSize)
             Text(model.resetText)
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text3)

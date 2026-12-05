@@ -24,11 +24,12 @@ struct AwakeFooter: View {
     let onChange: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Sp.tileGap) {
             Image(systemName: "laptopcomputer")
                 .font(.system(size: 15))
                 .foregroundStyle(isOn && isHolding ? Tk.goodFill : Tk.text2)
                 .frame(width: 18)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
                     .font(Typo.meta)
@@ -46,7 +47,8 @@ struct AwakeFooter: View {
             Spacer(minLength: 8)
             Switch(isOn: isOn, label: "Agent Awake", onChange: onChange)
         }
-        .padding(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14))
+        // The panel's 16 pt edges on both sides, so the switch ends where the content above it ends.
+        .padding(EdgeInsets(top: Sp.rowH, leading: Sp.pad, bottom: Sp.rowH, trailing: Sp.pad))
         .background(Tk.bg)
         .help(help)
     }

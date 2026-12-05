@@ -20,13 +20,20 @@ struct EmptyNote: View {
     var subtitle: String?
     var tone: Tone = .neutral
 
+    /// Where the title starts inside the row group (row padding, the 16 pt icon column, the gap): a button placed
+    /// under the note uses it so it lines up with the words.
+    static let textInset: CGFloat = Sp.rowH + 16 + Sp.leadGap
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(tone == .neutral ? Tk.text3 : Tk.fill(tone))
-                .frame(width: 16, height: 18)
-            VStack(alignment: .leading, spacing: 2) {
+                .frame(width: 16, height: 16)
+                // On the title's capital letters, so it stays on the first line when the title wraps.
+                .centeredOnCapHeight(Typo.bodySize)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Sp.lineGap) {
                 Text(title)
                     .font(Typo.name)
                     .foregroundStyle(Tk.text)
@@ -163,9 +170,9 @@ struct ConfirmCard: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Sp.rowH) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
                     // Decoration only: the title itself says "permanently".
                     if isPermanent {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -261,6 +268,8 @@ struct ConfirmCard: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Rad.button, style: .continuous).fill(Tk.bg))
+        // Scrolled lines stay inside the rounded box.
+        .clipShape(RoundedRectangle(cornerRadius: Rad.button, style: .continuous))
     }
 
     private var detailLines: some View {
@@ -290,18 +299,21 @@ struct Toast: View {
     var body: some View {
         if isError, let onDismiss = onDismiss {
             Button(action: onDismiss) {
-                HStack(alignment: .top, spacing: 8) {
+                // Both marks sit on the first line's capital letters, so a two-line message keeps them on line one.
+                HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
                     // The red mark tells an error from a plain message at a glance; the words still say what failed.
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(Tk.critFill)
-                        .frame(width: 14, height: 18)
+                        .frame(width: 14, height: 14)
+                        .centeredOnCapHeight(Typo.labelSize)
                         .accessibilityHidden(true)
                     label
                     Image(systemName: "xmark")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Tk.text2)
-                        .frame(width: 12, height: 18)
+                        .frame(width: 12, height: 12)
+                        .centeredOnCapHeight(Typo.labelSize)
                 }
                 .modifier(ToastSurface())
                 // Hit area rule: the whole toast.

@@ -18,15 +18,18 @@ struct SectionHeader: View {
     var wordTone: Tone = .neutral
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
+            // The title wins the room: the quiet note on the right is the one cut with "…" when both cannot fit.
             headline
+                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
+            Spacer(minLength: Sp.buttonGap)
             if let trailing = trailing, !trailing.isEmpty {
                 Text(trailing)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text3)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
         }
         .padding(.bottom, Sp.heading)

@@ -20,7 +20,8 @@
 //              for", "Counts as stuck after", "Fast use without plan limits"),
 //              update checks, usage stats (see Analytics/AnalyticsSettingsSection.swift), "Play introduction".
 //              (The scan folders, "Counts as old after" and the removal mode are on the Cleanup tab.)
-//   then Support Keel (only when the build has its links), the version, Keel's own memory use and Quit.
+//   then Support Keel (Star Keel on GitHub; only when the build has a repository address), the version,
+//   Keel's own memory use and Quit.
 // Each section carries `.id(SettingsSection.x.scrollId)`: other screens open Settings at one of them with
 // `AppModel.openSettings(section:)` (Settings/SettingsSection.swift), and the panel scrolls there once.
 // Pure rendering from SettingsViewModel and AccountsViewModel. Plain words on the main screen: file names,
@@ -63,11 +64,12 @@ struct SettingsView: View {
     // MARK: - Title and notes
 
     private var titleRow: some View {
-        HStack {
+        HStack(spacing: Sp.rowH) {
             Text("Settings")
                 .font(Typo.title)
                 .foregroundStyle(Tk.text)
-            Spacer()
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Sp.buttonGap)
             Button("Done") { vm.close() }
                 .buttonStyle(KeelButtonStyle(kind: .secondary))
         }
@@ -249,7 +251,8 @@ struct SettingsView: View {
 
     /// The 5-hour and weekly pickers and the two budgets (Custom only).
     private var customLimits: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        // 16 pt between the four choices (each a title, a caption and a control, 8 pt inside): twice the inner gap.
+        VStack(alignment: .leading, spacing: 16) {
             Text(vm.customLimitsNote)
                 .noteStyle()
             compactChoice(title: "5-hour limit", caption: "Pause when your 5-hour usage reaches this.",
@@ -583,7 +586,7 @@ struct SettingsView: View {
     private var recentResetsBlock: some View {
         let rows = vm.recentResetRows
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: Sp.rowH) {
                 Text("Recent resets")
                     .font(Typo.body)
                     .foregroundStyle(Tk.text)
@@ -619,8 +622,8 @@ struct SettingsView: View {
 
     // MARK: - Support, version and Quit
 
-    /// Keel is free; two quiet links for people who want to say thanks. Not drawn when the build has
-    /// neither address, and each button is drawn only when its own address is there.
+    /// Keel is free; one quiet link for people who want to say thanks: a star on GitHub. Not drawn when the
+    /// build's repository address is not https.
     @ViewBuilder
     private var supportSection: some View {
         if vm.showsSupport {
@@ -630,17 +633,9 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(vm.supportLine)
                             .noteStyle(Tk.text2)
-                        HStack(spacing: 8) {
-                            if vm.showsSponsorButton {
-                                Button(vm.sponsorTitle) { vm.openSponsor() }
-                                    .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            }
-                            if vm.showsCoffeeButton {
-                                Button(vm.coffeeTitle) { vm.openCoffee() }
-                                    .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            }
-                            Spacer(minLength: 0)
-                        }
+                        Button(vm.starTitle) { vm.openStar() }
+                            .buttonStyle(KeelButtonStyle(kind: .secondary))
+                            .accessibilityHint(Text("Opens Keel\u{2019}s GitHub page in your browser"))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Sp.rowH)
@@ -651,11 +646,12 @@ struct SettingsView: View {
 
     private var footerSection: some View {
         RowGroup {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Sp.rowH) {
+                VStack(alignment: .leading, spacing: Sp.lineGap) {
                     Text(vm.versionText)
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text3)
+                        .lineLimit(1)
                     // Keel's own memory and disk use (it used to be a strip under every tab).
                     Text(vm.selfUsageLine)
                         .font(Typo.caption)
@@ -664,7 +660,7 @@ struct SettingsView: View {
                         .truncationMode(.tail)
                         .help(vm.selfUsageDetail)
                 }
-                Spacer()
+                Spacer(minLength: Sp.buttonGap)
                 Button("Quit Keel") { vm.quit() }
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
             }

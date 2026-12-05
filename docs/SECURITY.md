@@ -260,7 +260,7 @@ the button opens the browser. `notes` is cut to one line of 160 characters and o
 
 Usage stats: `AnalyticsRules.payload` keeps only the property names each event lists plus the six super
 properties; values are fixed enums, buckets, booleans or the cleaned version string. No path, name or free text
-can be sent. The PostHog key is a public project key; nothing else is in Info.plist (update, sponsor and coffee
+can be sent. The PostHog key is a public project key; nothing else is in Info.plist (the update and repository
 addresses, the key and its host).
 
 **A4 (low, fixed). Build log and embedded values.** `scripts/build-app.sh` printed each value as

@@ -25,8 +25,11 @@ struct LibraryGroupHeaderView: View {
     }
 
     private var line: some View {
-        HStack(spacing: 10) {
+        // One baseline for the 12 pt title, the pill and the 11 pt count; the badge and the chevron sit on the
+        // middle of the title's capital letters.
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             AgentBadgeView(badge: model.badge)
+                .centeredOnCapHeight(Typo.labelSize)
             Text(model.title)
                 .font(Typo.label)
                 .foregroundStyle(Tk.text)
@@ -42,6 +45,7 @@ struct LibraryGroupHeaderView: View {
                 .lineLimit(1)
             if !model.isStatic {
                 DisclosureChevron(isOpen: model.isExpanded)
+                    .centeredOnCapHeight(Typo.labelSize)
             }
         }
         .padding(.horizontal, Sp.rowH)
@@ -61,9 +65,11 @@ struct LibraryKindHeaderView: View {
 
     var body: some View {
         Button(action: { Motion.animate(opening: !model.isExpanded, onToggle) }) {
-            HStack(alignment: .top, spacing: 10) {
+            // The count and the chevron sit on the title's line (its baseline and capital letters), whatever the
+            // line under it does.
+            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
                         Text(model.title)
                             .font(Typo.name)
                             .foregroundStyle(Tk.text)
@@ -85,7 +91,7 @@ struct LibraryKindHeaderView: View {
                     .foregroundStyle(Tk.text2)
                     .lineLimit(1)
                 DisclosureChevron(isOpen: model.isExpanded)
-                    .padding(.top, 3)
+                    .centeredOnCapHeight(Typo.bodySize)
             }
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, Sp.rowV)
@@ -118,7 +124,7 @@ struct LibraryItemRowView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(model.name)
                         .font(Typo.name)
                         .foregroundStyle(model.isMissing ? Tk.text3 : Tk.text)
@@ -232,7 +238,7 @@ struct LibraryInstructionRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
                     Text(model.title)
                         .font(Typo.name)
                         .foregroundStyle(Tk.text)

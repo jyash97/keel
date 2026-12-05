@@ -75,7 +75,8 @@ struct SegmentedChoice: View {
         .animation(Motion.opening(reduceMotion: reduceMotion), value: selectedId)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label.isEmpty ? "Choices" : label)
-        .padding(3)
+        // The track's inset; the chosen pill's corner is the track's minus this, so the two stay concentric.
+        .padding(Sp.trackInset)
         .frame(maxWidth: fullWidth ? .infinity : nil)
         .background(RoundedRectangle(cornerRadius: Rad.track, style: .continuous)
             .fill(style == .bar ? Tk.segTrack : Tk.segInset))

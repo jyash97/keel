@@ -229,7 +229,7 @@ private struct GlobalSkillRowView: View {
                 .padding(.top, 2)
             }
             if !model.buttons.isEmpty {
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     ForEach(model.buttons) { button in
                         TextButton(title: button.title) {
                             if let kind = button.kind { onButton(model.id, kind) }
@@ -290,12 +290,9 @@ struct GlobalSkillsCard: View {
                     .disabled(!model.canConfirm)
             }
         }
-        .padding(16)
+        .padding(Sp.pad)
         .frame(width: 332)
-        .background(Tk.raise)
-        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
-        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+        .floatingSheet()
     }
 
     /// A short list is drawn as it is (the card grows to fit); only a long one scrolls.
@@ -329,10 +326,11 @@ private struct GlobalSkillsCardRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(alignment: .top, spacing: 8) {
+            // The box sits on the name's capital letters, so it stays beside the first line when the detail wraps.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Checkbox(isOn: model.isOn)
                     .opacity(model.canTick ? 1 : 0.4)
-                    .padding(.top, 1)
+                    .centeredOnCapHeight(Typo.bodySize)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.name)
                         .font(Typo.body)

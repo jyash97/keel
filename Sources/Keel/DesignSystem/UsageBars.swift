@@ -75,12 +75,13 @@ struct UsageBars: View {
     // MARK: - Parts
 
     private var legend: some View {
-        HStack(spacing: 6) {
+        DotLabel(textSize: Typo.labelSize) {
             if model.isCodex {
                 HollowDot()
             } else {
                 StatusDot(color: Tk.profileColor(model.colorIndex))
             }
+        } label: {
             Text(model.accountName)
                 .font(Typo.label)
                 .foregroundStyle(Tk.text2)

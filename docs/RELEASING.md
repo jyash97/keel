@@ -136,7 +136,7 @@ Never delete a tag or reuse a version number: people may already have that build
 - **Repository settings > Actions > General:** workflow permissions "Read and write".
 - **If `main` is protected:** let GitHub Actions push to it (add it to the bypass list), or add a
   `RELEASE_TOKEN` secret (a fine-grained token with *Contents: read and write*).
-- **Optional variables:** `KEEL_SPONSOR_URL`, `KEEL_COFFEE_URL`, `KEEL_POSTHOG_KEY`, `KEEL_POSTHOG_HOST`
+- **Optional variables:** `KEEL_POSTHOG_KEY`, `KEEL_POSTHOG_HOST`
   (listed at the top of `.github/workflows/release.yml`).
 - **Website deploys:** the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets (setup steps at the top of
   `.github/workflows/website.yml`). Without them the site is still built and checked, and the deploy step fails

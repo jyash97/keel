@@ -12,7 +12,7 @@ struct AnalyticsAskCard: View {
         if let card = vm.askCard {
             RowGroup {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: Sp.tileGap) {
                         IconTile(systemName: "chart.bar")
                         VStack(alignment: .leading, spacing: 4) {
                             Text(card.title)

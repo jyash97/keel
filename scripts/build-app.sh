@@ -154,7 +154,7 @@ shown_value() {
     *) printf '%s... (%s characters)' "${value:0:8}" "${#value}" ;;
   esac
 }
-for key in KEEL_UPDATE_URL TEND_UPDATE_URL KEEL_SPONSOR_URL KEEL_COFFEE_URL KEEL_REPO_URL KEEL_POSTHOG_KEY KEEL_POSTHOG_HOST; do
+for key in KEEL_UPDATE_URL TEND_UPDATE_URL KEEL_REPO_URL KEEL_POSTHOG_KEY KEEL_POSTHOG_HOST; do
   value="$(read_env "$key")"
   [ -n "$value" ] || continue
   if looks_secret "$value"; then

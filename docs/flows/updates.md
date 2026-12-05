@@ -7,7 +7,7 @@ every tick (main)  AppModel.apply -> updateTick(now)         schedule looked at 
                      UpdateRules.shouldCheck -> updateQueue: UpdateClient.fetch
                        -> main: UpdateStore, availableUpdate, notification "update:<version>"
 Settings           Updates: Download (openURL) and the Check for updates switch
-                   Support Keel: GitHub Sponsors / Buy Me a Coffee -> openSupportPage -> openURL (https only)
+                   Support Keel: Star Keel on GitHub -> openSupportPage -> openURL (https only)
 keel:// or tend:// AppDelegate.application(_:open:) -> the panel opens, nothing is read from the link
 ```
 

@@ -1,6 +1,6 @@
 // AppModel+Settings.swift
 // Layer: Features. Intent methods used by the Settings screen: appearance, scan folders, thresholds,
-// "Show limits and status" (the Connect / Disconnect of the Claude hooks), the Support Keel links. (Open at login is in AppModel+LoginItem.swift; accounts,
+// "Show limits and status" (the Connect / Disconnect of the Claude hooks), Star on GitHub (Support Keel). (Open at login is in AppModel+LoginItem.swift; accounts,
 // terminals and profile names live in Accounts/AppModel+Accounts.swift.)
 import Foundation
 import Combine
@@ -233,8 +233,8 @@ extension AppModel {
 
     // MARK: - Support Keel
 
-    /// "GitHub Sponsors" and "Buy Me a Coffee": opens the page in the browser and closes the panel (the
-    /// address came from Info.plist and is https only; the buttons are hidden without one).
+    /// "Star on GitHub": opens the repository in the browser and closes the panel (the address came from
+    /// Info.plist and is https only; the button is hidden without one).
     /// - closesPanel: false on the last setup screen, so the person comes back to "Open Keel".
     func openSupportPage(_ url: URL?, link: AnalyticsSupportLink, closesPanel: Bool = true) {
         guard let url = url else { return }

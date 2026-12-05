@@ -206,8 +206,8 @@ def onboarding_panels(theme):
           f'<div style="padding-top:14px">{switches}</div>'
           f'<div class="t-caption c-text3" style="padding-top:14px">Now: limits and sessions · Memory: what uses RAM · Cleanup: old worktrees · Skills: what agents can use</div>'
           f'<div style="padding-top:14px;display:flex;flex-direction:column;gap:8px"><div class="t-caption c-text3">Keel is free and needs no sign-up.</div>'
-          f'<div class="t-caption c-text2" style="line-height:1.35">If Keel helps, a star on GitHub helps other people find it. And if you’re feeling generous, you can sponsor its work.</div>'
-          f'<div style="display:flex;gap:8px">{btn("☆&nbsp; Star on GitHub")}{btn("♡&nbsp; Sponsor")}</div></div>'
+          f'<div class="t-caption c-text2" style="line-height:1.35">If Keel helps, a star on GitHub helps other people find it.</div>'
+          f'<div style="display:flex;gap:8px">{btn("☆&nbsp; Star on GitHub")}</div></div>'
           f'</div><div class="introfade"></div></div>'
           f'<div style="padding:12px 20px;flex:none">{btn("Open Keel", "primary", full=True)}</div>'
           f'<div style="flex:none">{water_svg(380, BOAT[theme])}</div></div>')

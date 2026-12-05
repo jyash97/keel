@@ -1,59 +1,36 @@
 // BuildConfigTests.swift
-// Tests for the addresses Keel reads from Info.plist: the version file and the two support links. Only
-// https addresses with a host are used, and an empty or missing address hides its button.
+// Tests for the addresses Keel reads from Info.plist: the version file and the repository "Star on GitHub"
+// opens. Only https addresses with a host are used, and an empty or missing update address means no check.
 import XCTest
 @testable import KeelCore
 
 final class BuildConfigTests: XCTestCase {
     func testReadsThePublicValues() {
         let config = BuildConfig.from(info: [
-            "KEEL_UPDATE_URL": "https://example.com/version.json",
-            "KEEL_SPONSOR_URL": " https://github.com/sponsors/jyash97 ",
-            "KEEL_COFFEE_URL": "https://buymeacoffee.com/jyash97"
+            "KEEL_UPDATE_URL": " https://example.com/version.json ",
+            "KEEL_REPO_URL": "https://github.com/someone/keel"
         ])
         XCTAssertEqual(config.updateURL?.absoluteString, "https://example.com/version.json")
-        XCTAssertEqual(config.sponsorURL?.absoluteString, "https://github.com/sponsors/jyash97")
-        XCTAssertEqual(config.coffeeURL?.absoluteString, "https://buymeacoffee.com/jyash97")
-        XCTAssertTrue(config.hasSupportLinks)
+        XCTAssertEqual(config.repoURL?.absoluteString, "https://github.com/someone/keel")
     }
 
-    func testAbsentOrEmptyAddressesHideTheirButtons() {
-        let cases: [[String: Any]?] = [nil, [:],
-                                       ["KEEL_UPDATE_URL": "", "KEEL_SPONSOR_URL": "", "KEEL_COFFEE_URL": ""],
-                                       ["KEEL_SPONSOR_URL": "   ", "KEEL_COFFEE_URL": 5]]
+    func testAbsentOrEmptyUpdateAddressMeansNoCheck() {
+        let cases: [[String: Any]?] = [nil, [:], ["KEEL_UPDATE_URL": ""], ["KEEL_UPDATE_URL": "   "],
+                                       ["KEEL_UPDATE_URL": 5]]
         for info in cases {
-            let config = BuildConfig.from(info: info)
-            XCTAssertNil(config.updateURL)
-            XCTAssertNil(config.sponsorURL)
-            XCTAssertNil(config.coffeeURL)
-            XCTAssertFalse(config.hasSupportLinks)
+            XCTAssertNil(BuildConfig.from(info: info).updateURL)
         }
     }
 
     func testOnlyHttpsAddressesAreUsed() {
-        let config = BuildConfig.from(info: ["KEEL_SPONSOR_URL": "http://github.com/sponsors/x",
-                                             "KEEL_COFFEE_URL": "javascript:alert(1)",
-                                             "KEEL_UPDATE_URL": "file:///etc/passwd"])
-        XCTAssertNil(config.sponsorURL)
-        XCTAssertNil(config.coffeeURL)
+        let config = BuildConfig.from(info: ["KEEL_UPDATE_URL": "file:///etc/passwd",
+                                             "KEEL_REPO_URL": "javascript:alert(1)"])
         XCTAssertNil(config.updateURL)
-        XCTAssertFalse(config.hasSupportLinks)
+        XCTAssertNil(config.repoURL)
         XCTAssertNil(BuildConfig.httpsURL("https://"))
         XCTAssertNil(BuildConfig.httpsURL("keel://open"))
         XCTAssertNil(BuildConfig.httpsURL(nil))
         XCTAssertNotNil(BuildConfig.httpsURL("HTTPS://example.com/a"))
-    }
-
-    func testEachButtonDependsOnItsOwnAddress() {
-        let onlySponsor = BuildConfig.from(info: ["KEEL_SPONSOR_URL": "https://github.com/sponsors/x",
-                                                  "KEEL_COFFEE_URL": "http://insecure.example"])
-        XCTAssertNotNil(onlySponsor.sponsorURL)
-        XCTAssertNil(onlySponsor.coffeeURL)
-        XCTAssertTrue(onlySponsor.hasSupportLinks)
-        let onlyCoffee = BuildConfig.from(info: ["KEEL_COFFEE_URL": "https://buymeacoffee.com/x"])
-        XCTAssertNil(onlyCoffee.sponsorURL)
-        XCTAssertNotNil(onlyCoffee.coffeeURL)
-        XCTAssertTrue(onlyCoffee.hasSupportLinks)
     }
 
     func testTheOldUpdateAddressNameIsStillReadAndTheNewOneWins() {
@@ -65,12 +42,12 @@ final class BuildConfigTests: XCTestCase {
     }
 
     func testTheSupportWords() {
-        XCTAssertEqual(SupportText.line, "Keel is free. If it saves you time, you can support it.")
-        XCTAssertEqual(SupportText.sponsorTitle, "GitHub Sponsors")
-        XCTAssertEqual(SupportText.coffeeTitle, "Buy Me a Coffee")
+        XCTAssertEqual(SupportText.starLine, "If Keel helps, a star on GitHub helps other people find it.")
         XCTAssertEqual(SupportText.starTitle, "Star on GitHub")
-        XCTAssertEqual(SupportText.sponsorShortTitle, "Sponsor")
-        XCTAssertFalse(SupportText.starLine.contains("!"))
+        XCTAssertEqual(SupportText.settingsStarTitle, "Star Keel on GitHub")
+        for text in [SupportText.starLine, SupportText.starTitle, SupportText.settingsStarTitle] {
+            XCTAssertFalse(text.contains("!"), text)
+        }
     }
 
     // MARK: - Star on GitHub (KEEL_REPO_URL)
@@ -83,8 +60,6 @@ final class BuildConfigTests: XCTestCase {
                        "https://github.com/someone/keel")
         // Not https: no button rather than another address.
         XCTAssertNil(BuildConfig.from(info: ["KEEL_REPO_URL": "http://github.com/someone/keel"]).repoURL)
-        // The star is not a support link: Settings > Support Keel still depends on the two pages only.
-        XCTAssertFalse(BuildConfig.from(info: nil).hasSupportLinks)
         XCTAssertEqual(BuildConfig.from(info: nil), BuildConfig())
     }
 
@@ -140,7 +115,7 @@ final class BuildConfigTests: XCTestCase {
         let config = BuildConfig.from(info: ["KEEL_POSTHOG_KEY": "phc_abc123",
                                              "KEEL_UPDATE_URL": "https://example.com/version.json"])
         XCTAssertEqual(config.updateURL?.absoluteString, "https://example.com/version.json")
-        XCTAssertNil(config.sponsorURL)
+        XCTAssertEqual(config.repoURL?.absoluteString, BuildConfig.defaultRepoURL)
     }
 
     // MARK: - App version

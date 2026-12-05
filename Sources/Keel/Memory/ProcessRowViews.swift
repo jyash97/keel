@@ -37,7 +37,8 @@ struct ProcessRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                // One baseline for the 13 pt name, the 11 pt pill and the 12 pt size.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(model.name)
                         .font(model.nameIsCommand ? Typo.mono : Typo.name)
                         .foregroundStyle(Tk.text)

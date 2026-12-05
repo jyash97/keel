@@ -321,7 +321,7 @@ final class AppModel: ObservableObject {
     /// The state files of running subagents (read on the work queue).
     let subagentFiles: SubagentFiles
     let sessionLimitStore = SessionLimitStore()
-    /// The public addresses from Info.plist (update file, Sponsors, Buy Me a Coffee) and the update
+    /// The public addresses from Info.plist (update file, the repository Star on GitHub opens) and the update
     /// check's saved values. The network call runs on `updateQueue`.
     let buildConfig: BuildConfig
     /// Usage stats: the client exists only in a build with a PostHog key (nil otherwise: no code path, no

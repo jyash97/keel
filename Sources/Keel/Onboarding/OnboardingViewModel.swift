@@ -159,15 +159,12 @@ final class OnboardingViewModel: ObservableObject {
     var statsSwitchOn: Bool { app.onboardingStatsOptIn }
     func setStatsSwitch(_ on: Bool) { app.onboardingStatsOptIn = on }
 
-    // Star and sponsor: a quiet ask at the end of the last screen. Each opens the browser and leaves the setup open.
+    // Star on GitHub: a quiet ask at the end of the last screen. It opens the browser and leaves the setup open.
 
-    var supportLine: String { showsSponsor ? SupportText.starLine : SupportText.starOnlyLine }
+    var supportLine: String { SupportText.starLine }
     var starTitle: String { SupportText.starTitle }
-    var sponsorTitle: String { SupportText.sponsorShortTitle }
     var showsStar: Bool { app.buildConfig.repoURL != nil }
-    var showsSponsor: Bool { app.buildConfig.sponsorURL != nil }
     func openStar() { app.openSupportPage(app.buildConfig.repoURL, link: .star, closesPanel: false) }
-    func openSponsor() { app.openSupportPage(app.buildConfig.sponsorURL, link: .sponsor, closesPanel: false) }
 
     // MARK: - Leaving
 

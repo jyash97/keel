@@ -163,25 +163,35 @@ enum Tk {
 /// Fonts: SF Pro (the system font). Scale from the design spec: 28 display, 15 title, 13 body,
 /// 12 label, 11 caption (the floor). All use tabular digits so numbers do not jitter when they change.
 enum Typo {
+    /// The three text sizes a mark (a dot, a checkbox, a small bar) is lined up with: see `centeredOnCapHeight(_:)`.
+    static let bodySize: CGFloat = 13
+    static let labelSize: CGFloat = 12
+    static let captionSize: CGFloat = 11
+
+    /// The height of a capital letter of the system font at `size` points (about 0.7 of the size).
+    static func capHeight(_ size: CGFloat) -> CGFloat {
+        NSFont.systemFont(ofSize: size).capHeight
+    }
+
     /// 28 / 600: the one big number on a screen ("14.2 GB can be freed").
     static let big = Font.system(size: 28, weight: .semibold).monospacedDigit()
     /// 15 / 600: screen and card titles.
     static let title = Font.system(size: 15, weight: .semibold).monospacedDigit()
     /// 13 / 600: section headings.
-    static let section = Font.system(size: 13, weight: .semibold).monospacedDigit()
+    static let section = Font.system(size: bodySize, weight: .semibold).monospacedDigit()
     /// 13 / 400: running text.
-    static let body = Font.system(size: 13).monospacedDigit()
+    static let body = Font.system(size: bodySize).monospacedDigit()
     /// 13 / 500: names of things (rows, buttons).
-    static let name = Font.system(size: 13, weight: .medium).monospacedDigit()
+    static let name = Font.system(size: bodySize, weight: .medium).monospacedDigit()
     /// 12 / 500: values, button labels, tags.
-    static let label = Font.system(size: 12, weight: .medium).monospacedDigit()
+    static let label = Font.system(size: labelSize, weight: .medium).monospacedDigit()
     /// 12 / 400: the second line of a row.
-    static let meta = Font.system(size: 12).monospacedDigit()
+    static let meta = Font.system(size: labelSize).monospacedDigit()
     /// 11 / 400: the smallest text allowed.
-    static let caption = Font.system(size: 11).monospacedDigit()
+    static let caption = Font.system(size: captionSize).monospacedDigit()
     /// Monospaced only for paths, branches and commands (12, or 11 inside dense process rows).
-    static let mono = Font.system(size: 12, design: .monospaced)
-    static let monoSmall = Font.system(size: 11, design: .monospaced)
+    static let mono = Font.system(size: labelSize, design: .monospaced)
+    static let monoSmall = Font.system(size: captionSize, design: .monospaced)
 }
 
 extension View {
@@ -192,6 +202,15 @@ extension View {
             .foregroundStyle(color)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Puts the middle of a small mark (a dot, a checkbox, a bar, a meter) on the middle of the capital letters of
+    /// the first line of text beside it, so it sits on the words and not on their line box (which has room for
+    /// descenders and so looks low), and stays on the FIRST line when the text wraps. Use it inside an
+    /// `HStack(alignment: .firstTextBaseline)` and pass the size of that text (`Typo.bodySize`, `labelSize`,
+    /// `captionSize`). `DotLabel` does this for a dot and its words.
+    func centeredOnCapHeight(_ textSize: CGFloat) -> some View {
+        alignmentGuide(.firstTextBaseline) { d in d.height / 2 + Typo.capHeight(textSize) / 2 }
     }
 }
 
@@ -211,6 +230,22 @@ enum Sp {
     static let heading: CGFloat = 10
     /// Width of the scrolling content (panel - 2 * pad).
     static let contentWidth: CGFloat = 380 - 32
+
+    // Gaps inside a line, from the tightest. Pick by what sits before the words, never a raw number.
+    /// Between a title and the quiet line under it.
+    static let lineGap: CGFloat = 2
+    /// Between an 8 pt dot (or a small inline glyph: a credit card, a lock) and the words it belongs to:
+    /// "● Work", "● Memory is fine". `DotLabel` uses it.
+    static let dotGap: CGFloat = 6
+    /// Between buttons side by side, between a pill and the text before it, and between a title and a "● word"
+    /// pair after it.
+    static let buttonGap: CGFloat = 8
+    /// Between a row's leading mark (a state dot, a chevron, a checkbox's column) and the row's text column.
+    static let leadGap: CGFloat = 10
+    /// Between a 30 pt icon tile, a 16 pt checkbox or a footer's 18 pt icon column and the text beside it.
+    static let tileGap: CGFloat = 12
+    /// The gap around the chosen segment inside a segmented control's track (see `Rad.segment`).
+    static let trackInset: CGFloat = 3
 }
 
 /// Corner radii from the spec: 14 panel, 12 sheets, 10 row groups, 8 buttons; pills are `Capsule()`.
@@ -224,8 +259,9 @@ enum Rad {
     static let button: CGFloat = 8
     /// Compact buttons inside rows (28 pt high).
     static let compact: CGFloat = 7
-    /// Segmented control track and the chosen segment inside it.
+    /// Segmented control track and the chosen segment inside it: concentric, the segment is the track minus the
+    /// 3 pt inset between them (`Sp.trackInset`).
     static let track: CGFloat = 9
-    static let segment: CGFloat = 7
+    static let segment: CGFloat = track - Sp.trackInset
     static let checkbox: CGFloat = 5
 }
