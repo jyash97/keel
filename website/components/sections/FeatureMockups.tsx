@@ -1,13 +1,15 @@
 // FeatureMockups.tsx: the illustration of each feature, drawn as the Keel panel (the `--a-*` colours are the app's
-// own palette), each with a short story that plays as you scroll (wide screens) or once it comes into view
-// (phones). They are decoration: FeatureBlock wraps each in an element that carries the text description from
+// own palette), each with a short story that plays as you scroll past it, and backwards when you scroll back. They are decoration: FeatureBlock wraps each in an element that carries the text description from
 // lib/content/features.ts (`mockupLabel`), which describes the resting state, the one drawn without a script.
 //
-// Reading one: <S b="0 1"> is shown at beats 0 and 1 only, `r` is the resting state; `beats([...])` gives a
-// meter or a number its value per beat. FeaturePanel.tsx explains both; app/features.css has the motion.
-// To change a story, change the `b` lists (when) and the values (what); the beats themselves are lib/voyage.ts.
+// Reading one: <S b="0 1"> is shown at beats 0 and 1 only, `r` is the resting state; `at` / `out` say which part of
+// its beat's scroll it arrives / leaves in (`AFTER`: after the pointer's click); `beats([...])` gives a meter or a
+// number its value per beat. FeaturePanel.tsx explains them; app/features.css turns them into motion.
+// To change a story, change the `b` lists (when), the windows (where in the beat) and the values (what); where the
+// beats sit in the scroll is lib/voyage.ts.
 import type { ReactNode } from 'react';
 import {
+  AFTER,
   beats,
   Count,
   Dot,
@@ -19,8 +21,10 @@ import {
   S,
   Swap,
   vars,
+  win,
   WORK,
   type Beats,
+  type Win,
 } from './FeaturePanel';
 import { KeelLogo } from '@/components/KeelLogo';
 
@@ -70,11 +74,11 @@ const Check = ({ size = 10, color = 'var(--a-bg)' }: { size?: number; color?: st
   </svg>
 );
 
-/** A switch; `on` lists the beats where it is on (the thumb slides, the track turns green). */
-const Switch = ({ on, delay }: { on: string; delay?: number }) => (
+/** A switch; `on` lists the beats where it is on (the thumb slides, the track turns green), `at` when it flips. */
+const Switch = ({ on, at }: { on: string; at?: Win }) => (
   <span className="m-switch">
-    <S b={on} className="m-switch-on" delay={delay} />
-    <S b={on} className="m-thumb fx-keep" from="translateX(-14px)" delay={delay} />
+    <S b={on} className="m-switch-on" at={at} />
+    <S b={on} className="m-thumb fx-keep" from={{ x: -14 }} at={at} />
   </span>
 );
 
@@ -99,11 +103,11 @@ function Meter({
   return (
     <div className="fx-meter fxv" style={beats(v)}>
       <Swap className="fx-pct">
-        <S b={plain}>
+        <S b={plain} out={[0.42, 0.3]}>
           <Count unit="%" />
         </S>
         {warn ? (
-          <S b={warn} className="m-warnText">
+          <S b={warn} className="m-warnText" at={[0.42, 0.36]}>
             <Count unit="%" />
           </S>
         ) : null}
@@ -111,9 +115,9 @@ function Meter({
       <span className="fx-win">{window}</span>
       <span className="fx-bar">
         <span className="fx-track">
-          <span className="fx-fill">{warn ? <S b={warn} className="fx-fill-warn" /> : null}</span>
+          <span className="fx-fill">{warn ? <S b={warn} className="fx-fill-warn" at={[0.42, 0.36]} /> : null}</span>
         </span>
-        {tick ? <S b={tick} className="fx-tick" from="scaleY(0)" /> : null}
+        {tick ? <S b={tick} className="fx-tick" from={{ sy: 0 }} at={[0.3, 0.6]} /> : null}
       </span>
       <span className="fx-reset">{reset}</span>
     </div>
@@ -307,11 +311,11 @@ const TerminalIcon = () => (
 export function AccountsMockup() {
   const menu = (
     <>
-      <Pointer b="1" press="1" className="fx-at-pill" leave={0} />
-      <S b="r 1" block className="fx-menu" from="translateY(-4px) scale(0.97)" leave={320}>
+      <Pointer b="1" press="1" className="fx-at-pill" out={[0, 0.14]} />
+      <S b="r 1" block className="fx-menu" from={{ y: -4, s: 0.97 }} at={AFTER} out={[0.62, 0.24]}>
         {accountSamples.map((a, i) => (
           <div key={a.name} className={i > 0 ? 'fx-menu-row m-sep' : 'fx-menu-row'}>
-            {i > 0 ? <S b="2" className="fx-menu-hover" /> : null}
+            {i > 0 ? <S b="2" className="fx-menu-hover" at={[0.26, 0.14]} /> : null}
             <Dot color={a.color} className="fx-menu-dot" />
             <div className="fx-grow">
               <div className="fx-menu-name">
@@ -321,7 +325,9 @@ export function AccountsMockup() {
               <div className="m-t3">Claude signed in · Codex signed in</div>
             </div>
             <TerminalIcon />
-            {i > 0 ? <Pointer b="2" press="2" from="translate(-30px, -34px)" className="fx-at-row" /> : null}
+            {i > 0 ? (
+              <Pointer b="2" press="2" from={{ x: -30, y: -34 }} at={[0.02, 0.36]} className="fx-at-row" />
+            ) : null}
           </div>
         ))}
         <div className="fx-menu-note m-sep m-t3">
@@ -339,11 +345,11 @@ export function AccountsMockup() {
       </div>
       <div className="fx-cards">
         {accountSamples.map((a) => (
-          <div key={a.name} className="m-card fx-acard fxv" style={beats(a.move)}>
+          <div key={a.name} className="m-card fx-acard fxv" style={beats(a.move, win([0.62, 0.38]))}>
             <div className="fx-acard-head">
               <Dot color={a.color} />
               <span className="m-b">{`Claude · ${a.name}`}</span>
-              <S b={a.current} className="m-tag">
+              <S b={a.current} className="m-tag" at={[0.72, 0.28]} out={[0.62, 0.2]}>
                 Current
               </S>
             </div>
@@ -364,7 +370,7 @@ export function AccountsMockup() {
 export function NeedsYouMockup() {
   return (
     <>
-      <S b="r 1" block className="fx-notif" from="translateX(28px)" leave={620}>
+      <S b="r 1" block className="fx-notif" from={{ x: 28 }} at={[0, 0.6]} out={[0.6, 0.3]}>
         <span className="fx-notif-icon">
           <KeelLogo size={18} />
         </span>
@@ -379,7 +385,7 @@ export function NeedsYouMockup() {
             <span className="m-btn">Deny</span>
             <span className="m-btn m-btn-p fx-hit" data-press="2">
               Allow
-              <Pointer b="2" press="2" leave={0} />
+              <Pointer b="2" press="2" />
             </span>
           </div>
         </div>
@@ -390,7 +396,7 @@ export function NeedsYouMockup() {
           <S b="0" block className="m-card fx-ask-calm m-t3">
             Nothing is waiting for you.
           </S>
-          <S b="r 1" block className="m-card fx-ask-in" leave={620}>
+          <S b="r 1" block className="m-card fx-ask-in" at={[0.3, 0.6]} out={[0.58, 0.24]}>
             <div className="m-b">Claude Code · api</div>
             <div className="m-t2">wants to run a command</div>
             <div className="m-mono fx-cmd">npm run db:migrate -- --env staging</div>
@@ -400,7 +406,7 @@ export function NeedsYouMockup() {
               <span className="m-btn m-btn-p">Allow</span>
             </div>
           </S>
-          <S b="2 3" block className="m-card fx-ask-in" delay={620}>
+          <S b="2 3" block className="m-card fx-ask-in" at={[0.72, 0.28]}>
             <div className="fx-allowed m-b">
               <span className="fx-okdot">
                 <Check size={9} color="#fff" />
@@ -418,8 +424,10 @@ export function NeedsYouMockup() {
           <span className="m-h">Your accounts</span>
           <Swap className="m-t3">
             <S b="0">3 working</S>
-            <S b="r 1">2 need you · 1 working</S>
-            <S b="2 3" delay={620}>
+            <S b="r 1" out={[0.6, 0.2]}>
+              2 need you · 1 working
+            </S>
+            <S b="2 3" at={[0.7, 0.3]}>
               1 needs you · 2 working
             </S>
           </Swap>
@@ -466,10 +474,10 @@ export function NeedsYouMockup() {
           </div>
           <div className="m-row m-sep">
             <Swap>
-              <S b="0 2 3" delay={620}>
+              <S b="0 2 3" at={[0.7, 0.3]}>
                 <Dot color="var(--a-good)" />
               </S>
-              <S b="r 1" leave={620}>
+              <S b="r 1" out={[0.6, 0.2]}>
                 <Dot color="var(--a-warn)" />
               </S>
             </Swap>
@@ -477,11 +485,11 @@ export function NeedsYouMockup() {
               <div className="m-b">
                 Retry payments
                 <Swap className="m-st">
-                  <S b="0 2 3" className="m-t3" delay={620}>
+                  <S b="0 2 3" className="m-t3" at={[0.7, 0.3]}>
                     {' '}
                     · Working
                   </S>
-                  <S b="r 1" className="m-warnText" leave={620}>
+                  <S b="r 1" className="m-warnText" out={[0.6, 0.2]}>
                     {' '}
                     · Needs you
                   </S>
@@ -517,7 +525,7 @@ export function NeedsYouMockup() {
 export function MemoryMockup() {
   return (
     <>
-      <i className="fx-layer fx-heat" />
+      <i className="fxs fx-layer fx-heat" />
       <Panel>
         <div className="m-head">
           <span className="m-h">Memory</span>
@@ -620,11 +628,11 @@ export function MemoryMockup() {
 export function AwakeMockup() {
   return (
     <>
-      <i className="fx-layer fx-night" />
-      <Panel foot over={<Pointer b="1" press="1" className="fx-at-awake" />}>
+      <i className="fxs fx-layer fx-night" />
+      <Panel foot over={<Pointer b="1" press="1" className="fx-at-awake" out={[0, 0.14]} />}>
         <div className="m-card fx-lid">
           <svg className="fx-laptop" width="92" height="66" viewBox="0 0 92 66" aria-hidden="true">
-            <g className="fx-lidpart fxv" style={beats([1, 1, 0.07, 1, 1])}>
+            <g className="fx-lidpart fxv" style={beats([1, 1, 0.07, 1, 1], win([0.14, 0.6]))}>
               <rect
                 x="12"
                 y="6"
@@ -646,9 +654,17 @@ export function AwakeMockup() {
               strokeWidth="1.5"
               strokeLinejoin="round"
             />
-            <circle className="fxs" data-b="2" cx="46" cy="56" r="1.6" fill="var(--a-good)" />
+            <circle
+              className="fxs"
+              data-b="2"
+              style={vars(win([0.6, 0.3]))}
+              cx="46"
+              cy="56"
+              r="1.6"
+              fill="var(--a-good)"
+            />
           </svg>
-          <S b="2" className="fx-moon" from="translateY(6px)">
+          <S b="2" className="fx-moon" from={{ y: 6 }} at={[0.45, 0.5]}>
             <svg width="22" height="22" viewBox="0 0 12 12">
               <path
                 d="M8.6 9.4A4.6 4.6 0 0 1 4.2 1.6a4.6 4.6 0 1 0 6.2 6.2 4.6 4.6 0 0 1-1.8 1.6z"
@@ -657,11 +673,11 @@ export function AwakeMockup() {
             </svg>
           </S>
           <Swap block className="fx-grow">
-            <S b="0" block>
+            <S b="0" block out={[0.5, 0.2]}>
               <div className="m-b">Lid open</div>
               <div className="m-t2">An agent is working. Close the lid and the Mac would sleep.</div>
             </S>
-            <S b="1" block>
+            <S b="1" block at={AFTER}>
               <div className="m-b">Agent Awake is on</div>
               <div className="m-t2">The Mac stays awake while an agent works.</div>
             </S>
@@ -710,10 +726,10 @@ const worktrees = [
   { name: 'deps/axios-1.20', where: 'api · Untouched for 18 days', size: '9.1 GB' },
 ];
 
-/** A checkbox that ticks at the listed beats. */
-const Tick = ({ on, delay }: { on: string; delay?: number }) => (
+/** A checkbox that ticks at the listed beats; `at` is when, within the beat. */
+const Tick = ({ on, at }: { on: string; at?: Win }) => (
   <span className="fx-box">
-    <S b={on} className="fx-box-on" from="scale(0.6)" delay={delay}>
+    <S b={on} className="fx-box-on" from={{ s: 0.6 }} at={at}>
       <Check />
     </S>
   </span>
@@ -743,7 +759,7 @@ export function CleanupMockup() {
       <div className="fx-trash">
         <span className="fx-trash-can fx-hit" data-press="2">
           <TrashCan />
-          <S b="2 3" className="fx-trash-full" delay={780}>
+          <S b="2 3" className="fx-trash-full" from={{ y: -6 }} at={[0.8, 0.16]}>
             <i />
             <i />
           </S>
@@ -752,17 +768,17 @@ export function CleanupMockup() {
       </div>
       <Panel>
         <Swap block className="fx-clean-top">
-          <S b="r 0 1" block leave={520}>
+          <S b="r 0 1 2" block out={[0, 0.3]}>
             <div className="fx-big">
               <span className="fx-big-n">52 GB</span>
               <span className="m-t2">in 6 old worktrees</span>
             </div>
             <div className="m-t3">3 repos in ~/code · scanned 2 min ago</div>
           </S>
-          <S b="2 3" block delay={520}>
+          <S b="3" block at={[0.2, 0.3]}>
             <div className="fx-big">
-              <span className="fx-big-n fxv" style={beats([0, 0, 52, 52, 52])}>
-                <Count unit=" GB" style={vars({ '--fx-d': '520ms' })} />
+              <span className="fx-big-n fxv" style={beats([0, 0, 0, 52, 52], win([0.28, 0.62]))}>
+                <Count unit=" GB" />
               </span>
               <span className="m-t2">moved to the Trash</span>
             </div>
@@ -772,23 +788,32 @@ export function CleanupMockup() {
         <div className="m-h fx-gap6">Old worktrees</div>
         <div className="m-card fx-wts">
           <div className="m-row fx-wt-all">
-            <Tick on="r 1 2 3" />
+            <Tick on="r 1 2 3" at={[0.06, 0.26]} />
             <span className="m-b fx-grow">Select all</span>
             <Swap className="m-t3">
               <S b="0">0 of 6 selected</S>
-              <S b="r 1">6 of 6 selected</S>
-              <S b="2 3" delay={760}>
+              <S b="r 1" at={[0.62, 0.2]} out={[0.82, 0.12]}>
+                6 of 6 selected
+              </S>
+              <S b="2 3" at={[0.86, 0.14]}>
                 Nothing old left
               </S>
             </Swap>
           </div>
-          <S b="2 3" block className="fx-wts-empty m-t2" delay={900}>
+          <S b="2 3" block className="fx-wts-empty m-t2" at={[0.84, 0.16]}>
             <Check size={12} color="var(--a-goodText)" />
             Nothing old is left in your code folders.
           </S>
           {worktrees.map((w, i) => (
-            <S key={w.name} b="r 0 1" block className="m-row fx-wt" leave={260 + i * 70} style={vars({ '--i': i })}>
-              <Tick on="r 1" delay={i * 60 + 60} />
+            <S
+              key={w.name}
+              b="r 0 1"
+              block
+              className="m-row fx-wt"
+              out={[0.5 + i * 0.1, 0.3]}
+              style={vars({ '--i': i })}
+            >
+              <Tick on="r 1 2 3" at={[0.2 + i * 0.14, 0.26]} />
               <div className="fx-grow">
                 <div className="m-mono">{w.name}</div>
                 <div className="m-t3 fx-small">{w.where}</div>
@@ -821,14 +846,14 @@ export function CleanupMockup() {
           <span>Delete for good</span>
         </div>
         <Swap block className="fx-move">
-          <S b="0" className="m-bigbtn fx-move-off">
+          <S b="0" className="m-bigbtn fx-move-off" out={[0.6, 0.2]}>
             Select worktrees to remove
           </S>
-          <S b="r 1" className="m-bigbtn m-btn-p fx-hit" press="2" leave={560}>
+          <S b="r 1" className="m-bigbtn m-btn-p fx-hit" press="2" at={[0.66, 0.24]} out={[0.6, 0.2]}>
             Move 6 to Trash · 52 GB
             <Pointer b="2" press="2" />
           </S>
-          <S b="2 3" className="m-bigbtn fx-move-done" delay={560}>
+          <S b="2 3" className="m-bigbtn fx-move-done" at={[0.68, 0.24]}>
             <Check size={11} color="var(--a-goodText)" /> Moved 6 to the Trash
           </S>
         </Swap>
@@ -847,9 +872,9 @@ const sources = [
 
 /** The skills as one list; `from` is where each one streams in from (its tool in `sources`, a 2 by 2 grid). */
 const skills = [
-  { name: 'write-tests', from: 'translate(-60px, 4px)', on: 'r 1 2 3', works: 'Claude Code, Codex, Gemini CLI' },
-  { name: 'review-pr', from: 'translate(-60px, -46px)', on: 'r 2 3', works: '' },
-  { name: 'deploy', from: 'translate(60px, -96px)', on: '', works: 'only Codex' },
+  { name: 'write-tests', from: { x: -60, y: 4 }, on: 'r 1 2 3', works: 'Claude Code, Codex, Gemini CLI' },
+  { name: 'review-pr', from: { x: -60, y: -46 }, on: 'r 2 3', works: '' },
+  { name: 'deploy', from: { x: 60, y: -96 }, on: '', works: 'only Codex' },
 ];
 
 const others: { title: string; count: number; problem?: boolean }[] = [
@@ -878,21 +903,23 @@ export function SkillsMockup() {
             <div className="m-b">Skills</div>
             <div className="m-t2">Folders that teach an agent how to do one job.</div>
           </div>
-          <span className="m-t2 fxv" style={beats([0, 23, 23, 23, 23])}>
+          <span className="m-t2 fxv" style={beats([0, 23, 23, 23, 23], win([0.12, 0.74]))}>
             <Count />
           </span>
         </div>
         <Swap block className="m-sep fx-sk-sum m-t2">
-          <S b="0">Found in 4 places, one for each tool</S>
-          <S b="1" delay={420} leave={380}>
+          <S b="0" out={[0.5, 0.2]}>
+            Found in 4 places, one for each tool
+          </S>
+          <S b="1" at={[0.7, 0.3]} out={[0.58, 0.16]}>
             Use everywhere is on for 4 of 23 skills.
           </S>
-          <S b="r 2 3" delay={380}>
+          <S b="r 2 3" at={[0.66, 0.3]}>
             Use everywhere is on for 5 of 23 skills.
           </S>
         </Swap>
         <div className="fx-sk-list">
-          <S b="0" block className="fx-sources" from="translateY(10px)">
+          <S b="0" block className="fx-sources" from={{ y: 10 }} out={[0, 0.42]}>
             {sources.map((s) => (
               <div key={s.tool} className="fx-src">
                 <div className="fx-src-tool">
@@ -907,17 +934,24 @@ export function SkillsMockup() {
             ))}
           </S>
           {skills.map((sk, i) => (
-            <S key={sk.name} b="r 1 2 3" block className="m-row m-sep fx-sk" from={sk.from} delay={80 + i * 90}>
+            <S
+              key={sk.name}
+              b="r 1 2 3"
+              block
+              className="m-row m-sep fx-sk"
+              from={sk.from}
+              at={[0.08 + i * 0.16, 0.44]}
+            >
               <div className="fx-grow">
                 <div className="m-b">{sk.name}</div>
                 <div className="m-t2">
                   Works in:{' '}
                   {sk.works || (
                     <Swap>
-                      <S b="1" leave={380}>
+                      <S b="1" out={[0.58, 0.16]}>
                         only Claude Code (Work)
                       </S>
-                      <S b="r 2 3" delay={380}>
+                      <S b="r 2 3" at={[0.66, 0.3]}>
                         Claude Code (every account), Codex
                       </S>
                     </Swap>
@@ -925,7 +959,7 @@ export function SkillsMockup() {
                 </div>
               </div>
               <span className="fx-rel">
-                <Switch on={sk.on || 'none'} delay={sk.name === 'review-pr' ? 380 : undefined} />
+                <Switch on={sk.on || 'none'} at={sk.name === 'review-pr' ? AFTER : undefined} />
                 {sk.name === 'review-pr' ? <Pointer b="2" press="2" /> : null}
               </span>
             </S>
@@ -939,7 +973,7 @@ export function SkillsMockup() {
             <span className="m-b fx-grow">
               {o.title}
               {o.problem ? (
-                <S b="r 3" className="m-tag m-warnText" from="scale(0.9)">
+                <S b="r 3" className="m-tag m-warnText" from={{ s: 0.9 }} at={[0.2, 0.5]}>
                   Needs a look
                 </S>
               ) : null}

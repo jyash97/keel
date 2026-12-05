@@ -125,50 +125,73 @@ with _Reduce motion_, and on touch screens for the throwing) the story is a plai
 (1024 px wide and 640 px tall or more, motion allowed) it is a pinned stage: a slice of the same Mac (wallpaper,
 menu bar, the Keel panel) stays put on the right while each feature's text scrolls past on the left, one screen
 and a bit per feature; a course on the left (one waypoint per feature, links to each) shows where you are, with
-Keel's mark sailing down it. As a feature's text crosses the middle of the screen its illustration takes the
-stage, the shared tab pill slides to its tab, and its own short story plays out in up to three beats as you keep
-scrolling (and backwards when you scroll back). The clock in the menu bar runs through a day and a night; the
-wallpaper darkens for the night of Walk away and warms while memory is very tight. On phones and tablets each
-feature shows its own illustration, which plays its beats once, on a timer, when it comes into view. With
-_Reduce motion_, or without JavaScript, nothing moves and nothing is pinned: every illustration is drawn in its
-finished (resting) state, which is also what its `mockupLabel` describes.
+Keel's mark sailing down it. The rail and the stage appear only once the section fills the screen (the end of the
+story above is never shared with them), fading in over the first 80 px of scroll. As a feature's text crosses the
+middle of the screen its illustration takes the stage, the shared tab pill slides to its tab, and its own short
+story plays out in three beats. **Every motion is scrubbed by the scroll**: how far a meter has filled, a number
+has counted, the pointer has travelled or a row has flown is a function of how far you have scrolled, so stopping
+stops it mid-way, scrolling back plays it backwards, and nothing happens on a timer or after you stop. The handoff
+from one feature to the next is scrubbed too (the last 15% of one row and the first 10% of the next: the old
+panel content rises away and fades, then the new one rises into place, while the tab pill slides). The clock in
+the menu bar runs through a day and a night (it changes at the middle of a handoff); the wallpaper darkens for
+the night of Walk away and warms while memory is very tight. On phones and tablets each feature shows its own
+illustration, whose story plays as the card crosses the screen: from its top at 85% of the screen height to its
+middle at 40%, backwards when you scroll up. With _Reduce motion_, or without JavaScript, nothing moves and nothing
+is pinned: every illustration is drawn in its resting state, which is also what its `mockupLabel` describes.
 
-| Feature   | Its story (beats 1, 2, 3)                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Limits    | Pause at 90% goes on and its tick appears; the meters fill and count up (amber); the session pauses                            |
-| Accounts  | the pointer opens the Work pill; Personal is picked, the pill, menu bar and cards follow; (rests)                              |
-| Needs you | a notification arrives, rows turn amber; Allow is clicked in it and the session works again; stuck flag                        |
-| Memory    | memory gets tight (amber); very tight (red): agents on hold, commands frozen; memory frees, they carry on                      |
-| Walk away | Agent Awake is switched on; night falls and the lid closes, still working; the lid opens: Lid check                            |
-| Cleanup   | six worktrees are ticked; Move to Trash is clicked, they fly into the Trash and the freed GB count up                          |
-| Skills    | skills from Claude Code, Codex, Gemini CLI and Cursor stream into one list; Use everywhere is switched on; a hook needs a look |
+Where the beats are, as a share of the scroll: on wide screens, of the feature's row (0% = the row's top at the
+middle of the screen, 100% = its bottom); on phones, of the card's crossing. Within a beat the pointer glides in over the first 40% and clicks at 50%;
+what the click does follows from 56% (`AFTER`).
+
+|                   | Beat 1                                                                                                         | Beat 2                                                                                                                    | Beat 3                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Wide (row)        | 12–31%                                                                                                         | 39–57%                                                                                                                    | 65–84%                                               |
+| Phones (crossing) | 0–26%                                                                                                          | 37–63%                                                                                                                    | 74–100%                                              |
+| **Limits**        | Pause at 90% goes on, its tick grows                                                                           | the meters fill and count up (12→86%, 58→71%), turning amber past halfway; the menu bar counts too                        | the 5-hour meter reaches 90% and the session pauses  |
+| **Accounts**      | the pointer goes to the Work pill and clicks; the account list opens                                           | the pointer moves to Personal and clicks; the list closes, the pill, menu bar and "Current" switch, the cards swap places | (rests)                                              |
+| **Needs you**     | the notification slides in; rows turn amber                                                                    | the pointer clicks Allow; the notification leaves, "Allowed from the notification" replaces the request                   | the stuck subagent is flagged                        |
+| **Memory**        | the bar fills to 26 GB: tight (amber)                                                                          | 30 GB, very tight (red): agents on hold, commands frozen, the wallpaper glows                                             | memory frees to 20 GB, they carry on                 |
+| **Walk away**     | the pointer clicks Agent Awake on                                                                              | night falls, the lid closes, the moon rises; the clock jumps to 23:41                                                     | the lid opens: Lid check passed; 00:18               |
+| **Cleanup**       | the boxes tick one by one, "Move 6 to Trash" appears                                                           | the pointer clicks it; the rows fly into the Trash one after another, the Trash dips as they land                         | "moved to the Trash" and the freed GB count up to 52 |
+| **Skills**        | the four tools' folders give way as their skills stream into one list, one after another; the count runs to 23 | the pointer switches Use everywhere on for review-pr                                                                      | a hook "Needs a look"                                |
 
 How it works, and where to change it:
 
-- **One script, no animation in it.** `lib/voyage.ts` (through `components/FeatureVoyage.tsx`, about 1.5 KB
-  gzipped) only writes state: `data-beat` (0 to 3) on each illustration, `data-active` on the one on the stage,
-  `data-ch` / `data-beat` on the stage, `--fx-at` (the boat's place) on the course, `data-dir` (`up` skips the
-  waits and clicks). One passive scroll listener, at most one `requestAnimationFrame` per frame, and only while the
-  section is near the screen. It writes nothing with _Reduce motion_. When a beat starts is `BEATS` (wide screens:
-  how far through a feature's row) and `PLAY_MS` (phones).
-- **The motion is CSS** (`app/features.css`), transitions on `transform` and `opacity` only: in 250 ms, out
-  150 ms, `cubic-bezier(0.22, 1, 0.36, 1)`; numbers and meters take 700 ms (a registered `--fx-n` integer is
-  transitioned and shown with a CSS counter). Nothing loops. Where the browser has scroll-driven animations, the
-  text that is not being read is dimmed by a `view()` timeline; elsewhere the script's `data-active` does it.
+- **One script, no animation in it.** `lib/voyage.ts` (through `components/FeatureVoyage.tsx`, about 1.6 KB
+  gzipped) only writes numbers: `--fx-b1`, `--fx-b2`, `--fx-b3` (how far through each beat, 0 to 1) on each
+  illustration; on wide screens also `--fx-in` / `--fx-y` (how much of an illustration is on the stage, and its
+  rise) and, on the stage, `data-ch` (the feature with most of it), `--fx-pres` and `--fx-tab` (the sliding tab
+  pill); `--fx-at` (the boat's place) on the course; `data-fx-on` / `--fx-gate` on the section. One passive scroll
+  listener, at most one `requestAnimationFrame` per frame (all reads, then the writes), only while the section (or
+  a card) is near the screen. It writes nothing with _Reduce motion_. Where the beats sit is `STORY`, `BEATS` and
+  `BEAT` (wide screens), `CARD` (phones) and `HANDOFF`, at the top of the file.
+- **The motion is CSS** (`app/features.css`, section 2), and none of it is a transition or a delay: each part
+  works out its own state from the beat numbers with `calc()` on registered (`@property`) numbers: how far
+  through its own window of the beat the scroll is, eased with a smoothstep, then its opacity, its place (`transform`)
+  or its value (`--v`, which a meter's `scaleX`/`translateX` and a CSS counter for numbers use; the counter's
+  integer rounds itself). Only `transform` and `opacity` change. A click is a dip in scale around the middle of its
+  beat. Discrete things (a clock time) flip at one point of the scroll. Where the browser has scroll-driven
+  animations, the text that is not being read is dimmed by a `view()` timeline; elsewhere the script's
+  `data-active` does it.
 - **A story lives in its illustration** (`components/sections/FeatureMockups.tsx`). `<S b="1 2">` shows its content
-  only at beats 1 and 2 (`r` = the resting state); `from` is where it moves in from, `delay` / `leave` wait for a
-  click; `beats([b0, b1, b2, b3, rest])` gives a meter or a number its value per beat; `<Pointer b="2" press="2">`
-  is the mouse, placed on what it clicks. Change the lists and values there; `FeaturePanel.tsx` explains them.
-- **The shared panel parts** (header pill, memory status, tabs, Agent Awake footer, menu bar, clock) are drawn once
-  on the stage, so their states are written per feature in section 6 of `features.css`
-  (`[data-ch='accounts'][data-beat='2'] ...`). The same rules drive each illustration's own copy on phones.
+  only at beats 1 and 2 (`r` = the resting state); `from={{ x, y, s }}` is where it moves in from; `at` and `out`
+  are its windows within the beat (`[start, length]`, shares of the beat; `AFTER` = after the click; per-row offsets
+  make a stagger, e.g. `out={[0.5 + i * 0.1, 0.3]}`); `beats([b0, b1, b2, b3, rest], win([start, length]))` gives a
+  meter or a number its value per beat; `<Pointer b="2" press="2">` is the mouse, placed on what it clicks. To change
+  one feature's story, change its `b` lists (which beat), windows (when in the beat) and values there;
+  `FeaturePanel.tsx` explains them. To move every beat, change `BEATS` / `STORY` in `lib/voyage.ts`.
+- **The shared panel parts** (header pill, memory status, tabs, Agent Awake footer, menu bar, clock, wallpaper
+  moods) are drawn once on the stage, so their states are written per feature in section 6 of `features.css`
+  (`[data-ch='accounts'] .fx-acc-p { --i2: 1; ... }`: at which beats it shows, and when). The same rules drive each
+  illustration's own copy on phones.
 - **Layout.** On wide screens `FeatureBlock`'s wrapper is `display: contents`: the text joins the middle column of
   one grid and every illustration is stacked, sticky, over the stage in the right column, so no height changes
   when a feature swaps (no layout shift) and the text stays in reading order. The stage's size and the panel's
   place are the `--fx-*` tokens at the top of section 4; shorter screens draw the stage at 90% or 80%.
 - **Analytics** are unchanged: each feature's text (`<article>`) carries `data-analytics-section="feature_<id>"`.
 - **New feature?** An entry in `lib/content/features.ts`, an illustration in `FeatureMockups.tsx`, a line in
-  `Features.tsx`, a time in the menu bar clock (`FeaturePanel.tsx`) and its rule in section 6 of `features.css`.
+  `Features.tsx` (and its tab in `tabs` there if it is not on Now), a time in the menu bar clock
+  (`FeaturePanel.tsx`) and its rules in section 6 of `features.css`.
 
 **Theme.** Auto / Light / Dark. The choice is saved in `localStorage` (`keel-theme`) as `system`, `light` or
 `dark` ("Auto" is how the button labels `system`: it follows the Mac or phone). A tiny script in `layout.tsx`

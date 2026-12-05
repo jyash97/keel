@@ -3,8 +3,8 @@
 // On wide screens it is a pinned stage (FeatureStage.tsx): the Keel panel stays put on the right while each
 // feature's text scrolls past on the left, and the panel acts out that feature (FeatureMockups.tsx); a course
 // with a small boat on the left shows where you are. On phones, and with Reduce motion, each feature shows its own
-// illustration, which plays its story once as it comes into view (or is simply drawn finished). The one script,
-// <FeatureVoyage /> (lib/voyage.ts), only writes which feature and which beat; app/features.css does the motion.
+// illustration, which plays its story as you scroll past it (or is simply drawn at rest). The one script,
+// <FeatureVoyage /> (lib/voyage.ts), only writes how far each story has got; app/features.css draws every state.
 //
 // The text is in lib/content/features.ts and the illustrations in ./FeatureMockups.tsx. To add a feature, add an
 // entry there, an illustration there, one line to `mockups` below and its time to the menu bar clock (FeaturePanel).
@@ -33,6 +33,9 @@ const mockups: Record<FeatureId, ReactNode> = {
   cleanup: <CleanupMockup />,
   skills: <SkillsMockup />,
 };
+
+/** The panel tab each illustration is on, when it is not Now (0): the stage's tab pill slides to it. */
+const tabs: Partial<Record<FeatureId, number>> = { cleanup: 2, skills: 3 };
 
 export function Features() {
   return (
@@ -63,6 +66,7 @@ export function Features() {
             specs={f.specs}
             mockupLabel={f.mockupLabel}
             analyticsSection={`feature_${f.id}`}
+            tab={tabs[f.id]}
           >
             {mockups[f.id]}
           </FeatureBlock>

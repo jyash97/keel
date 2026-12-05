@@ -7,6 +7,7 @@
 // - FeatureStage: the Mac on the right. Its wallpaper (which darkens for the night of Walk away and warms when memory
 //   runs out), the menu bar and the Keel panel's frame, header, tabs and footer, shared by every feature. Each
 //   feature's illustration (FeatureMockups.tsx) is laid exactly over it and swapped in as its text scrolls past.
+//   `data-ch` is the feature on it (the first until lib/voyage.ts runs).
 import { KeelLogo } from '@/components/KeelLogo';
 import { features } from '@/lib/content/features';
 import { MenuBar, PanelFoot, PanelHead, PanelTabBar } from './FeaturePanel';
@@ -39,9 +40,9 @@ export function FeatureRail() {
 
 export function FeatureStage() {
   return (
-    <div className="fx-stage" aria-hidden="true" data-fx-stage>
-      <i className="fx-layer fx-night" />
-      <i className="fx-layer fx-heat" />
+    <div className="fx-stage" aria-hidden="true" data-fx-stage data-ch={features[0].id}>
+      <i className="fxs fx-layer fx-night" />
+      <i className="fxs fx-layer fx-heat" />
       <MenuBar />
       <div className="app fx-frame">
         <PanelHead />

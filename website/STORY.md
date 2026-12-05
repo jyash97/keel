@@ -175,8 +175,9 @@ foam) read `isDark()`.
 ## After the story: the features voyage
 
 The features section right after the story is its next leg, but it is not part of the scene: the scene ends with
-the story. `lib/voyage.ts` (one small script, through `components/FeatureVoyage.tsx`) writes which feature and
-which beat of its little story is on screen, and `app/features.css` animates it. On wide screens a slice of the
+the story. `lib/voyage.ts` (one small script, through `components/FeatureVoyage.tsx`) writes how far each
+feature's little story has got, following the scroll, and `app/features.css` draws that state, so the stories are
+scrubbed by the scroll like the story itself (nothing on a timer). On wide screens a slice of the
 same Mac (wallpaper, menu bar, the Keel panel) is pinned beside the scrolling text, the menu bar clock runs through
 a day and a night (the wallpaper darkens for Walk away), and Keel's mark sails down a course of seven waypoints.
 README.md (_The features voyage_) has each feature's story and where to change it.

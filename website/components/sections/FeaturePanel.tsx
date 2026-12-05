@@ -1,11 +1,15 @@
 // FeaturePanel.tsx: the pieces the feature illustrations are built from: the Keel panel's header, tabs and footer,
-// the Mac's menu bar, the pointer, and two small helpers for the parts that change as a feature's story plays.
+// the Mac's menu bar, the pointer, and small helpers for the parts that change as a feature's story plays.
 // All of it is decoration (hidden from screen readers by the element around it) and plain server-rendered HTML.
 //
-// How a mock-up changes (app/features.css has the rules, lib/voyage.ts writes the state):
-// - Each illustration has `data-ch` (the feature id) and, once the script runs, `data-beat` 0 to 3: how far its
-//   little story has got. No `data-beat` (no script, reduced motion) is the resting state, drawn finished.
-// - <S b="r 1 2"> shows its content only at those beats (`r` = at rest). Everything else is the same HTML.
+// How a mock-up changes (app/features.css has the rules, lib/voyage.ts writes the progress):
+// - A story has three beats. While it plays, the script writes `--fx-b1`, `--fx-b2` and `--fx-b3` on the
+//   illustration: how far through beat 1, 2 and 3 the scroll is (0 to 1 each). Everything follows them, so the
+//   story stops when the scroll stops and plays backwards when you scroll back. Without the script (no JS, Reduce
+//   motion) the illustration is drawn in its resting state (`r`).
+// - <S b="r 1 2"> is shown at those beats only. It fades (and moves from `from`) while its beat plays; `at` and
+//   `out` pick which part of the beat's scroll it arrives and leaves in (a `Win`), for a click to happen first
+//   or for rows to go one after another.
 // - `beats([...])` gives an element one number per beat (`--v`), for a meter's fill or a number that counts.
 // - The header, tabs, footer and menu bar react to the feature (`data-ch`) as well: they are shared by every
 //   feature on wide screens, so their states are written per feature in app/features.css, not with <S>.
@@ -16,20 +20,48 @@ import { KeelLogo } from '@/components/KeelLogo';
 export type Vars = Record<`--${string}`, string | number>;
 export const vars = (v: Vars): CSSProperties => v as CSSProperties;
 
+/** A stretch of a beat's scroll: [where it starts, how long it lasts], both shares of the beat (0 to 1). */
+export type Win = readonly [number, number];
+/** After the click: the pointer arrives in the first 40% of a beat and clicks at 50%; what it does follows. */
+export const AFTER: Win = [0.56, 0.4];
+/** `--oi` / `--wi` (arriving, and a value's change) or `--ol` / `--wl` (leaving) for a window. */
+export const win = ([o, w]: Win, leave?: boolean): Vars =>
+  leave ? { '--ol': o, '--wl': w } : { '--oi': o, '--wi': w };
+
+/** Where a part comes from (and goes back to): an offset in px and a scale. */
+export interface Move {
+  x?: number;
+  y?: number;
+  /** Scale (both ways). */
+  s?: number;
+  /** Vertical scale only. */
+  sy?: number;
+}
+const move = (m: Move | undefined): Vars => {
+  const v: Vars = {};
+  if (!m) return v;
+  if (m.x) v['--x'] = `${m.x}px`;
+  if (m.y) v['--y'] = `${m.y}px`;
+  if (m.s !== undefined) v['--sx'] = v['--sy'] = m.s;
+  if (m.sy !== undefined) v['--sy'] = m.sy;
+  return v;
+};
+
 /** One value for each beat and one at rest: [beat 0, beat 1, beat 2, beat 3, rest]. */
 export type Beats = readonly [number, number, number, number, number];
 export const beats = ([b0, b1, b2, b3, rest]: Beats, extra?: Vars): CSSProperties =>
   vars({ '--v0': b0, '--v1': b1, '--v2': b2, '--v3': b3, '--vr': rest, ...extra });
 
 /**
- * Shown only at the listed beats ("0".."3", and "r" at rest). `from` is where it comes from and goes to
- * (a transform, default: it only fades); `delay` waits before it appears, `leave` before it goes (in ms).
+ * Shown only at the listed beats ("0".."3", and "r" at rest). `from` is where it comes from and goes to (default:
+ * it only fades); `at` is when it arrives within its beat and `out` when it leaves (default: it leaves in the first
+ * half and arrives in the second, so a swap never shows both at once).
  */
 export function S({
   b,
   from,
-  delay,
-  leave,
+  at,
+  out,
   block,
   press,
   className,
@@ -37,9 +69,9 @@ export function S({
   children,
 }: {
   b: string;
-  from?: string;
-  delay?: number;
-  leave?: number;
+  from?: Move;
+  at?: Win;
+  out?: Win;
   /** A <div> (for block content) instead of a <span>. */
   block?: boolean;
   /** The beat at which it is clicked (it dips like a pressed button). */
@@ -48,15 +80,12 @@ export function S({
   style?: CSSProperties;
   children?: ReactNode;
 }) {
-  const v: Vars = {};
-  if (from) v['--fx-from'] = from;
-  if (delay) v['--fx-d'] = `${delay}ms`;
-  if (leave) v['--fx-xd'] = `${leave}ms`;
+  const v: Vars = { ...move(from), ...(at ? win(at) : {}), ...(out ? win(out, true) : {}) };
   const props = {
-    className: className ? `fxs ${className}` : 'fxs',
+    className: ['fxs', from ? 'fxm' : '', className ?? ''].filter(Boolean).join(' '),
     'data-b': b,
     'data-press': press,
-    style: { ...vars(v), ...style },
+    style: Object.keys(v).length || style ? { ...vars(v), ...style } : undefined,
   };
   return block ? <div {...props}>{children}</div> : <span {...props}>{children}</span>;
 }
@@ -67,7 +96,7 @@ export function Swap({ block, className, children }: { block?: boolean; classNam
   return block ? <div className={name}>{children}</div> : <span className={name}>{children}</span>;
 }
 
-/** A number that counts to its value at each beat (`beats([...])` on it or around it), then `unit`. */
+/** A number that follows its value (`beats([...])` on it or around it) as the beat plays, then `unit`. */
 export function Count({ unit, className, style }: { unit?: string; className?: string; style?: CSSProperties }) {
   return (
     <span className={className ? `fx-n ${className}` : 'fx-n'} data-unit={unit} style={style}>
@@ -76,26 +105,29 @@ export function Count({ unit, className, style }: { unit?: string; className?: s
   );
 }
 
-/** The mouse pointer. Sits on what it clicks: put it inside the target (position: relative) or place it. */
+/**
+ * The mouse pointer. Sits on what it clicks: put it inside the target (position: relative) or place it. It glides
+ * in from `from` in the first 40% of its beat, clicks at 50% (`press`) and leaves early in the next beat.
+ */
 export function Pointer({
   b,
   press,
-  from = 'translate(26px, 22px)',
-  delay,
-  leave,
+  from = { x: 26, y: 22 },
+  at,
+  out,
   className,
 }: {
   b: string;
   /** The beat at which it clicks. */
   press?: string;
-  from?: string;
-  delay?: number;
-  leave?: number;
+  from?: Move;
+  at?: Win;
+  out?: Win;
   /** Places it (app/features.css), when it is not inside what it clicks. */
   className?: string;
 }) {
   return (
-    <S b={b} from={from} delay={delay} leave={leave} className={className ? `fx-cur ${className}` : 'fx-cur'}>
+    <S b={b} from={from} at={at} out={out} className={className ? `fx-cur ${className}` : 'fx-cur'}>
       <span className="fx-cur-in" data-press={press}>
         <svg width="14" height="20" viewBox="0 0 14 20">
           <path
@@ -120,6 +152,9 @@ export const Dot = ({ color, className }: { color: string; className?: string })
 export const WORK = '#5B9DFF';
 export const PERSONAL = '#B48CFF';
 
+/* The shared parts' alternatives carry `fxs` (the same machinery as <S>) and `fx-def` when they are what shows
+   unless a feature says otherwise; app/features.css section 6 says when each one shows, per feature. */
+
 /** The panel's top row: the mark, the account pill (Work, or Personal once picked) and the memory status. */
 export function PanelHead() {
   return (
@@ -127,26 +162,26 @@ export function PanelHead() {
       <KeelLogo size={16} style={{ marginLeft: '4px' }} />
       <span className="fx-hd-name">Keel</span>
       <Swap className="fx-pill">
-        <span className="fx-acc-w">
+        <span className="fxs fx-def fx-acc-w">
           <Dot color={WORK} />
           Work
         </span>
-        <span className="fx-acc-p">
+        <span className="fxs fx-acc-p">
           <Dot color={PERSONAL} />
           Personal
         </span>
       </Swap>
       <span className="fx-flex" />
       <Swap className="fx-mem">
-        <span className="fx-mem-ok">
+        <span className="fxs fx-def fx-mem-ok">
           <Dot color="var(--a-good)" />
           Memory is fine
         </span>
-        <span className="fx-mem-tight">
+        <span className="fxs fx-mem-tight">
           <Dot color="var(--a-warn)" />
           Memory is tight
         </span>
-        <span className="fx-mem-very">
+        <span className="fxs fx-mem-very">
           <Dot color="var(--a-crit)" />
           Memory is very tight
         </span>
@@ -162,13 +197,14 @@ const tabs = [
   { id: 'skills', label: 'Skills' },
 ] as const;
 
-/** The tab bar. Its pill slides to the feature's tab (Cleanup and Skills have their own; the rest are on Now). */
+/** The tab bar. Its pill slides to the feature's tab (`--tab` on the illustration: Cleanup and Skills have their
+ * own; the rest are on Now). On the stage it slides as you scroll from one feature to the next. */
 export function PanelTabBar() {
   return (
     <div className="fx-tabs">
       <i className="fx-tabs-pill" />
-      {tabs.map((t) => (
-        <span key={t.id} className="fx-tab" data-t={t.id}>
+      {tabs.map((t, i) => (
+        <span key={t.id} className="fx-tab" style={vars({ '--ti': i })}>
           {t.label}
           <b>{t.label}</b>
         </span>
@@ -190,24 +226,24 @@ export function PanelFoot() {
   return (
     <div className="fx-foot">
       <Swap className="fx-aw-icon">
-        <span className="fx-aw-off">
+        <span className="fxs fx-def fx-aw-off">
           <Laptop size={18} />
         </span>
-        <span className="fx-aw-on">
+        <span className="fxs fx-aw-on">
           <Laptop size={18} />
         </span>
       </Swap>
       <div className="fx-grow">
         <div className="m-b">Agent Awake</div>
         <Swap className="m-t3 fx-aw-words">
-          <span className="fx-aw-off">Off. Your Mac sleeps when it likes.</span>
-          <span className="fx-aw-1">Keeping your Mac awake while agents work</span>
-          <span className="fx-aw-2">Lid closed · awake until 2:30 am</span>
+          <span className="fxs fx-def fx-aw-off">Off. Your Mac sleeps when it likes.</span>
+          <span className="fxs fx-aw-1">Keeping your Mac awake while agents work</span>
+          <span className="fxs fx-aw-2">Lid closed · awake until 2:30 am</span>
         </Swap>
       </div>
       <span className="m-switch fx-aw-switch">
-        <i className="m-switch-on" />
-        <i className="m-thumb" />
+        <i className="fxs fx-aw-on m-switch-on" />
+        <i className="fxs fxm fx-aw-on fx-keep m-thumb" style={vars({ '--x': '-14px' })} />
       </span>
     </div>
   );
@@ -262,20 +298,20 @@ export function MenuBar() {
       <span className="fx-flex" />
       <span className="fx-mb-keel">
         <Swap>
-          <Dot color={WORK} className="fx-acc-w" />
-          <Dot color={PERSONAL} className="fx-acc-p" />
+          <Dot color={WORK} className="fxs fx-def fx-acc-w" />
+          <Dot color={PERSONAL} className="fxs fx-acc-p" />
         </Swap>
         <ClaudeMark />
-        <Swap className="fx-mb-c">
-          <Count unit="%" className="fx-mb-c-plain" />
-          <Count unit="%" className="fx-mb-c-warn" />
+        <Swap className="fx-mb-c fxv">
+          <Count unit="%" className="fxs fx-def fx-mb-c-plain" />
+          <Count unit="%" className="fxs fx-mb-c-warn" />
         </Swap>
         <CodexMark />
-        <Count unit="%" className="fx-mb-x" />
+        <Count unit="%" className="fx-mb-x fxv" />
         <Swap className="fx-mb-mark">
-          <Dot color="var(--a-warn)" className="fx-mk-warn" />
-          <Dot color="var(--a-crit)" className="fx-mk-crit" />
-          <svg className="fx-mk-moon" width="11" height="11" viewBox="0 0 12 12">
+          <Dot color="var(--a-warn)" className="fxs fx-mk-warn" />
+          <Dot color="var(--a-crit)" className="fxs fx-mk-crit" />
+          <svg className="fxs fx-mk-moon" width="11" height="11" viewBox="0 0 12 12">
             <path d="M8.6 9.4A4.6 4.6 0 0 1 4.2 1.6a4.6 4.6 0 1 0 6.2 6.2 4.6 4.6 0 0 1-1.8 1.6z" fill="currentColor" />
           </svg>
         </Swap>
@@ -298,7 +334,7 @@ export function MenuBar() {
       </svg>
       <Swap className="fx-clock">
         {clock.map((c) => (
-          <span key={c.id} data-t={c.id}>
+          <span key={c.id} className="fxs" data-t={c.id}>
             {c.time}
           </span>
         ))}

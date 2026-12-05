@@ -2,7 +2,7 @@
 // illustration. On phones and with Reduce motion the two sit side by side (or stacked) and alternate sides; on wide
 // screens this wrapper steps aside (`display: contents`), the text joins the scrolling column and the illustration
 // is stacked into the pinned stage (app/features.css). The text is always plain HTML in reading order.
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export interface FeatureBlockProps {
   /** The feature id (lib/content/features.ts): the anchor `#feature-<id>` and the illustration's `data-ch`. */
@@ -20,6 +20,8 @@ export interface FeatureBlockProps {
   mockupLabel: string;
   /** Its name in the website's analytics (section_viewed, lib/analytics.ts), e.g. "feature_limits". */
   analyticsSection?: string;
+  /** The panel tab its illustration is on (0 = Now, 2 = Cleanup, 3 = Skills): the tab pill's place. */
+  tab?: number;
   /** Puts the illustration first on phones and tablets. Defaults to every other block (odd index). */
   reverse?: boolean;
   /** The illustration. */
@@ -38,6 +40,7 @@ export function FeatureBlock({
   specs,
   mockupLabel,
   analyticsSection,
+  tab = 0,
   reverse = index % 2 === 1,
   children,
 }: FeatureBlockProps) {
@@ -57,7 +60,13 @@ export function FeatureBlock({
           ))}
         </ul>
       </article>
-      <div className="fx-fig" data-fx-fig data-ch={id} data-first={index === 0 ? '' : undefined}>
+      <div
+        className="fx-fig"
+        data-fx-fig
+        data-ch={id}
+        data-first={index === 0 ? '' : undefined}
+        style={{ '--tab': tab } as CSSProperties}
+      >
         <div className="fx-scene" role="img" aria-label={mockupLabel}>
           {children}
         </div>
