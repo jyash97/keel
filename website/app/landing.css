@@ -629,6 +629,196 @@
   line-height: 1.35;
 }
 
+/* ---- The story header (components/sections/StoryHead.tsx) ----
+   A big chapter number with "/ 4", the chapter name as an overline over the two-sentence headline, one thin
+   progress line with a notch where each chapter starts. The number rolls like an odometer: `--chs` (the chapter,
+   0-3) is a registered number that transitions, and digit k sits (k - --chs) digit-heights below the window,
+   fading as it leaves it; so the old digit rolls up and out while the new one rolls up into place (down, when
+   scrolling back), and a new chapter in the middle of a roll carries on from where the digits are. The name and
+   the headline swap in step: the new one fades in and rises 7 px (420 ms), the old one rises away (300 ms) and
+   is faded out by 150 ms. Transform and opacity only. Reduce motion: 150 ms crossfades, nothing moves. */
+@property --chs {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.sh {
+  --sh-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 26px;
+}
+.sh-count {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.sh-roll {
+  position: relative;
+  display: block;
+  width: 1ch;
+  height: 1em;
+  /* the layout box is the digit's cap height: trim the line box above and below it */
+  margin: -0.115em 0 -0.085em;
+  overflow: hidden;
+  font-size: 112px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+.sh-digit {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  transform: translateY(calc((var(--k) - var(--chs)) * 100%));
+  opacity: clamp(0, 1 - 1.25 * max(var(--k) - var(--chs), var(--chs) - var(--k)), 1);
+}
+.sh-of {
+  margin-top: 1px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text3);
+  white-space: nowrap;
+}
+.sh-text {
+  min-width: 0;
+}
+/* One grid cell for all the layers: the box is as tall as the tallest, so a swap never moves the layout. */
+.sh-stack {
+  display: grid;
+}
+.sh-stack > * {
+  grid-area: 1 / 1;
+}
+.sh-name {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sh-caps {
+  margin-top: 8px;
+}
+.sh-cap {
+  margin: 0;
+  font-size: clamp(30px, 2.75vw, 40px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-wrap: pretty;
+}
+.sh-aside {
+  display: block;
+  color: var(--text3);
+}
+.sh-name,
+.sh-cap {
+  opacity: 0;
+}
+.sh-name[data-st='now'],
+.sh-cap[data-st='now'] {
+  opacity: 1;
+}
+.sh-line {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 2px;
+  margin-top: 20px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+}
+.sh-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--text);
+  transform-origin: 0 50%;
+}
+.sh-notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  background: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sh-name,
+  .sh-cap {
+    transform: translateY(7px);
+  }
+  .sh-name[data-st='past'],
+  .sh-cap[data-st='past'] {
+    transform: translateY(-7px);
+  }
+  .sh-name[data-st='now'],
+  .sh-cap[data-st='now'] {
+    transform: none;
+  }
+  /* transitions only once the page shows the scene's first state (data-live), see StoryHead.tsx */
+  .sh[data-live] {
+    transition: --chs 420ms var(--sh-ease);
+  }
+  /* the old line is gone before the new one is half there, so two headlines never sit on top of each other */
+  .sh[data-live] :is(.sh-name, .sh-cap) {
+    transition:
+      opacity 150ms var(--sh-ease),
+      transform 300ms var(--sh-ease);
+  }
+  /* the new line waits until the old one has nearly faded, so two headlines never show at once */
+  .sh[data-live] :is(.sh-name, .sh-cap)[data-st='now'] {
+    transition-duration: 420ms;
+    transition-delay: 110ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-digit {
+    transform: none;
+  }
+  .sh[data-live] :is(.sh-digit, .sh-name, .sh-cap) {
+    transition: opacity 150ms linear;
+  }
+}
+@media (max-width: 760px) {
+  .sh {
+    column-gap: 14px;
+  }
+  .sh-count {
+    gap: 4px;
+  }
+  .sh-roll {
+    font-size: 64px;
+  }
+  .sh-of {
+    margin-top: 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .sh-name {
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .sh-caps {
+    margin-top: 4px;
+  }
+  .sh-cap {
+    font-size: 19px;
+    line-height: 1.2;
+  }
+  .sh-aside {
+    display: inline;
+  }
+  .sh-line {
+    margin-top: 12px;
+  }
+  .sh-notch {
+    width: 4px;
+    margin-left: -2px;
+  }
+}
+
 /* ---- Phones ---- */
 @media (max-width: 760px) {
   .story-term {
@@ -639,12 +829,6 @@
   }
   .spec li b {
     flex-basis: 88px;
-  }
-  .capbox {
-    height: 64px !important;
-  }
-  .cap {
-    font-size: 22px !important;
   }
   .big-h {
     font-size: 36px !important;

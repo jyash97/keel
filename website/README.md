@@ -83,7 +83,8 @@ components/
   FeatureBlock.tsx      one feature: its text, then its illustration
   KeelLogo, Icons, Chevron, PanelTabs   small shared pieces (the mark, line icons, the story panel's tabs)
   sections/             one file per part of the landing page, top to bottom:
-                          client (draw the scene's values `v`): SiteHeader, Story (with HeroBoat)
+                          client (draw the scene's values `v`): SiteHeader, Story (with HeroBoat and
+                          StoryHead, the chapter number and headline over the stage)
                           server (static HTML, no props): Features (+ FeatureStage, FeatureMockups,
                           FeaturePanel), FeatureGrid,
                           PrivacySection, SetupSection, DownloadSection, FaqSection, WaterSection, SiteFooter
