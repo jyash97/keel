@@ -1878,9 +1878,6 @@ void main() {
 
     return {
       downloadHref: site.downloadUrl,
-      sponsorHref: site.sponsorUrl,
-      // the header's Sponsor icon is always there (the link always exists)
-      sponsorNav: 'inline-flex',
       hdrLine: st.scrolled ? 'var(--line)' : 'transparent',
       // `as const`: React's types want exactly 'true' | 'false' for aria-current and aria-expanded, not any string.
       nav_features: st.navAt === 'features' ? ('true' as const) : ('false' as const),

@@ -1,9 +1,10 @@
 'use client';
-// SiteHeader.tsx: the sticky top bar: brand, section links (the one in view is marked), Sponsor, the theme button
+// SiteHeader.tsx: the sticky top bar: brand, section links (the one in view is marked), Star on GitHub, the theme button
 // and Download; a menu sheet on phones. Starts with a "Skip to content" link for keyboard users.
 import { useRef, type KeyboardEvent } from 'react';
 import { KeelLogo } from '@/components/KeelLogo';
-import { DownloadIcon, HeartIcon } from '@/components/Icons';
+import { DownloadIcon, GitHubIcon } from '@/components/Icons';
+import { site } from '@/lib/site';
 import type { SceneVals } from '@/lib/scene/types';
 
 export function SiteHeader({ v }: { v: SceneVals }) {
@@ -59,15 +60,14 @@ export function SiteHeader({ v }: { v: SceneVals }) {
           <div className="topactions">
             <a
               className="iconlink hide-sm"
-              href={v.sponsorHref}
+              href={site.repoUrl}
               target="_blank"
               rel="noopener"
-              style={{ display: v.sponsorNav }}
-              aria-label="Support Keel"
-              title="Support Keel"
-              data-analytics="sponsor"
+              aria-label="Star Keel on GitHub"
+              title="Star Keel on GitHub"
+              data-analytics="github_star"
             >
-              <HeartIcon size={15} />
+              <GitHubIcon size={16} />
             </a>{' '}
             <button
               className="theme-btn"

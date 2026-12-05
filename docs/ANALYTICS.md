@@ -140,8 +140,8 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
     the new `app_version`. Also an `app_active` trend broken down by `app_version` (share on latest).
 21. **Notification value** (1 hour): `notification_shown` → `notification_clicked`, broken down by `kind`.
     Kinds with many shows and few clicks are noise; consider changing their defaults.
-22. **Support** (30 days): `settings_opened` → `support_clicked`, broken down by `link` (`star` comes from the last setup screen, where Sponsor is also offered). Relate to
-    `install_age`: do long-time users support more?
+22. **Star on GitHub** (30 days): `settings_opened` → `support_clicked` (`link` is always `star`; it comes from Settings
+    or the last setup screen). Relate to `install_age`: do long-time users star more?
 23. **Stats consent source**: `analytics_opted_in` by `source` (onboarding vs the Now card vs Settings).
 
 ## 5. Dashboards
@@ -230,6 +230,6 @@ users, minus those with Do Not Track or Global Privacy Control on. The event lis
 | How far do people read? | `section_viewed` by `section` (unique `distinct_id` / `$pageview` on `/`); `scroll_depth` by `percent`; `story_progress` by `percent` (where the scroll story loses people). |
 | What do people want to know before downloading? | `faq_opened` by `question`. |
 | Where do visitors come from? | `$pageview` by `$referring_domain`, then by `utm_source` / `utm_campaign` (tag shared links with `?utm_source=...&utm_campaign=...`). |
-| Does anyone support the project from the site? | `cta_clicked` where `cta` is `sponsor` or `coffee`, by `location`. |
+| Do visitors go on to star the project? | `cta_clicked` where `cta` is `github_star`, by `location`. |
 | Do people stay? | `time_on_page` by `bucket` (best effort: phones that close tabs in the background may not send it). |
 | How many people actually download? | Not PostHog: a click is not a finished download, and people also download from the releases page. Use GitHub's per-asset `download_count`: `gh api repos/jyash97/keel/releases --jq '.[] \| {tag: .tag_name, assets: [.assets[] \| {name, download_count}]}'` (`Keel.dmg` is the copy the site links; `Keel-unreleased.dmg` the rolling pre-release). |

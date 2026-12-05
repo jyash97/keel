@@ -69,7 +69,7 @@ export const analyticsEvents: string[] = [
   'The update check found a newer version (its number).',
   'You pressed Download for an update (its number).',
   'What macOS said after you turned on Open at login.',
-  'You pressed Star on GitHub, GitHub Sponsors or Buy Me a Coffee.',
+  'You pressed Star on GitHub.',
   'Keel showed an error: the area and a short code. Never the message.',
   'Sent once when you turn stats on, and where you did it.',
 ];
@@ -82,7 +82,7 @@ export const siteAnalyticsFacts =
 export const siteAnalyticsEvents: string[] = [
   'A page was opened.',
   'A download button was pressed: where it is on the page and which file (Keel.dmg).',
-  'Another button or link of the site was pressed, like Sponsor, GitHub or a menu link: its name and where it is.',
+  'Another button or link of the site was pressed, like Star on GitHub or a menu link: its name and where it is.',
   'A link to another site was followed: that site’s domain only.',
   'A part of the page came into view (a feature, Privacy, Setup, Download, FAQ): its name, once each time the page is opened.',
   'A question in the FAQ was opened: a short name for it, never its text.',

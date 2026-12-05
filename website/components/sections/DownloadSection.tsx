@@ -1,5 +1,5 @@
-// DownloadSection.tsx: free download, and the two ways to support Keel. Links come from lib/site.ts.
-import { CoffeeIcon, HeartIcon } from '@/components/Icons';
+// DownloadSection.tsx: free download, and an invitation to star Keel on GitHub. Links come from lib/site.ts.
+import { GitHubIcon } from '@/components/Icons';
 import { site } from '@/lib/site';
 
 export function DownloadSection() {
@@ -98,35 +98,21 @@ export function DownloadSection() {
             flexDirection: 'column',
           }}
         >
-          <h3 style={{ margin: '0', fontWeight: '600', fontSize: '17px' }}>Support Keel</h3>
+          <h3 style={{ margin: '0', fontWeight: '600', fontSize: '17px' }}>Star Keel on GitHub</h3>
           <p style={{ margin: '14px 0 0', color: 'var(--text2)', fontSize: '16px', flex: '1 1 auto' }}>
-            Keel is made by one developer. If it saves you time, you can help keep it going. It changes nothing in the
-            app: everyone gets the same Keel.
+            Keel is free and open source. If it helps you, star it on GitHub: it helps other people find it.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '24px' }}>
-            <a
-              className="btn btn-ghost"
-              href={site.sponsorUrl}
-              target="_blank"
-              rel="noopener"
-              data-analytics="sponsor"
-              style={{ minHeight: '48px', gap: '8px' }}
-            >
-              <HeartIcon size={16} />
-              Sponsor on GitHub
-            </a>{' '}
-            <a
-              className="btn btn-ghost"
-              href={site.coffeeUrl}
-              target="_blank"
-              rel="noopener"
-              data-analytics="coffee"
-              style={{ minHeight: '48px', gap: '8px' }}
-            >
-              <CoffeeIcon size={16} />
-              Buy me a coffee
-            </a>
-          </div>
+          <a
+            className="btn btn-ghost"
+            href={site.repoUrl}
+            target="_blank"
+            rel="noopener"
+            data-analytics="github_star"
+            style={{ minHeight: '48px', gap: '8px', marginTop: '24px' }}
+          >
+            <GitHubIcon size={16} />
+            Star on GitHub
+          </a>
         </div>
       </div>
       <p style={{ margin: '22px 0 0', fontSize: '14px', color: 'var(--text3)' }}>

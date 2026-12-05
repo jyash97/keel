@@ -1,6 +1,6 @@
-// SiteFooter.tsx: links, legal pages and support. Outside links come from lib/site.ts.
+// SiteFooter.tsx: links, legal pages and the GitHub repository (star it there). Outside links come from lib/site.ts.
 import { KeelLogo } from '@/components/KeelLogo';
-import { CoffeeIcon, HeartIcon } from '@/components/Icons';
+import { GitHubIcon } from '@/components/Icons';
 import { site } from '@/lib/site';
 
 export function SiteFooter() {
@@ -15,13 +15,9 @@ export function SiteFooter() {
             </a>
             <p>A quiet menu bar app that keeps your Mac calm while Claude Code and Codex work. Free for everyone.</p>
             <div className="foot-pills">
-              <a className="foot-pill" href={site.sponsorUrl} target="_blank" rel="noopener" data-analytics="sponsor">
-                <HeartIcon size={14} />
-                Sponsor
-              </a>{' '}
-              <a className="foot-pill" href={site.coffeeUrl} target="_blank" rel="noopener" data-analytics="coffee">
-                <CoffeeIcon size={14} />
-                Buy me a coffee
+              <a className="foot-pill" href={site.repoUrl} target="_blank" rel="noopener" data-analytics="github_star">
+                <GitHubIcon size={14} />
+                Star on GitHub
               </a>
             </div>
           </div>
@@ -57,11 +53,8 @@ export function SiteFooter() {
             <a href={site.repoUrl} target="_blank" rel="noopener" data-analytics="github">
               GitHub
             </a>{' '}
-            <a href={site.sponsorUrl} target="_blank" rel="noopener" data-analytics="sponsor">
-              GitHub Sponsors
-            </a>{' '}
-            <a href={site.coffeeUrl} target="_blank" rel="noopener" data-analytics="coffee">
-              Buy me a coffee
+            <a href={`${site.repoUrl}/issues`} target="_blank" rel="noopener" data-analytics="github">
+              Report an issue
             </a>
           </nav>
         </div>

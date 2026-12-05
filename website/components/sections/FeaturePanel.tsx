@@ -2,14 +2,14 @@
 // the Mac's menu bar, the pointer, and small helpers for the parts that change as a feature's story plays.
 // All of it is decoration (hidden from screen readers by the element around it) and plain server-rendered HTML.
 //
-// How a mock-up changes (app/features.css has the rules, lib/voyage.ts writes the progress):
-// - A story has three beats. While it plays, the script writes `--fx-b1`, `--fx-b2` and `--fx-b3` on the
-//   illustration: how far through beat 1, 2 and 3 the scroll is (0 to 1 each). Everything follows them, so the
-//   story stops when the scroll stops and plays backwards when you scroll back. Without the script (no JS, Reduce
-//   motion) the illustration is drawn in its resting state (`r`).
+// How a mock-up changes (app/features.css has the rules and the timeline, lib/voyage.ts says when a story plays):
+// - A story has three beats, on a timeline of about 4 s that starts by itself (features.css section 1: beat 1 at
+//   0.3 s for 1.3 s, beat 2 at 1.45 s for 1.4 s, beat 3 at 2.7 s for 1.2 s). While it plays, `--fx-b1`, `--fx-b2`
+//   and `--fx-b3` on the illustration run from 0 to 1, and everything follows them; afterwards the story rests
+//   finished. Without the script (no JS, Reduce motion) the illustration is drawn in its resting state (`r`).
 // - <S b="r 1 2"> is shown at those beats only. It fades (and moves from `from`) while its beat plays; `at` and
-//   `out` pick which part of the beat's scroll it arrives and leaves in (a `Win`), for a click to happen first
-//   or for rows to go one after another.
+//   `out` pick which part of the beat it arrives and leaves in (a `Win`), for a click to happen first or for rows
+//   to go one after another (overlapping: offsets of about 0.05 of a beat, 70 ms).
 // - `beats([...])` gives an element one number per beat (`--v`), for a meter's fill or a number that counts.
 // - The header, tabs, footer and menu bar react to the feature (`data-ch`) as well: they are shared by every
 //   feature on wide screens, so their states are written per feature in app/features.css, not with <S>.
@@ -20,7 +20,7 @@ import { KeelLogo } from '@/components/KeelLogo';
 export type Vars = Record<`--${string}`, string | number>;
 export const vars = (v: Vars): CSSProperties => v as CSSProperties;
 
-/** A stretch of a beat's scroll: [where it starts, how long it lasts], both shares of the beat (0 to 1). */
+/** A stretch of a beat: [where it starts, how long it lasts], both shares of the beat (0 to 1). */
 export type Win = readonly [number, number];
 /** After the click: the pointer arrives in the first 40% of a beat and clicks at 50%; what it does follows. */
 export const AFTER: Win = [0.56, 0.4];
@@ -143,7 +143,9 @@ export function Pointer({
   );
 }
 
-/** A status dot in one of the app's colours (or an account's). */
+/** A status dot in one of the app's colours (or an account's). Next to its label, put `m-dl` on their parent (or
+ * on the row): 6 px apart, the dot centred on the label's cap height. Leading a two-line row, give it `m-lead`
+ * (the same gap, centred on the first line). */
 export const Dot = ({ color, className }: { color: string; className?: string }) => (
   <i className={className ? `m-dot ${className}` : 'm-dot'} style={{ background: color }} />
 );
@@ -162,26 +164,26 @@ export function PanelHead() {
       <KeelLogo size={16} style={{ marginLeft: '4px' }} />
       <span className="fx-hd-name">Keel</span>
       <Swap className="fx-pill">
-        <span className="fxs fx-def fx-acc-w">
+        <span className="fxs fx-def fx-acc-w m-dl">
           <Dot color={WORK} />
           Work
         </span>
-        <span className="fxs fx-acc-p">
+        <span className="fxs fx-acc-p m-dl">
           <Dot color={PERSONAL} />
           Personal
         </span>
       </Swap>
       <span className="fx-flex" />
       <Swap className="fx-mem">
-        <span className="fxs fx-def fx-mem-ok">
+        <span className="fxs fx-def fx-mem-ok m-dl">
           <Dot color="var(--a-good)" />
           Memory is fine
         </span>
-        <span className="fxs fx-mem-tight">
+        <span className="fxs fx-mem-tight m-dl">
           <Dot color="var(--a-warn)" />
           Memory is tight
         </span>
-        <span className="fxs fx-mem-very">
+        <span className="fxs fx-mem-very m-dl">
           <Dot color="var(--a-crit)" />
           Memory is very tight
         </span>
@@ -198,7 +200,7 @@ const tabs = [
 ] as const;
 
 /** The tab bar. Its pill slides to the feature's tab (`--tab` on the illustration: Cleanup and Skills have their
- * own; the rest are on Now). On the stage it slides as you scroll from one feature to the next. */
+ * own; the rest are on Now). On the stage it slides when the next feature takes the stage. */
 export function PanelTabBar() {
   return (
     <div className="fx-tabs">

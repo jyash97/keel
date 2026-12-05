@@ -57,15 +57,6 @@ export default function TermsPage() {
           </div>
         </section>
         <section className="row">
-          <h2>Supporting Keel</h2>
-          <div>
-            <p>
-              You can support Keel through GitHub Sponsors or Buy Me a Coffee. Support is a gift: it doesn't buy
-              features, priority or a contract, and those services' own terms apply to the payment.
-            </p>
-          </div>
-        </section>
-        <section className="row">
           <h2>Updates</h2>
           <div>
             <p>

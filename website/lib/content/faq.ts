@@ -95,6 +95,6 @@ export const faqItems: { id: string; q: string; a: string }[] = [
   {
     id: 'why-free',
     q: 'Why is it free?',
-    a: 'Because more people should have a calm Mac while agents work, and a price gets in the way of trying it. There is no paid version and nothing is held back. If Keel helps you, you can support it on GitHub Sponsors or buy me a coffee.',
+    a: 'Because more people should have a calm Mac while agents work, and a price gets in the way of trying it. There is no paid version and nothing is held back. If Keel helps you, star it on GitHub: that helps other people find it.',
   },
 ];
