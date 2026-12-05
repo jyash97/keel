@@ -13,11 +13,11 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'What kind of release (patch = fixes only, minor = new features, major = breaking)'
+        description: 'What kind of release (auto = read the commit messages: [minor]/feat: -> minor, [major] -> major, else patch)'
         required: true
-        default: minor
+        default: auto
         type: choice
-        options: [patch, minor, major]
+        options: [auto, patch, minor, major]
       version:
         description: 'Or an exact version, e.g. 1.0.0 (leave empty to use the choice above)'
         required: false
@@ -67,6 +67,8 @@ jobs:
   # A tag pushed with the default token does not start other workflows, so the release is called directly.
   release:
     needs: prepare
+    # "auto" may decide there is nothing to release (only docs, the website or CI changed).
+    if: needs.prepare.outputs.tag != ''
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}

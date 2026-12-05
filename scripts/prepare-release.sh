@@ -3,7 +3,7 @@
 # The "Prepare release" GitHub workflow runs this; you can also run it on your Mac.
 #
 # Usage: ./scripts/prepare-release.sh <auto|patch|minor|major|X.Y.Z> [--beta] [--push] [--dry-run]
-#   auto                    what the "Auto release" workflow uses after every green push to main:
+#   auto                    the default in Actions > Prepare release; picks the kind for you:
 #                             - nothing in the app changed since the last release (only docs, website, CI): no release
 #                             - otherwise the kind is read from the commit messages since the last release:
 #                               "[major]" or "BREAKING CHANGE" -> major, "[minor]" or a "feat:" subject -> minor,
