@@ -25,7 +25,8 @@ struct SkillsExplainerView: View {
                                 Text("\(index + 1)")
                                     .font(Typo.caption)
                                     .foregroundStyle(Tk.text3)
-                                    .frame(width: 10, alignment: .leading)
+                                    // Numbers end on one edge, like every other column of numbers.
+                                    .frame(width: 10, alignment: .trailing)
                                 Text(line)
                                     .font(Typo.meta)
                                     .foregroundStyle(Tk.text2)

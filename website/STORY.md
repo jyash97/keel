@@ -65,7 +65,7 @@ goes with them is in `story-script.ts`.
 | Hero text, buttons and scrim fade out                              | 0.03 - 0.06                        | `T.heroFade`                          |
 | The day: clock starts at 09:41, memory graph starts                | 0.05                               | `T.dayStart`, `T.graph`               |
 | Cards fall (card `i` starts at `0.07 + i * 0.02`, falls for 0.035) | 0.07 - 0.505                       | `T.itemFirst`, `itemStep`, `itemFall` |
-| Chapter bars: day, fire, Keel opens, result (ends at 0.97)         | 0.05 / 0.42 / 0.62 / 0.86          | `T.chapters`                          |
+| Chapters: the day, the crash, Keel, after (ends at 0.97)           | 0.05 / 0.42 / 0.62 / 0.86          | `T.chapters`                          |
 | Wallpaper heats up                                                 | 0.34 - 0.56                        | `T.heat`                              |
 | Alerts slide in (Codex, Claude Code, Storage, Low memory)          | 0.36, 0.47, 0.50, 0.535            | `T.alerts`                            |
 | Force Quit dialog (and `zsh: killed`)                              | 0.555 - 0.575                      | `T.forceQuit`                         |
@@ -98,6 +98,29 @@ appears at `at`, a prompt types itself over the next 0.014).
    `T.heroGoneReduced`, `T.ctaReduced` and the `q >= ...` tests).
 5. The story is ten stages long. To make it longer or shorter, change `* 10` in `--storyH` (landing.css);
    `p` still runs 0..1 and nothing else changes (but everything scrolls faster or slower).
+
+## The header over the stage
+
+`components/sections/StoryHead.tsx` (styles: "The story header" in `landing.css`) draws the chapter number (1 to 4,
+with "/ 4"), the chapter name (`CHAPTERS` in `story-script.ts`) as an overline, the headline (the caption: its bold
+sentence, then the grey one) and one thin progress line with a notch where each chapter starts. It reads four
+values: `v.chapter` (0-3, from `T.chapters`), `v.caption` (the caption whose `[from, to)` holds `p`; half way between
+two indexes in a gap), `v.storyFill` (0..1 from `T.chapters[0]` to `T.chapters[4]`) and `v.progOpacity` (the number,
+name and line wait for the hero to fade; only the headline shows over the hero).
+
+- The progress line and the fade-in follow the scroll. A new chapter or caption is a transition on the clock, so a
+  headline is never left half faded when the scroll stops.
+- **The roll.** `--chs` is a registered custom property (`@property`, a `<number>`) set to `v.chapter`, with a
+  420 ms transition on cubic-bezier(0.22, 1, 0.36, 1). Digit `k` is placed `(k - --chs)` digit heights below its
+  clipped window and fades as it leaves it, so the old digit rolls up and out while the new one rolls up into
+  place (scrolling back, it comes from above). A chapter change in the middle of a roll starts from where the
+  digits are; a jump of two chapters rolls through the one between. At most two digits are ever visible.
+- The name and the headline swap in step: the new one fades in and rises 7 px (420 ms); the old one rises 7 px
+  away (300 ms) and is faded out by 150 ms. Scrolling back, they move the other way.
+- Reduce motion: 150 ms crossfades, nothing moves. Opening the page in the middle of the story shows its chapter at
+  once (transitions start two frames after mounting, `data-live`).
+- The layers of each swap share one grid cell, so the header is always as tall as its tallest headline: no layout
+  shift.
 
 ## The DOM contract (`dom-ids.ts`)
 

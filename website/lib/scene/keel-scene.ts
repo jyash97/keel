@@ -1800,7 +1800,6 @@ void main() {
           : 0
         : this.win(q, T.panelOpen);
     const openE = this.outBack(open);
-    const panelX = narrow ? 50 : 78;
     const panelY = this.lerp(-4, 6, openE);
 
     let groupState;
@@ -1840,23 +1839,18 @@ void main() {
     const mm = day % 60;
     const clock = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
 
+    // The headline over the stage: one caption at a time, the one whose [from, to) holds `q`; between two
+    // captions, half way between their indexes (the one before has left, the next has not come). The swap is a
+    // short transition on the clock (landing.css, .sh-cap), not scrubbed by the scroll, so a headline is never
+    // left half faded when the scroll stops.
     const captions = CAPTIONS.map((c, ci) => {
-      let text = c.text;
-      let aside = c.aside;
-      if (ci === FIRE_CAPTION) {
-        if (physics && cleaning) {
-          text = FIRE_CAPTION_CLEANING.text;
-          aside = FIRE_CAPTION_CLEANING.aside;
-        } else {
-          aside = physics ? FIRE_ASIDE.physics : FIRE_ASIDE.scroll;
-        }
-      }
-      const fin = c.from < 0 ? 1 : this.seg(q, c.from, c.from + 0.025);
-      const fout = this.seg(q, c.to - 0.02, c.to);
-      const o = Math.min(fin, 1 - fout);
-      const shift = reduced ? 0 : (1 - fin) * 12 - fout * 6;
-      return { text: text, aside: aside, opacity: o.toFixed(3), shift: shift.toFixed(1) + 'px' };
+      if (ci !== FIRE_CAPTION) return { text: c.text, aside: c.aside };
+      if (physics && cleaning) return { text: FIRE_CAPTION_CLEANING.text, aside: FIRE_CAPTION_CLEANING.aside };
+      return { text: c.text, aside: physics ? FIRE_ASIDE.physics : FIRE_ASIDE.scroll };
     });
+    const capNow = CAPTIONS.findIndex((c) => q >= c.from && q < c.to);
+    const capNext = CAPTIONS.findIndex((c) => c.from > q);
+    const caption = capNow >= 0 ? capNow : (capNext >= 0 ? capNext : CAPTIONS.length) - 0.5;
 
     const hero = reduced ? (q < T.heroGoneReduced ? 1 : 0) : 1 - this.win(q, T.heroFade);
     // The boat starts its motor as soon as the page scrolls, then speeds off to the right.
@@ -1878,9 +1872,6 @@ void main() {
 
     return {
       downloadHref: site.downloadUrl,
-      sponsorHref: site.sponsorUrl,
-      // the header's Sponsor icon is always there (the link always exists)
-      sponsorNav: 'inline-flex',
       hdrLine: st.scrolled ? 'var(--line)' : 'transparent',
       // `as const`: React's types want exactly 'true' | 'false' for aria-current and aria-expanded, not any string.
       nav_features: st.navAt === 'features' ? ('true' as const) : ('false' as const),
@@ -1911,6 +1902,7 @@ void main() {
       chipWidth: physics ? (narrow ? '132px' : '172px') : narrow ? '31%' : '17.8%',
       deskCursor: physics && !narrow ? 'grab' : 'default',
       captions: captions,
+      caption: caption,
       lines: lines,
       items: items,
       notes: notes,
@@ -1933,14 +1925,10 @@ void main() {
       keelIconBg: open > 0.5 ? 'var(--raise2)' : 'transparent',
       keelIconRing: hintKeel ? '0 0 0 2px var(--text)' : 'none',
       keelGulp: (1 + (physics && ph ? ph.gi : 0) * 0.35).toFixed(2),
-      prog1: this.seg(q, T.chapters[0], T.chapters[1]).toFixed(3),
-      prog2: this.seg(q, T.chapters[1], T.chapters[2]).toFixed(3),
-      prog3: this.seg(q, T.chapters[2], T.chapters[3]).toFixed(3),
-      prog4: this.seg(q, T.chapters[3], T.chapters[4]).toFixed(3),
-      progC1: q >= T.chapters[0] && q < T.chapters[1] ? 'var(--text)' : 'var(--text3)',
-      progC2: q >= T.chapters[1] && q < T.chapters[2] ? 'var(--text)' : 'var(--text3)',
-      progC3: q >= T.chapters[2] && q < T.chapters[3] ? 'var(--text)' : 'var(--text3)',
-      progC4: q >= T.chapters[3] ? 'var(--text)' : 'var(--text3)',
+      // The story header (StoryHead.tsx): which chapter (0-3; 0 also before the day starts), how far through
+      // the four chapters (0..1, the progress line), and the chapter furniture's opacity (it waits for the hero).
+      chapter: T.chapters.slice(1, 4).filter((c) => q >= c).length,
+      storyFill: this.seg(q, T.chapters[0], T.chapters[4]).toFixed(4),
       progOpacity: String(1 - hero),
       boatDrive:
         'translate(' +
@@ -1960,7 +1948,9 @@ void main() {
       pillText: hintKeel ? (narrow ? 'Tap Keel →' : 'Memory critical · click Keel →') : 'Memory critical',
       dragHint: String(dragHint),
       panelOpacity: String(this.clamp(open * 1.5)),
-      panelX: panelX.toFixed(2) + '%',
+      // The panel (330 px wide, centred here) hangs under the menu bar icon, but never past the desk's right
+      // edge: on a narrow desk (1024 px windows) its centre stays 165 px + 12 px from the edge.
+      panelX: narrow ? '50%' : 'min(78%, calc(100% - 177px))',
       panelY: panelY.toFixed(2) + '%',
       panelScale: this.lerp(0.94, 1, this.outCubic(open)).toFixed(3),
       memColor: ml.color,

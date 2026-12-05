@@ -28,8 +28,11 @@ Written for a senior React/TypeScript developer who is new to Swift.
 2. **Here's what changes** One plain bullet per change, a closed **Details** with the exact files (the lines the confirm cards
    already build: `AccountText.connectClaudeDetails` per Claude Code folder, `guardInstallDetails()` for the pause check),
    **Back** and **Turn on**. Skipped when no ticked goal edits a file (then "Set up N things" applies at once).
-3. **You're set.** One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage At the bottom, **Star on GitHub** (the repository from `KEEL_REPO_URL`, Keel's own by default) and **Sponsor** (only when the build has `KEEL_SPONSOR_URL`) open the browser and leave the setup open (`openSupportPage(..., closesPanel: false)`, usage stats `support_clicked` with `link` star or sponsor).
-   stats** (build with a key only), a line of tab hints, "Keel is free and needs no sign-up." and **Open Keel**.
+3. **You're set.** One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage
+   stats** (build with a key only), a line of tab hints, "Keel is free and needs no sign-up." and **Open Keel**. At the
+   bottom, one line ("If Keel helps, a star on GitHub helps other people find it.") and **Star on GitHub** (the
+   repository from `KEEL_REPO_URL`, Keel's own by default) open the browser and leave the setup open
+   (`openSupportPage(..., closesPanel: false)`, usage stats `support_clicked` with `link` star). Keel asks for nothing else.
 
 Every screen's content is in `IntroScroll` (OnboardingScenes.swift): it scrolls, so nothing is clipped at 380 × 600 (the
 Codex note or a failed row with Try again only make screen 3 taller), and while more content is below the visible part a

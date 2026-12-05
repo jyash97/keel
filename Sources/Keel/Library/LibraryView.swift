@@ -113,16 +113,18 @@ struct LibraryView: View {
                 .disabled(!content.summary.canCompare)
         } label: {
             // The small chevron says it opens a menu (the same look as the inline menus on the Now tab).
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Text("Snapshot")
                     .font(Typo.label)
                     .foregroundStyle(Tk.text2)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(Tk.text3)
+                    .accessibilityHidden(true)
             }
             .padding(.vertical, 4)
-            // Hit area rule: the padded label, not only the letters.
+            // Hit area rule: the padded label, not only the letters, and never under 24 pt high.
+            .frame(minHeight: 24)
             .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
@@ -243,7 +245,7 @@ struct LibraryView: View {
             Button(action: {
                 Motion.animate(opening: !section.filesOpen) { vm.toggleSection(LibraryContentBuilder.skillFilesId) }
             }) {
-                HStack(spacing: 10) {
+                HStack(spacing: Sp.leadGap) {
                     Text(LibraryContentBuilder.skillFilesTitle)
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text2)

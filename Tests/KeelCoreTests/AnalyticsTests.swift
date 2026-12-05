@@ -113,7 +113,7 @@ private func everyEvent() -> [AnalyticsEvent] {
         .updateAvailableShown(version: "0.13.0"),
         .updateDownloadClicked(version: "0.13.0"),
         .loginItemResult(.needsApproval),
-        .supportClicked(link: .sponsor),
+        .supportClicked(link: .star),
         .errorShown(area: .connect, code: .damaged),
         .analyticsOptedIn(source: .onboarding)
     ]

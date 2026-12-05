@@ -76,7 +76,8 @@ public enum AnalyticsLidEnd: String {
 public enum AnalyticsLoginItemStatus: String {
     case enabled, needsApproval = "needs_approval", launchAgent = "launch_agent", translocated, failed
 }
-public enum AnalyticsSupportLink: String { case sponsor, coffee, star }
+/// The one support link Keel has: Star on GitHub (the last setup screen and Settings > Support Keel).
+public enum AnalyticsSupportLink: String { case star }
 public enum AnalyticsOptInSource: String { case onboarding, nowCard = "now_card", settings }
 
 /// Why something failed, in a few words. Never the message: the text of an error can hold a path.
@@ -329,7 +330,7 @@ public enum AnalyticsEventName: String, CaseIterable {
         case .updateAvailableShown: return "The update check found a newer version (its number)."
         case .updateDownloadClicked: return "You pressed Download for an update (its number)."
         case .loginItemResult: return "What macOS said after you turned on Open at login."
-        case .supportClicked: return "You pressed Star on GitHub, GitHub Sponsors or Buy Me a Coffee."
+        case .supportClicked: return "You pressed Star on GitHub."
         case .errorShown: return "Keel showed an error: the area and a short code. Never the message."
         case .analyticsOptedIn: return "Sent once when you turn stats on, and where you did it."
         }

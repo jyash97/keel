@@ -89,11 +89,13 @@ struct AccountsSettingsSection: View {
     /// Two accounts that report the same Claude email. Calm: an icon, the sentence and one button per account that
     /// should sign in again (a terminal opens as that account and runs claude auth logout, then claude auth login).
     private func warningCard(_ text: String, fixes: [SharedLoginFixModel]) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        // The sign sits on the first line's capital letters, however the sentence wraps.
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 13))
                 .foregroundStyle(Tk.warnText)
-                .frame(width: 16, height: 18)
+                .frame(width: 16, height: 16)
+                .centeredOnCapHeight(Typo.labelSize)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 Text(text)
@@ -120,11 +122,12 @@ struct AccountsSettingsSection: View {
 
     /// A quiet line under the accounts: an icon and one or two sentences, no colour of its own.
     private func quietNote(_ text: String, icon: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: icon)
                 .font(.system(size: 12))
                 .foregroundStyle(Tk.text3)
-                .frame(width: 16, height: 18)
+                .frame(width: 16, height: 16)
+                .centeredOnCapHeight(Typo.labelSize)
                 .accessibilityHidden(true)
             Text(text)
                 .font(Typo.meta)

@@ -74,7 +74,7 @@ struct CommandTreeRowView: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(model.title)
                     .font(Typo.name)
                     .foregroundStyle(Tk.text)
@@ -116,7 +116,7 @@ struct CommandTreeRowView: View {
             IconButton(systemName: "stop.circle", help: model.stopHelp, action: onStop)
                 .disabled(isStopping)
         } else {
-            Color.clear.frame(width: 28, height: 28)
+            Color.clear.frame(width: actionSlot, height: actionSlot)
         }
     }
 }

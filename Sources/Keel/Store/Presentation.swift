@@ -278,8 +278,8 @@ protocol PlatformActions: AnyObject {
     func restartEditor(_ editor: EditorApp, completion: @escaping (Bool) -> Void)
     /// Puts plain text on the clipboard (Settings → Accounts, "Copy line").
     func copyToClipboard(_ text: String)
-    /// Opens an https address in the default browser (Download for a new version, and the Support Keel
-    /// links). The model only passes addresses it checked to be https.
+    /// Opens an https address in the default browser (Download for a new version, and Star on GitHub).
+    /// The model only passes addresses it checked to be https.
     func openURL(_ url: URL)
     /// The title of every tab of Terminal ("Terminal") or iTerm2 ("iTerm2"), as a map from the tab's
     /// terminal device ("/dev/ttys003") to its raw title. nil when it was not asked or not answered:

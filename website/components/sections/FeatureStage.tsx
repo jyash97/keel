@@ -2,11 +2,12 @@
 // phones and with Reduce motion, where every feature shows its own illustration instead).
 //
 // - FeatureRail: the course on the left. A dotted line with one waypoint per feature (links to each feature),
-//   the stretch already sailed drawn solid, and Keel's mark that sails down it as you scroll (`--fx-at`, written
+//   the stretch already sailed drawn solid, and Keel's mark that sails down it with the scroll (`--fx-at`, written
 //   by lib/voyage.ts: 0 at the start, 1 at the first feature...).
 // - FeatureStage: the Mac on the right. Its wallpaper (which darkens for the night of Walk away and warms when memory
 //   runs out), the menu bar and the Keel panel's frame, header, tabs and footer, shared by every feature. Each
-//   feature's illustration (FeatureMockups.tsx) is laid exactly over it and swapped in as its text scrolls past.
+//   feature's illustration (FeatureMockups.tsx) is laid exactly over it and crossfades in when its text reaches the
+//   middle of the screen.
 //   `data-ch` is the feature on it (the first until lib/voyage.ts runs).
 import { KeelLogo } from '@/components/KeelLogo';
 import { features } from '@/lib/content/features';

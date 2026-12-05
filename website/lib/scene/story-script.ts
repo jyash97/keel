@@ -189,3 +189,8 @@ export const ACTIONS: readonly string[] = [
   'Stop 6 left running · 2.4 GB',
   'Move 6 old worktrees to Trash · 52 GB',
 ];
+
+// ---- The chapters ------------------------------------------------------------------------------------
+
+/** The story's four chapters, as the header over the stage names them. They start at T.chapters[0..3]. */
+export const CHAPTERS = ['The day', 'The crash', 'Keel', 'After'] as const;

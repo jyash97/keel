@@ -1,23 +1,31 @@
-/* features.css: the features voyage (components/sections/Features.tsx and friends). lib/voyage.ts writes how far
-   each feature's story has got, as numbers that follow the scroll; everything here is drawn from them.
+/* features.css: the features voyage (components/sections/Features.tsx and friends). lib/voyage.ts says when a
+   feature's story plays (and, on wide screens, which feature has the stage); everything here draws and times it.
 
-   Contents: 1. tokens  2. the state machinery (<S>, beats(), counters, the pointer)  3. the layout for phones,
-   tablets and Reduce motion  4. the pinned stage on wide screens  5. the rail  6. the shared panel parts
-   (header, tabs, footer, menu bar) per feature  7. the mock UI  8. each feature's own pieces  9. reduced motion.
+   Contents: 1. tokens and the story's timeline  2. the state machinery (<S>, beats(), counters, the pointer)
+   3. the layout for phones, tablets and Reduce motion  4. the pinned stage on wide screens  5. the rail  6. the
+   shared panel parts (header, tabs, footer, menu bar) per feature  7. the mock UI  8. each feature's own pieces
+   9. reduced motion.
 
-   Motion: none of it runs on time. Every fade, slide, fill and count inside an illustration is a function of the
-   scroll, eased with a smoothstep, so it stops when the scroll stops and runs backwards when you scroll back up.
-   Only transform and opacity change. Nothing loops. */
+   Motion: a story plays on a timeline of about 4 s once it starts (lib/voyage.ts), whatever the scroll does, and
+   then rests finished. Enters use the house curve (cubic-bezier(0.22, 1, 0.36, 1), an ease-out-quint), meters and
+   counters a gentle ease-in-out. Only transform and opacity change. Nothing loops. */
 
 /* ---- 1. Tokens ---- */
 .fx {
-  /* the rail's few discrete changes (a waypoint reached) */
+  /* the house curve: everything that arrives (and the rail's few discrete changes) */
   --fx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* a gentle ease-in-out: what leaves the stage in a handoff, so it never drops in its first frame */
+  --fx-ease-io: cubic-bezier(0.45, 0, 0.55, 1);
   --fx-night: linear-gradient(180deg, #04060b 0%, #0a1220 70%, #101a2c 100%);
   --fx-heat: radial-gradient(120% 70% at 50% 108%, rgba(255, 70, 50, 0.3), rgba(255, 70, 50, 0) 62%);
-  /* where the worktree rows fly to, from the first row (phones: the Trash under the panel) */
-  --fx-tx: 0px;
-  --fx-ty: 380px;
+  /* A story's timeline: beat 1, 2 and 3 each run from their start (--fx-a*) for their length (--fx-d*), slightly
+     overlapping, so the story reads as one movement (about 3.9 s in all). */
+  --fx-a1: 300ms;
+  --fx-d1: 1300ms;
+  --fx-a2: 1450ms;
+  --fx-d2: 1400ms;
+  --fx-a3: 2700ms;
+  --fx-d3: 1200ms;
 }
 :root[data-theme='light'] .fx {
   --fx-night: linear-gradient(180deg, #1a2436 0%, #26324a 70%, #33405a 100%);
@@ -25,17 +33,18 @@
 }
 
 /* ---- 2. State machinery ----
-   lib/voyage.ts writes --fx-b1, --fx-b2 and --fx-b3 on an illustration (and on the stage): how far through beat
-   1, 2 and 3 of its story the scroll is, 0 to 1 each. Each part that changes works out its own state from them:
-   - its window in a beat: it arrives over [--oi, --oi + --wi] of the beat's scroll and leaves over
-     [--ol, --ol + --wl] (<S at out> and win() in FeaturePanel.tsx set them); --s1..3 is how far through that
-     window the scroll is in each beat, --e1..3 the same eased;
+   While a story plays (data-play, lib/voyage.ts), --fx-b1, --fx-b2 and --fx-b3 run from 0 to 1 on its timeline
+   (section 1: one linear animation per beat, on the illustration and on the stage); once it is done (data-done)
+   they rest at 1. Each part that changes works out its own state from them:
+   - its window in a beat: it arrives over [--oi, --oi + --wi] of the beat and leaves over [--ol, --ol + --wl]
+     (<S at out> and win() in FeaturePanel.tsx set them); --s1..3 is how far through that window the beat is,
+     --e1..3 the same eased (the house curve for <S>, ease-in-out for values);
    - <S> (.fxs): --q, how much it is shown (--i0..3 is 1 at the beats it is listed at), is its opacity and, with
      .fxm, its place between where it comes from (--x, --y, --sx, --sy) and its own;
    - beats() (.fxv): --v, its value, from --v0..3.
    No script (no JS, Reduce motion, data-fx unset): --q is --ir (1 if it is listed at rest) and --v is --vr.
-   The shared parts also fade with --fx-pres, how much of the stage their feature has (1 everywhere else); --id is
-   their state when no feature has the stage. */
+   The shared parts also follow --fx-pres, 1 except during a handoff on the stage, when it eases to 0 (their usual
+   state, --id) and back. */
 @property --fx-b1 {
   syntax: '<number>';
   inherits: true;
@@ -55,6 +64,11 @@
   syntax: '<number>';
   inherits: true;
   initial-value: 1;
+}
+@property --fx-show {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
 }
 @property --s1 {
   syntax: '<number>';
@@ -101,6 +115,46 @@
   inherits: true;
   initial-value: 0;
 }
+/* The timeline: one linear run per beat; the windows and the easing above shape everything else. */
+@keyframes fx-b1 {
+  from {
+    --fx-b1: 0;
+  }
+  to {
+    --fx-b1: 1;
+  }
+}
+@keyframes fx-b2 {
+  from {
+    --fx-b2: 0;
+  }
+  to {
+    --fx-b2: 1;
+  }
+}
+@keyframes fx-b3 {
+  from {
+    --fx-b3: 0;
+  }
+  to {
+    --fx-b3: 1;
+  }
+}
+[data-fx] [data-play] {
+  animation:
+    fx-b1 var(--fx-d1) linear var(--fx-a1) both,
+    fx-b2 var(--fx-d2) linear var(--fx-a2) both,
+    fx-b3 var(--fx-d3) linear var(--fx-a3) both;
+}
+[data-fx] [data-done] {
+  --fx-b1: 1;
+  --fx-b2: 1;
+  --fx-b3: 1;
+}
+/* Only the parts that move get their own layer, and only while their story plays. */
+[data-fx] [data-play] :is(.fxm, .fx-cur-in, .fx-hit) {
+  will-change: transform;
+}
 .fxs,
 .fxv {
   --i0: 0;
@@ -132,11 +186,16 @@
       (var(--wi) + (var(--wl) - var(--wi)) * max(0, var(--i2) - var(--i3))),
     1
   );
+  /* values (meters, counters, cards that change place): ease-in-out (a smoothstep) */
   --e1: calc(var(--s1) * var(--s1) * (3 - 2 * var(--s1)));
   --e2: calc(var(--s2) * var(--s2) * (3 - 2 * var(--s2)));
   --e3: calc(var(--s3) * var(--s3) * (3 - 2 * var(--s3)));
 }
 .fxs {
+  /* parts that come and go: the house curve, cubic-bezier(0.22, 1, 0.36, 1), which is 1 - (1 - s)^5 */
+  --e1: calc(1 - (1 - var(--s1)) * (1 - var(--s1)) * (1 - var(--s1)) * (1 - var(--s1)) * (1 - var(--s1)));
+  --e2: calc(1 - (1 - var(--s2)) * (1 - var(--s2)) * (1 - var(--s2)) * (1 - var(--s2)) * (1 - var(--s2)));
+  --e3: calc(1 - (1 - var(--s3)) * (1 - var(--s3)) * (1 - var(--s3)) * (1 - var(--s3)) * (1 - var(--s3)));
   --ir: 0;
   --id: 0;
   --x: 0px;
@@ -188,10 +247,11 @@ span.fxs {
 .fxs.fx-keep {
   opacity: 1;
 }
-/* beats([...]): --v is the value; a value not given is the one before it (--v1 is --v0, rest is --v3). */
+/* beats([...]): --v is the value; a value not given is the one before it (--v1 is --v0, rest is --v3). A value
+   changes over most of its beat (about 1 s): meters fill and numbers count without hurrying. */
 .fxv {
-  --oi: 0;
-  --wi: 1;
+  --oi: 0.08;
+  --wi: 0.76;
   --v1: var(--v0);
   --v2: var(--v1);
   --v3: var(--v2);
@@ -230,7 +290,8 @@ span.fxs {
   grid-area: 1 / 1;
 }
 /* The pointer: its tip sits on the middle of what it clicks, unless a class places it. It glides in over the first
-   40% of its beat (showing early in that), clicks at 50% and is gone early in the next beat. */
+   40% of its beat on a gentle curve (it closes the vertical distance sooner than the horizontal one), showing
+   early in that, clicks at 50% and drifts away as it fades early in the next beat. It never jumps. */
 .fx-cur {
   position: absolute;
   z-index: 8;
@@ -250,9 +311,13 @@ span.fxs {
 .fxs:is(.fx-menu, .fx-notif) {
   opacity: clamp(0, var(--k) * 2.5, 1);
 }
+.fxm.fx-cur {
+  transform: translate(calc(var(--x) * (1 - var(--k))), calc(var(--y) * (1 - var(--k)) * (1 - var(--k))));
+}
 .fx-cur-in {
   display: block;
   transform-origin: 2px 2px;
+  --fx-dip: 0.1;
 }
 .fx-cur svg {
   display: block;
@@ -260,8 +325,10 @@ span.fxs {
 }
 .fx-hit {
   transform-origin: 50% 50%;
+  --fx-dip: 0.04;
 }
-/* A click (data-press = its beat): the pointer and what it clicks dip around --pc of the beat's scroll. */
+/* A click (data-press = its beat): what is clicked dips to 0.96 (the small pointer a little more) and back, eased,
+   in about 300 ms around --pc of the beat. */
 [data-press] {
   --pb: 0;
   --pc: 0.5;
@@ -276,7 +343,8 @@ span.fxs {
   --pb: var(--fx-b3);
 }
 [data-fx] :is(.fx-cur-in, .fx-hit)[data-press] {
-  transform: scale(calc(1 - 0.12 * clamp(0, 1.4 - 12 * max(var(--pb) - var(--pc), var(--pc) - var(--pb)), 1)));
+  --pp: clamp(0, 1 - 9 * max(var(--pb) - var(--pc), var(--pc) - var(--pb)), 1);
+  transform: scale(calc(1 - var(--fx-dip) * var(--pp) * var(--pp) * (3 - 2 * var(--pp))));
 }
 
 /* ---- 3. Layout: phones, tablets, Reduce motion (and the text everywhere) ---- */
@@ -397,8 +465,10 @@ span.fxs {
 /* ---- 4. The pinned stage (wide screens with motion; the same query as lib/voyage.ts) ----
    A grid: the rail, the text (the intro and one row per feature, each a screen tall) and the stage. The stage and
    the seven illustrations all sit in the third column across every row, sticky, on top of one another; the one
-   whose text is mid-screen is shown: lib/voyage.ts writes how much (--fx-in), and hands the stage from one feature
-   to the next across their rows' boundary, the old one rising away as the new one rises into place (--fx-y). */
+   whose text has reached the middle of the screen has the stage (data-on, lib/voyage.ts). A handoff is one short
+   crossfade on time: the old content fades and rises away (180 ms, data-out), the new one fades and rises into
+   place (300 ms), the shared parts ease back to their usual state and on to the new feature's (--fx-pres), and the
+   tab pill slides. */
 @media (min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
   .fx {
     --fx-vh: 100vh;
@@ -435,7 +505,7 @@ span.fxs {
     flex-direction: column;
     justify-content: center;
   }
-  /* a feature gets a little more than a screen of scrolling, so its story has room to play */
+  /* a feature gets a little more than a screen of scrolling: room to read while its story plays */
   .fx-copy {
     min-height: calc(var(--fx-row) * 1.2);
   }
@@ -476,16 +546,37 @@ span.fxs {
   .fx-fig {
     z-index: 2;
     min-width: 0;
-    opacity: calc(var(--fx-in, 0) * var(--fx-gate, 1));
+    --fx-show: 0;
+    opacity: calc(var(--fx-show) * var(--fx-gate, 1));
     visibility: hidden;
     pointer-events: none;
+    transition:
+      --fx-show 180ms var(--fx-ease-io),
+      visibility 0s linear 180ms;
   }
-  .fx-fig[data-active],
+  .fx-fig[data-on],
   .fx-voyage:not([data-fx]) .fx-fig[data-first] {
+    --fx-show: 1;
     visibility: visible;
+    transition:
+      --fx-show 300ms var(--fx-ease),
+      visibility 0s;
   }
-  .fx-voyage:not([data-fx]) .fx-fig[data-first] {
-    opacity: 1;
+  /* the shared parts (section 6) follow the stage's feature; in a handoff they ease back to their usual state, the
+     feature changes, and they ease on to the new one's */
+  .fx-stage {
+    transition: --fx-pres 300ms var(--fx-ease);
+  }
+  .fx-stage[data-leaving] {
+    --fx-pres: 0;
+    transition-duration: 180ms;
+    transition-timing-function: var(--fx-ease-io);
+  }
+  .fx-stage .fx-tabs-pill {
+    transition: transform 360ms var(--fx-ease);
+  }
+  .fx-stage .fx-tab b {
+    transition: opacity 240ms ease-in-out;
   }
   .fx-fig .fx-scene,
   .fx-fig[data-ch] .fx-scene {
@@ -516,8 +607,16 @@ span.fxs {
     margin-top: auto;
   }
   /* the old feature's panel content rises away as it fades, the new one rises into place */
-  .fx-fig .fx-body {
-    transform: translateY(calc(var(--fx-y, 0) * 12px));
+  [data-fx] .fx-fig .fx-body {
+    transform: translateY(8px);
+    transition: transform 180ms var(--fx-ease-io);
+  }
+  [data-fx] .fx-fig[data-on] .fx-body {
+    transform: none;
+    transition: transform 300ms var(--fx-ease);
+  }
+  [data-fx] .fx-fig[data-out] .fx-body {
+    transform: translateY(-6px);
   }
   .fx-fig .fx-notif {
     right: 14px;
@@ -800,8 +899,8 @@ span.fxs {
   --i2: 1;
   --i3: 1;
 }
-/* Tabs: the pill sits at --tab (the illustration's; on the stage --fx-tab, which slides between two features'
-   tabs as one hands over to the next), and each label is bold as the pill passes it. */
+/* Tabs: the pill sits at --tab (the illustration's; on the stage --fx-tab, the tab of the feature taking the stage,
+   and it slides there, section 4), and the label under it is bold. */
 .fx-tabs-pill {
   transform: translateX(calc(var(--fx-tab, var(--tab)) * 100%));
 }
@@ -864,8 +963,8 @@ span.fxs {
 [data-ch='skills'] .fx-mb-x {
   --v0: 3;
 }
-/* The clock: the voyage takes a day and a night. A time changes at one point of the scroll (the middle of a
-   handoff, or of a Walk away beat), never by fading. */
+/* The clock: the voyage takes a day and a night. A time changes at one moment (the middle of a handoff, or of a
+   Walk away beat), never by fading. */
 .fx-clock > .fxs {
   --oi: 0;
   --wi: 1;
@@ -924,17 +1023,10 @@ span.fxs {
   font-size: 12px;
   font-weight: 500;
 }
-.fx-pill > *,
-.fx-mem > * {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .fx-pill .m-dot,
 .fx-mem .m-dot,
 .fx-mb-keel .m-dot {
-  width: 7px;
-  height: 7px;
+  --dot: 7px;
 }
 .fx-mem {
   justify-items: end;
@@ -1081,6 +1173,13 @@ span.fxs {
 .fx-nowrap {
   white-space: nowrap;
 }
+/* One line that ends in an ellipsis when it does not fit (names, paths): it never wraps a row taller or gets cut. */
+.m-1 {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .fx-note,
 .fx-small {
   font-size: 11px;
@@ -1145,11 +1244,39 @@ span.fxs {
   border-top: 1px solid var(--a-line);
 }
 .m-dot {
+  --dot: 8px;
   display: inline-block;
   flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
+  width: var(--dot);
+  height: var(--dot);
   border-radius: 999px;
+}
+/* A status dot and its label (FeaturePanel.tsx, Dot): 6 px apart, as in the app, the dot centred on the label's cap
+   height (half of it is about 0.36em above the baseline in SF Pro, Geist and Inter), whatever the line height.
+   .m-dl goes on the parent of the dot and its label (or on their row); .m-lead on a dot (or a Swap of dots) that
+   leads a row of two lines, which centres it on the first line. */
+.m-dl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fxs.m-dl {
+  display: inline-flex;
+}
+:is(div, .m-row).m-dl {
+  display: flex;
+}
+.m-dl .m-dot {
+  /* an empty box sits on the baseline: lift its centre to the middle of the capitals */
+  transform: translateY(calc(var(--dot) / 2 - 0.36em));
+}
+.m-lead {
+  align-self: flex-start;
+  /* the first line box is 1.35em tall and its middle is the middle of the capitals */
+  margin: calc(0.675em - 4px) -4px 0 0;
+}
+.m-lead > * {
+  display: flex;
 }
 .m-btn {
   position: relative;
@@ -1239,7 +1366,7 @@ span.fxs {
 /* ---- 8. Each feature's pieces ---- */
 /* Limits */
 .fx-acct {
-  gap: 8px;
+  gap: 6px;
   padding: 12px 12px 8px;
 }
 .fx-badge {
@@ -1266,12 +1393,14 @@ span.fxs {
   gap: 8px;
 }
 .fx-pct {
-  width: 38px;
+  flex: 0 0 auto;
+  width: 3.4em;
   justify-items: end;
   font-weight: 500;
 }
 .fx-win {
-  width: 44px;
+  flex: 0 0 auto;
+  width: 3.8em;
   font-size: 12px;
   color: var(--a-text2);
 }
@@ -1410,8 +1539,7 @@ span.fxs {
 }
 .fx-acard-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 8px;
 }
 .fx-menu {
@@ -1439,9 +1567,6 @@ span.fxs {
   inset: 0;
   z-index: -1;
   background: var(--a-raise2);
-}
-.fx-menu-dot {
-  margin-top: 5px;
 }
 .fx-menu-name {
   display: flex;
@@ -1551,12 +1676,15 @@ span.fxs {
   position: relative;
   height: 6px;
 }
+/* the four states share one cell (a Swap); each sits at its top, so its dot lines up with its first line */
+.fx-memstate > .m-row {
+  align-self: start;
+}
 .fx-memrow {
   padding: 8px 12px 8px 30px;
 }
 .fx-memrow .m-dot {
-  width: 6px;
-  height: 6px;
+  --dot: 6px;
 }
 .fx-memfoot {
   padding: 8px 12px 10px 30px;
@@ -1635,16 +1763,8 @@ span.fxs {
   border-radius: 8px;
   background: var(--a-raise);
 }
-/* Each row flies into the Trash (one after another: their windows, FeatureMockups.tsx), speeding up as it goes. */
-.fxs.fx-wt {
-  --x: var(--fx-tx);
-  --y: calc(var(--fx-ty) - var(--i) * 48px);
-  --sx: 0.16;
-  --sy: 0.16;
-  --e2: calc(var(--s2) * var(--s2));
-  transform: translate(calc(var(--x) * (1 - var(--k))), calc(var(--y) * (1 - var(--k))))
-    scale(calc(1 + (var(--sx) - 1) * (1 - var(--k))));
-}
+/* Each row leaves for the Trash (one after another, overlapping: their windows, FeatureMockups.tsx): a short slide
+   toward it as it fades, inside its own card, so it never passes over or under anything else. */
 .fx-wts-empty {
   position: absolute;
   left: 0;

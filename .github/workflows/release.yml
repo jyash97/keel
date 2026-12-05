@@ -11,8 +11,7 @@
 #                   download it get it.
 #
 # Optional repository settings (Settings > Secrets and variables > Actions):
-#   Variables: KEEL_SPONSOR_URL, KEEL_COFFEE_URL  (the Support Keel buttons; hidden when empty)
-#              KEEL_POSTHOG_KEY, KEEL_POSTHOG_HOST  (opt-in usage stats; with no key the release has no
+#   Variables: KEEL_POSTHOG_KEY, KEEL_POSTHOG_HOST  (opt-in usage stats; with no key the release has no
 #              analytics at all; the host defaults to https://us.i.posthog.com, EU: https://eu.i.posthog.com)
 #   Secrets for a Developer ID signed and notarized build (without them the app is signed ad hoc):
 #     MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, MACOS_SIGN_IDENTITY,
@@ -59,8 +58,6 @@ jobs:
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       KEEL_UPDATE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/version.json
-      KEEL_SPONSOR_URL: ${{ vars.KEEL_SPONSOR_URL || 'https://github.com/sponsors/jyash97' }}
-      KEEL_COFFEE_URL: ${{ vars.KEEL_COFFEE_URL || 'https://buymeacoffee.com/jyash97' }}
       KEEL_REPO_URL: https://github.com/${{ github.repository }}
       KEEL_POSTHOG_KEY: ${{ vars.KEEL_POSTHOG_KEY }}
       KEEL_POSTHOG_HOST: ${{ vars.KEEL_POSTHOG_HOST }}

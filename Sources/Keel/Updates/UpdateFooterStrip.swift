@@ -11,11 +11,12 @@ struct UpdateFooterStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             Hairline()
-            HStack(spacing: 12) {
+            HStack(spacing: Sp.tileGap) {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 11))
                     .foregroundStyle(Tk.text3)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 Text(text)
                     .font(Typo.caption)
                     .foregroundStyle(Tk.text3)
@@ -24,7 +25,8 @@ struct UpdateFooterStrip: View {
                 Spacer(minLength: 8)
                 TextButton(title: "Details", action: onDetails)
             }
-            .padding(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 14))
+            // The panel's 16 pt edges, like the Agent Awake row above it.
+            .padding(EdgeInsets(top: 2, leading: Sp.pad, bottom: 2, trailing: Sp.pad))
             .background(Tk.bg)
         }
     }

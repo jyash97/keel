@@ -96,6 +96,7 @@ struct AccountDropdown: View {
             }
             .padding(.horizontal, Sp.rowH)
             .frame(height: 36)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // Hit area rule: the whole footer row.
             .contentShape(Rectangle())
         }
@@ -118,22 +119,27 @@ private struct AccountDropdownRow: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: onSelect) {
-                HStack(alignment: .top, spacing: 10) {
-                    StatusDot(color: Tk.profileColor(model.colorIndex), size: 8)
-                        .padding(.top, 4)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(model.label)
-                                .font(Typo.name)
-                                .foregroundStyle(Tk.text)
-                                .lineLimit(1)
-                            if model.isCurrent { Pill(text: "Current") }
+                HStack(spacing: 0) {
+                    // The dot leads the row (10 pt to the name, like a session row) and sits on the name's capital
+                    // letters, whatever the status line under it does.
+                    DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
+                        StatusDot(color: Tk.profileColor(model.colorIndex))
+                    } label: {
+                        VStack(alignment: .leading, spacing: Sp.lineGap) {
+                            HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
+                                Text(model.label)
+                                    .font(Typo.name)
+                                    .foregroundStyle(Tk.text)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                if model.isCurrent { Pill(text: "Current").fixedSize() }
+                            }
+                            Text(model.statusLine)
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text3)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text(model.statusLine)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text3)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }

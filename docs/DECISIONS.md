@@ -838,7 +838,7 @@ both READMEs; the decisions are here.
 ## Free (v0.10.0)
 
 Keel has no price, no trial and no license keys. Anyone can use every feature from the first launch, and anyone
-who wants to can support it through GitHub Sponsors or Buy Me a Coffee.
+who wants to help can star it on GitHub.
 
 **Why**
 
@@ -868,12 +868,14 @@ who wants to can support it through GitHub Sponsors or Buy Me a Coffee.
   out", the footer line, the notification and the **Check for updates** switch work as before. Wording that
   talked about buyers is gone. The shared network transport and the semantic versions moved with it into
   `Updates/`. *(Updates)*
-- **Support Keel, in Settings.** One quiet line ("Keel is free. If it saves you time, you can support it.") and
-  two buttons, **GitHub Sponsors** and **Buy Me a Coffee**, that open the browser. The addresses are build
-  config, like the update address (`KEEL_SPONSOR_URL`, `KEEL_COFFEE_URL` in `.env`, copied into Info.plist by
-  `build-app.sh`), so a fork shows its own handles. A button is hidden when its address is empty or not https
-  (`BuildConfig`, tested), and the whole section is hidden when both are. It sits above General, not at the top:
-  a thank-you is not what a person opens Settings for. *(BuildConfig, SettingsView)*
+- **Support Keel, in Settings: only a star.** One quiet line ("If Keel helps, a star on GitHub helps other
+  people find it.") and one button, **Star Keel on GitHub**, that opens the browser; the last setup screen makes
+  the same ask with **Star on GitHub**. Keel asks for nothing else: no payment or donation links, in the app or
+  its docs (v0.10.0 had two donation buttons here; they were removed after it). The address is build config,
+  like the update address (`KEEL_REPO_URL` in `.env`, copied into Info.plist by `build-app.sh`; Keel's own
+  repository when empty), so a fork points at its own repository. The section is hidden when the address is
+  not https (`BuildConfig`, tested). It sits near the end, not at the top: a thank-you is not what a person
+  opens Settings for. *(BuildConfig, SettingsView)*
 - **The `keel://` scheme stays registered and only opens the panel.** `keel://activate?key=...` existed only
   for licensing. Links already sent out (the old thanks page, emails) and the pre-v0.9.0 `tend://` links still
   open Keel instead of failing with "no application", and nothing is read from them. Nothing else in the app

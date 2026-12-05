@@ -155,8 +155,8 @@ issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Support
 
-Keel is free. If it saves you time, you can support it on
-[GitHub Sponsors](https://github.com/sponsors/jyash97) or [Buy Me a Coffee](https://buymeacoffee.com/jyash97).
+Keel is free and open source. If it helps you, [star it on GitHub](https://github.com/jyash97/keel): a star
+helps other people find it.
 
 ## License
 

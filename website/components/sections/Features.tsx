@@ -1,10 +1,11 @@
 // Features.tsx: what Keel does, feature by feature: the next leg of the voyage after the scroll story.
 //
 // On wide screens it is a pinned stage (FeatureStage.tsx): the Keel panel stays put on the right while each
-// feature's text scrolls past on the left, and the panel acts out that feature (FeatureMockups.tsx); a course
-// with a small boat on the left shows where you are. On phones, and with Reduce motion, each feature shows its own
-// illustration, which plays its story as you scroll past it (or is simply drawn at rest). The one script,
-// <FeatureVoyage /> (lib/voyage.ts), only writes how far each story has got; app/features.css draws every state.
+// feature's text scrolls past on the left, and the panel acts out that feature (FeatureMockups.tsx) by itself once
+// its text reaches the middle of the screen; a course with a small boat on the left shows where you are. On phones
+// each feature shows its own illustration, which plays its story once when it comes into view (with Reduce motion
+// it is simply drawn at rest). The one script, <FeatureVoyage /> (lib/voyage.ts), only says when a story plays;
+// app/features.css times and draws every state.
 //
 // The text is in lib/content/features.ts and the illustrations in ./FeatureMockups.tsx. To add a feature, add an
 // entry there, an illustration there, one line to `mockups` below and its time to the menu bar clock (FeaturePanel).

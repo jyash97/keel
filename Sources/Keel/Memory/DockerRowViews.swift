@@ -17,7 +17,8 @@ struct DockerVMRowView: View {
     let model: DockerVMRowModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        // The size sits on the title's baseline, like the size of every container row below it.
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
                     .font(Typo.name)
@@ -36,7 +37,7 @@ struct DockerVMRowView: View {
         }
         .padding(.leading, Sp.rowH)
         // Ends where the container rows end (6 + 6 + the 28 pt stop slot), plus the Jump room of a group header.
-        .padding(.trailing, 6 + 6 + 28 + jumpExtra)
+        .padding(.trailing, 6 + 6 + actionSlot + jumpExtra)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -54,7 +55,8 @@ struct ContainerRowView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                // One baseline for the 13 pt name, the 11 pt pills and the 12 pt size.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(model.name)
                         .font(Typo.name)
                         .foregroundStyle(Tk.text)

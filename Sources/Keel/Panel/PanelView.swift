@@ -82,9 +82,11 @@ struct PanelView: View {
                     .layoutPriority(1)
             }
             Spacer(minLength: 4)
-            // The dot takes the memory pressure colour: green, amber, red. The words stay.
-            HStack(spacing: 6) {
-                StatusDot(color: Tk.fill(vm.headerStatusTone), size: 7)
+            // The dot takes the memory pressure colour: green, amber, red. The words stay. The same 8 pt dot, 6 pt gap
+            // and centring as the account pill beside it (DotLabel).
+            DotLabel(textSize: Typo.labelSize) {
+                StatusDot(color: Tk.fill(vm.headerStatusTone))
+            } label: {
                 Text(vm.headerStatusText)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text2)

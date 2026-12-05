@@ -1,7 +1,7 @@
 // SettingsViewModel.swift
 // Layer: Features (view model for Settings).
 // Display values and intents for notifications, limits (Off / At 90% / Custom), the Mac switches,
-// appearance, the Advanced section (thresholds, resets), the support links and open-at-login.
+// appearance, the Advanced section (thresholds, resets), the Star on GitHub link and open-at-login.
 // (The scan folders, "Counts as old after" and the removal mode live on the Cleanup tab now.)
 // (The accounts have their own AccountsViewModel.)
 import Foundation
@@ -624,16 +624,12 @@ final class SettingsViewModel: ObservableObject {
 
     // MARK: - Support Keel
 
-    /// "Keel is free. If it saves you time, you can support it."
-    var supportLine: String { SupportText.line }
-    var sponsorTitle: String { SupportText.sponsorTitle }
-    var coffeeTitle: String { SupportText.coffeeTitle }
-    /// Each button needs its own https address from Info.plist; the section shows when either has one.
-    var showsSponsorButton: Bool { app.buildConfig.sponsorURL != nil }
-    var showsCoffeeButton: Bool { app.buildConfig.coffeeURL != nil }
-    var showsSupport: Bool { app.buildConfig.hasSupportLinks }
-    func openSponsor() { app.openSupportPage(app.buildConfig.sponsorURL, link: .sponsor) }
-    func openCoffee() { app.openSupportPage(app.buildConfig.coffeeURL, link: .coffee) }
+    /// "If Keel helps, a star on GitHub helps other people find it."
+    var supportLine: String { SupportText.starLine }
+    var starTitle: String { SupportText.settingsStarTitle }
+    /// The section shows when the build's repository address is https (Keel's own repository by default).
+    var showsSupport: Bool { app.buildConfig.repoURL != nil }
+    func openStar() { app.openSupportPage(app.buildConfig.repoURL, link: .star) }
 
     // MARK: - Intents
 

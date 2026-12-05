@@ -42,7 +42,8 @@ struct OnboardingView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 6) {
+        // The same mark, gap and 16 pt edge as the panel header (PanelView), so nothing jumps when setup ends.
+        HStack(spacing: Sp.dotGap) {
             KeelMark()
                 .fill(Tk.text)
                 .frame(width: 15, height: 15)
@@ -55,7 +56,7 @@ struct OnboardingView: View {
         }
         .frame(height: 30)
         .padding(.top, 12)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Sp.pad)
     }
 
     /// "Skip for now" writes nothing and marks the setup seen. Esc is Skip on the first screen (on the second it is Back).

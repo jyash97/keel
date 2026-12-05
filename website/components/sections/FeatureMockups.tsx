@@ -1,12 +1,13 @@
 // FeatureMockups.tsx: the illustration of each feature, drawn as the Keel panel (the `--a-*` colours are the app's
-// own palette), each with a short story that plays as you scroll past it, and backwards when you scroll back. They are decoration: FeatureBlock wraps each in an element that carries the text description from
+// own palette), each with a short story (about 4 s) that plays by itself when the feature comes into view, then
+// rests finished. They are decoration: FeatureBlock wraps each in an element that carries the text description from
 // lib/content/features.ts (`mockupLabel`), which describes the resting state, the one drawn without a script.
 //
 // Reading one: <S b="0 1"> is shown at beats 0 and 1 only, `r` is the resting state; `at` / `out` say which part of
-// its beat's scroll it arrives / leaves in (`AFTER`: after the pointer's click); `beats([...])` gives a meter or a
-// number its value per beat. FeaturePanel.tsx explains them; app/features.css turns them into motion.
-// To change a story, change the `b` lists (when), the windows (where in the beat) and the values (what); where the
-// beats sit in the scroll is lib/voyage.ts.
+// its beat it arrives / leaves in (`AFTER`: after the pointer's click); `beats([...])` gives a meter or a number its
+// value per beat. FeaturePanel.tsx explains them; app/features.css turns them into motion.
+// To change a story, change the `b` lists (when), the windows (where in the beat) and the values (what); when the
+// beats start and how long they last is the timeline at the top of app/features.css.
 import type { ReactNode } from 'react';
 import {
   AFTER,
@@ -161,7 +162,7 @@ export function LimitsMockup() {
         </Swap>
       </div>
       <div className="m-card">
-        <div className="m-row fx-acct">
+        <div className="m-row fx-acct m-dl">
           <span className="fx-badge">W</span>
           <Dot color={WORK} />
           <span className="m-b">Claude · Work</span>
@@ -225,7 +226,7 @@ export function LimitsMockup() {
           </div>
         </div>
         <div className="m-row m-sep">
-          <Swap>
+          <Swap className="m-lead">
             <S b="0 1 2">
               <Dot color="var(--a-good)" />
             </S>
@@ -316,7 +317,7 @@ export function AccountsMockup() {
         {accountSamples.map((a, i) => (
           <div key={a.name} className={i > 0 ? 'fx-menu-row m-sep' : 'fx-menu-row'}>
             {i > 0 ? <S b="2" className="fx-menu-hover" at={[0.26, 0.14]} /> : null}
-            <Dot color={a.color} className="fx-menu-dot" />
+            <Dot color={a.color} className="m-lead" />
             <div className="fx-grow">
               <div className="fx-menu-name">
                 <span className="m-b">{a.name}</span>
@@ -346,7 +347,7 @@ export function AccountsMockup() {
       <div className="fx-cards">
         {accountSamples.map((a) => (
           <div key={a.name} className="m-card fx-acard fxv" style={beats(a.move, win([0.62, 0.38]))}>
-            <div className="fx-acard-head">
+            <div className="fx-acard-head m-dl">
               <Dot color={a.color} />
               <span className="m-b">{`Claude · ${a.name}`}</span>
               <S b={a.current} className="m-tag" at={[0.72, 0.28]} out={[0.62, 0.2]}>
@@ -433,13 +434,13 @@ export function NeedsYouMockup() {
           </Swap>
         </div>
         <div className="m-card">
-          <div className="m-row fx-acct">
+          <div className="m-row fx-acct m-dl">
             <Dot color={WORK} />
             <span className="m-b">Claude · Work</span>
           </div>
           <div className="m-row m-sep">
             <S b="r 1 2 3" className="fx-rowwarn" />
-            <Swap>
+            <Swap className="m-lead">
               <S b="0">
                 <Dot color="var(--a-good)" />
               </S>
@@ -473,7 +474,7 @@ export function NeedsYouMockup() {
             </Swap>
           </div>
           <div className="m-row m-sep">
-            <Swap>
+            <Swap className="m-lead">
               <S b="0 2 3" at={[0.7, 0.3]}>
                 <Dot color="var(--a-good)" />
               </S>
@@ -500,7 +501,7 @@ export function NeedsYouMockup() {
             <span className="m-t2">21% context</span>
           </div>
           <div className="m-row m-sep">
-            <Dot color="var(--a-good)" />
+            <Dot color="var(--a-good)" className="m-lead" />
             <div className="fx-grow">
               <div className="m-b">
                 Build search index<span className="m-t3"> · Working</span>
@@ -544,21 +545,21 @@ export function MemoryMockup() {
         <div className="m-card">
           <Swap block className="fx-memstate">
             <S b="0" block className="m-row">
-              <Dot color="var(--a-good)" />
+              <Dot color="var(--a-good)" className="m-lead" />
               <div className="fx-grow">
                 <div className="m-b">Agents are working</div>
                 <div className="m-t2">Keel holds them only if memory runs out.</div>
               </div>
             </S>
             <S b="1" block className="m-row">
-              <Dot color="var(--a-warn)" />
+              <Dot color="var(--a-warn)" className="m-lead" />
               <div className="fx-grow">
                 <div className="m-b">Memory is getting tight</div>
                 <div className="m-t2">Builds and tests keep starting. Keel is watching.</div>
               </div>
             </S>
             <S b="r 2" block className="m-row">
-              <Dot color="var(--a-crit)" />
+              <Dot color="var(--a-crit)" className="m-lead" />
               <div className="fx-grow">
                 <div className="m-b">Agents paused</div>
                 <div className="m-t2">Memory is very tight. They carry on by themselves when memory frees up.</div>
@@ -566,7 +567,7 @@ export function MemoryMockup() {
               <span className="m-btn">Resume now</span>
             </S>
             <S b="3" block className="m-row">
-              <Dot color="var(--a-good)" />
+              <Dot color="var(--a-good)" className="m-lead" />
               <div className="fx-grow">
                 <div className="m-b">Agents carried on by themselves</div>
                 <div className="m-t2">Memory freed up. Nothing was killed, nothing needs retyping.</div>
@@ -574,7 +575,7 @@ export function MemoryMockup() {
             </S>
           </Swap>
           {['Retry payments', 'Build search index'].map((name) => (
-            <div key={name} className="m-row m-sep fx-memrow">
+            <div key={name} className="m-row m-sep fx-memrow m-dl">
               <Swap>
                 <S b="0 1 3">
                   <Dot color="var(--a-good)" />
@@ -751,15 +752,16 @@ const TrashCan = () => (
   </svg>
 );
 
-/** Cleanup. Story: old worktrees are found, all six are ticked, Move to Trash is clicked, they fly into the Trash
- * (the worktree with unsaved work stays put) and the space freed counts up. */
+/** Cleanup. Story: old worktrees are found, all six are ticked, Move to Trash is clicked, the rows leave for the
+ * Trash one after another (the worktree with unsaved work stays put), the Trash fills and the space freed counts
+ * up. Names are one line each and end in an ellipsis if a font runs wide, so a row never wraps or gets cut. */
 export function CleanupMockup() {
   return (
     <>
       <div className="fx-trash">
         <span className="fx-trash-can fx-hit" data-press="2">
           <TrashCan />
-          <S b="2 3" className="fx-trash-full" from={{ y: -6 }} at={[0.8, 0.16]}>
+          <S b="2 3" className="fx-trash-full" from={{ y: -6 }} at={[0.66, 0.3]}>
             <i />
             <i />
           </S>
@@ -777,7 +779,7 @@ export function CleanupMockup() {
           </S>
           <S b="3" block at={[0.2, 0.3]}>
             <div className="fx-big">
-              <span className="fx-big-n fxv" style={beats([0, 0, 0, 52, 52], win([0.28, 0.62]))}>
+              <span className="fx-big-n fxv" style={beats([0, 0, 0, 52, 52], win([0.15, 0.8]))}>
                 <Count unit=" GB" />
               </span>
               <span className="m-t2">moved to the Trash</span>
@@ -788,19 +790,19 @@ export function CleanupMockup() {
         <div className="m-h fx-gap6">Old worktrees</div>
         <div className="m-card fx-wts">
           <div className="m-row fx-wt-all">
-            <Tick on="r 1 2 3" at={[0.06, 0.26]} />
-            <span className="m-b fx-grow">Select all</span>
+            <Tick on="r 1 2 3" at={[0.04, 0.3]} />
+            <span className="m-b fx-grow m-1">Select all</span>
             <Swap className="m-t3">
               <S b="0">0 of 6 selected</S>
-              <S b="r 1" at={[0.62, 0.2]} out={[0.82, 0.12]}>
+              <S b="r 1" at={[0.5, 0.3]} out={[0.6, 0.2]}>
                 6 of 6 selected
               </S>
-              <S b="2 3" at={[0.86, 0.14]}>
+              <S b="2 3" at={[0.74, 0.26]}>
                 Nothing old left
               </S>
             </Swap>
           </div>
-          <S b="2 3" block className="fx-wts-empty m-t2" at={[0.84, 0.16]}>
+          <S b="2 3" block className="fx-wts-empty m-t2" at={[0.72, 0.28]}>
             <Check size={12} color="var(--a-goodText)" />
             Nothing old is left in your code folders.
           </S>
@@ -810,15 +812,15 @@ export function CleanupMockup() {
               b="r 0 1"
               block
               className="m-row fx-wt"
-              out={[0.5 + i * 0.1, 0.3]}
-              style={vars({ '--i': i })}
+              from={{ x: -14, y: 4, s: 0.97 }}
+              out={[0.52 + i * 0.05, 0.34]}
             >
-              <Tick on="r 1 2 3" at={[0.2 + i * 0.14, 0.26]} />
+              <Tick on="r 1 2 3" at={[0.12 + i * 0.06, 0.3]} />
               <div className="fx-grow">
-                <div className="m-mono">{w.name}</div>
-                <div className="m-t3 fx-small">{w.where}</div>
+                <div className="m-mono m-1">{w.name}</div>
+                <div className="m-t3 fx-small m-1">{w.where}</div>
               </div>
-              <span className="m-b">{w.size}</span>
+              <span className="m-b fx-nowrap">{w.size}</span>
             </S>
           ))}
         </div>
@@ -837,8 +839,8 @@ export function CleanupMockup() {
             <path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </svg>
           <div className="fx-grow">
-            <div className="m-mono">fix/payments-retry</div>
-            <div className="m-t3 fx-small">Kept safe: it has unsaved work</div>
+            <div className="m-mono m-1">fix/payments-retry</div>
+            <div className="m-t3 fx-small m-1">Kept safe: it has unsaved work</div>
           </div>
         </div>
         <div className="fx-seg">
@@ -849,7 +851,7 @@ export function CleanupMockup() {
           <S b="0" className="m-bigbtn fx-move-off" out={[0.6, 0.2]}>
             Select worktrees to remove
           </S>
-          <S b="r 1" className="m-bigbtn m-btn-p fx-hit" press="2" at={[0.66, 0.24]} out={[0.6, 0.2]}>
+          <S b="r 1" className="m-bigbtn m-btn-p fx-hit" press="2" at={[0.55, 0.35]} out={[0.6, 0.2]}>
             Move 6 to Trash · 52 GB
             <Pointer b="2" press="2" />
           </S>
@@ -901,7 +903,7 @@ export function SkillsMockup() {
           <Chevron open />
           <div className="fx-grow">
             <div className="m-b">Skills</div>
-            <div className="m-t2">Folders that teach an agent how to do one job.</div>
+            <div className="m-t2 m-1">Folders that teach an agent how to do one job.</div>
           </div>
           <span className="m-t2 fxv" style={beats([0, 23, 23, 23, 23], win([0.12, 0.74]))}>
             <Count />
@@ -934,29 +936,21 @@ export function SkillsMockup() {
             ))}
           </S>
           {skills.map((sk, i) => (
-            <S
-              key={sk.name}
-              b="r 1 2 3"
-              block
-              className="m-row m-sep fx-sk"
-              from={sk.from}
-              at={[0.08 + i * 0.16, 0.44]}
-            >
+            <S key={sk.name} b="r 1 2 3" block className="m-row m-sep fx-sk" from={sk.from} at={[0.1 + i * 0.06, 0.44]}>
               <div className="fx-grow">
-                <div className="m-b">{sk.name}</div>
-                <div className="m-t2">
-                  Works in:{' '}
-                  {sk.works || (
-                    <Swap>
-                      <S b="1" out={[0.58, 0.16]}>
-                        only Claude Code (Work)
-                      </S>
-                      <S b="r 2 3" at={[0.66, 0.3]}>
-                        Claude Code (every account), Codex
-                      </S>
-                    </Swap>
-                  )}
-                </div>
+                <div className="m-b m-1">{sk.name}</div>
+                {sk.works ? (
+                  <div className="m-t2 m-1">{`Works in: ${sk.works}`}</div>
+                ) : (
+                  <Swap block className="m-t2">
+                    <S b="1" block className="m-1" out={[0.58, 0.16]}>
+                      Works in: only Claude Code (Work)
+                    </S>
+                    <S b="r 2 3" block className="m-1" at={[0.66, 0.3]}>
+                      Works in: Claude Code (every account), Codex
+                    </S>
+                  </Swap>
+                )}
               </div>
               <span className="fx-rel">
                 <Switch on={sk.on || 'none'} at={sk.name === 'review-pr' ? AFTER : undefined} />

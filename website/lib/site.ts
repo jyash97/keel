@@ -18,8 +18,6 @@ export const site = {
   /** The release workflow uploads a copy of each disk image as Keel.dmg, so this always downloads the latest. */
   downloadUrl: `https://github.com/${repo}/releases/latest/download/Keel.dmg`,
   releasesUrl: `https://github.com/${repo}/releases`,
-  sponsorUrl: 'https://github.com/sponsors/jyash97',
-  coffeeUrl: 'https://buymeacoffee.com/jyash97',
   /** The link-preview image (public/og.png), shared by every page's Open Graph tags. */
   ogImage: {
     url: '/og.png',

@@ -28,7 +28,7 @@ export const T = {
   heroGoneReduced: 0.04,
 
   // ---- The day (a Mac fills up with what agents leave behind)
-  /** Where the progress bar's four chapters start and end: the day, the fire, Keel opens, the result. */
+  /** Where the four chapters start and end: the day, the crash, Keel opens, after (StoryHead.tsx). */
   chapters: [0.05, 0.42, 0.62, 0.86, 0.97],
   /** The first falling item lands at this point, each next one `itemStep` later; a fall takes `itemFall`. */
   itemFirst: 0.07,

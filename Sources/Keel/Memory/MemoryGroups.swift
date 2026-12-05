@@ -144,12 +144,18 @@ struct GroupRowView: View {
 
     /// One header line, with or without the small bar before the size.
     private func headerLine(showsBar: Bool) -> some View {
-        HStack(spacing: 10) {
-            DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
-            // Owner colour, the same as this owner's swatch in the legend.
-            SwatchDot(swatch: model.swatch)
-            titleBlock
-                .layoutPriority(1)
+        HStack(spacing: Sp.leadGap) {
+            // The chevron and the owner dot sit on the title's capital letters, so a title with a two-line second
+            // line keeps them beside the title (the bar and the size stay centred on the whole row, like its icons).
+            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
+                DisclosureChevron(isOpen: model.isExpanded, size: 9, weight: .bold, color: Tk.text3, width: 10)
+                    .centeredOnCapHeight(Typo.bodySize)
+                // Owner colour, the same as this owner's swatch in the legend.
+                SwatchDot(swatch: model.swatch)
+                    .centeredOnCapHeight(Typo.bodySize)
+                titleBlock
+            }
+            .layoutPriority(1)
             Spacer(minLength: 8)
             if showsBar {
                 MiniBar(fraction: model.fraction, width: 40, color: barColor)

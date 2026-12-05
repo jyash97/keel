@@ -66,18 +66,24 @@ struct AccountSettingsRow: View {
     private var header: some View {
         HStack(spacing: 8) {
             Button(action: onToggle) {
-                HStack(spacing: 10) {
-                    StatusDot(color: Tk.profileColor(model.colorIndex), size: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.label)
-                            .font(Typo.name)
-                            .foregroundStyle(Tk.text)
-                            .lineLimit(1)
-                        Text(model.statusLine)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text3)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 0) {
+                    // The house 8 pt account dot (as in the header pill and the dropdown), leading the row 10 pt
+                    // before the name and sitting on its capital letters.
+                    DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
+                        StatusDot(color: Tk.profileColor(model.colorIndex))
+                    } label: {
+                        VStack(alignment: .leading, spacing: Sp.lineGap) {
+                            Text(model.label)
+                                .font(Typo.name)
+                                .foregroundStyle(Tk.text)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Text(model.statusLine)
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text3)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 4)
                 }
@@ -95,9 +101,9 @@ struct AccountSettingsRow: View {
                     .accessibilityLabel(Text("Use " + model.label))
             }
             Button(action: onToggle) {
-                DisclosureChevron(isOpen: model.isExpanded, width: 20)
+                DisclosureChevron(isOpen: model.isExpanded, width: 24)
                     .frame(height: 28)
-                    // Hit area rule: the whole 20 x 28 box.
+                    // Hit area rule: the whole 24 x 28 box.
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -118,7 +124,7 @@ struct AccountSettingsRow: View {
             }
             if let login = model.claudeLoginLine {
                 // What Claude Code itself says about this account's sign-in (claude auth status).
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(login)
                         .font(Typo.meta)
                         .foregroundStyle(model.offersClaudeSignIn ? Tk.warnText : Tk.text3)
@@ -146,7 +152,8 @@ struct AccountSettingsRow: View {
             limitsSwitch
             actions
         }
-        .padding(.leading, 20)
+        // Under the name: the 8 pt dot and its 10 pt gap.
+        .padding(.leading, 8 + Sp.leadGap)
     }
 
     /// The only place an account is renamed: the field and the three colour dots.
@@ -227,9 +234,10 @@ struct AccountSettingsRow: View {
         }
     }
 
-    /// Three 8 pt colour dots; the selected one gets a 2 pt ring (colour is only ever a dot or a ring).
+    /// Three 8 pt colour dots; the selected one gets a 2 pt ring (colour is only ever a dot or a ring). Each dot is
+    /// a 24 x 24 target (the hit-area floor), so the dots sit 24 pt apart.
     private var colorPicker: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             ForEach(0..<3, id: \.self) { index in
                 Button { onColor(index) } label: {
                     Circle()
@@ -239,7 +247,8 @@ struct AccountSettingsRow: View {
                         .overlay(
                             Circle().stroke(Tk.text2, lineWidth: model.colorIndex == index ? 2 : 0)
                         )
-                        .contentShape(Circle())
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(colorLabel(index))

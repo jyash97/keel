@@ -42,8 +42,6 @@ jobs:
     timeout-minutes: 45
     env:
       KEEL_UPDATE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/version.json
-      KEEL_SPONSOR_URL: ${{ vars.KEEL_SPONSOR_URL || 'https://github.com/sponsors/jyash97' }}
-      KEEL_COFFEE_URL: ${{ vars.KEEL_COFFEE_URL || 'https://buymeacoffee.com/jyash97' }}
       KEEL_REPO_URL: https://github.com/${{ github.repository }}
       KEEL_POSTHOG_KEY: ${{ vars.KEEL_POSTHOG_KEY }}
       KEEL_POSTHOG_HOST: ${{ vars.KEEL_POSTHOG_HOST }}

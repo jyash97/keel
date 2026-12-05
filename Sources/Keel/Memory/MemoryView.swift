@@ -295,11 +295,7 @@ struct MemoryView: View {
 
     /// A quiet line of small grey text that wraps: a section's subtitle, or a note under a list.
     private func metaNote(_ text: String) -> some View {
-        Text(text)
-            .font(Typo.meta)
-            .foregroundStyle(Tk.text3)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).noteStyle()
     }
 }
 
@@ -326,11 +322,14 @@ private struct LeakCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+            // The icon sits on the title's capital letters, so it stays on the first line when the title wraps.
+            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
                 Image(systemName: "chart.line.uptrend.xyaxis")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Tk.warnFill)
-                    .frame(width: 16, height: 18)
+                    .frame(width: 16, height: 16)
+                    .centeredOnCapHeight(Typo.bodySize)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title)
                         .font(Typo.name)
@@ -347,7 +346,8 @@ private struct LeakCardView: View {
             }
             Button("Show terminal", action: onShowTerminal)
                 .buttonStyle(KeelButtonStyle(kind: .primary))
-                .padding(.leading, 26)
+                // Under the words: the 16 pt icon column and its gap.
+                .padding(.leading, 16 + Sp.leadGap)
         }
         .padding(Sp.rowH)
         .frame(maxWidth: .infinity, alignment: .leading)

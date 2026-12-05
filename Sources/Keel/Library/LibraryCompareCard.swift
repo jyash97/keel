@@ -18,7 +18,7 @@ struct LibraryCompareCard: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Sp.rowH) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.title)
                     .font(Typo.title)
@@ -39,12 +39,9 @@ struct LibraryCompareCard: View {
                     .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
             }
         }
-        .padding(16)
+        .padding(Sp.pad)
         .frame(width: 332)
-        .background(Tk.raise)
-        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
-        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+        .floatingSheet()
     }
 
     /// The lists, or one calm sentence when everything matches. Long lists scroll in a fixed box.
@@ -70,6 +67,8 @@ struct LibraryCompareCard: View {
             }
             .frame(height: 260)
             .background(RoundedRectangle(cornerRadius: Rad.button, style: .continuous).fill(Tk.bg))
+            // Scrolled lines stay inside the rounded box.
+            .clipShape(RoundedRectangle(cornerRadius: Rad.button, style: .continuous))
         }
     }
 

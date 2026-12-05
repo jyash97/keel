@@ -1,6 +1,6 @@
 'use client';
 // FeatureVoyage.tsx: the features section's only script (lib/voyage.ts). Renders nothing; after the first render
-// it starts writing which feature and which beat of its story is on screen, for app/features.css to animate.
+// it starts saying which feature has the stage and when each story plays, for app/features.css to animate.
 // The section is complete HTML without it: every illustration is then drawn in its finished state.
 import { useEffect } from 'react';
 import { startVoyage } from '@/lib/voyage';

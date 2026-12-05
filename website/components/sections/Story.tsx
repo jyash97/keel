@@ -9,6 +9,7 @@ import { KeelLogo } from '@/components/KeelLogo';
 import { PanelTabs } from '@/components/PanelTabs';
 import { CAPTIONS, FIRE_ASIDE, FIRE_CAPTION, TERM_COLORS } from '@/lib/scene/story-script';
 import { HeroBoat } from './HeroBoat';
+import { StoryHead } from './StoryHead';
 import type { SceneVals } from '@/lib/scene/types';
 
 // The captions of the story as plain text for screen readers: the same words the scene shows as you scroll
@@ -45,150 +46,7 @@ export function Story({ v }: { v: SceneVals }) {
             margin: '0 auto',
           }}
         >
-          <div
-            aria-hidden="true"
-            style={{
-              flex: '0 0 auto',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-              gap: '6px',
-              opacity: v.progOpacity,
-            }}
-          >
-            <div style={{ minWidth: '0' }}>
-              <span
-                style={{
-                  display: 'block',
-                  height: '2px',
-                  borderRadius: '2px',
-                  background: 'var(--line2)',
-                  overflow: 'hidden',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'block',
-                    height: '2px',
-                    background: 'var(--text)',
-                    transformOrigin: '0 50%',
-                    transform: `scaleX(${v.prog1})`,
-                  }}
-                ></span>
-              </span>
-              <span
-                className="hide-sm"
-                style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC1 }}
-              >
-                01 · The day
-              </span>
-            </div>
-            <div style={{ minWidth: '0' }}>
-              <span
-                style={{
-                  display: 'block',
-                  height: '2px',
-                  borderRadius: '2px',
-                  background: 'var(--line2)',
-                  overflow: 'hidden',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'block',
-                    height: '2px',
-                    background: 'var(--text)',
-                    transformOrigin: '0 50%',
-                    transform: `scaleX(${v.prog2})`,
-                  }}
-                ></span>
-              </span>
-              <span
-                className="hide-sm"
-                style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC2 }}
-              >
-                02 · The crash
-              </span>
-            </div>
-            <div style={{ minWidth: '0' }}>
-              <span
-                style={{
-                  display: 'block',
-                  height: '2px',
-                  borderRadius: '2px',
-                  background: 'var(--line2)',
-                  overflow: 'hidden',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'block',
-                    height: '2px',
-                    background: 'var(--text)',
-                    transformOrigin: '0 50%',
-                    transform: `scaleX(${v.prog3})`,
-                  }}
-                ></span>
-              </span>
-              <span
-                className="hide-sm"
-                style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC3 }}
-              >
-                03 · Keel
-              </span>
-            </div>
-            <div style={{ minWidth: '0' }}>
-              <span
-                style={{
-                  display: 'block',
-                  height: '2px',
-                  borderRadius: '2px',
-                  background: 'var(--line2)',
-                  overflow: 'hidden',
-                }}
-              >
-                <span
-                  style={{
-                    display: 'block',
-                    height: '2px',
-                    background: 'var(--text)',
-                    transformOrigin: '0 50%',
-                    transform: `scaleX(${v.prog4})`,
-                  }}
-                ></span>
-              </span>
-              <span
-                className="hide-sm"
-                style={{ display: 'block', marginTop: '6px', fontSize: '11px', color: v.progC4 }}
-              >
-                04 · After
-              </span>
-            </div>
-          </div>
-          <div className="capbox" aria-hidden="true" style={{ position: 'relative', height: '84px', flex: '0 0 auto' }}>
-            {(v.captions || []).map((c: any, cIndex: number) => (
-              <Fragment key={cIndex}>
-                <p
-                  className="cap"
-                  style={{
-                    position: 'absolute',
-                    left: '0',
-                    right: '0',
-                    top: '0',
-                    margin: '0',
-                    fontSize: '38px',
-                    lineHeight: '1.12',
-                    fontWeight: '600',
-                    letterSpacing: '-0.025em',
-                    opacity: c.opacity,
-                    transform: `translateY(${c.shift})`,
-                  }}
-                >
-                  {c.text}
-                  <span style={{ color: 'var(--text3)' }}> {c.aside}</span>
-                </p>
-              </Fragment>
-            ))}
-          </div>
+          <StoryHead v={v} />
           <div style={{ flex: '1 1 auto', minHeight: '0', display: 'flex', gap: '16px' }}>
             <div
               className="story-term mono"

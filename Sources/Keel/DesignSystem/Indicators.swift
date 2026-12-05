@@ -33,6 +33,37 @@ struct HollowDot: View {
     }
 }
 
+/// A dot and the words it belongs to: "● Work", "● Memory is fine", "● Passed". The one way Keel puts a dot
+/// before text, so every dot sits the same way: `Sp.dotGap` (6 pt) between an 8 pt dot and the words, and the dot
+/// centred on the capital letters of the FIRST line (`centeredOnCapHeight`), so it lines up with 11, 12 or 13 pt
+/// text alike and stays beside the first line when the words wrap. Pass the size of the words (`Typo.labelSize`
+/// for `Typo.label` / `Typo.meta`, `Typo.bodySize` for `Typo.name` / `Typo.body`). A row whose dot is its leading
+/// column (a session, a Memory group) passes `spacing: Sp.leadGap`, so its text column lines up with the rows
+/// around it. The dot never carries the meaning alone: the label always says it in words.
+///
+///     DotLabel(textSize: Typo.labelSize) { StatusDot(color: Tk.goodFill) } label: { Text("Memory is fine") }
+struct DotLabel<Dot: View, Label: View>: View {
+    private let textSize: CGFloat
+    private let spacing: CGFloat
+    private let dot: Dot
+    private let label: Label
+
+    init(textSize: CGFloat = Typo.labelSize, spacing: CGFloat = Sp.dotGap,
+         @ViewBuilder dot: () -> Dot, @ViewBuilder label: () -> Label) {
+        self.textSize = textSize
+        self.spacing = spacing
+        self.dot = dot()
+        self.label = label()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            dot.centeredOnCapHeight(textSize)
+            label
+        }
+    }
+}
+
 /// A thin fixed-width bar (4 pt high). Colour is neutral unless the tone says otherwise.
 struct MiniBar: View {
     let fraction: Double
@@ -80,6 +111,7 @@ struct Pill: View {
         Text(text)
             .font(Typo.caption)
             .foregroundStyle(tone == .neutral ? Tk.text2 : Tk.textColor(tone))
+            .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(Capsule().fill(Tk.soft(tone)))

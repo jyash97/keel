@@ -44,7 +44,7 @@ enum MenuBarIcon {
     static func keelMark(attention: Attention, isDark: Bool) -> NSImage {
         let needsColour = attention != .none
         let markSize = attentionSize(attention)
-        let width = needsColour ? markWidth + 4 + markSize : markWidth
+        let width = needsColour ? markWidth + attentionGap + markSize : markWidth
         let size = NSSize(width: width, height: 16)
         let image = NSImage(size: size, flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return true }
@@ -107,10 +107,13 @@ enum MenuBarIcon {
         let needsColour = attention != .none || usages.contains { $0.tone != .neutral || $0.colorIndex != nil }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         let badgeSize: CGFloat = 14
-        let badgeGap: CGFloat = 3      // badge -> number
+        // Gaps on the 4 pt grid: a badge belongs to its number (4), the next pair stands twice as far (8), and the
+        // attention mark keeps the badge's 4 from the last number (`attentionGap`).
+        let badgeGap: CGFloat = 4      // badge -> number
         let itemGap: CGFloat = 8       // number -> next badge
         let markSize = attentionSize(attention)
-        let moreFont = NSFont.systemFont(ofSize: 10, weight: .medium)
+        // 11 pt, the smallest text Keel draws anywhere (the caption floor).
+        let moreFont = NSFont.systemFont(ofSize: 11, weight: .medium)
         let moreText = moreCount > 0 ? "+\(moreCount)" : ""
         let moreWidth = moreCount > 0 ? ceil((moreText as NSString).size(withAttributes: [.font: moreFont]).width) : 0
 
@@ -120,7 +123,7 @@ enum MenuBarIcon {
         var width: CGFloat = 0
         for (i, w) in widths.enumerated() { width += badgeSize + badgeGap + w + (i < widths.count - 1 ? itemGap : 0) }
         if moreCount > 0 { width += itemGap + moreWidth }
-        if attention != .none { width += 4 + markSize }
+        if attention != .none { width += attentionGap + markSize }
         let size = NSSize(width: max(width, 16), height: 16)
 
         let image = NSImage(size: size, flipped: false) { _ in
@@ -181,6 +184,9 @@ enum MenuBarIcon {
                        blue: CGFloat(hex & 0xFF) / 255,
                        alpha: 1)
     }
+
+    /// The gap between what the item shows (the mark, the last number, the memory blocks' ink) and the attention mark.
+    static let attentionGap: CGFloat = 4
 
     /// Width and height of the attention mark. The critical disc is bigger so its "!" can be read.
     static func attentionSize(_ attention: Attention) -> CGFloat {
@@ -370,7 +376,9 @@ enum MenuBarIcon {
     /// wider and ends with the same mark as the AI limits icon (dot = warning, "!" = critical).
     static func memoryImage(fraction: Double, pressure: Pressure, attention: Attention, isDark: Bool) -> NSImage {
         let markSize = attentionSize(attention)
-        let size = NSSize(width: attention == .none ? 16 : 16 + 3 + markSize, height: 16)
+        // The blocks' ink ends 2 pt inside the 16 pt square, so 2 more make the same 4 pt gap to the mark as in the
+        // other two images.
+        let size = NSSize(width: attention == .none ? 16 : 16 + attentionGap - 2 + markSize, height: 16)
         let tinted = pressure != .normal || attention != .none
         let image = NSImage(size: size, flipped: false) { _ in
             let ink: NSColor

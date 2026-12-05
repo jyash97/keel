@@ -118,7 +118,8 @@ struct TextButton: View {
                 .font(Typo.label)
                 .foregroundStyle(hovering ? Tk.text : Tk.text2)
                 .padding(.vertical, 4)
-                // Hit area rule: the padded text box, not only the letters.
+                // Hit area rule: the padded text box, not only the letters, and never under 24 pt high.
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -184,7 +185,9 @@ struct DisclosureRow: View {
 
     var body: some View {
         Button(action: { Motion.animate(opening: !expanded, action) }) {
-            HStack(spacing: 10) {
+            // The leading mark and the chevron sit on the title's capital letters (see `centeredOnCapHeight`), the
+            // same way a session row's dot does, so the "3 idle" fold lines up with the rows above it.
+            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
                 leadingView
                 Text(title)
                     .font(Typo.meta)
@@ -198,6 +201,7 @@ struct DisclosureRow: View {
                         .lineLimit(1)
                 }
                 DisclosureChevron(isOpen: expanded)
+                    .centeredOnCapHeight(Typo.labelSize)
             }
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, Sp.rowV)
@@ -215,11 +219,14 @@ struct DisclosureRow: View {
             EmptyView()
         case .hollowDot:
             HollowDot()
+                .centeredOnCapHeight(Typo.labelSize)
         case .icon(let name):
             Image(systemName: name)
                 .font(.system(size: 11))
                 .foregroundStyle(Tk.warnFill)
                 .frame(width: 8)
+                .centeredOnCapHeight(Typo.labelSize)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -299,8 +306,9 @@ struct Switch: View {
                     .padding(2)
             }
             .frame(width: 36, height: 22)
-            // Hit area rule: the whole 36 x 22 switch.
-            .contentShape(Capsule())
+            // Hit area rule: the whole switch, and a 24 pt high target (1 pt above and below the track).
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label.isEmpty ? "Switch" : label)
@@ -320,7 +328,7 @@ struct StepperControl: View {
     let onIncrease: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Sp.dotGap) {
             Button(action: onDecrease) {
                 Image(systemName: "minus").font(.system(size: 10, weight: .bold)).frame(width: 12, height: 12)
             }
@@ -366,7 +374,7 @@ struct DetailsDisclosure<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { Motion.animate(opening: !isOpen) { isOpen.toggle() } } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: Sp.dotGap) {
                     Text(title)
                         .font(Typo.label)
                         .foregroundStyle(Tk.text2)
@@ -374,7 +382,8 @@ struct DetailsDisclosure<Content: View>: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 4)
-                // Hit area rule: the whole line.
+                // Hit area rule: the whole line, never under 24 pt high.
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -433,7 +442,7 @@ struct InlineMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Text(title)
                     .font(Typo.label)
                     .foregroundStyle(Tk.text)
@@ -441,9 +450,11 @@ struct InlineMenu: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(Tk.text3)
+                    .accessibilityHidden(true)
             }
             .padding(.vertical, 4)
-            // Hit area rule: the padded label, not only the letters.
+            // Hit area rule: the padded label, not only the letters, and never under 24 pt high.
+            .frame(minHeight: 24)
             .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)

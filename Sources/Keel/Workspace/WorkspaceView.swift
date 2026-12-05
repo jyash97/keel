@@ -50,7 +50,8 @@ struct WorkspaceView: View {
                           subtitle: vm.noFoldersSubtitle)
                 Button(vm.addFolderLabel) { vm.addFolder() }
                     .buttonStyle(KeelButtonStyle(kind: .primary))
-                    .padding(.leading, 38)
+                    // Under the note's words (row padding, icon column, gap).
+                    .padding(.leading, EmptyNote.textInset)
                     .padding(.bottom, Sp.rowH)
             }
         }
@@ -64,7 +65,7 @@ struct WorkspaceView: View {
                               subtitle: "Keel looks for worktrees you no longer use. Looking only reads; nothing is changed.")
                     Button("Find old copies") { vm.scan() }
                         .buttonStyle(KeelButtonStyle(kind: .primary))
-                        .padding(.leading, 38)
+                        .padding(.leading, EmptyNote.textInset)
                         .padding(.bottom, Sp.rowH)
                 }
             }
@@ -328,7 +329,9 @@ struct WorkspaceActionBar: View {
                         .disabled(!vm.canTrashNodeModules)
                         .help(vm.nodeModulesCaption)
                 }
-                .padding(12)
+                // The panel's 16 pt edges, so the buttons line up with the list scrolling above them.
+                .padding(.horizontal, Sp.pad)
+                .padding(.vertical, Sp.rowH)
             }
             .background(Tk.raise)
             .accessibilityElement(children: .contain)
@@ -352,11 +355,13 @@ private struct BlockedFolderCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+            // The sign sits on the title's capital letters, so it stays on the first line when the title wraps.
+            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 13))
                     .foregroundStyle(Tk.warnText)
-                    .frame(width: 16, height: 18)
+                    .frame(width: 16, height: 16)
+                    .centeredOnCapHeight(Typo.bodySize)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title)
@@ -382,7 +387,8 @@ private struct BlockedFolderCard: View {
                     .buttonStyle(KeelButtonStyle(kind: model.canAskAgain ? .secondary : .primary))
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 26)
+            // Under the words: the 16 pt icon column and its gap.
+            .padding(.leading, 16 + Sp.leadGap)
             ForEach(model.scanFolders) { folder in
                 HStack(spacing: 8) {
                     Text(folder.display)
@@ -395,7 +401,7 @@ private struct BlockedFolderCard: View {
                         .buttonStyle(KeelButtonStyle(kind: .ghost))
                         .accessibilityLabel(Text("Remove folder \(folder.display)"))
                 }
-                .padding(.leading, 26)
+                .padding(.leading, 16 + Sp.leadGap)
             }
         }
         .padding(Sp.rowH)
@@ -416,8 +422,9 @@ private struct SelectAllRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
                 Checkbox(isOn: isOn, isMixed: isMixed)
+                    .centeredOnCapHeight(Typo.bodySize)
                 Text("Select all")
                     .font(Typo.name)
                     .foregroundStyle(Tk.text)
@@ -446,8 +453,10 @@ private struct StaleRowView: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(spacing: 12) {
+            // The box and the size sit on the branch line, whatever the reason under it does.
+            HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
                 Checkbox(isOn: model.isSelected)
+                    .centeredOnCapHeight(Typo.labelSize)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title)
                         .font(Typo.mono)
@@ -464,6 +473,8 @@ private struct StaleRowView: View {
                 Text(model.sizeText)
                     .font(Typo.label)
                     .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .padding(.horizontal, Sp.rowH)
             .padding(.vertical, 8)
@@ -492,7 +503,8 @@ private struct ProtectedRowView: View {
                 Button("Open in Terminal", action: onTerminal)
                     .buttonStyle(KeelButtonStyle(kind: .ghost))
             }
-            .padding(.leading, 26)
+            // Under the branch: the 16 pt box column and its gap (the same text column as the old worktrees).
+            .padding(.leading, 16 + Sp.tileGap)
         }
         .padding(.horizontal, Sp.rowH)
         .padding(.vertical, Sp.rowV)
@@ -512,15 +524,19 @@ private struct ProtectedRowView: View {
     }
 
     private var summaryContent: some View {
-        HStack(alignment: .top, spacing: 10) {
-            if model.isSelectable {
-                Checkbox(isOn: model.isSelected)
-            } else {
-                Image(systemName: "lock")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Tk.warnFill)
-                    .frame(width: 16, height: 16)
+        HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
+            Group {
+                if model.isSelectable {
+                    Checkbox(isOn: model.isSelected)
+                } else {
+                    Image(systemName: "lock")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Tk.warnFill)
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
+                }
             }
+            .centeredOnCapHeight(Typo.labelSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.title)
                     .font(Typo.mono)
