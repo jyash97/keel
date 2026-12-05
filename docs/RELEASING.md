@@ -41,8 +41,8 @@ being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests
 | Where | One rolling GitHub pre-release, tag `unreleased`, file `Keel-unreleased.dmg` | Its own GitHub release `vX.Y.Z` with `Keel-X.Y.Z.dmg`, its SHA-256 and `Keel.dmg` |
 | Version | The last release's number with this build's number; nothing in the repository changes | The next number; VERSION, the code's version and CHANGELOG.md are updated in a `Release X.Y.Z` commit |
 | Notes | What is on main but not released: the `[Unreleased]` notes and the commits since the last release | The new version's section of CHANGELOG.md |
-| Who hears about it | Nobody: no update notice, not GitHub's "latest release", the website keeps the stable download | Everyone: `version.json` is updated, so installed copies say a new version is out, and the website is redeployed |
-| Website | Not redeployed (unless the push changed only the website, or says `[deploy site]`) | Redeployed, so it describes what people can now download; its Download button always gives the newest release's `Keel.dmg` |
+| Who hears about it | Nobody: no update notice, not GitHub's "latest release", the website keeps the stable download | Everyone: `version.json` is updated, so installed copies say a new version is out |
+| Website | Not part of either: every push to `main` that changes `website/` deploys the site by itself | Its Download button always gives the newest release's `Keel.dmg`, so it follows a release with nothing to redeploy |
 
 The unreleased build (`.github/workflows/unreleased.yml`) replaces itself on every push, so its page always shows what
 is coming next. Use it to try changes on your own Mac before you cut a release.
@@ -58,30 +58,26 @@ is coming next. Use it to try changes on your own Mac before you cut a release.
 - **patch / minor / major**, or an exact version in the box, to choose yourself.
 
 The notes are the `## [Unreleased]` section of CHANGELOG.md; with **auto** and nothing written there, the commit
-subjects since the last release are used, so every release has notes. Check first on your Mac with
-`./scripts/prepare-release.sh auto --dry-run`.
+subjects since the last release are used, so every release has notes. A `[skip release]` in the newest commit's
+message also stops **auto**. When there is nothing to release, the run ends green and says why. Check first on your
+Mac with `./scripts/prepare-release.sh auto --dry-run`.
 
-## Shipping a release, step by step
-
-1. Check that CI on `main` is green and `[Unreleased]` reads well. Its first bullet becomes the update notice.
-2. **Actions > Prepare release > Run workflow**, choose **minor** (or **patch**), and run it.
-
-That's all. The workflow:
+Before you run it, check that CI on `main` is green and `[Unreleased]` reads well: its first bullet becomes the
+update notice. That's all. The workflow:
 
 1. picks the next version from the last release (`0.11.0` + minor = `0.12.0`),
 2. moves the `[Unreleased]` notes under `## [0.12.0] - <date>` and sets the version in `VERSION`,
 3. commits `Release 0.12.0` to `main` and tags `v0.12.0`,
-4. checks first whether that release already exists (the **Already released?** step in `release.yml`). If it does,
-   the run says "already released; nothing to do" and skips every later step. This happens when a
-   `RELEASE_TOKEN` is set: the tag then starts the Release workflow by itself, next to the direct call, and the
-   second run finds the release and stops instead of building again and failing,
+4. starts the Release workflow for that tag. It first checks whether the release already exists (the **Already
+   released?** step in `release.yml`) and, if so, says "already released; nothing to do" and stops. That happens when
+   a `RELEASE_TOKEN` is set: the tag then starts the Release workflow by itself, next to the direct call, and the
+   second run must not build again,
 5. builds and tests on macOS, makes the universal `Keel-0.12.0.dmg`, and publishes the GitHub release with
    the notes, the SHA-256, and `Keel.dmg` (what the website's Download button fetches),
-6. updates `version.json`, so installed copies say "Keel 0.12.0 is out" within a day,
-7. and the website is built from the new `v0.12.0` tag and deployed (the *Website* workflow starts when *Prepare
-   release* finishes), so the site describes this version; its Download button already gets 0.12.0 by itself.
-   Website changes merged to `main` go live with the next stable release (or by running *Website* by hand). A
-   beta never changes the site.
+6. and updates `version.json`, so installed copies say "Keel 0.12.0 is out" within a day. The website's
+   Download button gets 0.12.0 by itself. The site itself is deployed separately: every push to `main` that
+   changes `website/` deploys it at once (the *Website* workflow), so write site copy about a new feature in the
+   same push as the release, or after it.
 
 The same thing from a terminal: `./scripts/prepare-release.sh minor --push` (add `--dry-run` to see it first).
 For the first public release, or any exact number, give the version instead: `1.0.0`.
@@ -91,7 +87,7 @@ For the first public release, or any exact number, give the version instead: `1.
 If you prefer GitHub's own page: **Releases > Draft a new release**, type a new tag such as `v0.12.0`, write
 the notes and press **Publish release**. The *Release* workflow starts by itself, builds the disk image on a
 Mac, and uploads `Keel-0.12.0.dmg`, its SHA-256 and `Keel.dmg` to that release about 15–25 minutes later. Your
-title and notes are kept. A stable release also updates `version.json` and the website, as above. Tick
+title and notes are kept. A stable release also updates `version.json`, as above. Tick
 **Set as a pre-release** (or use a tag like `v0.12.0-beta.1`) for a beta: no `Keel.dmg`, no update notice.
 
 This path does not edit `VERSION` or `CHANGELOG.md` on `main`: the build uses the tag's version and the run
@@ -142,6 +138,9 @@ Never delete a tag or reuse a version number: people may already have that build
   `RELEASE_TOKEN` secret (a fine-grained token with *Contents: read and write*).
 - **Optional variables:** `KEEL_SPONSOR_URL`, `KEEL_COFFEE_URL`, `KEEL_POSTHOG_KEY`, `KEEL_POSTHOG_HOST`
   (listed at the top of `.github/workflows/release.yml`).
+- **Website deploys:** the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets (setup steps at the top of
+  `.github/workflows/website.yml`). Without them the site is still built and checked, and the deploy step fails
+  saying what is missing.
 - **Signing and notarization** (removes the "cannot be verified" warning; needs an Apple Developer account):
   the six `MACOS_*` / `NOTARY_*` secrets listed in the same file. Without them releases are signed ad hoc.
   Ad hoc is fine to start with: the DMG works, but on first launch macOS says Keel "cannot be verified". On macOS
@@ -154,7 +153,10 @@ Never delete a tag or reuse a version number: people may already have that build
 |---|---|
 | `scripts/prepare-release.sh` | Picks the version, updates `VERSION` and the changelog, commits and tags |
 | `scripts/bump-version.sh` | Writes a version into `VERSION` and the code's fallback (used by the above) |
+| `.github/workflows/ci.yml` | Builds and tests every push and pull request on a Mac |
 | `.github/workflows/prepare-release.yml` | The one-click button; runs the script, then the release |
 | `.github/workflows/release.yml` | Skips when the release already exists, otherwise builds, tests, publishes the release, updates `version.json` |
 | `.github/workflows/unreleased.yml` | After every green push to main: builds `Keel-unreleased.dmg` and replaces the rolling `unreleased` pre-release and its notes |
+| `.github/actions/import-signing` | The optional certificate setup that `release.yml` and `unreleased.yml` share |
+| `.github/workflows/website.yml` | Deploys the website to Cloudflare Pages on pushes to `main` that change `website/`; pull requests only check |
 | `version.json` | What installed copies read to say a new version is out (stable releases only) |

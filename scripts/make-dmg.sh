@@ -25,7 +25,7 @@ for arg in "$@"; do
   case "$arg" in
     --skip-build) BUILD=0 ;;
     --universal) BUILD_ARGS+=(--universal) ;;
-    -h|--help) sed -n '2,17p' "$ROOT/scripts/make-dmg.sh"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$ROOT/scripts/make-dmg.sh"; exit 0 ;;
     *) echo "error: unknown option $arg" >&2; exit 2 ;;
   esac
 done

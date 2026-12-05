@@ -36,7 +36,7 @@ for arg in "$@"; do
     --beta) BETA=1 ;;
     --push) PUSH=1 ;;
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n '2,20p' scripts/prepare-release.sh; exit 0 ;;
+    -h|--help) sed -n '2,/^set -/p' scripts/prepare-release.sh | sed '$d'; exit 0 ;;
     *)
       if [[ "$arg" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then BUMP="$arg"
       else echo "error: unknown argument '$arg' (see --help)" >&2; exit 2; fi ;;

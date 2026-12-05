@@ -17,6 +17,10 @@
 #   Secrets for a Developer ID signed and notarized build (without them the app is signed ad hoc):
 #     MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, MACOS_SIGN_IDENTITY,
 #     NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_APP_PASSWORD
+#   Secret RELEASE_TOKEN (optional): lets the version.json commit reach a protected main (see prepare-release.yml).
+#
+# The signing setup is .github/actions/import-signing, shared with unreleased.yml. A tag made before that folder
+# existed cannot be released again from here: check out its code another way, or cut a new patch release.
 name: Release
 
 on:
@@ -48,6 +52,8 @@ concurrency:
 
 jobs:
   release:
+    # The rolling "unreleased" pre-release is published by unreleased.yml; it is not a version to build.
+    if: github.event_name != 'release' || github.event.release.tag_name != 'unreleased'
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -72,8 +78,10 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+          ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
+          # RELEASE_TOKEN (if set) lets the version.json commit below get past a protected main.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
       # A tag can start this workflow twice (the tag push next to "Prepare release"'s direct call, or next to a release
       # published by hand). Runs for one tag wait for each other (see `concurrency`):
@@ -102,6 +110,9 @@ jobs:
       - name: Check the version
         id: version
         if: steps.exists.outputs.skip != 'true'
+        env:
+          UPLOAD: ${{ steps.exists.outputs.upload }}
+          PRERELEASE: ${{ steps.exists.outputs.prerelease }}
         run: |
           NAME="${TAG#v}"                 # 0.11.0 or 0.11.0-beta.2
           BASE="${NAME%%-*}"              # 0.11.0
@@ -116,7 +127,7 @@ jobs:
             echo "::warning::Tag $TAG does not match VERSION ($FILE); building $BASE. Update VERSION on main afterwards."
             printf '%s\n' "$BASE" > VERSION
           fi
-          if [ "$NAME" != "$BASE" ] || [ "${{ steps.exists.outputs.prerelease }}" = "true" ]; then
+          if [ "$NAME" != "$BASE" ] || [ "$PRERELEASE" = "true" ]; then
             BETA=true
             SECTION="Unreleased"
             echo "> **Beta.** A test build of Keel $BASE for people who want to try it early. It does not show up" > "$RUNNER_TEMP/notes.md"
@@ -126,7 +137,7 @@ jobs:
             BETA=false
             SECTION="$BASE"
             if ! grep -q "^## \[$BASE\]" CHANGELOG.md; then
-              if [ "${{ steps.exists.outputs.upload }}" = "true" ]; then
+              if [ "$UPLOAD" = "true" ]; then
                 SECTION=""   # the notes written on GitHub are kept, so none are needed here
               else
                 echo "::warning::CHANGELOG.md has no '## [$BASE]' section; using the [Unreleased] notes."
@@ -152,67 +163,49 @@ jobs:
         run: swift test
 
       - name: Import the signing certificate
-        id: signing
         if: steps.exists.outputs.skip != 'true'
-        env:
-          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
-          APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
-        run: |
-          if [ -z "$P12" ] || [ -z "$IDENTITY" ]; then
-            echo "No signing certificate: the app is signed ad hoc."
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
-          KEYCHAIN_PASSWORD="$(uuidgen)"
-          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          rm -f "$RUNNER_TEMP/cert.p12"
-          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          if [ -n "$APPLE_ID" ] && [ -n "$TEAM_ID" ] && [ -n "$APP_PASSWORD" ]; then
-            xcrun notarytool store-credentials keel-notary --apple-id "$APPLE_ID" --team-id "$TEAM_ID" \
-              --password "$APP_PASSWORD" --keychain "$KEYCHAIN"
-            echo "NOTARY_PROFILE=keel-notary" >> "$GITHUB_ENV"
-          fi
+        uses: ./.github/actions/import-signing
+        with:
+          p12-base64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+          identity: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          notary-apple-id: ${{ secrets.NOTARY_APPLE_ID }}
+          notary-team-id: ${{ secrets.NOTARY_TEAM_ID }}
+          notary-app-password: ${{ secrets.NOTARY_APP_PASSWORD }}
 
       - name: Build the disk image
         if: steps.exists.outputs.skip != 'true'
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NAME: ${{ steps.version.outputs.name }}
         run: |
           ./scripts/make-dmg.sh --universal
           # A beta's files carry its full name, so they never look like the stable release.
-          if [ "${{ steps.version.outputs.beta }}" = "true" ] && \
-             [ "${{ steps.version.outputs.name }}" != "${{ steps.version.outputs.version }}" ]; then
+          if [ "$NAME" != "$VERSION" ]; then
             cd dist
-            mv "Keel-${{ steps.version.outputs.version }}.dmg" "Keel-${{ steps.version.outputs.name }}.dmg"
-            shasum -a 256 "Keel-${{ steps.version.outputs.name }}.dmg" > "Keel-${{ steps.version.outputs.name }}.dmg.sha256"
-            rm -f "Keel-${{ steps.version.outputs.version }}.dmg.sha256"
+            mv "Keel-$VERSION.dmg" "Keel-$NAME.dmg"
+            shasum -a 256 "Keel-$NAME.dmg" > "Keel-$NAME.dmg.sha256"
+            rm -f "Keel-$VERSION.dmg.sha256"
           fi
 
       - name: Create the release
         if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.version.outputs.name }}
+          BETA: ${{ steps.version.outputs.beta }}
+          UPLOAD: ${{ steps.exists.outputs.upload }}
         run: |
-          NAME="${{ steps.version.outputs.name }}"
           FILES=("dist/Keel-$NAME.dmg" "dist/Keel-$NAME.dmg.sha256")
-          if [ "${{ steps.exists.outputs.upload }}" = "true" ]; then
+          if [ "$UPLOAD" = "true" ]; then
             # Published by hand on GitHub: add the files to that release and keep its title and notes.
-            if [ "${{ steps.version.outputs.beta }}" != "true" ]; then
+            if [ "$BETA" != "true" ]; then
               cp "dist/Keel-$NAME.dmg" dist/Keel.dmg
               FILES+=(dist/Keel.dmg)
             fi
             gh release upload "$TAG" "${FILES[@]}" --clobber
-          elif [ "${{ steps.version.outputs.beta }}" = "true" ]; then
+          elif [ "$BETA" = "true" ]; then
             gh release create "$TAG" "${FILES[@]}" --prerelease \
               --title "Keel $NAME" --notes-file "$RUNNER_TEMP/notes.md"
           else

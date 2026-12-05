@@ -1,0 +1,58 @@
+# Puts the Developer ID certificate into a temporary keychain so scripts/make-dmg.sh can sign and notarize.
+# Used by release.yml and unreleased.yml. With no certificate it does nothing and the app is signed ad hoc.
+# On success it sets SIGN_IDENTITY (and NOTARY_PROFILE when the notary secrets are given) for later steps.
+name: Import the signing certificate
+description: Optional Developer ID signing and notarization setup for a macOS runner.
+inputs:
+  p12-base64:
+    description: The certificate and key, as a base64 .p12
+    required: false
+    default: ''
+  p12-password:
+    required: false
+    default: ''
+  identity:
+    description: 'The signing identity, e.g. "Developer ID Application: Name (TEAMID)"'
+    required: false
+    default: ''
+  notary-apple-id:
+    required: false
+    default: ''
+  notary-team-id:
+    required: false
+    default: ''
+  notary-app-password:
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        P12: ${{ inputs.p12-base64 }}
+        P12_PASSWORD: ${{ inputs.p12-password }}
+        IDENTITY: ${{ inputs.identity }}
+        APPLE_ID: ${{ inputs.notary-apple-id }}
+        TEAM_ID: ${{ inputs.notary-team-id }}
+        APP_PASSWORD: ${{ inputs.notary-app-password }}
+      run: |
+        if [ -z "$P12" ] || [ -z "$IDENTITY" ]; then
+          echo "No signing certificate: the app is signed ad hoc."
+          exit 0
+        fi
+        KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+        KEYCHAIN_PASSWORD="$(uuidgen)"
+        echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security set-keychain-settings -lut 3600 "$KEYCHAIN"
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+        security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+        rm -f "$RUNNER_TEMP/cert.p12"
+        echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+        if [ -n "$APPLE_ID" ] && [ -n "$TEAM_ID" ] && [ -n "$APP_PASSWORD" ]; then
+          xcrun notarytool store-credentials keel-notary --apple-id "$APPLE_ID" --team-id "$TEAM_ID" \
+            --password "$APP_PASSWORD" --keychain "$KEYCHAIN"
+          echo "NOTARY_PROFILE=keel-notary" >> "$GITHUB_ENV"
+        fi

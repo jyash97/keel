@@ -1,14 +1,9 @@
-# Builds the website (website/, Next.js static export) and deploys it to Cloudflare Pages when a stable
-# release is published, so the site always describes the app people can download.
+# Builds the website (website/, Next.js static export) and deploys it to Cloudflare Pages by itself.
 #
-#   pull request, push to main   build and type-check only (a check, never a deploy)
-#   stable release published     the site as it was at the latest stable release tag is built and deployed:
-#                                  - "Prepare release" finished (a release made with the default token does not
-#                                    start other workflows, so this workflow listens for that one finishing)
-#                                  - "Release" finished (a tag pushed by hand)
-#                                  - a release published by hand on GitHub (not a pre-release)
-#   Run workflow (Actions tab)   deploys the latest stable release again (or only builds, if "Deploy" is unticked)
-# A beta (a pre-release) never changes the site: the deploy always uses the latest stable tag.
+#   push to main that changes website/   type-check, build and deploy that commit (nothing to start by hand)
+#   pull request that changes website/   type-check and build only (a check, never a deploy)
+#   Run workflow (Actions tab)           optional: deploys main again, e.g. after changing a variable below
+# Pushes that change only the app leave the site alone: nothing on it changed.
 #
 # One-time setup:
 #   1. In Cloudflare: Workers & Pages > Create > Pages > "Upload assets" (Direct Upload), name the project
@@ -16,6 +11,8 @@
 #   2. In GitHub: Settings > Secrets and variables > Actions:
 #        Secrets:   CLOUDFLARE_API_TOKEN (a token with "Cloudflare Pages: Edit"), CLOUDFLARE_ACCOUNT_ID
 #        Variables: NEXT_PUBLIC_SITE_URL (optional; defaults to https://keel.jyash97.com)
+#                   NEXT_PUBLIC_POSTHOG_KEY (optional; turns on site analytics), NEXT_PUBLIC_POSTHOG_HOST (EU only)
+#   Without the two secrets the site is still built and checked, and the deploy step fails saying what is missing.
 name: Website
 
 on:
@@ -24,25 +21,15 @@ on:
     paths: ['website/**', '.github/workflows/website.yml']
   pull_request:
     paths: ['website/**', '.github/workflows/website.yml']
-  workflow_run:
-    workflows: ['Prepare release', 'Release']
-    types: [completed]
-  release:
-    types: [published]
   workflow_dispatch:
-    inputs:
-      deploy:
-        description: 'Deploy the latest stable release (untick to only build it)'
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
-# Checks for one branch replace each other; deploys wait in line instead of being cancelled.
+# Checks for one pull request replace each other; deploys wait in line, so the newest push always lands last.
 concurrency:
-  group: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && format('website-check-{0}', github.ref) || 'website-deploy' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  group: ${{ github.event_name == 'pull_request' && format('website-check-{0}', github.ref) || 'website-deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PROJECT: keel
@@ -54,87 +41,48 @@ jobs:
     defaults:
       run:
         working-directory: website
-    # A finished workflow counts only when it succeeded, and a release only when it is not a pre-release.
-    if: >-
-      github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
-      - name: Pick what to build
-        id: pick
-        # Runs before the checkout, so not in website/ (it does not exist yet).
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-          WANT_DEPLOY: ${{ github.event_name != 'workflow_dispatch' || inputs.deploy }}
-        run: |
-          # Checks build the commit itself. A deploy builds the website as it was at the latest stable release.
-          case "$EVENT" in
-            pull_request | push)
-              echo "ref=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              if [ "$EVENT" = "release" ] && [ "$PRERELEASE" = "true" ]; then
-                echo "A pre-release does not change the website."
-                echo "skip=true" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-              # The "latest" release is the newest stable one (never a pre-release or a draft).
-              TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name || true)"
-              if [ -z "$TAG" ]; then
-                echo "::warning::No stable release yet, so there is nothing to deploy."
-                echo "skip=true" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-              echo "Latest stable release: $TAG"
-              echo "ref=refs/tags/${TAG}" >> "$GITHUB_OUTPUT"
-              echo "deploy=${WANT_DEPLOY}" >> "$GITHUB_OUTPUT"
-              ;;
-          esac
-
       - uses: actions/checkout@v4
-        if: steps.pick.outputs.skip != 'true'
-        with:
-          ref: ${{ steps.pick.outputs.ref }}
 
       # Node version: website/.node-version (the same one local tools such as nvm and fnm read).
       # With a committed package-lock.json npm's download cache is used; without one setup-node's cache
       # option would fail, so it is only switched on once the lockfile exists.
       - uses: actions/setup-node@v4
-        if: ${{ steps.pick.outputs.skip != 'true' && hashFiles('website/package-lock.json') != '' }}
+        if: ${{ hashFiles('website/package-lock.json') != '' }}
         with:
           node-version-file: website/.node-version
           cache: npm
           cache-dependency-path: website/package-lock.json
       - uses: actions/setup-node@v4
-        if: ${{ steps.pick.outputs.skip != 'true' && hashFiles('website/package-lock.json') == '' }}
+        if: ${{ hashFiles('website/package-lock.json') == '' }}
         with:
           node-version-file: website/.node-version
 
       # `npm ci` once package-lock.json is committed (run `npm install` in website/ once and commit it).
       - name: Install
-        if: steps.pick.outputs.skip != 'true'
         run: if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
 
       - name: Type-check
-        if: steps.pick.outputs.skip != 'true'
         run: npm run typecheck
 
       - name: Build
-        if: steps.pick.outputs.skip != 'true'
         env:
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          # Site analytics (website/lib/analytics.ts): off unless the key is set. Public by design (phc_).
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.NEXT_PUBLIC_POSTHOG_HOST }}
         run: npm run build
 
+      # Only main is deployed; a pull request (even from a fork) never gets the token. wrangler is the
+      # version in package.json (installed above).
       - name: Deploy to Cloudflare Pages
-        if: steps.pick.outputs.skip != 'true' && steps.pick.outputs.deploy == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set; skipping the deploy."
-            exit 0
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets (Settings > Secrets and variables > Actions) to deploy."
+            exit 1
           fi
           npx wrangler pages deploy out --project-name "$PROJECT" --branch main --commit-dirty=true
