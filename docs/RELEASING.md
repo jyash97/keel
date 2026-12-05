@@ -33,6 +33,29 @@ Every pull request that a user would notice adds one line under `## [Unreleased]
 [CHANGELOG.md](../CHANGELOG.md): what changed, in the user's words, with the first bullet of a release
 being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests every push and pull request.
 
+## Automatic releases (the default)
+
+You don't have to do anything: **every push to `main` that passes CI and changes the app is released by itself** by
+the *Auto release* workflow (`.github/workflows/auto-release.yml`). About 20–30 minutes after the push, GitHub Releases
+has `Keel-X.Y.Z.dmg`, its SHA-256 and `Keel.dmg`, `version.json` points installed copies at it, and the website is
+redeployed.
+
+- **The number.** Counted from the last release: a patch (`0.11.0` → `0.11.1`) unless a commit message since then says
+  otherwise. `[minor]` in a commit message (or a `feat:` subject) makes a minor release (`0.12.0`), `[major]` (or
+  `BREAKING CHANGE`) a major one (`1.0.0`), and a line `Release-As: 1.0.0` picks the exact version. The first automatic
+  release after a version that was never tagged in this repository is a minor one.
+- **The notes.** Whatever is under `## [Unreleased]` in CHANGELOG.md becomes the new version's section and the release
+  notes. When nothing is written there, the commit subjects since the last release are used instead, so every release
+  has notes. Writing a line under [Unreleased] as you go gives the nicest notes.
+- **No release** when only docs, the website or CI files changed, or when the newest commit's message contains
+  `[skip release]` (useful while a change is half done; the next push releases everything since the last version).
+- **See what would happen** on your Mac: `./scripts/prepare-release.sh auto --dry-run`.
+- It releases only the commit CI tested; if you push again before it starts, the newer push is released instead.
+- Each release makes a commit `Release X.Y.Z` on `main` (VERSION, CHANGELOG.md and the version in the code) and the tag
+  `vX.Y.Z`. Run `git pull` before your next change.
+
+The one-click and GitHub-page routes below still work, for a release outside that rhythm (for example a beta).
+
 ## Shipping a release (one click)
 
 1. Check that CI on `main` is green and `[Unreleased]` reads well. Its first bullet becomes the update notice.

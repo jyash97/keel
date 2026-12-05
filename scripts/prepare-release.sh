@@ -2,7 +2,15 @@
 # prepare-release.sh - cuts a release: picks the next version, writes it down, and tags it.
 # The "Prepare release" GitHub workflow runs this; you can also run it on your Mac.
 #
-# Usage: ./scripts/prepare-release.sh <patch|minor|major|X.Y.Z> [--beta] [--push] [--dry-run]
+# Usage: ./scripts/prepare-release.sh <auto|patch|minor|major|X.Y.Z> [--beta] [--push] [--dry-run]
+#   auto                    what the "Auto release" workflow uses after every green push to main:
+#                             - nothing in the app changed since the last release (only docs, website, CI): no release
+#                             - otherwise the kind is read from the commit messages since the last release:
+#                               "[major]" or "BREAKING CHANGE" -> major, "[minor]" or a "feat:" subject -> minor,
+#                               "Release-As: X.Y.Z" in a message -> exactly that version, anything else -> patch;
+#                               the first release after a version that was never tagged is a minor one
+#                             - "[skip release]" in the newest commit's message: no release
+#                             - empty [Unreleased] notes are filled from the commit subjects
 #   patch | minor | major   the next version, counted from the last stable tag (v1.2.3 -> 1.2.4 / 1.3.0 / 2.0.0)
 #   X.Y.Z                   an exact version instead (for example the first public release)
 #   --beta                  a test build for early users: tag vX.Y.Z-beta.N, a GitHub pre-release, no update
@@ -24,7 +32,7 @@ PUSH=0
 DRY=0
 for arg in "$@"; do
   case "$arg" in
-    patch|minor|major) BUMP="$arg" ;;
+    auto|patch|minor|major) BUMP="$arg" ;;
     --beta) BETA=1 ;;
     --push) PUSH=1 ;;
     --dry-run) DRY=1 ;;
@@ -34,7 +42,8 @@ for arg in "$@"; do
       else echo "error: unknown argument '$arg' (see --help)" >&2; exit 2; fi ;;
   esac
 done
-[ -n "$BUMP" ] || { echo "usage: $0 <patch|minor|major|X.Y.Z> [--beta] [--push] [--dry-run]" >&2; exit 2; }
+[ -n "$BUMP" ] || { echo "usage: $0 <auto|patch|minor|major|X.Y.Z> [--beta] [--push] [--dry-run]" >&2; exit 2; }
+if [ "$BUMP" = auto ] && [ "$BETA" = 1 ]; then echo "error: auto makes stable releases only" >&2; exit 2; fi
 
 say() { echo "==> $*"; }
 run() { if [ "$DRY" = 1 ]; then echo "    (dry run) $*"; else "$@"; fi; }
@@ -54,6 +63,39 @@ LAST="$( { git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//'
          | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)"
 [ -n "$LAST" ] || LAST="0.0.0"
 say "Last stable release: $LAST"
+
+# For the GitHub workflow: say "nothing released" and stop.
+nothing() {
+  say "No release: $1"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+  exit 0
+}
+
+AUTO=0
+if [ "$BUMP" = auto ]; then
+  AUTO=1
+  if git log -1 --format=%B | grep -qiF '[skip release]'; then nothing "the newest commit says [skip release]"; fi
+  if git rev-parse -q --verify "refs/tags/v$LAST" >/dev/null; then
+    RANGE="v$LAST..HEAD"
+    # Only changes to the app make a release; docs, the website and CI files alone do not.
+    if ! git diff --name-only "$RANGE" | grep -qE '^(Sources/|Resources/|Package\.swift$|Package\.resolved$|VERSION$|scripts/build-app\.sh$)'; then
+      nothing "nothing in the app changed since v$LAST"
+    fi
+    MSGS="$(git log --format=%B "$RANGE")"
+    PIN="$(printf '%s\n' "$MSGS" | sed -n 's/^Release-As:[[:space:]]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)[[:space:]]*$/\1/p' | head -n 1)"
+    if [ -n "$PIN" ]; then BUMP="$PIN"
+    elif printf '%s\n' "$MSGS" | grep -qiE '\[major\]|BREAKING CHANGE'; then BUMP=major
+    elif printf '%s\n' "$MSGS" | grep -qiE '\[minor\]|^feat(\(.*\))?!?:'; then BUMP=minor
+    else BUMP=patch
+    fi
+  else
+    # The last version in CHANGELOG.md was never tagged here (for example history from before this repository):
+    # everything since then is new, so start the next minor version.
+    RANGE=""
+    BUMP=minor
+  fi
+  say "Auto: a $BUMP release"
+fi
 
 IFS=. read -r MA MI PA <<< "$LAST"
 case "$BUMP" in
@@ -96,8 +138,27 @@ m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
 sys.exit(0 if m and m.group(1).strip() else 1)
 PY
   then
-    echo "error: CHANGELOG.md has nothing under ## [Unreleased]. Add what changed first." >&2
-    exit 1
+    if [ "$AUTO" = 1 ] && [ -n "$RANGE" ] && [ "$DRY" = 0 ]; then
+      # No notes written by hand: use the commit subjects (not Keel's own release commits or merges).
+      git log --no-merges --format=%s "$RANGE" \
+        | grep -vE '^(Release [0-9]|Start [0-9].* betas)' | grep -viF '[skip release]' > .release-notes.tmp || true
+      if [ ! -s .release-notes.tmp ]; then rm -f .release-notes.tmp; nothing "no commits to describe"; fi
+      python3 - <<'PY'
+import re
+lines = [l.strip() for l in open(".release-notes.tmp", encoding="utf-8") if l.strip()]
+bullets = "".join(f"- {l}\n" for l in reversed(lines))   # oldest first
+path = "CHANGELOG.md"
+text = open(path, encoding="utf-8").read()
+text, n = re.subn(r"^## \[Unreleased\]\s*\n", "## [Unreleased]\n\n" + bullets + "\n", text, count=1, flags=re.M)
+assert n == 1, "no [Unreleased] heading"
+open(path, "w", encoding="utf-8").write(text)
+PY
+      rm -f .release-notes.tmp
+      say "Notes taken from $(git log --no-merges --format=%s "$RANGE" | wc -l | tr -d ' ') commit subjects"
+    else
+      echo "error: CHANGELOG.md has nothing under ## [Unreleased]. Add what changed first." >&2
+      exit 1
+    fi
   fi
   KEEL_RELEASING=1 run ./scripts/bump-version.sh "$NEXT"
   if [ "$DRY" = 0 ]; then

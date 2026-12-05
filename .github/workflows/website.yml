@@ -3,7 +3,7 @@
 #
 #   pull request, push to main   build and type-check only (a check, never a deploy)
 #   stable release published     the site as it was at the latest stable release tag is built and deployed:
-#                                  - "Prepare release" finished (a release made with the default token does not
+#                                  - "Prepare release" or "Auto release" finished (a release made with the default token does not
 #                                    start other workflows, so this workflow listens for that one finishing)
 #                                  - "Release" finished (a tag pushed by hand)
 #                                  - a release published by hand on GitHub (not a pre-release)
@@ -25,7 +25,7 @@ on:
   pull_request:
     paths: ['website/**', '.github/workflows/website.yml']
   workflow_run:
-    workflows: ['Prepare release', 'Release']
+    workflows: ['Prepare release', 'Auto release', 'Release']
     types: [completed]
   release:
     types: [published]

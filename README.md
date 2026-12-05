@@ -112,11 +112,11 @@ links. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_
 
 ## Releasing
 
-Minor releases roughly every two weeks, patches whenever a fix is ready, optional betas before risky ones.
-Shipping is one click: **Actions > Prepare release > Run workflow** picks the next version, moves the
-`[Unreleased]` notes in [CHANGELOG.md](CHANGELOG.md) under it, tags it, builds and notarizes (when set up) a
-universal `Keel-<version>.dmg`, publishes the GitHub release, and updates [`version.json`](version.json) so
-installed copies say a new version is out. The whole cycle, betas, hotfixes and rollback are in
+Releases are automatic: every push to `main` that passes CI and changes the app gets the next version number
+(a patch, or minor/major when a commit message says `[minor]`/`[major]`), its notes in [CHANGELOG.md](CHANGELOG.md)
+(the `[Unreleased]` notes, or the commit subjects), a tag, a universal `Keel-<version>.dmg` (notarized when set up) on
+GitHub Releases, and an updated [`version.json`](version.json) so installed copies say a new version is out. Put
+`[skip release]` in a commit message to hold one back; **Actions > Prepare release** still makes one by hand (and betas). The whole cycle, betas, hotfixes and rollback are in
 [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Project layout
