@@ -3,7 +3,7 @@
 // The words of the Skills tab that are not about one skill: the title and subtitle, the "How skills work"
 // explainer and its "Learn more", "Needs attention", and the one-line meaning of each
 // section of the tab (skills, connected tools, commands, sub-agents, hooks, plugins, instruction files). They live here (not in the SwiftUI files) so a test can check them for jargon. The words about
-// one skill (Use everywhere, Works in, the toasts) are in GlobalSkillsRules.swift (`GlobalSkillsText`).
+// one skill (Use everywhere, Works in, the toasts) are in GlobalSkillsText.swift.
 //
 // The rule for the main screen: plain words. "global", "ledger", "lockfile", "hash" and paths such as
 // ~/.agents/skills appear only inside a row's Details, a confirm card's list, or the "Learn more" sentence.

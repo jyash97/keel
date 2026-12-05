@@ -13,10 +13,10 @@ AppKit.
 
 **What the user sees** (the tab is called Cleanup). One big number ("14.2 GB in 5 old worktrees"), a list of
 **old worktrees** (what the engine calls stale) with checkboxes (all ticked) and plain reasons ("Merged and
-untouched for 14 days"), a button that names the action and the amount ("Delete 5 · 14.2 GB"), a
+untouched for 14 days"), a button that names the action and the amount ("Move 5 to Trash · 14.2 GB", or "Delete 5 · 14.2 GB" with Delete for good), a
 second button for `node_modules` only ("Remove node_modules · 1.1 GB"), a collapsed row "Kept safe: 3 — they
-have unsaved work" (the engine's protected group), and "N deleted folders are still listed by git" with a
-"Clear N entries" button. The plain wording lives in `WorkspaceText.swift` and `StaleRules.staleReason`;
+have unsaved work" (the engine's protected group), and "N deleted copies are still listed by git" with a
+"Tidy up" button. The plain wording lives in `WorkspaceText.swift` and `StaleRules.staleReason`;
 the stored `protectionReason` strings stay technical because the rules and the cache depend on them. Old worktrees go to the Trash
 by default (the Cleanup tab's "Move to Trash | Delete for good" choice can delete them for good instead); `node_modules` and kept-safe worktrees go to the Trash.
 
@@ -108,10 +108,14 @@ before a destructive `DELETE`), and `WorkspaceCacheStore` is a persisted query c
   (`WorktreeIdentity`: `git rev-parse --show-toplevel --git-dir --git-common-dir` inside it must name exactly
   this folder, one of the repo's `worktrees/` folders and the repo's common git folder, so a stale or crafted
   `.git/worktrees/*/gitdir` can never point a removal at another repo or a subfolder), `HEAD` is the commit seen by the scan, `git status --porcelain` is empty, no
-  commits only here (unless merged), nothing nested. Otherwise it is skipped with a reason and left untouched.
+  commits only here (unless merged), not locked since the scan and nothing nested (both read from a fresh
+  `git worktree list --porcelain`, `WorktreeNesting.liveList`; if git cannot list, the worktree is skipped).
+  Otherwise it is skipped with a reason and left untouched.
 - Protected worktrees are never pre-selected and never in "Select all". Order: not in use, confirmed as a
-  worktree of this repo (`WorktreeIdentity`) and HEAD unchanged, rescue branch (detached only), `git worktree unlock`, stash, verify clean, Trash, remove
-  the record. If unlock or stash fails the worktree is skipped (re-locked) and nothing is deleted.
+  worktree of this repo (`WorktreeIdentity`) and HEAD unchanged, not locked since the scan (a lock the card listed is
+  undone by the unlock step), nothing nested, rescue branch (detached only), `git worktree unlock`, stash, verify
+  clean, Trash, remove the record (one git refuses comes back in `keptRecordPaths`, as for old worktrees). If
+  unlock or stash fails the worktree is skipped (re-locked) and nothing is deleted.
 - No network. The scan reads only inside the scan folders (default: `code`, `Code`, `dev`,
   `Developer`, `projects`, `Projects`, `src`, `work`, `repos`, `github`, `git` under home; never
   Documents, Desktop or Downloads, which trigger macOS privacy prompts).

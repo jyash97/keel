@@ -14,7 +14,10 @@
 //  - symbolic links inside the folder are NEVER followed; they are listed with their target text
 //    (the item's own root is resolved once, because that is the location the user wired up);
 //  - the order is by relative path, byte by byte, so it is the same on every Mac.
+// `readPlainFile` is the one way the hasher and the security scan open a file the walker listed: the
+// file is opened where it was listed, and refused if it has become a link, a pipe or a device since.
 import Foundation
+import Darwin
 
 public struct WalkedFile: Equatable {
     /// Path relative to the item ("SKILL.md", "scripts/run.sh"); the file name for a single file.
@@ -122,6 +125,27 @@ public enum LibraryFileWalker {
             // A Python virtual environment, whatever its name.
             if fm.fileExists(atPath: folder.full + "/pyvenv.cfg") { continue }
             visit(dir: folder.full, relative: folder.rel, depth: depth + 1, files: &files, truncated: &truncated)
+        }
+    }
+
+    /// The first `maxBytes` bytes of a plain file (all of it when it is smaller; empty for an empty file). nil
+    /// when it is gone or is not a plain file. The type is checked again on the open descriptor, so a file
+    /// swapped for a link, a pipe or a device after the listing is never followed or waited on (`O_NOFOLLOW`:
+    /// a link is refused; `O_NONBLOCK`: opening a pipe does not wait for a writer). The same way
+    /// `ClaudeIntegration.readPlainFile` reads the state files.
+    static func readPlainFile(atPath path: String, maxBytes: Int) -> Data? {
+        let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            Darwin.close(fd)
+            return nil
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)   // closes `fd` when it goes
+        do {
+            return try handle.read(upToCount: maxBytes) ?? Data()   // nil: an empty file
+        } catch {
+            return nil
         }
     }
 

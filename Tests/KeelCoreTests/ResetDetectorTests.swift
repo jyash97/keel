@@ -23,6 +23,31 @@ final class ResetDetectorTests: XCTestCase {
                                                   currentResetsAt: due.addingTimeInterval(5 * 3_600)))
     }
 
+    func testAResetTimeMovedMoreThanTheMarginIsAnotherWindow() {
+        let due = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(ResetDetector.resetMoved(from: due, to: due.addingTimeInterval(ResetDetector.margin)))
+        XCTAssertTrue(ResetDetector.resetMoved(from: due, to: due.addingTimeInterval(ResetDetector.margin + 1)))
+        XCTAssertTrue(ResetDetector.resetMoved(from: due, to: due.addingTimeInterval(-ResetDetector.margin - 1)))
+        XCTAssertFalse(ResetDetector.resetMoved(from: nil, to: due), "a missing reset time counts as not moved")
+        XCTAssertFalse(ResetDetector.resetMoved(from: due, to: nil))
+    }
+
+    func testAWindowIsLiveUntilItsResetOrForItsOwnLengthWithoutOne() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(LimitWindowKind.fiveHour.length, 5 * 3_600)
+        XCTAssertEqual(LimitWindowKind.weekly.length, 7 * 86_400)
+        let ahead = LimitWindow(usedPercent: 91, resetsAt: now.addingTimeInterval(60))
+        let ended = LimitWindow(usedPercent: 91, resetsAt: now)
+        XCTAssertTrue(ahead.isLive(kind: .fiveHour, observedAt: now.addingTimeInterval(-86_400), now: now),
+                      "a reset time ahead wins over the age of the numbers")
+        XCTAssertFalse(ended.isLive(kind: .weekly, observedAt: now, now: now))
+        let open = LimitWindow(usedPercent: 91, resetsAt: nil)
+        XCTAssertTrue(open.isLive(kind: .fiveHour, observedAt: nil, now: now))
+        XCTAssertTrue(open.isLive(kind: .fiveHour, observedAt: now.addingTimeInterval(-4 * 3_600), now: now))
+        XCTAssertFalse(open.isLive(kind: .fiveHour, observedAt: now.addingTimeInterval(-5 * 3_600), now: now))
+        XCTAssertTrue(open.isLive(kind: .weekly, observedAt: now.addingTimeInterval(-5 * 3_600), now: now))
+    }
+
     // MARK: - Helpers
 
     private let utc = TimeZone(identifier: "UTC")!
@@ -387,7 +412,7 @@ final class ResetDetectorTests: XCTestCase {
         XCTAssertEqual(notices.count, 1)
         XCTAssertEqual(notices.first?.title, "Codex limits were reset early")
         XCTAssertEqual(notices.first?.body,
-                       "Weekly: 72% \u{2192} 0%. It was due Thu 09:00. Still 72% at 13:05, 0% by 16:40.")
+                       "Weekly: 72% \u{2192} 0%. It was due Thu 9:00 am. Still 72% at 1:05 pm, 0% by 4:40 pm.")
         XCTAssertEqual(notices.first?.id,
                        "limitreset:codex:/h/.codex:\(Int(day(20, 16, 40).timeIntervalSince1970))")
     }
@@ -402,7 +427,7 @@ final class ResetDetectorTests: XCTestCase {
         XCTAssertEqual(notices.first?.title, "Codex (Work) limits were reset early")
         let lines = (notices.first?.body ?? "").components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 2)
-        XCTAssertTrue(lines[0].hasPrefix("5-hour: 61% \u{2192} 0%. It was due Tue 18:00."))
+        XCTAssertTrue(lines[0].hasPrefix("5-hour: 61% \u{2192} 0%. It was due Tue 6:00 pm."))
         XCTAssertTrue(lines[1].hasPrefix("Weekly: 72% \u{2192} 0%."))
     }
 
@@ -412,7 +437,7 @@ final class ResetDetectorTests: XCTestCase {
         XCTAssertTrue(ResetNotice.make(from: [scheduled], includeScheduled: false, timeZone: utc).isEmpty)
         let asked = ResetNotice.make(from: [scheduled], includeScheduled: true, timeZone: utc)
         XCTAssertEqual(asked.first?.title, "Codex limits reset on schedule")
-        XCTAssertEqual(asked.first?.body, "Weekly: 80% \u{2192} 3%. It reset as scheduled (due Thu 09:00).")
+        XCTAssertEqual(asked.first?.body, "Weekly: 80% \u{2192} 3%. It reset as scheduled (due Thu 9:00 am).")
         // With an early reset of another account, the early one is announced and the scheduled one is not.
         let early = event(until: day(20, 16, 40), key: "/h/.codex-work")
         XCTAssertEqual(ResetNotice.make(from: [scheduled, early], includeScheduled: false, timeZone: utc).count, 1)
@@ -421,17 +446,17 @@ final class ResetDetectorTests: XCTestCase {
     func testARangeAcrossMidnightNamesBothDays() {
         let early = event(until: day(20, 8, 5), from: 72, to: 0, since: day(19, 23, 10), due: day(22, 9, 0))
         let body = ResetNotice.make(from: [early], includeScheduled: false, timeZone: utc).first?.body
-        XCTAssertEqual(body, "Weekly: 72% \u{2192} 0%. It was due Thu 09:00. Still 72% at Mon 23:10, 0% by Tue 08:05.")
+        XCTAssertEqual(body, "Weekly: 72% \u{2192} 0%. It was due Thu 9:00 am. Still 72% at Mon 11:10 pm, 0% by Tue 8:05 am.")
     }
 
     func testHistoryLineAndRowNote() {
         let early = event(until: day(20, 16, 40), from: 72, to: 0)
-        XCTAssertEqual(ResetText.historyLine(early, timeZone: utc), "Codex \u{00B7} Weekly \u{00B7} reset early \u{00B7} Oct 20 16:40 \u{00B7} 72% \u{2192} 0%")
+        XCTAssertEqual(ResetText.historyLine(early, timeZone: utc), "Codex \u{00B7} Weekly \u{00B7} reset early \u{00B7} Oct 20 4:40 pm \u{00B7} 72% \u{2192} 0%")
         let work = event(window: .fiveHour, kind: .scheduled, until: day(20, 16, 40), label: "Work", from: 90, to: 4)
         XCTAssertEqual(ResetText.historyLine(work, timeZone: utc),
-                       "Codex (Work) \u{00B7} 5-hour \u{00B7} reset on schedule \u{00B7} Oct 20 16:40 \u{00B7} 90% \u{2192} 4%")
-        XCTAssertEqual(ResetText.noteLine(early, now: day(20, 18, 0), timeZone: utc), "Reset early \u{00B7} today 16:40")
-        XCTAssertEqual(ResetText.noteLine(early, now: day(21, 9, 0), timeZone: utc), "Reset early \u{00B7} yesterday 16:40")
+                       "Codex (Work) \u{00B7} 5-hour \u{00B7} reset on schedule \u{00B7} Oct 20 4:40 pm \u{00B7} 90% \u{2192} 4%")
+        XCTAssertEqual(ResetText.noteLine(early, now: day(20, 18, 0), timeZone: utc), "Reset early \u{00B7} today 4:40 pm")
+        XCTAssertEqual(ResetText.noteLine(early, now: day(21, 9, 0), timeZone: utc), "Reset early \u{00B7} yesterday 4:40 pm")
     }
 
     func testTheRowNoteIsForEarlyResetsOfThatAccountInTheLastDay() {
@@ -727,7 +752,7 @@ final class ResetDetectorTests: XCTestCase {
     func testLongRangesNameTheDate() {
         let early = event(until: day(21, 7, 0), from: 72, to: 0, since: day(14, 8, 0), due: day(24, 9, 0))
         let body = ResetNotice.make(from: [early], includeScheduled: false, timeZone: utc).first?.body
-        XCTAssertEqual(body, "Weekly: 72% \u{2192} 0%. It was due Sat 09:00. Still 72% at Oct 14 08:00, 0% by Oct 21 07:00.")
+        XCTAssertEqual(body, "Weekly: 72% \u{2192} 0%. It was due Sat 9:00 am. Still 72% at Oct 14 8:00 am, 0% by Oct 21 7:00 am.")
     }
 
     func testLoginTagIsAShortHashNeverTheEmail() {

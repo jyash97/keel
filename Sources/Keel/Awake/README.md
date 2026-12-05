@@ -82,8 +82,9 @@ Settings switch --> SettingsViewModel.setLidMode --> AppModel.setLidModeEnabled(
 refreshLidMode(now)  (after each Agent Awake decision)
    off/waiting : engage(inputs) == .engage ?  --> startLidMode
    startLidMode: LidRequestFile.create; LidModeCommand.build; phase = asking
-        (not while a leftover card, the restore prompt or a live watchdog is there; the deadline is clamped to
-        Agent Awake's own limit; under 10 minutes left it waits)
+        (not while a leftover card, the restore prompt or a live watchdog is there; the deadline is now plus the
+        "Longest run" hours, capped by LidModeCommand.hardCapSeconds and NOT by Agent Awake's own limit; a run
+        under 10 minutes waits)
         config.lidRunOpen = true, saved before the prompt
         platform.runAdminShell(command, prompt)  (PrivilegedRunner: a child osascript with a clean environment,
         no timer, one at a time; cancelAdminShell ends it)

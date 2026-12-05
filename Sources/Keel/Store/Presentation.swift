@@ -173,15 +173,29 @@ enum Attention: Equatable {
     case critical
 }
 
-/// Everything the menu bar item needs to draw itself.
 /// One tool / account in the menu bar: its badge and the tighter of its two limits.
 struct MenuBarUsage: Equatable {
     var badge: AgentBadge
     var percent: Int
     /// neutral below 70 %, warn from 70 %, crit from 90 % (the number is also always shown).
     var tone: Tone
+    /// The account colour the badge is filled with (an index into the profile palette, as in Settings >
+    /// Accounts); nil draws it in the one-colour ink. Set by `badgeColorIndex`. Never colours the number.
+    var colorIndex: Int? = nil
+
+    /// Which account colour a badge in the menu bar gets, or nil for the ink. Only a Claude badge (filled)
+    /// that has an account colour, only while two or more Claude badges are drawn side by side (with one
+    /// there is nothing to tell apart), and only with Settings > Appearance > "Colour account badges in the
+    /// menu bar" on. Codex has no account colour and stays ink. The letter stays, so colour is never the
+    /// only way to tell the accounts apart.
+    static func badgeColorIndex(style: AgentBadge.Style, colorIndex: Int?, claudeBadgesShown: Int,
+                                enabled: Bool) -> Int? {
+        guard enabled, claudeBadgesShown >= 2, style == .filled else { return nil }
+        return colorIndex
+    }
 }
 
+/// Everything the menu bar item needs to draw itself.
 struct MenuBarState: Equatable {
     /// The first tools / accounts with known limits, in UsageProvider order (at most 2, so the
     /// item stays narrow; see `moreCount`).
@@ -191,7 +205,7 @@ struct MenuBarState: Equatable {
     /// "Claude Code · Work: 5 h 86%, week 40%" lines for the tooltip.
     var tooltip: String = ""
     var attention: Attention = .none
-    /// "AI limits" (rings) or "Memory" (three blocks).
+    /// "AI limits" (a badge and percentage per account) or "Memory" (three blocks).
     var mode: MenuBarMode = .limits
     /// Fraction of RAM in use, for the memory icon.
     var memoryFraction: Double = 0

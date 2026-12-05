@@ -37,6 +37,7 @@ public final class AnalyticsClient {
     private var state: AnalyticsState = .off
     // Now, not distantPast: a launch waits the normal 30 minutes (or 30 events) before its first send.
     private var lastFlush = Date()
+    private var retryNotBefore = Date.distantPast
     /// Set at once (not on the queue) when stats are switched off, so a send loop that is already
     /// running stops before its next chunk instead of finishing up to 500 events under the old id.
     private let haltLock = NSLock()
@@ -47,7 +48,6 @@ public final class AnalyticsClient {
         defer { haltLock.unlock() }
         return halted
     }
-    private var retryNotBefore = Date.distantPast
 
     /// Nil when the host cannot make a batch address.
     public init?(key: String, host: URL, queue: DispatchQueue,
@@ -78,14 +78,11 @@ public final class AnalyticsClient {
     public func record(_ event: QueuedAnalyticsEvent, now: Date = Date()) {
         queue.async { [weak self] in
             guard let self = self else { return }
-            switch self.state {
-            case .off:
-                return
-            case .holding:
-                self.events = AnalyticsRules.appending(event, to: self.events, limit: AnalyticsClient.maxQueued)
-            case .sending:
-                self.events = AnalyticsRules.appending(event, to: self.events, limit: AnalyticsClient.maxQueued)
-                if self.events.count >= AnalyticsClient.flushAt { self.sendWaiting(now: now, ignoreBackoff: false) }
+            if case .off = self.state { return }
+            self.events = AnalyticsRules.appending(event, to: self.events, limit: AnalyticsClient.maxQueued)
+            // Held events (.holding) only wait; sending ones go out once enough have gathered.
+            if case .sending = self.state, self.events.count >= AnalyticsClient.flushAt {
+                self.sendWaiting(now: now, ignoreBackoff: false)
             }
         }
     }

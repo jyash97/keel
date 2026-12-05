@@ -26,7 +26,7 @@ notification when it failed. In code: `LidCheckRecorder`, `LidCheckRules`, `AppM
                           -> lidQueue: LidCheckStore.record
                           -> track(.lidCheck)           (opt-in stats: result and a duration range)
                           -> failed only: sleepNotice = nil; platform.notifySleep("lid-check", cooldown 10 min)
- NowViewModel.lidCheckCard -> NowView.lidCheckSection      (Dismiss -> dismissLidCheckNotice)
+ NowViewModel.lidCheckCard -> NowView.noticeSection (LidCheckCard, NowRows.swift)     (Dismiss -> dismissLidCheckNotice)
  SettingsViewModel.lidCheckLine / lidCheckHint -> SettingsView.lidRows
 ```
 

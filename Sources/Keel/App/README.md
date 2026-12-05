@@ -64,6 +64,11 @@ Written for a senior React/TypeScript developer who is new to Swift.
   themed by it because macOS tints the menu bar by wallpaper.
 - *The icon has a shape as well as a colour.* A plain amber dot means warning; a red disc with a cut-out
   "!" means critical. At most two usage badges are drawn, then "+N".
+- *Account colours on the badges, never on the numbers.* With two or more Claude accounts side by side, each filled
+  badge takes its account's colour (`MenuBarUsage.colorIndex`, decided in `AppModel+MenuBar.swift`; drawn with
+  `MenuBarIcon.accountColor`, the same blue / purple / pink as `Tk.profile`, picked by the menu bar's appearance). The
+  letter stays cut out, so colour is never the only signal; Codex stays ink; the numbers keep ink, amber and red. A
+  coloured badge makes the image explicit-colour, like a warning does. Settings > Appearance can turn it off.
 
 **How.**
 
@@ -99,7 +104,7 @@ window opens and closes.
 | `main.swift` | The entry point. |
 | `AppDelegate.swift` | Creates the model and the controller, sets the callbacks the platform layer needs, starts the model, shuts it down on quit. |
 | `StatusItemController.swift` | The menu bar item and popover: rendering, right-click menu (with accounts), `showPopover` / `popoverDidClose`, closing like a menu (outside clicks, Esc, Space switch, activation flap grace period, focus hand-back), `closeForHandOff`. Esc peels one layer: confirm card, other cards, account dropdown, Settings back to the tabs, then the panel. The hidden main menu also carries Command-, (Settings) and Command-1 to 4 (the tabs). The item is named "Keel" for VoiceOver and its accessibility value is refreshed with every menu bar state (`MenuBarIcon.accessibilitySummary`). |
-| `MenuBarIcon.swift` | Draws the item (and writes its spoken summary, `accessibilitySummary(for:)`): the "AI limits" badges with percentages (the Keel mark when no limit is known yet; the "C" and "X" letters are strokes, `BadgeSymbol`, centred in a 14 x 14 box), or the three memory blocks; template image normally, explicit colours when a number passes 70 % or 90 % or something needs attention. |
+| `MenuBarIcon.swift` | Draws the item (and writes its spoken summary, `accessibilitySummary(for:)`): the "AI limits" badges with percentages (the Keel mark when no limit is known yet; the "C" and "X" letters are strokes, `BadgeSymbol`, centred in a 14 x 14 box), or the three memory blocks; template image normally, explicit colours when a number passes 70 % or 90 %, something needs attention, or a badge has its account colour (`accountColor`, `accountHexDark` / `accountHexLight`: keep them equal to `Tk.profile`). |
 | `PlatformServices.swift` | The `PlatformActions` implementation (see above) and the sleep and wake observers on the workspace notification centre. |
 | `PrivilegedRunner.swift` | The admin password prompt: `run(command:prompt:completion:)` and `cancel()` for lid-closed mode (a child `osascript` with a clean environment), `AdminError` results (cancelled, busy, failed), no password handling of its own. |
 | `Notifier.swift` | `NotificationCooldown` (the cooldown constants), then `UNUserNotificationCenter` wrapper: `prepare()` at launch (the delegate and the button sets; it asks for nothing), `requestAuthorization` (asks macOS only while the answer is still undecided: from the first-launch setup's "Know when an agent needs me" goal, or from `deliver` the first time a banner is to be sent on a Mac never asked; `NotificationPermission`, `onPermissionAsked`), the categories `KEEL_LEFTOVERS`, `KEEL_IDLE` and `KEEL_SLEPT` with a "Review" button each (actions `KEEL_REVIEW_LEFTOVERS`, `KEEL_REVIEW_IDLE`, `KEEL_REVIEW_SLEPT`) and `KEEL_LIMITPAUSE` (ids `limitpause:<target>`) with a "Resume" button (`KEEL_RESUME_LIMITPAUSE`, `onResumeLimitPause`, which calls `AppModel.resumeLimitPause(id:)` without opening the panel), `notify` with cooldown, then `post` (a fresh identifier `<id>#e<serial>` per event, `NotificationIds`; the interruption level, sound and relevance from the id, `NotificationUrgency`: time-sensitive for `needs:`, `ask:`, `stuck:`, `burn:` (only the red "runs out within the hour" level is announced), `test:` and `pressure-critical`; `credits:` is a normal banner), `deliver` (asks first when never asked and adds after a yes; off: logged and dropped), `add` (only while still the latest request of its id; errors go to the unified log, subsystem `app.keel.mac`, category `notifications`, and a time-sensitive request is retried once as active; once in, older banners of the id are removed), `remove(id:)`, `checkStatus` (`NotificationStatus`: on, banners off, off, not asked, unavailable; kept as `lastStatus`), `sendTest` (the Settings test, `NotificationTestResult`), and the delegate: clicks are routed by the id without the suffix (`NotificationIds.base`; a body click of any other notification goes to `onOpen`), `willPresent` shows `[.banner, .sound, .list]` even while the panel is open. |
@@ -145,10 +150,17 @@ window opens and closes.
 
 ## Tests
 
-None for AppKit code. The pure parts it feeds are tested in KeelCore (for example
-`TerminalTabListTests` for the tab list format and `TerminalTitleCleaningTests`).
+None for the AppKit code itself. The pure parts of `Notifier.swift` (`NotificationIds`, `NotificationUrgency`) are
+tested in `Tests/KeelTests/NotificationDeliveryTests.swift`, and where a banner click leads in
+`NotificationTargetTests`; what VoiceOver says for the menu bar item (`MenuBarIcon.accessibilitySummary`) in
+`Tests/KeelTests/MenuBarAccessibilityTests.swift`; which badges take an account colour (`MenuBarUsage.badgeColorIndex`) and
+the palette lookup (`MenuBarIcon.accountColor`) in `Tests/KeelTests/MenuBarBadgeColorTests.swift`. The pure parts the rest feeds are tested in KeelCore (for example `TerminalTabListTests`
+for the tab list format and `TerminalTitleCleaningTests`).
 
 ```
+swift test --filter NotificationIdsTests
+swift test --filter NotificationTargetTests
+swift test --filter MenuBarAccessibilityTests
 swift test --filter TerminalTabListTests
 swift test --filter TerminalTitleCleaningTests
 ```

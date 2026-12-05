@@ -174,6 +174,10 @@ public struct Config: Equatable, Codable {
     /// The same for Codex, in blended tokens an hour (see CodexTokenUsage). 1,000,000 by default; kept between
     /// 10,000 and 1,000,000,000.
     public var burnTokensPerHour: Int
+    /// "Colour account badges in the menu bar" (Settings > Appearance): with two or more Claude accounts in the menu
+    /// bar, each badge is filled with its account's colour (the letter stays). On by default; older files have no
+    /// value and get on. It never changes the numbers' amber and red.
+    public var colorAccountBadges: Bool
 
     public init(scanRoots: [String]? = nil, staleDays: Int = 7, worktreeRemoval: WorktreeRemovalMode = .trash,
                 worktreeRemovalChosen: Bool = false,
@@ -196,7 +200,9 @@ public struct Config: Equatable, Codable {
                 notifyStuck: Bool = true, stuckAfterMinutes: Int = SubagentRules.defaultThresholdMinutes,
                 notifyCredits: Bool = true, notifyTokenBurn: Bool = true, pauseBeforeCredits: Bool = false,
                 burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
-                burnTokensPerHour: Int = Config.defaultBurnTokensPerHour) {
+                burnTokensPerHour: Int = Config.defaultBurnTokensPerHour,
+                colorAccountBadges: Bool = true) {
+        self.colorAccountBadges = colorAccountBadges
         self.notifyCredits = notifyCredits
         self.notifyTokenBurn = notifyTokenBurn
         self.pauseBeforeCredits = pauseBeforeCredits
@@ -259,6 +265,7 @@ public struct Config: Equatable, Codable {
         case answerPromptsInKeel
         case notifyStuck, stuckAfterMinutes
         case notifyCredits, notifyTokenBurn, pauseBeforeCredits, burnDollarsPerHour, burnTokensPerHour
+        case colorAccountBadges
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -373,6 +380,8 @@ public struct Config: Equatable, Codable {
         burnDollarsPerHour = Config.clampBurnDollars(dollars)
         let tokens = (try? c.decodeIfPresent(Int.self, forKey: .burnTokensPerHour)) ?? d.burnTokensPerHour
         burnTokensPerHour = Config.clampBurnTokens(tokens)
+        // Account colours on the menu bar badges: missing or wrong-typed means on (the default).
+        colorAccountBadges = (try? c.decodeIfPresent(Bool.self, forKey: .colorAccountBadges)) ?? d.colorAccountBadges
     }
 
     /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.

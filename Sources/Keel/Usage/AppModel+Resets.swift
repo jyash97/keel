@@ -80,24 +80,13 @@ extension AppModel {
 
     // MARK: - Turning the numbers into readings
 
-    /// The key of a Claude profile: its cleaned config folder.
-    func resetAccountKey(forClaudeDir dir: String) -> String {
-        var key = ProfileDiscovery.normalize(dir)
-        if key.isEmpty { key = ProfileDiscovery.normalize(paths.defaultClaudeDir) }
-        return key
-    }
-
     private func claudeReading(from limits: ProfileLimits, accountCount: Int, loginTag: String?) -> LimitReading? {
         guard limits.fiveHour != nil || limits.weekly != nil else { return nil }
-        let key = resetAccountKey(forClaudeDir: limits.profileDir)
+        let key = claudeAccountFolder(limits.profileDir)
         // The label is only worth saying when there is more than one account to tell apart.
         var label = ""
         if config.accounts.count > 1 || profiles.count > 1 || accountCount > 1 {
-            let account = AccountRules.account(forClaudeDir: key, accounts: config.accounts,
-                                               defaultClaudeDir: paths.defaultClaudeDir)
-            let profile = profiles.first { $0.dir == key }
-            label = account?.label ?? profile?.label
-                ?? ProfileDiscovery.defaultLabel(forDir: key, home: paths.home)
+            label = claudeAccountLabel(forFolder: key)
         }
         return LimitReading(provider: .claude, accountKey: key, accountLabel: label,
                             observedAt: limits.asOf, planType: nil, limitId: nil,
@@ -108,12 +97,7 @@ extension AppModel {
     private func codexReading(from codex: CodexUsageReading) -> LimitReading? {
         let key = ProfileDiscovery.normalize(codex.limits.profileDir)
         if key.isEmpty { return nil }
-        var label = ""
-        if config.accounts.count > 1,
-           let owner = AccountRules.account(forCodexHome: key, accounts: config.accounts,
-                                            defaultCodexHome: paths.defaultCodexDir) {
-            label = owner.label
-        }
+        let label = codexAccountLabel(forFolder: key) ?? ""
         return LimitReading(provider: .codex, accountKey: key, accountLabel: label,
                             observedAt: codex.limits.asOf, planType: codex.planType, limitId: codex.limitId,
                             fiveHour: codex.limits.fiveHour, fiveMinutes: codex.fiveMinutes,
@@ -123,7 +107,7 @@ extension AppModel {
 
     // MARK: - What the screens show
 
-    /// "Reset early · today 16:40" for a usage row whose account was reset early in the last 24 hours,
+    /// "Reset early · today 4:40 pm" for a usage row whose account was reset early in the last 24 hours,
     /// else nil. Used by the Now tab and the menu bar tooltip.
     func limitResetNote(for provider: UsageProvider, now: Date) -> String? {
         let kind: LimitProvider
@@ -134,7 +118,7 @@ extension AppModel {
             key = ProfileDiscovery.normalize(provider.limits.profileDir)
         case .filled:
             kind = .claude
-            key = resetAccountKey(forClaudeDir: provider.limits.profileDir)
+            key = claudeAccountFolder(provider.limits.profileDir)
         }
         guard let event = ResetText.latestEarly(in: recentResets, provider: kind, accountKey: key, now: now) else {
             return nil

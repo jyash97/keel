@@ -118,7 +118,8 @@ public struct Leftover: Equatable, Identifiable {
     public var cpuPercent: Double
     public var uptimeSeconds: Int
     public var isZombie: Bool
-    /// True when idle for the whole threshold (these are the ones "Clean up all" stops).
+    /// True when idle for the whole threshold: its own CPU, its clients and what it started (see
+    /// LeftoverEngine). These are the ones the bulk stop button stops.
     public var isIdle: Bool
     public var port: UInt16?
     public var shortCommand: String
@@ -149,7 +150,7 @@ public struct Leftover: Equatable, Identifiable {
     public var key: ProcKey { ProcKey(pid: pid, startSec: startSec) }
     /// Stale = idle and abandoned, and something Keel can stop in bulk. (An unused dev server whose
     /// parent is alive on a terminal is never a leftover at all: it is somebody's running work and a
-    /// candidate for "Idle for a while" instead, see LeftoverEngine.)
+    /// candidate for "Quiet for a while" instead, see LeftoverEngine.)
     public var isStoppableStale: Bool { isIdle && !isZombie }
 }
 

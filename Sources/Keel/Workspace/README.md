@@ -26,7 +26,7 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
   buttons do, a collapsed row "Kept safe: 3 — they have unsaved work"
   (lock icon; each row says why it is kept, for example "Has changes you haven't saved — kept", and has Show in
   Finder and Open in Terminal), the red "Remove N anyway · size" button that appears only once one is ticked,
-  and "N deleted folders are still listed by git" with "Clear N entries". Nothing old: "Nothing to clean up"
+  and "N deleted copies are still listed by git" with a "Tidy up" button. Nothing old: "Nothing to clean up"
   with the reason, and the Old worktrees list is left out.
 - **Blocked folders** (any scanned state, above the results): when the scan could not read a scan folder (or a
   protected place under one, like `~/Desktop` under `~`) because macOS said no, one warning card per place
@@ -116,7 +116,7 @@ WorkspaceView (SwiftUI)  --taps-->  WorkspaceViewModel  --intents-->  AppModel (
    ("Removing 3 worktrees…", drawn as one quiet line), and the chosen rows leave `worktrees.worktrees` with their
    ticks (`removeRowsNow`). Then the work runs on `actionQueue`. When it ends (main queue): worktrees an action
    skipped (the safety re-check failed) are put back with their old data and ticks (`putBack`), a worktree whose
-   git record could not be removed shows as "deleted folder still listed", the busy flag and note clear, the
+   git record could not be removed (old or protected) shows as "deleted folder still listed" (`deletedCopy`), the busy flag and note clear, the
    cache is saved, sizing resumes, and the toast says what really happened (skipped items and the first reason
    are included). **No full scan follows**: "Check again" still scans everything. For `trashWorktrees` in
    delete mode the folders were only renamed on `actionQueue`; the `rm -rf` runs afterwards on the

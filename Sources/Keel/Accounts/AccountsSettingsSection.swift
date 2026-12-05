@@ -185,7 +185,7 @@ struct AccountsSettingsSection: View {
         .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.raise))
     }
 
-    /// "Found 2 more Claude setups on this Mac · Add": one line that opens the list.
+    /// "Found 2 more Claude accounts on this Mac · Add": one line that opens the list.
     private func foundGroup(title: String, model: AccountsSettingsModel) -> some View {
         RowGroup {
             DisclosureRow(title: title, expanded: model.foundExpanded, trailing: "Add") { vm.toggleFound() }

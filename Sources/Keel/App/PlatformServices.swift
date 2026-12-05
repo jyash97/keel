@@ -10,11 +10,11 @@ import KeelCore
 final class PlatformServices: PlatformActions {
     private let notifier = Notifier()
     /// The sleep and wake observers on NSWorkspace's own notification center (see `startSleepWatch`).
+    private var willSleepObserver: NSObjectProtocol?
+    private var didWakeObserver: NSObjectProtocol?
     /// The launch and quit observers for the old Tend app (see `startLegacyAppWatch`).
     private var legacyLaunchObserver: NSObjectProtocol?
     private var legacyQuitObserver: NSObjectProtocol?
-    private var willSleepObserver: NSObjectProtocol?
-    private var didWakeObserver: NSObjectProtocol?
 
     /// Set by AppDelegate: re-open the panel after a system dialog closed it.
     var reopenPanel: (() -> Void)?

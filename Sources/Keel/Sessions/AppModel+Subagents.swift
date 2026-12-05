@@ -36,7 +36,7 @@ extension AppModel {
         let limitHeld = SubagentRules.limitHeldSessionKeys(sessions: sessions, pauses: limitPauses,
                                                            defaultClaudeDir: paths.defaultClaudeDir,
                                                            defaultCodexHome: paths.defaultCodexDir)
-        let live = Set(sessions.map { SessionActivity.key(pid: $0.pid, startSec: $0.startSec) })
+        let live = Set(sessions.map { $0.sessionKey })
         workSubagentClock.noteHolds(all: holdActive, sessionKeys: limitHeld, liveKeys: live, now: now)
         let activities = subagentFiles.read(now: now, isAlive: AppModel.isProcessAlive)
         guard !activities.isEmpty else { return [:] }

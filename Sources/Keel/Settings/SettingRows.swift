@@ -19,19 +19,7 @@ struct SettingRow<Control: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Typo.body)
-                    .foregroundStyle(Tk.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let caption = caption {
-                    Text(caption)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            SettingLabel(title: title, caption: caption)
             Spacer(minLength: 8)
             control
         }
@@ -53,21 +41,28 @@ struct SettingBlock<Control: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Typo.body)
-                    .foregroundStyle(Tk.text)
-                if let caption = caption {
-                    Text(caption)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            SettingLabel(title: title, caption: caption)
             control
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Sp.rowH)
+    }
+}
+
+/// The title and its optional quiet caption, shared by both row layouts. Both wrap instead of being cut.
+private struct SettingLabel: View {
+    let title: String
+    let caption: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Typo.body)
+                .foregroundStyle(Tk.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let caption = caption {
+                Text(caption).noteStyle()
+            }
+        }
     }
 }

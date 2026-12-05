@@ -169,9 +169,9 @@ struct AccountSettingsRow: View {
                         if !labelFocused { commitName() }
                     }
                 }
-                // The name can also change from the Now tab's naming card: the field follows it when it
-                // holds no edit of its own, and the base moves with it (an edit in progress is kept,
-                // never saved over the new name unless it differs from it).
+                // The name can change while the field is on screen: the field follows it when it holds
+                // no edit of its own, and the base moves with it (an edit in progress is kept, never
+                // saved over the new name unless it differs from it).
                 .task(id: model.label) {
                     await MainActor.run {
                         if draft == draftBase { draft = model.label }

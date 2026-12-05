@@ -194,8 +194,8 @@ public enum BurnRules {
     public static let clearAfter: TimeInterval = 10 * 60
     /// Without rate limits a flag clears under this part of the threshold.
     public static let fallbackClearRatio: Double = 2.0 / 3.0
-    /// A 5-hour reset time that moved more than this is a new window.
-    public static let resetMargin: TimeInterval = 5 * 60
+    /// A 5-hour reset time that moved more than this is a new window (the reset detector's margin).
+    public static let resetMargin: TimeInterval = ResetDetector.margin
     /// An account without input for this long is forgotten (its "already announced" marks with it).
     public static let forgetAfter: TimeInterval = 6 * 3_600
 
@@ -252,7 +252,7 @@ public enum BurnRules {
     static func record(_ t: inout BurnAccountTrack, input: BurnAccountInput, now: Date) {
         if let five = input.fiveHour {
             let previousReset = t.resetsAt
-            if let old = previousReset, let new = five.resetsAt, abs(new.timeIntervalSince(old)) > resetMargin {
+            if ResetDetector.resetMoved(from: previousReset, to: five.resetsAt) {
                 t.percents = []     // a new 5-hour window: its rise starts again
                 t.holds = [:]
             }

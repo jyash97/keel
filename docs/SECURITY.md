@@ -41,7 +41,7 @@ still parsed, every file stayed inside Keel's own folders with a safe name and m
 | H2 | Hook JSON text breaks the JSON of a **state file** Keel reads (forged event, fake `fail`, extra payload fields) | Same | Copied values stop at the first raw quote of the escaped JSON text, trailing `\` and half `\uXXXX` escapes are dropped; ids, event and tool names are filtered to `[A-Za-z0-9_.-]`; the subagent script strips quotes, backslashes and control characters; status and ask files nest the agent's own JSON as one value. | Not exploitable (fuzzed) | Hardening: `keel-subagent.sh` now cleans values it carries over from its previous file too (`pstr`, KeelScripts.swift:488) |
 | H3 | Payload text reaches a **shell evaluation** (`eval`, unquoted expansion, `$(...)`, globs, `printf` format) | Same | Every expansion is quoted; the only `eval` takes fixed variable names; every `printf` has a constant format with data as `%s` arguments; the one here-document expands one level only. | Not exploitable (fuzzed: no canary file ever created) | none |
 | H4 | **Path traversal** through `session_id`, `agent_id`, `tool_use_id` (`../../x`) | Same | Filtered to `[A-Za-z0-9_-]` (no dot, no slash) before any path is built; the ask id is 16 hex characters from `/dev/urandom`, and Keel only turns 1 to 40 hex characters into a path. | Not exploitable | none |
-| H5 | Hostile values crash or mislead **Keel's parsers** (huge numbers, NaN, deep nesting, impossible times) | Same, or a same-user process | Numbers must be finite; pids, cap and question time are range-checked. The `t` time of status and event files was not. | Fixed | `HookEventParser.swift:22`, `ClaudeStatusParser.swift:17` fall back to "now" for an impossible time. Deep nesting: covered by a test (`AskRequestParsingLimitTests`); run it on a Mac. |
+| H5 | Hostile values crash or mislead **Keel's parsers** (huge numbers, NaN, deep nesting, impossible times) | Same, or a same-user process | Numbers must be finite; pids, cap and question time are range-checked. The `t` time of status and event files was not. | Fixed | `HookEventParser.swift:22`, `ClaudeStatusParser.swift:18` fall back to "now" for an impossible time. Deep nesting: covered by a test (`AskRequestParsingLimitTests`); run it on a Mac. |
 | H6 | A permission request **shown in Keel hides what it runs**, so the person allows something they did not see | Prompt injection choosing the command | Hidden characters are shown as `<U+202E>` markers, long or many-line commands get no Allow (existing). Found: a Codex word list whose second word contains a `c` (`["curl","-c","jar","https://..."]`) was shown without its first two words, and words were joined without quoting (`["rm","-rf","a b"]` showed as two folders). | Fixed | `AskSummariser.commandText` (AskSummariser.swift:146): only a real shell's `-c` is dropped; other words are shell-quoted |
 | H7 | Another local process **replaces a script** in `bin` | Same-user code (an npm postinstall the agent ran) | `bin` is 0700; Keel rewrites the scripts at every launch and Connect, but does not check them before each run. | Accepted: same-user code can just as well edit `settings.json` / `hooks.json` or `~/.zshrc`. Agent commands in Claude Code's or Codex's sandbox cannot write `~/Library`. | none |
 | H8 | A forged **guard file** pauses an agent (DoS), or deleting one unpauses it | Same-user code | Owner-only folder; Keel deletes every guard file at launch and quit; `KEEL_GUARD_OFF=1` skips the guard. Found: a file saying "paused until 2050" held the agent until Keel restarted, and a forged `memory` file made every tool call wait 540 s. | Fixed (forgery that never lapses). Pausing for up to 20 min, or unpausing, stays possible and is accepted: the guard is a budget feature, not a security control. | `keel-guard.sh` ignores an expiry more than 20 minutes ahead (KeelScripts.swift:284, `GuardFileRules.maxAheadInScript`) |
@@ -62,7 +62,7 @@ still parsed, every file stayed inside Keel's own folders with a safe name and m
 | `Sources/KeelCore/Sessions/ClaudeSettingsEditor.swift:25,29,53`, `SessionLimits/CodexHooksEditor.swift:24`, `Ask/AskHookEditor.swift:33`, `Sessions/SubagentHookEditor.swift:40` | build commands with `quotedPath` (H12) |
 | `Sources/KeelCore/Sessions/KeelScripts.swift:284` (guard script) | ignore an expiry more than 20 min ahead (H8, H16); `GuardFileRules.maxAheadInScript` documents it |
 | `Sources/KeelCore/Sessions/KeelScripts.swift:488-540, 594` (subagent script) | `pstr` cleans carried-over values (H2); `mask` removes credentials before the command prefix is written (H14) |
-| `Sources/KeelCore/Sessions/HookEventParser.swift:22`, `ClaudeStatusParser.swift:17` | an impossible `t` falls back to now (H5) |
+| `Sources/KeelCore/Sessions/HookEventParser.swift:22`, `ClaudeStatusParser.swift:18` | an impossible `t` falls back to now (H5) |
 | `Sources/KeelCore/Ask/AskSummariser.swift:146-171` | only a real shell's `-c` is dropped from a word list; other words are shell-quoted (H6) |
 | `Sources/KeelCore/Ask/AskFolder.swift:98,167`, `Sources/KeelCore/Sessions/SubagentFiles.swift:51` | read plain files only; a link, folder or FIFO is deleted unread (H10) |
 | `Tests/KeelCoreTests/HookSecurityTests.swift` | regression tests for all of the above (the scripts run with `/bin/sh`) |
@@ -134,7 +134,7 @@ Files: `Sources/KeelCore/Awake/LidModeCommand.swift`, `Sources/Keel/App/Privileg
 - **What runs as root.** Only two texts ever reach `do shell script ... with administrator privileges`: the
   constant `LidModeCommand.script` (via `build`) and the constant `LidModeCommand.restoreCommand`
   (AppModel+LidMode.swift:197). `PrivilegedRunner` never builds a command, and these are its only callers.
-- **Interpolated values.** The script has no placeholders. `build` (LidModeCommand.swift:332) checks every value
+- **Interpolated values.** The script has no placeholders. `LidModeCommand.build` checks every value
   before it is added after the quoted script as `$1`..`$5`: deadline (after now, at most 8 h later), battery floor
   (10 to 80), Keel's pid (2 to 999999), Keel's start time (2000 to now), and the request path, which must equal
   `requestPath(home:)` exactly, be absolute, have no `..` and no control character. The script checks the four
@@ -193,7 +193,7 @@ The protected remover would even `git stash` its changes first. A `.git` with su
 project unpacked from a zip or tarball, a repo restored from a backup, or a synced folder. The confirm card does
 show the path, which is why this is medium and not high.
 
-Fix: `WorktreeIdentity` (Sources/KeelCore/Workspace/WorktreeActions.swift:84). Right before anything is removed,
+Fix: `WorktreeIdentity` (`Sources/KeelCore/Workspace/WorktreeActions.swift`). Right before anything is removed,
 the folder itself must answer `git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir`
 with: its top level is exactly this path, its git folder is `<repo common dir>/worktrees/<one name>`, and its
 common git folder is the repo's (paths compared after resolving symlinks). Anything else skips the worktree with
@@ -203,7 +203,7 @@ not match, and nothing is removed (fails closed). Tests: `WorktreeIdentityTests`
 Tests/KeelCoreTests/WorktreeActionsTests.swift (pure cases, a real worktree, a record pointing at another repo
 for both removers).
 
-**A7 (low, fixed).** `git branch -d <name>` now passes `--` before the name (WorktreeActions.swift:222). git
+**A7 (low, fixed).** `git branch -d <name>` now passes `--` before the name (`WorktreeActions.removeWorktrees`). git
 already refuses branch names that start with `-`; this keeps a name from a crafted record from ever being an
 option.
 
@@ -227,8 +227,8 @@ What already held up:
 
 ### 4. Shell profile block (Accounts): no finding
 
-Files: `Sources/KeelCore/Accounts/ShellHookRules.swift`, `ShellHookInstaller.swift`, `ActiveAccountWriter.swift`,
-`TerminalCommandRules.swift`.
+Files: `Sources/KeelCore/Accounts/ShellHookRules.swift`, `ShellHookRules+UserLines.swift`, `ShellHookInstaller.swift`,
+`ActiveAccountWriter.swift`, `TerminalCommandRules.swift`.
 
 - The block in `~/.zshrc` / bash files is constant text (`posixSourceLine`); no account name or path is in it.
   The fish file is constant too.
@@ -289,7 +289,7 @@ other `NSLog` lines carry no path or user text (an exit code, an error code, a c
 
 **A6 (low, fixed).** `openFolderInTerminal` hands a path to Terminal.app, which runs a file (a script, a
 `.command`) instead of opening a folder. It now refuses anything that is not a directory
-(PlatformServices.swift:316). The paths come from git, so this is defence in depth.
+(`PlatformServices.openFolderInTerminal`). The paths come from git, so this is defence in depth.
 
 ### 7. Library scan: no finding
 

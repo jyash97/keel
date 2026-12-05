@@ -33,8 +33,12 @@ session ended, a headless Chrome from a test. They hold gigabytes and nobody rem
 Decisions from `docs/DECISIONS.md` that live here:
 
 - *A leftover is idle AND abandoned.* Idle = the process's CPU time did not change for the threshold
-  (`IdleTracker`). Abandoned = its agent, terminal or parent is gone (`AbandonRules`). One without
-  the other is never a leftover. A guarded process (tmux, supervisors, Docker, known services,
+  (`IdleTracker`), a listening server had no connection for the threshold, and nothing it started was
+  busy or had a client (stopping a wrapper such as `npm run dev` also stops the dev server below it).
+  Abandoned = its agent or parent is gone (`AbandonRules`), except an orphan in a terminal tab that is
+  still open and an orphan launchd started (see "Orphans" below). One without the other is never a
+  leftover; an abandoned process that is not idle shows as "Not quiet yet" with no quiet time and is not
+  in the bulk stop. A guarded process (tmux, supervisors, Docker, known services,
   macOS, Keel) is never offered (`LeftoverGuards`).
 - *"Quiet for a while" reports long-idle processes even when their parent is alive* (the user's
   request) at 200 MB or more; nothing is stopped automatically (`IdleReportRules`).
@@ -57,13 +61,18 @@ ProcessScanner.scan()                       libproc, every tick
         |
         v
 LeftoverEngine.update(procs, sockets, idleThreshold, ownPid, now, codexServiceThreads)
+   0. codexServicesInUse          which Codex services something still uses (guarded)
+      clocks, for every candidate first:
+        IdleTracker.update        CPU nanos changed? -> clock restarts (also for its parent)
+        ServerActivity.update     last time a client was ESTABLISHED
    1. remember origin (OriginResolver.fromChain) and agent link while the parents are alive
-   2. IdleTracker.update          CPU nanos changed? -> clock restarts
-   3. ServerActivity.update       last time a client was ESTABLISHED
-   4. LeftoverGuards.reason       any guard -> skip
-   5. AbandonRules.decide         agent exited > terminal closed > parent exited > unused server
-   6. idle long enough?           -> Leftover (reason text), else "recently orphaned" or skipped
-   7. findQuiet                   live parent, quiet tree, no client -> QuietProcess
+   2. LeftoverGuards.reason       any guard -> skip
+   3. AbandonRules.decide         agent exited > terminal unused > parent exited > unused server
+                                  (orphan in an open tab, or launchd's: not abandoned)
+   4. idle long enough?           own CPU clock, no recent client, quiet tree below
+                                  -> Leftover (reason text), else "recently orphaned" or skipped
+   5. findQuiet                   live parent, quiet tree, no client -> QuietProcess
+   6. updateServiceActivity       clocks and ports below a Codex service (+ServiceActivity)
         |                         (ProcessReport.leftovers / .quiet)
         v
 AppModel.tick (workQueue)
@@ -88,8 +97,9 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
 | `OriginResolver.swift` | Who started it: from the live parent chain ("Claude Code · folder", else the nearest .app), or from the environment hints read once (`CLAUDECODE`, `TERM_PROGRAM`, `__CFBundleIdentifier`, `VSCODE_PID`) when a process is first seen already orphaned. The Codex service is a boundary. |
 | `IdleTracker.swift` | `IdleState` and `IdleTracker` (CPU time unchanged = idle; a process older than the threshold with under 1 s of CPU counts as idle since its start; `wasBusyRecently` for the busy-parent check, 2 minutes), plus `SocketSnapshot`, `ServerActivity` (last ESTABLISHED) and `SocketMath` (ports are stored in network byte order). |
 | `SocketInspector.swift` | The libproc socket check: `proc_pidinfo(PROC_PIDLISTFDS)` for the descriptors (at most 2048), `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` for each socket, TCP LISTEN port and ESTABLISHED count. No `lsof`. |
-| `AbandonRules.swift` | `AbandonReason` and `AbandonRules.decide` (agent exited > terminal closed > parent exited > unused server; a busy live parent means "not abandoned"); `LeftoverReason` (the reason line, `1h 36m`, the zombie sentence). |
-| `LeftoverEngine.swift` | `LeftoverEngine.update` (above), `ProcessChain.ancestors` (up to 32 hops, loop safe), the Codex service logic, zombie listing after 5 s, `findQuiet`, and the clocks and ports for what runs below a Codex service (`serviceActivity`, `listenPorts`). |
+| `AbandonRules.swift` | `AbandonReason` and `AbandonRules.decide` (agent exited > terminal unused > parent exited > unused server; a busy live parent, an orphan in an open tab and an orphan launchd started mean "not abandoned"); `AbandonRules.terminalsInUse` (the terminals a tab still uses); `LeftoverReason` (the reason line, `1h 36m`, no time under a minute, the zombie sentence). |
+| `LeftoverEngine.swift` | `LeftoverEngine.update` (above), `ProcessChain.ancestors` (up to 32 hops, loop safe), the Codex service in-use logic (`codexServicesInUse`), zombie listing after 5 s, the "is anything below it busy" check (`isQuiet`, shared by leftovers and `findQuiet`), and `findQuiet`. |
+| `LeftoverEngine+ServiceActivity.swift` | The clocks and ports for what runs below a Codex service (`serviceActivity`, `listenPorts`), and saving / restoring them across a relaunch (`activityRecords`, `restoreActivity`). Its stored properties sit in `LeftoverEngine.swift`. |
 | `IdleReportRules.swift` | Pure: the quiet clock per session, the list (kind, name, pid order), the Now tab summary and line, the batched notification, and the notified-ids bookkeeping (each item once, a 6 hour pause, ids remembered 7 days). |
 
 ## Details worth knowing
@@ -99,6 +109,22 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
   listing them made the section flicker. They have no memory and no stop action.
 - **An unused server whose parent is a live process on a terminal** (a tab you still have open) is
   *not* a leftover. It is a quiet candidate and shows up in "Quiet for a while" instead.
+- **Orphans (ppid 1), read from what macOS tells.** When a tab closes, its login shell (the session
+  leader) exits and the kernel takes the terminal away from every process of that session (xnu
+  `kern_exit.c` calls `session_clear_tty_locked`, which sets the session's tty device to `NODEV`;
+  `proc_info.c` then reports `e_tdev = NODEV`). So:
+  - no terminal: its tab (or whatever started it) is gone: "What started it has closed";
+  - a terminal that a tab still uses (`AbandonRules.terminalsInUse`: a live process that is not an
+    orphan, and not below an orphan of that terminal, sits on it; in practice the tab's shell, whose
+    parent `login` belongs to root and is not scanned): started with `(cmd &)` or `nohup cmd &` in a tab
+    that is open. Not a leftover; "Quiet for a while" lists it like a dev server in an open tab;
+  - a terminal nobody else uses: "Nothing else runs in its terminal". Keel never says the terminal
+    closed: it cannot know that;
+  - no terminal and its own session leader (`PROC_FLAG_SLEADER` in `pbi_flags`, public `proc_bsdinfo`):
+    launchd started it (a LaunchAgent, `brew services`; launchd calls `setsid()` for the jobs it spawns
+    as pid 1). Managed by launchd: never a leftover, and not in "Quiet for a while" either.
+  "Claude Code has closed" (agent exited) is checked before all of these: an agent may start a command
+  in a session of its own, and once the agent is gone that command looks like a launchd job.
 - **The Codex helper (shown as "Codex helper"; the process is `codex app-server`)** (`codex app-server`, shared by every terminal Codex): its parent
   is launchd or the first session by design, so the normal rules do not apply. It is *in use* when
   it takes remote clients (`--remote-control`), a Codex session runs, a host app runs (Codex,
@@ -149,17 +175,25 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
   tests check).
 - Sockets are inspected on every 4th scan, only for candidate servers; results from other scans are
   not passed on, so "last seen a client" is never refreshed by stale data.
-- `findQuiet` walks at most 400 descendants per candidate.
+- The look at what a process started (`isQuiet`, for an idle leftover and in `findQuiet`) walks at most
+  400 descendants.
 
 ## Limits and next steps
 
-- A process you started on purpose with `nohup` that sits idle will look abandoned. The confirm card
-  lists everything first.
+- A process you started on purpose with `nohup` in a tab you have since closed looks abandoned once it
+  sits idle (while the tab is open it does not). The confirm card lists everything first.
+- A program that daemonizes itself with a single `fork` + `setsid` (no second fork) leads its own
+  session with no terminal, so it reads as launchd's and is never offered (the safe side). So does a
+  command an agent started in its own session when Keel never saw the agent (Keel was not running).
+- An orphan whose terminal is still in use only because of a process Keel does not list (another
+  user's, or root's) reads as "Nothing else runs in its terminal" and is offered once idle.
 - A tool that wakes every few seconds for a little CPU is never idle (any change of CPU time resets
   the clock).
 - Idle tracking starts when Keel first sees a process (unless it is older than the threshold with
   under 1 s of CPU), so a freshly launched Keel needs up to one threshold to flag old
-  busy-then-quiet processes. The quiet clocks restart on launch (a Stop hook seeds sessions).
+  busy-then-quiet processes. The quiet clocks restart on launch (a Stop hook seeds sessions). A
+  listening server's connection clock always starts at the first socket look, so an orphaned server
+  waits one threshold after launch before it is offered.
 - Checks that need a Mac (a browser tab counts as a client, a Gradle daemon is a build daemon): [Manual tests](../../../docs/MANUAL_TESTS.md#memory-tab).
 
 ## Tests

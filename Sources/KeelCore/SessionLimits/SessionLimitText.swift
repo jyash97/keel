@@ -61,17 +61,10 @@ public enum SessionLimitText {
     /// "$5" (a whole-dollar budget).
     public static func wholeDollars(_ value: Int) -> String { "$\(value)" }
 
-    /// "2.1M", "2M", "850K", "640". Rounded for reading, never used for a decision.
+    /// "2.1M", "2M", "850K", "640". Rounded for reading, never used for a decision. The same words as the token-burn
+    /// line (`BurnText.tokens`), so a number reads the same everywhere.
     public static func tokens(_ value: Double) -> String {
-        guard value.isFinite, value > 0 else { return "0" }
-        if value >= 1_000_000 { return trimmed(value / 1_000_000) + "M" }
-        if value >= 1_000 { return "\(Int((value / 1_000).rounded()))K" }
-        return "\(Int(value.rounded()))"
-    }
-
-    private static func trimmed(_ value: Double) -> String {
-        let text = String(format: "%.1f", value)
-        return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        BurnText.tokens(value)
     }
 
     // MARK: - Times

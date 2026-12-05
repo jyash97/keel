@@ -21,18 +21,10 @@ public enum LaunchctlEnv {
     /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (the default account then sets the user's own text).
     public static func commands(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> [[String]] {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        var result: [[String]] = []
-        if let dir = env.claudeConfigDir {
-            result.append(["setenv", "CLAUDE_CONFIG_DIR", dir])
-        } else {
-            result.append(["unsetenv", "CLAUDE_CONFIG_DIR"])
+        return env.folderVariables.map { variable -> [String] in
+            if let value = variable.value { return ["setenv", variable.name, value] }
+            return ["unsetenv", variable.name]
         }
-        if let codex = env.codexHome {
-            result.append(["setenv", "CODEX_HOME", codex])
-        } else {
-            result.append(["unsetenv", "CODEX_HOME"])
-        }
-        return result
     }
 
     /// The calls that remove both variables (the setting was turned off).

@@ -13,7 +13,8 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 **What is in it.**
 
-- *Tokens* (`Tokens.swift`): `Tk` colours, `Typo` text styles, `Sp` spacing, `Rad` corner radii.
+- *Tokens* (`Tokens.swift`): `Tk` colours, `Typo` text styles, `Sp` spacing, `Rad` corner radii, and `.noteStyle()`
+  (the quiet wrapping caption line: `Typo.meta`, `Tk.text3` or a stronger colour, 2 pt line spacing, never cut).
 - *Motion* (`Motion.swift`): the timing tokens `Motion.open`, `close`, `press` and `fade`, the distances, and the
   pieces built on them: `Motion.animate(opening:)`, `.keelTransition(_:)`, `.pressFeedback(_:)` (see "Motion" below).
 - *Controls*: `KeelButtonStyle`, `TextButton`, `IconButton`, `DisclosureRow`, `DisclosureChevron` (the one chevron
@@ -22,10 +23,11 @@ Written for a senior React/TypeScript developer who is new to Swift.
   entries are `InlineMenuEntry`) and `SegmentedChoice` (also the tab bar).
 - *Layout*: `SectionHeader`, `RowGroup`, `Hairline`, `DividedList`, `IconTile`.
 - *Indicators*: `StatusDot`, `HollowDot`, `MiniBar`, `LimitMeter` (a fixed-width `MiniBar` with a 1.5 x 10 pt tick at the
-  pause level), `UsageRings`, `Pill`, `AgentBadgeView`.
+  pause level), `Pill`, `AgentBadgeView`.
 - *Daily usage chart* (`UsageBars.swift`): `UsageBars` (14 hand-drawn bars from a `UsageChartModel`, no Swift Charts; a bar whose number changes grows to its new height) and `EmptyUsageNote`.
 - *Memory bar*: `OwnerBar`, `OwnerLegend`, `HatchedFill`, and the swatch shapes.
-- *Feedback*: `EmptyNote`, `ConfirmCard`, `SurvivorCardView`, `Toast`.
+- *Feedback*: `EmptyNote`, `ConfirmCard`, `SurvivorCardView`, `Toast`, and `.floatingSheet()` (the look of a card
+  that floats over the panel: raised, `Rad.sheet` corners, a 1 px line, the one big shadow).
 
 In React terms: `Tokens.swift` is the theme (CSS variables / a Tailwind config), the rest are the
 components of a small UI kit. A `ViewModel` is the "container component", these are the "presentational
@@ -41,7 +43,7 @@ components".
   sets the popover's appearance from the Appearance setting, so changing it re-themes every view at once
   and no view has to know the theme.
 - *The view model decides the tone.* A `Tone` (neutral, good, warn, crit) goes in; the design system
-  maps it to a colour (`Tk.fill`, `Tk.swatch`). Rings and bars are neutral until 70 % and red from 90 %.
+  maps it to a colour (`Tk.fill`, `Tk.swatch`). Bars are neutral until 70 % and red from 90 %.
 - *Quiet motion.* Motion only says something: where a thing came from or went, that a press landed, that a
   state changed. Short (250 ms in, 150 ms out), one curve with no bounce, only position, scale and opacity, a
   plain fade with Reduce Motion, nothing that loops or runs on every refresh. Hover changes colour instantly.
@@ -67,13 +69,13 @@ components".
 - *Shapes, not images.* Everything is drawn with SwiftUI shapes and `Canvas` (the stripes for
   Leftovers); there are no image files.
 - *Corners are concentric.* An inner radius is the outer one minus the padding between them
-  (`Rad`: 14 panel, 12 sheets, 10 groups, 8 buttons, 999 pills).
+  (`Rad`: 14 panel, 12 sheets, 10 groups, 8 buttons; pills are `Capsule()`).
 
 **How a screen uses it.**
 
 ```
 NowViewModel   -> LimitRowModel { title, fraction, tone ... }
-NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / UsageRings / Pill / IconButton }
+NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / LimitMeter / Pill / IconButton }
                    colours from Tk.*, text from Typo.*, spacing from Sp.*, radii from Rad.*
 ```
 
@@ -82,14 +84,14 @@ NowView        -> SectionHeader(title:, trailing:)  RowGroup { MiniBar / UsageRi
 | File | What it is |
 | --- | --- |
 | `Motion.swift` | `Motion` (the timing tokens, distances, `reduceMotion`, `opening(reduceMotion:)`, `closing(reduceMotion:)`, `animate(opening:)`), `KeelTransition` with `.keelTransition(_:)`, and `PressFeedback` with `.pressFeedback(_:)`. |
-| `Tokens.swift` | The colour helpers (private), then `Tk` (surfaces `bg`, `raise`, `raise2`, `raise3`, `pressed`, lines, scrim, text steps, good, warn and crit fills and soft backgrounds, owner colours, `fill(tone)`, `swatch(_:)`, `profileColor(_:)`), `Typo` (big 28, title 15, section 13, body 13, name 13, label 12, meta 12, caption 11, mono), `Sp` (panel 380 by 600, padding 16, rows 12 and 10, section 20, heading 10) and `Rad`. |
-| `Layout.swift` | `SectionHeader` (title, quiet note or coloured word or text button on the right), `RowGroup` (the raised box), `Hairline`, `DividedList`, `IconTile`. |
+| `Tokens.swift` | The colour helpers (private), then `Tk` (surfaces `bg`, `raise`, `raise2`, `raise3`, `pressed`, lines, scrim, text steps, good, warn and crit fills and soft backgrounds, owner colours, `fill(tone)`, `swatch(_:)`, `profileColor(_:)`), `Typo` (big 28, title 15, section 13, body 13, name 13, label 12, meta 12, caption 11, mono), `.noteStyle()`, `Sp` (panel 380 by 600, padding 16, rows 12 and 10, section 20, heading 10) and `Rad`. |
+| `Layout.swift` | `SectionHeader` (title, an optional coloured word after it, a quiet note on the right), `RowGroup` (the raised box), `Hairline`, `DividedList`, `IconTile`. |
 | `KeelMark.swift` | `KeelMark`, the SwiftUI `Shape` of the Keel mark (all four parts, or one with `part:`), drawn from `KeelCore/Core/KeelMarkData` so it matches the menu bar image. |
 | `Controls.swift` | The button style (with the press feedback) and the buttons (`IconButton`: stop and quit icons, the meaning is in the tooltip and the accessibility label), `DisclosureRow` (animates its own action), `DisclosureChevron` (turns from right to down; the Memory rows pass a smaller look), `Checkbox`, `Switch`, `StepperControl` ("- 7 +"), `InlineMenu` (a setting inside a sentence; a menu of `InlineMenuEntry` choices, the label is the current one) and `DetailsDisclosure` (a closed "Details" fold; plain words stay on the screen, file names and commands go inside). |
 | `Segmented.swift` | `SegmentedChoice` with two styles: `.bar` (the tab bar on the panel) and `.inset` (inside a row group), taking `ChoiceModel` values from `Store/Presentation.swift`. The selected pill slides to a new choice (`matchedGeometryEffect`), or crossfades with Reduce Motion. A danger choice (`isDestructive`) is red, and its chosen pill red with a warning sign; `spoken` replaces the title for VoiceOver. |
-| `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), the two usage rings, pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; matches `MenuBarIcon`). |
+| `Indicators.swift` | Read-only value shapes: dots, thin bars, `LimitMeter` (a fixed-width bar with a tick at the pause level), pills, and `AgentBadgeView` (filled square for Claude Code, outlined for Codex; drawn by `MenuBarIcon.badgeImage` in `App/`, so the panel and the menu bar match). |
 | `OwnerBar.swift` | The by-owner memory bar and legend and the hatched fill for Leftovers. Owners keep distinct hues (indigo, blue, violet and teal for the 4 largest apps, orange for AI agents, grey for the rest, striped red for Leftovers), always next to the owner's name. |
-| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones have a red button, permanent ones (`isPermanent`) a red title with a warning sign too), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it). |
+| `Feedback.swift` | `EmptyNote`, `SurvivorCardView`, `ConfirmCard` (a sentence, then what will happen; `ConfirmCard.folded(lines)` puts the list behind a closed "Details" fold; destructive ones have a red button, permanent ones (`isPermanent`) a red title with a warning sign too), `Toast` (a plain one ignores hit testing; an error one, `isError` with `onDismiss`, starts with a small red mark, shows a small x and a click hides it), and `.floatingSheet()`. |
 
 ## Motion
 

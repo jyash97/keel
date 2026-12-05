@@ -48,13 +48,13 @@ extension AppModel {
         let shared = usageSharedFolders()
         var entries: [UsageSampleAccount] = []
         for limits in r.claudeLimits where limits.weekly != nil {
-            let folder = resetAccountKey(forClaudeDir: limits.profileDir)
+            let folder = claudeAccountFolder(limits.profileDir)
             entries.append(UsageSampleAccount(
                 key: UsageHistoryRules.accountKey(provider: .claude, folder: folder, shared: shared),
                 provider: .claude, fiveHour: limits.fiveHour, weekly: limits.weekly, observedAt: limits.asOf))
         }
         // Only Codex's default limit bucket, like the reset detection.
-        if let codex = r.codexReading, (codex.limitId ?? "codex") == "codex", codex.limits.weekly != nil {
+        if let codex = r.codexReading, codex.isDefaultBucket, codex.limits.weekly != nil {
             let folder = ProfileDiscovery.normalize(codex.limits.profileDir)
             if !folder.isEmpty {
                 entries.append(UsageSampleAccount(
@@ -95,6 +95,16 @@ extension AppModel {
         })
     }
 
+    /// The account key of a usage row: the key the usage history, the credits book (`planStates`) and the Now card
+    /// use for it (`shared` from `usageSharedFolders`).
+    func usageAccountKey(for provider: UsageProvider, shared: [String: String]) -> String {
+        if provider.badge.style == .outlined {
+            return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(provider.limits.profileDir))
+        }
+        return UsageHistoryRules.accountKey(provider: .claude, folder: claudeAccountFolder(provider.limits.profileDir),
+                                            shared: shared)
+    }
+
     // MARK: - What the screens show
 
     /// One chart per account with a reading in the last 14 days: the active account first, then the
@@ -115,17 +125,8 @@ extension AppModel {
                                           now: now, calendar: calendar))
         }
         for provider in usageProviders {
-            let isCodex = provider.badge.style == .outlined
-            let key: String
-            if isCodex {
-                key = UsageHistoryRules.accountKey(provider: .codex,
-                                                   folder: ProfileDiscovery.normalize(provider.limits.profileDir))
-            } else {
-                key = UsageHistoryRules.accountKey(provider: .claude,
-                                                   folder: resetAccountKey(forClaudeDir: provider.limits.profileDir),
-                                                   shared: shared)
-            }
-            add(key: key, name: provider.name, colorIndex: provider.colorIndex, isCodex: isCodex)
+            add(key: usageAccountKey(for: provider, shared: shared), name: provider.name,
+                colorIndex: provider.colorIndex, isCodex: provider.badge.style == .outlined)
         }
         for key in withReading.sorted() where !done.contains(key) {
             let provider = usageHistory.accounts[key]?.provider ?? .claude
@@ -166,19 +167,10 @@ extension AppModel {
     private func usageFallbackName(provider: LimitProvider, folder: String) -> String {
         switch provider {
         case .claude:
-            let account = AccountRules.account(forClaudeDir: folder, accounts: config.accounts,
-                                               defaultClaudeDir: paths.defaultClaudeDir)
-            let profile = profiles.first(where: { $0.dir == folder })
-            let label = account?.label ?? profile?.label
-                ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
-            return "Claude \u{00B7} \(label)"
+            return "Claude \u{00B7} \(claudeAccountLabel(forFolder: folder))"
         case .codex:
-            if config.accounts.count > 1,
-               let owner = AccountRules.account(forCodexHome: folder, accounts: config.accounts,
-                                                defaultCodexHome: paths.defaultCodexDir) {
-                return "Codex \u{00B7} \(owner.label)"
-            }
-            return "Codex"
+            guard let label = codexAccountLabel(forFolder: folder) else { return "Codex" }
+            return "Codex \u{00B7} \(label)"
         }
     }
 

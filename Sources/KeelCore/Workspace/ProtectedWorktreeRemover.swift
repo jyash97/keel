@@ -17,15 +17,19 @@ public struct ProtectedRemovalOutcome: Equatable {
     public var rescueBranches: [String]
     /// Paths of the worktrees that were moved to the Trash (so the screen can drop exactly those rows).
     public var removedPaths: [String]
+    /// Of `removedPaths`: those whose git record could not be removed (git refused). The folder is in the Trash,
+    /// so the scan would list them as "deleted copies still listed by git" (as `TrashOutcome.keptRecordPaths`).
+    public var keptRecordPaths: [String]
 
     public init(removed: Int, stashed: Int, skipped: [String], freedBytes: UInt64, rescueBranches: [String] = [],
-                removedPaths: [String] = []) {
+                removedPaths: [String] = [], keptRecordPaths: [String] = []) {
         self.removed = removed
         self.stashed = stashed
         self.skipped = skipped
         self.freedBytes = freedBytes
         self.rescueBranches = rescueBranches
         self.removedPaths = removedPaths
+        self.keptRecordPaths = keptRecordPaths
     }
 }
 
@@ -62,8 +66,17 @@ public final class ProtectedWorktreeRemover {
                 skipped.append("\(label): changed since the scan")
                 continue
             }
+            // What git lists now. A lock the card did not list (added since the scan) means "leave it": skip.
+            guard let live = WorktreeNesting.liveList(repo: wt.repoPath) else {
+                skipped.append("\(label): \(WorktreeNesting.listFailedReason)")
+                continue
+            }
+            if live.lockedPaths.contains(wt.path) && !item.steps.contains(.unlock) {
+                skipped.append("\(label): \(WorktreeNesting.lockedSinceScanReason)")
+                continue
+            }
             // Nothing else may live inside: the Trash would take it along.
-            if WorktreeNesting.containsOther(wt.path, known: WorktreeNesting.knownPaths(repo: wt.repoPath, scanned: knownPaths)) {
+            if WorktreeNesting.containsOther(wt.path, known: knownPaths + live.paths) {
                 skipped.append("\(label): another worktree or repo is inside it")
                 continue
             }
@@ -73,7 +86,7 @@ public final class ProtectedWorktreeRemover {
             // would be unreachable. If this fails, nothing has changed yet: skip.
             var madeRescueBranch: String?
             if let planned = item.rescueBranch {
-                guard let created = createRescueBranch(repo: wt.repoPath, name: planned, commit: wt.head) else {
+                guard let created = WorktreeRecords.createRescueBranch(repo: wt.repoPath, name: planned, commit: wt.head) else {
                     skipped.append("\(label): could not save its commits to a branch")
                     continue
                 }
@@ -130,20 +143,16 @@ public final class ProtectedWorktreeRemover {
             }
         }
 
-        // Remove the record of each folder that was moved, and nothing else (no repo-wide prune).
+        // Remove the record of each folder that was moved, and nothing else (no repo-wide prune). If git
+        // refuses, the record stays and the caller lists it as a deleted copy.
+        var keptRecords: [String] = []
         for wt in removed {
-            _ = WorktreeRecords.remove(wt)
+            if !WorktreeRecords.remove(wt) { keptRecords.append(wt.path) }
         }
         let freed = removed.compactMap { $0.sizeBytes }.reduce(UInt64(0), +)
         return ProtectedRemovalOutcome(removed: removed.count, stashed: stashed, skipped: skipped,
                                        freedBytes: freed, rescueBranches: rescueBranches,
-                                       removedPaths: removed.map { $0.path })
-    }
-
-    /// `git branch <name> <commit>` in the main repo. If the name is taken, tries "<name>-2" once.
-    /// Returns the name that was created, or nil when git refused both.
-    private func createRescueBranch(repo: String, name: String, commit: String) -> String? {
-        WorktreeRecords.createRescueBranch(repo: repo, name: name, commit: commit)
+                                       removedPaths: removed.map { $0.path }, keptRecordPaths: keptRecords)
     }
 
     /// Puts the lock back when we unlocked a worktree but then decided to skip it.

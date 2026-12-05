@@ -115,6 +115,8 @@ public enum SupportText {
 
     /// The last setup screen: a quiet ask, after everything is set up.
     public static let starLine = "If Keel helps, a star on GitHub helps other people find it. And if you\u{2019}re feeling generous, you can sponsor its work."
+    /// The same ask for a build with no sponsor page: it must not point at a button that is not there.
+    public static let starOnlyLine = "If Keel helps, a star on GitHub helps other people find it."
     public static let starTitle = "Star on GitHub"
     public static let sponsorShortTitle = "Sponsor"
 }

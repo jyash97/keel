@@ -147,11 +147,7 @@ public enum UsageHistoryRules {
         var delta = 0.0
         var restarted = false
         if let previous = account.lastWeekly {
-            var timeMoved = false
-            if let was = account.lastWeeklyResetsAt, let next = weekly.resetsAt {
-                timeMoved = abs(next.timeIntervalSince(was)) > ResetDetector.margin
-            }
-            if timeMoved {
+            if ResetDetector.resetMoved(from: account.lastWeeklyResetsAt, to: weekly.resetsAt) {
                 restarted = true
                 delta = percent
             } else if percent < previous - noise {

@@ -121,6 +121,12 @@ README: [Memory (engine)](../Sources/KeelCore/Memory/README.md), [Memory (screen
 - [ ] "Left running by agents": a group from a Claude Code session in `api` reads "api" with "Claude Code · 2 processes" under it (never "Claude …e · api"). Open it: each process is two lines, name, pill, size and stop icon, then one fact ("Quiet for 1h 36m · port 3000", or the kind without a port). **Details** at the end of line 2 opens CPU and running time, "Dev server :3000 · Started by node", the reason ("Claude Code has closed · quiet for 1h 36m") and the command in monospace (full text in its tooltip); the chevron turns and the lines drop in (a fade with Reduce Motion). In What's using memory > AI agents, a session's processes read "CPU 4% · running 1h 40m" on line 2, and Details holds "Started by …" and the command. VoiceOver reads each row's first line with every line, open or not, then "Details for <name>" (Expanded / Collapsed) and the stop button.
 - [ ] Group headers on the Memory tab: a long title is cut at its end, never in the middle; when the title would be cut beside the small bar, the bar is left out and the size stays in its column (sizes still line up).
 
+### Leftovers from closed terminals
+
+- [ ] In a terminal tab that stays open, run `(npx http-server -p 8080 >/dev/null 2>&1 &)`. It never shows under "Left running by agents"; after the idle threshold it shows under "Quiet for a while".
+- [ ] In another tab, run `nohup node -e 'require("http").createServer(()=>{}).listen(8082)' >/dev/null 2>&1 &`, then close that tab. Its row reads "Not quiet yet" with the reason "What started it has closed"; after the idle threshold it reads "Left running" and is offered in Stop.
+- [ ] A LaunchAgent that runs node (loaded with `launchctl bootstrap gui/$(id -u) <plist>`) is never a leftover. Remove it afterwards with `launchctl bootout gui/$(id -u) <plist>`.
+
 ## Docker
 
 README: [Docker](../Sources/KeelCore/Docker/README.md).
@@ -282,6 +288,14 @@ Codex folders:
 Terminal window:
 
 - [ ] Quit Terminal with a window open and "Reopen windows" on, then Open terminal as Personal from Keel: the line goes into a NEW window, never into the restored one (an extra empty window from Terminal's own start is fine).
+
+### Quick check: new terminals and sign-ins
+
+A short pass over the steps above, for zsh and for fish.
+
+- [ ] zsh, then fish: with New terminals use the selected account on, press **Use** on Work, open a NEW window and run `echo "${CLAUDE_CONFIG_DIR-UNSET} | ${CODEX_HOME-UNSET} | $KEEL_ACCOUNT"` (in fish, which has no `${X-…}`, wrap it: `sh -c 'echo "${CLAUDE_CONFIG_DIR-UNSET} | ${CODEX_HOME-UNSET} | $KEEL_ACCOUNT"'`): it prints `UNSET | UNSET | Work`. Press **Use** on Personal, open a new window, run it again: it prints the personal folders and `Personal`.
+- [ ] After `/login` in the personal account, `security dump-keychain | grep -o '"Claude Code-credentials[^"]*"'` shows two entries (Work's and Personal's), and the work entry's `mdat` is unchanged.
+- [ ] Remove Personal: its folders and its sign-in are still there.
 
 ## Usage limits and resets
 

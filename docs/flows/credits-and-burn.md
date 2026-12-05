@@ -133,7 +133,7 @@ files), and turning everything off takes them out.
 | The rules (episode, on credits, stops, near line) | `Sources/KeelCore/Usage/SpendRules.swift` |
 | The burn rules | `Sources/KeelCore/Usage/BurnRules.swift` |
 | The words | `SpendText.swift`, `BurnText.swift` (KeelCore), `SpendWords` (app) |
-| The card line, the row line | `Sources/Keel/Now/NowViewModel.swift`, `NowView.swift` |
+| The card line, the row line | `Sources/Keel/Now/NowViewModel.swift` (the models), `NowAccountCard.swift` (`PlanLineView`), `NowRows.swift` (`SessionRowView`, `LimitPauseRowView` with Resume) |
 | The pause before credits | `Sources/KeelCore/SessionLimits/SessionLimitRules.swift`, `Sources/Keel/SessionLimits/AppModel+SessionLimits.swift` |
 
 Checks that need a real Mac: [MANUAL_TESTS.md](../MANUAL_TESTS.md#usage-credits-and-sessions-using-tokens-fast).

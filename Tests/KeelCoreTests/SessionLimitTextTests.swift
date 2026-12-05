@@ -34,6 +34,16 @@ final class SessionLimitTextTests: XCTestCase {
         XCTAssertEqual(SessionLimitText.back(later, now: now, timeZone: utc), "back Wed 9:00 am")
     }
 
+    func testTokenAmountsReadLikeTheBurnLine() {
+        XCTAssertEqual(SessionLimitText.tokens(2_100_000), "2.1M")
+        XCTAssertEqual(SessionLimitText.tokens(2_000_000), "2M")
+        XCTAssertEqual(SessionLimitText.tokens(850_400), "850K")
+        XCTAssertEqual(SessionLimitText.tokens(999_600), "1M", "never \"1000K\"")
+        XCTAssertEqual(SessionLimitText.tokens(640), "640")
+        XCTAssertEqual(SessionLimitText.tokens(-5), "0")
+        XCTAssertEqual(SessionLimitText.tokens(.nan), "0")
+    }
+
     func testNoResetTimeLeavesTheBackPartOut() {
         XCTAssertEqual(SessionLimitText.windowDetail(kind: .fiveHour, usedPercent: 91, resetsAt: nil, now: now, timeZone: utc),
                        "5-hour at 91%")

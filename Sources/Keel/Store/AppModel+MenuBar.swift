@@ -1,6 +1,7 @@
 // AppModel+MenuBar.swift
-// Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the usage badges, the
-// tooltip (with a line per account on usage credits) and the attention colour) and the memory pressure notification. The notification is decided from
+// Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the usage badges (in their account colours
+// with two or more Claude accounts, `setColorAccountBadges`), the tooltip (with a line per account on usage credits)
+// and the attention colour) and the memory pressure notification. The notification is decided from
 // the polled level the screen shows (`checkPressureAlert`, once per tick, by KeelCore's PressureAlertRules);
 // the kernel's pressure event only asks for an extra tick. `pressureSource` and `pressureAlert` are declared
 // in AppModel.swift (an extension cannot add stored properties).
@@ -19,9 +20,15 @@ extension AppModel {
         // At most two in the menu bar (a wide item can be hidden by the notch); "+N" says there are
         // more, and the tooltip and the Now tab list all of them.
         let shown = providers.prefix(2)
+        // With two Claude badges side by side, each is filled with its account's colour (when the Settings switch is on).
+        let claudeBadgesShown = shown.filter { $0.badge.style == .filled }.count
         state.usages = shown.map { p in
             let percent = p.headlinePercent(now: now)
-            return MenuBarUsage(badge: p.badge, percent: percent, tone: Tone.forPercent(Double(percent)))
+            let color = MenuBarUsage.badgeColorIndex(style: p.badge.style, colorIndex: p.colorIndex,
+                                                     claudeBadgesShown: claudeBadgesShown,
+                                                     enabled: config.colorAccountBadges)
+            return MenuBarUsage(badge: p.badge, percent: percent, tone: Tone.forPercent(Double(percent)),
+                                colorIndex: color)
         }
         state.moreCount = providers.count - shown.count
         // A usage row that was reset early in the last 24 hours says so, in words, after its numbers.
@@ -38,9 +45,10 @@ extension AppModel {
         if config.accounts.count > 1, let active = config.activeAccount {
             lines.insert("Account: \(active.label)", at: 0)
         }
-        // Pressure is also written as a word, because the icon alone only changes colour.
+        // Pressure is also written as a word, because the icon alone only changes colour. The same words as the panel
+        // header ("Memory is fine", not "normal").
         if memory.total > 0 && (memory.pressure != .normal || state.mode == .memory) {
-            lines.insert("\(memory.pressure.sentence) · \(headerDetailText)", at: 0)
+            lines.insert("\(headerStatusText) · \(headerDetailText)", at: 0)
         }
         if SubagentRules.anyStuck(subagents) {
             let count = subagents.values.reduce(0) { $0 + $1.filter { $0.status.isStuck }.count }
@@ -56,6 +64,13 @@ extension AppModel {
             state.attention = .warning
         }
         if menuBar != state { menuBar = state }
+    }
+
+    /// Settings > Appearance > "Colour account badges in the menu bar". Redraws the menu bar item at once.
+    /// (Here rather than in Settings/AppModel+Settings.swift because it only changes what this file draws.)
+    func setColorAccountBadges(_ on: Bool) {
+        updateConfig { $0.colorAccountBadges = on }
+        updateMenuBar(now: Date())
     }
 
     // MARK: - Memory pressure events

@@ -8,18 +8,11 @@
 import Foundation
 import KeelCore
 
-/// What Connect or Disconnect did to which files: the files that changed, which of them still have a
-/// `.keel-backup` next to them, and which of them are gone (Keel made them and removed them again).
+/// What Connect or Disconnect did: the files that changed, and which of them still have a `.keel-backup`
+/// next to them (Disconnect only), so the toast says only what is true.
 struct ShellHookOutcome {
     var changed: [String]
     var backups: [String]
-    var gone: [String]
-
-    init(changed: [String], backups: [String], gone: [String]) {
-        self.changed = changed
-        self.backups = backups
-        self.gone = gone
-    }
 }
 
 extension AppModel {
@@ -158,7 +151,7 @@ extension AppModel {
             }
             let state = installer.state()
             let follows = installer.follows(shell: shell)
-            let outcome = ShellHookOutcome(changed: changed, backups: [], gone: [])
+            let outcome = ShellHookOutcome(changed: changed, backups: [])
             let failure = problem
             DispatchQueue.main.async {
                 self?.finishShellHook(state: state, follows: follows, problem: failure, connecting: true, outcome: outcome)
@@ -179,11 +172,9 @@ extension AppModel {
             }
             let state = installer.state()
             let follows = installer.follows(shell: shell)
-            // Which backups are still there and which files are gone, so the message says only what is true.
-            let fm = FileManager.default
+            // Which backups are still there, so the message says only what is true.
             let backups = changed.filter { installer.backupExists(forFile: $0) }
-            let gone = changed.filter { !fm.fileExists(atPath: $0) }
-            let outcome = ShellHookOutcome(changed: changed, backups: backups, gone: gone)
+            let outcome = ShellHookOutcome(changed: changed, backups: backups)
             let failure = problem
             DispatchQueue.main.async {
                 self?.finishShellHook(state: state, follows: follows, problem: failure, connecting: false, outcome: outcome)

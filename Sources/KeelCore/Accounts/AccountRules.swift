@@ -295,7 +295,7 @@ public enum AccountRules {
         return clean.isEmpty ? nil : clean
     }
 
-    /// The name chips on the "Name your current setup" card, in order: Work, Personal, the
+    /// The name chips on the "Name this account" card, in order: Work, Personal, the
     /// organisation from the email's domain, and the current name when it is not "Default". Repeats
     /// (any letter case) are dropped and there are at most four.
     public static func nameSuggestions(email: String?, currentLabel: String) -> [String] {
@@ -509,23 +509,18 @@ public enum AccountRules {
     /// (Settings lists such a variable under the accounts when Keel finds one). The fix is a button per account
     /// (`sharedLoginFixTargets`).
     public static func sharedLoginWarning(labels: [String]) -> String {
-        var names = ""
-        if labels.count <= 1 {
-            names = labels.first ?? "Two accounts"
-        } else if labels.count == 2 {
-            names = labels[0] + " and " + labels[1]
-        } else {
-            names = labels.dropLast().joined(separator: ", ") + " and " + (labels.last ?? "")
-        }
+        let names = labels.count <= 1 ? (labels.first ?? "Two accounts") : AccountCopyReport.join(labels)
         return names + " are signed in to the same Claude account. Usually one of them was signed in from a terminal"
             + " of the other account, or a variable set for every terminal picks the sign-in (listed below if Keel"
             + " found one). Sign in again in the account that should use another login."
     }
 
     /// The accounts of a shared-login group that get a "Sign in again in <account>" button: all but the one that
-    /// keeps the login (the default account when it is in the group, else the first).
-    public static func sharedLoginFixTargets(group: [Account]) -> [Account] {
-        guard group.count >= 2 else { return [] }
+    /// keeps the login (the default account when it is in the group, else the first). None while `claude --version`
+    /// says Claude Code is older than 2.1.88 (`ClaudeLoginRules.needsUpdate`): such a version keeps ONE sign-in for
+    /// every folder, so its `claude auth logout` would sign the keeper out too (Settings shows the update line).
+    public static func sharedLoginFixTargets(group: [Account], claudeVersionOutput: String? = nil) -> [Account] {
+        guard group.count >= 2, !ClaudeLoginRules.needsUpdate(versionOutput: claudeVersionOutput) else { return [] }
         let keeper = group.first(where: { $0.isDefault }) ?? group[0]
         return group.filter { $0.id != keeper.id }
     }

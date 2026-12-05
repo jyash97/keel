@@ -2,7 +2,8 @@
 
 ```
  ProcessScanner.scan(idleThreshold)                       (workQueue, every tick)
-   libproc: pid list, bsdinfo (ppid, start, status, e_tdev), rusage (footprint, CPU ns)
+   libproc: pid list, bsdinfo (ppid, start, status, e_tdev = which terminal, pbi_flags session leader),
+   rusage (footprint, CPU ns)
    zombies (status 5) are passed on at once, no rusage (the engine lists one only after 5 s)
    candidates only: KERN_PROCARGS2 once per process (args + 6 env keys) → LeftoverClassifier kind
    (JS/Python dev tools; Go, Rust, Java/Kotlin tools: go run binaries, air, dlv, gopls, cargo, rust-analyzer,
@@ -13,11 +14,23 @@
         │
         ▼
  LeftoverEngine.update(procs, sockets, idleThreshold, ownPid, now)        (pure, value type)
-   per candidate: origin (live parent chain, else env hint), agent link, IdleTracker (CPU ns changed?),
-   ServerActivity (last ESTABLISHED), LeftoverGuards, AbandonRules (agent exited > terminal closed >
-   parent exited > unused server), LeftoverReason text.
+   first, for every candidate: IdleTracker (CPU ns changed?), ServerActivity (last ESTABLISHED), and
+   AbandonRules.terminalsInUse (terminals a tab still uses: a live non-orphan, such as the tab's shell, sits
+   on it; an orphan's own children do not count)
+   per candidate: origin (live parent chain, else env hint), agent link, LeftoverGuards, AbandonRules
+   (agent exited > terminal unused > parent exited > unused server), idle check, LeftoverReason text.
+   Idle = its CPU ns unchanged for the threshold AND no client on its port within the threshold AND
+   nothing it started busy (CPU > 1 % now, CPU ns changed or a client within the threshold). The quiet time
+   on the row is the shortest of those, so a wrapper whose dev server is busy shows "Not quiet yet" with
+   no quiet time (the reason drops "quiet for" under a minute).
+   Orphans (ppid 1), from what macOS tells: a closed tab's processes lose their terminal (the kernel
+   clears it when the tab's login shell, the session leader, exits), so "What started it has closed".
+   An orphan whose terminal a tab still uses (`(cmd &)`, `nohup cmd &` in an open tab) is NOT abandoned.
+   An orphan with no terminal that leads its own session is launchd's (a LaunchAgent, `brew services`):
+   NOT abandoned. "Claude Code has closed" (agent exited) is decided before both.
    Two special cases: an unused server whose parent is a live process on a terminal (a tab you still have
-   open) is NOT a leftover (it is a quiet candidate below instead); the Codex helper (kind
+   open) is NOT a leftover (it is a quiet candidate below instead), and neither is an orphan in an open
+   tab (findQuiet lists both); the Codex helper (kind
    "Codex helper", never a session, never part of one) is IN USE while a Codex session, the
    Codex / ChatGPT app or an editor that hosts Codex runs, its parent is a live process other than launchd,
    it holds an open conversation (codexServiceThreads) or it takes remote clients (--remote-control).
@@ -33,4 +46,10 @@
         ▼ AppModel.apply → MemoryViewModel (groups by origin, rows, labels) → MemoryView
 ```
 
+Rows: `MemoryViewModel.leftoverRow` puts "Quiet for 1h 36m · port 3000" on line 2 (kind only under a minute),
+the pill "Left running" when idle or "Not quiet yet", and the reason behind Details; only idle, non-zombie
+leftovers are in the "Stop N processes" button (`ProcessReport.staleLeftovers`).
+
 Stopping: `MemoryViewModel` builds `[StopTarget]` and a confirm card → `AppModel.stopTargets` → `ProcessStopper.terminate` (identity re-check via `StopPlan`, SIGTERM) → 3 s later `survivors` → toast + `SurvivorCard` → `forceQuitSurvivors` → `forceKill` (re-check, SIGKILL).
+`terminate` / `forceKill` return only the targets that were really signalled (same identity right before
+the signal and `kill` returned 0); the rest count as "skipped (changed or protected)" in the toast.

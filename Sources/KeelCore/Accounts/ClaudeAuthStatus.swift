@@ -180,6 +180,12 @@ public enum CLILocator {
         }
         return candidates.first { fm.isExecutableFile(atPath: $0) }
     }
+
+    /// The PATH a found program runs with. npm installs start with `#!/usr/bin/env node`, so node (next to the
+    /// program) must be on it.
+    public static func searchPath(for executable: String) -> String {
+        (executable as NSString).deletingLastPathComponent + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    }
 }
 
 /// Runs `claude auth status --json` and `claude --version`. Each call runs a process: off the main thread.
@@ -208,7 +214,7 @@ public struct ClaudeLoginChecker {
     /// account's text exactly, or removed for the default account, as Keel's own files would do.
     public func status(environment env: AccountEnvironment) -> ClaudeAuthStatus? {
         guard mayAsk(environment: env), let executable = findClaude() else { return nil }
-        var environment = ["PATH": pathFor(executable)]
+        var environment = ["PATH": CLILocator.searchPath(for: executable)]
         var unsetting: [String] = []
         if let dir = env.claudeConfigDir, !dir.isEmpty {
             environment["CLAUDE_CONFIG_DIR"] = dir
@@ -226,14 +232,9 @@ public struct ClaudeLoginChecker {
     public func versionOutput() -> String? {
         guard let executable = findClaude() else { return nil }
         let result = Shell.run(executable: executable, args: ["--version"], timeout: 5,
-                               environment: ["PATH": pathFor(executable)])
+                               environment: ["PATH": CLILocator.searchPath(for: executable)])
         guard result.ok else { return nil }
         let text = result.trimmed
         return text.isEmpty ? nil : String(text.prefix(200))
-    }
-
-    /// npm installs start with `#!/usr/bin/env node`, so node (next to the program) must be on the PATH.
-    private func pathFor(_ executable: String) -> String {
-        (executable as NSString).deletingLastPathComponent + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
     }
 }

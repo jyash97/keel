@@ -88,6 +88,16 @@ final class AccountShellHookTests: XCTestCase {
         XCTAssertEqual(ShellHookRules.remove(from: text), text)
     }
 
+    /// A CRLF file still gets an LF block: sh, zsh and bash read "fi\r" as a word that is not `fi`, which
+    /// would be a syntax error in every new terminal and leave the account unswitched.
+    func testTheBlockInACrlfFileUsesOnlyLineFeeds() {
+        let original = "export A=1\r\nalias ll='ls -l'\r\n"
+        let expected = original + ShellHookRules.beginMarker + "\n" + ShellHookRules.posixSourceLine + "\n"
+            + ShellHookRules.endMarker + "\n"
+        XCTAssertEqual(ShellHookRules.insert(into: original), expected)
+        XCTAssertEqual(ShellHookRules.remove(from: expected), original)
+    }
+
     func testRemoveKeepsEveryLineEndingOfAMixedFile() {
         let begin = ShellHookRules.beginMarker
         let end = ShellHookRules.endMarker

@@ -111,9 +111,32 @@ extension AppModel {
     private func codexName(for limits: ProfileLimits) -> String {
         let activeHome = ProfileDiscovery.normalize(config.activeAccount?.codexHome ?? paths.defaultCodexDir)
         let shown = ProfileDiscovery.normalize(limits.profileDir)
-        guard shown != activeHome, config.accounts.count > 1,
-              let owner = AccountRules.account(forCodexHome: shown, accounts: config.accounts,
-                                               defaultCodexHome: paths.defaultCodexDir) else { return "Codex" }
-        return "Codex · \(owner.label)"
+        guard shown != activeHome, let label = codexAccountLabel(forFolder: shown) else { return "Codex" }
+        return "Codex · \(label)"
+    }
+
+    // MARK: - Naming an account (shared by resets, the usage history and credits)
+
+    /// The folder every usage feature keys a Claude profile by (reset snapshots, the usage history, the credits book):
+    /// cleaned, and the default folder for an empty one.
+    func claudeAccountFolder(_ dir: String) -> String {
+        SpendInputBuilder.claudeFolder(dir, defaultDir: paths.defaultClaudeDir)
+    }
+
+    /// The name of a Claude folder's account ("Work"): the account's label (edited in Settings > Accounts), else the
+    /// profile's, else the folder's default label. `folder` is cleaned (`claudeAccountFolder`).
+    func claudeAccountLabel(forFolder folder: String) -> String {
+        let account = AccountRules.account(forClaudeDir: folder, accounts: config.accounts,
+                                           defaultClaudeDir: paths.defaultClaudeDir)
+        let profile = profiles.first { ProfileDiscovery.normalize($0.dir) == folder }
+        return account?.label ?? profile?.label ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
+    }
+
+    /// The name of a Codex folder's account ("Work"), or nil with a single account (nothing to tell apart) or when no
+    /// account owns the folder.
+    func codexAccountLabel(forFolder folder: String) -> String? {
+        guard config.accounts.count > 1 else { return nil }
+        return AccountRules.account(forCodexHome: folder, accounts: config.accounts,
+                                    defaultCodexHome: paths.defaultCodexDir)?.label
     }
 }

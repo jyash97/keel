@@ -151,8 +151,7 @@ extension AppModel {
         Set(pauses.compactMap { pause -> String? in
             switch pause.target {
             case .claudeProfile(let dir):
-                return UsageHistoryRules.accountKey(provider: .claude, folder: resetAccountKey(forClaudeDir: dir),
-                                                    shared: shared)
+                return UsageHistoryRules.accountKey(provider: .claude, folder: claudeAccountFolder(dir), shared: shared)
             case .codexHome(let dir):
                 return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(dir))
             case .conversation:
@@ -218,29 +217,13 @@ extension AppModel {
     /// The account's name for a notification: "Work", or "" when there is only one account to tell apart.
     func spendAccountLabel(key: String) -> String {
         if key.hasPrefix("codex:") {
-            guard config.accounts.count > 1 else { return "" }
-            let folder = String(key.dropFirst("codex:".count))
-            return AccountRules.account(forCodexHome: folder, accounts: config.accounts,
-                                        defaultCodexHome: paths.defaultCodexDir)?.label ?? ""
+            return codexAccountLabel(forFolder: String(key.dropFirst("codex:".count))) ?? ""
         }
         guard config.accounts.count > 1 || profiles.count > 1 || claudeLimits.count > 1 else { return "" }
-        let folder = String(key.dropFirst("claude:".count))
-        let account = AccountRules.account(forClaudeDir: folder, accounts: config.accounts,
-                                           defaultClaudeDir: paths.defaultClaudeDir)
-        let profile = profiles.first { ProfileDiscovery.normalize($0.dir) == folder }
-        return account?.label ?? profile?.label ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
+        return claudeAccountLabel(forFolder: String(key.dropFirst("claude:".count)))
     }
 
     // MARK: - What the screens show
-
-    /// The account key of a usage row (the same key the Now card and the chart use).
-    func spendKey(for provider: UsageProvider, shared: [String: String]) -> String {
-        if provider.badge.style == .outlined {
-            return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(provider.limits.profileDir))
-        }
-        return UsageHistoryRules.accountKey(provider: .claude, folder: resetAccountKey(forClaudeDir: provider.limits.profileDir),
-                                            shared: shared)
-    }
 
     /// The menu bar tooltip lines of the accounts on credits ("Claude · Work: on usage credits (≈ $4.20)"), one per
     /// account (two rows on one login say it once).
@@ -249,7 +232,7 @@ extension AppModel {
         var seen = Set<String>()
         var lines: [String] = []
         for provider in providers {
-            let key = spendKey(for: provider, shared: shared)
+            let key = usageAccountKey(for: provider, shared: shared)
             guard seen.insert(key).inserted, let state = planStates[key],
                   let line = SpendWords.tooltipLine(name: provider.name, state: state) else { continue }
             lines.append(line)

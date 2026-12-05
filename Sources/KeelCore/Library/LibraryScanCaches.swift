@@ -14,7 +14,8 @@
 //     content hash and the rule version. A Rescan then re-reads only the items that changed.
 //
 // Both are pruned at the end of every scan (entries that were not visited are dropped), so they
-// never grow, and they are never written to disk.
+// never grow, and they are never written to disk. The pruning itself is `ScanMemo`, which
+// LibraryHasher uses for its file hashes too.
 import Foundation
 
 /// What `~/.claude.json` looked like when it was read.
@@ -25,102 +26,106 @@ struct FileStamp: Equatable {
     var inode: UInt64
 }
 
+/// A small map, safe from any queue, that forgets at the end of a scan every key the scan did not ask
+/// for or store. The three scan caches (the hasher's file hashes, `ClaudeJSONCache`, `FindingsCache`)
+/// are built on it, so the "prune what was not visited" logic lives in one place.
+final class ScanMemo<Value> {
+    private let lock = NSLock()
+    private var entries: [String: Value] = [:]
+    private var touched = Set<String>()
+
+    /// Number of remembered keys (for tests).
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.count
+    }
+
+    /// Call before a scan: starts a fresh list of the keys still in use.
+    func beginScan() {
+        lock.lock()
+        touched.removeAll()
+        lock.unlock()
+    }
+
+    /// Call after a scan: forgets every key the scan did not ask for or store.
+    func finishScan() {
+        lock.lock()
+        let seen = touched
+        entries = entries.filter { seen.contains($0.key) }
+        touched.removeAll()
+        lock.unlock()
+    }
+
+    /// Forgets everything (the panel closed; see LibraryScanner.dropCaches).
+    func removeAll() {
+        lock.lock()
+        entries = [:]
+        touched = Set<String>()
+        lock.unlock()
+    }
+
+    /// The remembered value, or nil. Either way the key counts as still in use.
+    func value(for key: String) -> Value? {
+        lock.lock()
+        defer { lock.unlock() }
+        touched.insert(key)
+        return entries[key]
+    }
+
+    func store(_ value: Value, for key: String) {
+        lock.lock()
+        entries[key] = value
+        touched.insert(key)
+        lock.unlock()
+    }
+}
+
 final class ClaudeJSONCache {
     struct Entry {
         var stamp: FileStamp
         var servers: [RawMcpServer]
     }
 
-    private let lock = NSLock()
-    private var entries: [String: Entry] = [:]
-    private var touched = Set<String>()
+    private let memo = ScanMemo<Entry>()
 
     /// Number of remembered files (for tests).
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries.count
-    }
+    var count: Int { memo.count }
 
-    func beginScan() {
-        lock.lock()
-        touched.removeAll()
-        lock.unlock()
-    }
+    func beginScan() { memo.beginScan() }
 
     /// Forgets everything (the panel closed; see LibraryScanner.dropCaches).
-    func removeAll() {
-        lock.lock()
-        entries = [:]
-        touched = Set<String>()
-        lock.unlock()
-    }
+    func removeAll() { memo.removeAll() }
 
-    func finishScan() {
-        lock.lock()
-        let seen = touched
-        entries = entries.filter { seen.contains($0.key) }
-        touched.removeAll()
-        lock.unlock()
-    }
+    func finishScan() { memo.finishScan() }
 
     /// The remembered servers when the file still has exactly this stamp.
     func servers(for path: String, matching stamp: FileStamp) -> [RawMcpServer]? {
-        lock.lock()
-        defer { lock.unlock() }
-        touched.insert(path)
-        if let entry = entries[path], entry.stamp == stamp { return entry.servers }
-        return nil
+        guard let entry = memo.value(for: path), entry.stamp == stamp else { return nil }
+        return entry.servers
     }
 
     /// The servers from the last good read, whatever the file looks like now.
     func lastServers(for path: String) -> [RawMcpServer]? {
-        lock.lock()
-        defer { lock.unlock() }
-        touched.insert(path)
-        return entries[path]?.servers
+        memo.value(for: path)?.servers
     }
 
     func store(_ servers: [RawMcpServer], for path: String, stamp: FileStamp) {
-        lock.lock()
-        entries[path] = Entry(stamp: stamp, servers: servers)
-        touched.insert(path)
-        lock.unlock()
+        memo.store(Entry(stamp: stamp, servers: servers), for: path)
     }
 }
 
 final class FindingsCache {
-    private let lock = NSLock()
-    private var entries: [String: [SecurityFinding]] = [:]
-    private var touched = Set<String>()
+    private let memo = ScanMemo<[SecurityFinding]>()
 
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries.count
-    }
+    var count: Int { memo.count }
 
-    func beginScan() {
-        lock.lock()
-        touched.removeAll()
-        lock.unlock()
-    }
+    func beginScan() { memo.beginScan() }
 
     /// Forgets everything (the panel closed; see LibraryScanner.dropCaches).
-    func removeAll() {
-        lock.lock()
-        entries = [:]
-        touched = Set<String>()
-        lock.unlock()
-    }
+    func removeAll() { memo.removeAll() }
 
-    func finishScan() {
-        lock.lock()
-        let seen = touched
-        entries = entries.filter { seen.contains($0.key) }
-        touched.removeAll()
-        lock.unlock()
-    }
+    func finishScan() { memo.finishScan() }
 
     /// `itemId`, the item's content hash and the rule version, so a change to any of them misses.
     static func key(itemId: String, hash: String) -> String {
@@ -128,16 +133,10 @@ final class FindingsCache {
     }
 
     func findings(for key: String) -> [SecurityFinding]? {
-        lock.lock()
-        defer { lock.unlock() }
-        touched.insert(key)
-        return entries[key]
+        memo.value(for: key)
     }
 
     func store(_ findings: [SecurityFinding], for key: String) {
-        lock.lock()
-        entries[key] = findings
-        touched.insert(key)
-        lock.unlock()
+        memo.store(findings, for: key)
     }
 }

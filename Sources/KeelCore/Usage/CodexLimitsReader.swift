@@ -79,16 +79,23 @@ public struct CodexUsageReading: Equatable {
     public init(limits: ProfileLimits, planType: String?, limitId: String?,
                 fiveMinutes: Double?, weekMinutes: Double?, loginTag: String? = nil,
                 credits: CodexCredits? = nil, creditsAsOf: Date? = nil, limitReachedType: String? = nil) {
-        self.credits = credits
-        self.creditsAsOf = creditsAsOf
-        self.limitReachedType = limitReachedType
         self.limits = limits
         self.planType = planType
         self.limitId = limitId
         self.fiveMinutes = fiveMinutes
         self.weekMinutes = weekMinutes
         self.loginTag = loginTag
+        self.credits = credits
+        self.creditsAsOf = creditsAsOf
+        self.limitReachedType = limitReachedType
     }
+
+    /// Codex's default limit bucket. A missing `limit_id` is this one (Codex's own rule, core/src/state/session.rs).
+    /// Reset detection, the usage history and the credits rules watch only this bucket.
+    public static let defaultBucket = "codex"
+
+    /// True for numbers of the default bucket (`limitId` missing or "codex").
+    public var isDefaultBucket: Bool { (limitId ?? CodexUsageReading.defaultBucket) == CodexUsageReading.defaultBucket }
 }
 
 public final class CodexLimitsReader {
@@ -149,8 +156,9 @@ public final class CodexLimitsReader {
             where entry.date.timeIntervalSince(other.date) <= CodexLimitsReader.parallelSpan {
                 if let found = cachedReading(other, home: home) { others.append(found) }
             }
-            result = CodexLimitsReader.merged(result, with: others, loginAt: CodexLimitsReader.authModified(codexHome: home))
-            result.loginTag = CodexLimitsReader.loginTag(codexHome: home, numbersAt: result.limits.asOf)
+            let loginAt = CodexLimitsReader.authModified(codexHome: home)
+            result = CodexLimitsReader.merged(result, with: others, loginAt: loginAt)
+            result.loginTag = CodexLimitsReader.loginTag(authModified: loginAt, numbersAt: result.limits.asOf)
             return result
         }
         return nil
@@ -163,8 +171,9 @@ public final class CodexLimitsReader {
     /// The plan, limit id, credits and `rate_limit_reached_type` stay the primary's.
     public static func merged(_ primary: CodexUsageReading, with others: [CodexUsageReading],
                               loginAt: Date?) -> CodexUsageReading {
+        let bucket = { (reading: CodexUsageReading) in reading.limitId ?? CodexUsageReading.defaultBucket }
         let same = others.filter { other in
-            (other.limitId ?? "codex") == (primary.limitId ?? "codex")
+            bucket(other) == bucket(primary)
                 && (other.planType == nil || primary.planType == nil || other.planType == primary.planType)
                 && (loginAt.map { other.limits.asOf >= $0 } ?? true)
         }
@@ -179,19 +188,19 @@ public final class CodexLimitsReader {
         return out
     }
 
-    /// auth.json's modification time (a stat only), nil when unknown.
+    /// auth.json's modification time, nil when it is missing or unreadable. A stat only: the file holds the Codex
+    /// login and is never opened.
     static func authModified(codexHome: String) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: codexHome + "/auth.json"))?[.modificationDate] as? Date
     }
 
-    /// auth.json's modification time as whole seconds, when it is not later than the numbers. A stat
-    /// only: the file holds the Codex login and is never opened. Nil when it is missing, unreadable,
-    /// or written after these numbers (a login after them must not be pinned on them).
-    static func loginTag(codexHome: String, numbersAt: Date) -> String? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: codexHome + "/auth.json"),
-              let modified = attrs[.modificationDate] as? Date,
-              modified <= numbersAt else { return nil }
-        return String(Int(modified.timeIntervalSince1970))
+    /// The login tag: auth.json's modification time (`authModified`) as whole seconds, when it is not later than the
+    /// numbers. Nil when unknown, or written after these numbers (a login after them must not be pinned on them).
+    static func loginTag(authModified modified: Date?, numbersAt: Date) -> String? {
+        guard let modified = modified, modified <= numbersAt else { return nil }
+        let seconds = modified.timeIntervalSince1970
+        guard seconds.isFinite, abs(seconds) < 1e15 else { return nil }
+        return String(Int(seconds))
     }
 
     /// `reading(in:)` for a listed file, from the cache when the file's size and time are what they were at the
@@ -218,7 +227,7 @@ public final class CodexLimitsReader {
         for line in lines.reversed() where line.contains("rate_limits") {
             guard let data = line.data(using: .utf8),
                   let json = try? JSONSerialization.jsonObject(with: data),
-                  let limits = findDictionary(forKey: "rate_limits", in: json) else { continue }
+                  let limits = CodexLimitsReader.findDictionary(forKey: "rate_limits", in: json) else { continue }
             // When the numbers were true: the line's own timestamp (never later than the file's last
             // write, give or take clock noise), else the file's modification time.
             let observedAt = CodexLimitsReader.lineTime(of: json, fileTime: modified)
@@ -229,7 +238,7 @@ public final class CodexLimitsReader {
                 result.creditsAsOf = observedAt
                 return result
             }
-            guard let result = buildReading(from: limits, observedAt: observedAt, home: home) else { continue }
+            guard let result = CodexLimitsReader.buildReading(from: limits, observedAt: observedAt, home: home) else { continue }
             if result.credits != nil { return result }
             found = result
         }
@@ -298,7 +307,7 @@ public final class CodexLimitsReader {
 
     // MARK: - Parsing
 
-    private func findDictionary(forKey key: String, in value: Any) -> [String: Any]? {
+    private static func findDictionary(forKey key: String, in value: Any) -> [String: Any]? {
         if let dict = value as? [String: Any] {
             if let found = dict[key] as? [String: Any] { return found }
             for child in dict.values {
@@ -317,7 +326,7 @@ public final class CodexLimitsReader {
         var window: LimitWindow
     }
 
-    private func parseWindow(_ any: Any?, observedAt: Date) -> ParsedWindow? {
+    private static func parseWindow(_ any: Any?, observedAt: Date) -> ParsedWindow? {
         guard let dict = any as? [String: Any],
               let used = ClaudeStatusParser.number(dict["used_percent"]) else { return nil }
         var resets: Date?
@@ -330,7 +339,7 @@ public final class CodexLimitsReader {
                             window: LimitWindow(usedPercent: used, resetsAt: resets))
     }
 
-    private func buildReading(from limits: [String: Any], observedAt: Date, home: String) -> CodexUsageReading? {
+    private static func buildReading(from limits: [String: Any], observedAt: Date, home: String) -> CodexUsageReading? {
         let primary = parseWindow(limits["primary"], observedAt: observedAt)
         let secondary = parseWindow(limits["secondary"], observedAt: observedAt)
         var five: LimitWindow?
@@ -357,23 +366,21 @@ public final class CodexLimitsReader {
         if five == nil && week == nil { return nil }
         let result = ProfileLimits(profileDir: home, fiveHour: five, weekly: week, asOf: observedAt)
         let credits = CodexCredits.parse(limits["credits"])
-        return CodexUsageReading(limits: result, planType: CodexLimitsReader.text(limits["plan_type"]),
-                                 // Codex's own default: a missing limit_id is the "codex" bucket
-                                 // (core/src/state/session.rs).
-                                 limitId: CodexLimitsReader.text(limits["limit_id"]) ?? "codex",
+        return CodexUsageReading(limits: result, planType: text(limits["plan_type"]),
+                                 // Codex's own default: a missing limit_id is the default bucket.
+                                 limitId: text(limits["limit_id"]) ?? CodexUsageReading.defaultBucket,
                                  fiveMinutes: fiveMinutes, weekMinutes: weekMinutes,
                                  credits: credits, creditsAsOf: credits == nil ? nil : observedAt,
-                                 limitReachedType: CodexLimitsReader.text(limits["rate_limit_reached_type"]))
+                                 limitReachedType: text(limits["rate_limit_reached_type"]))
     }
 
     /// The reading of one rollout line's `rate_limits` object, for tests and for a caller that already has the
     /// line (the file time is the fallback for the line's time).
     public static func reading(fromLine line: String, fileTime: Date, home: String) -> CodexUsageReading? {
-        let reader = CodexLimitsReader()
         guard let data = line.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data),
-              let limits = reader.findDictionary(forKey: "rate_limits", in: json) else { return nil }
-        return reader.buildReading(from: limits, observedAt: lineTime(of: json, fileTime: fileTime), home: home)
+              let limits = findDictionary(forKey: "rate_limits", in: json) else { return nil }
+        return buildReading(from: limits, observedAt: lineTime(of: json, fileTime: fileTime), home: home)
     }
 
     /// A non-empty string field, trimmed, or nil (JSON null, a number or an empty string).

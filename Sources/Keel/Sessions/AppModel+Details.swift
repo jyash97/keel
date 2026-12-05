@@ -61,7 +61,7 @@ extension AppModel {
         guard detailsWatching else { return }
 
         // Forget sessions that are gone, so these maps never outgrow the live sessions.
-        let live = Set(sessions.map { SessionActivity.key(pid: $0.pid, startSec: $0.startSec) })
+        let live = Set(sessions.map { $0.sessionKey })
         tabTitles = tabTitles.filter { live.contains($0.key) }
         sessionTtys = sessionTtys.filter { live.contains($0.key) }
         gitBranches.prune(keeping: Set(sessions.compactMap { $0.cwd }))
@@ -78,7 +78,7 @@ extension AppModel {
         var hosts = Set<String>()
         for session in sessions {
             guard let host = session.host, AppModel.titleHosts.contains(host) else { continue }
-            let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            let key = session.sessionKey
             if sessionTtys[key] == nil, let tty = TerminalLocator.tty(pid: session.pid) {
                 sessionTtys[key] = tty
             }
@@ -123,7 +123,7 @@ extension AppModel {
         guard detailsWatching else { return }   // the panel closed while the read ran: drop the result
         var next: [String: String] = [:]
         for session in detailSessions {
-            let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            let key = session.sessionKey
             guard let host = session.host, answered.contains(host) else {
                 if let before = tabTitles[key] { next[key] = before }
                 continue
@@ -141,7 +141,7 @@ extension AppModel {
     private func publishDetails(now: Date) {
         var details: [String: SessionDetails] = [:]
         for session in detailSessions {
-            let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            let key = session.sessionKey
             let branch = session.cwd.flatMap { gitBranches.branch(forCwd: $0, now: now) }
             let value = SessionDetails(title: tabTitles[key], branch: branch)
             if !value.isEmpty { details[key] = value }

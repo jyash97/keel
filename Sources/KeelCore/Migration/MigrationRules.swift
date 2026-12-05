@@ -183,31 +183,52 @@ public enum MigrationRules {
         return false
     }
 
+    /// True when `name` stands as a whole file name in `text`: at the very start (a bare process name) or right
+    /// after a "/", and followed by the end, a space or a quote. So `"<bin>/keel-hook.sh" Stop` runs Keel's hook,
+    /// while a person's own `/Users/x/bin/my-keel-hook.sh-wrapper` or `~/tools/keel-hooks/run.sh` does not: Disconnect
+    /// removes only what this matches, so a near-miss must never count.
+    static func containsFileName(_ text: String, _ name: String) -> Bool {
+        var start = text.startIndex
+        while start < text.endIndex, let range = text.range(of: name, range: start..<text.endIndex) {
+            let startsName = range.lowerBound == text.startIndex || text[text.index(before: range.lowerBound)] == "/"
+            let endsName = range.upperBound == text.endIndex || text[range.upperBound].isWhitespace
+                || text[range.upperBound] == "\"" || text[range.upperBound] == "'"
+            if startsName && endsName { return true }
+            start = text.index(after: range.lowerBound)
+        }
+        return false
+    }
+
     /// A status line command that runs one of Keel's wrappers (new or old name).
     public static func isStatusLineCommand(_ command: String) -> Bool {
-        command.contains("keel-statusline") || containsWord(command, "tend-statusline")
+        containsFileName(command, KeelScripts.statusLineName) || containsFileName(command, KeelScripts.legacyStatusLineName)
     }
 
     /// A hook command that runs Keel's event hook (new or old name).
     public static func isHookCommand(_ command: String) -> Bool {
-        command.contains("keel-hook") || containsWord(command, "tend-hook")
+        containsFileName(command, KeelScripts.hookName) || containsFileName(command, KeelScripts.legacyHookName)
     }
 
     /// A hook command that runs Keel's guard (new or old name).
     public static func isGuardCommand(_ command: String) -> Bool {
-        command.contains("keel-guard") || containsWord(command, "tend-guard")
+        containsFileName(command, KeelScripts.guardName) || containsFileName(command, KeelScripts.legacyGuardName)
+    }
+
+    /// A hook command that runs Keel's ask script (it has no old name).
+    public static func isAskCommand(_ command: String) -> Bool {
+        containsFileName(command, KeelScripts.askName)
     }
 
     /// A hook command that runs Keel's subagent script (it has no old name).
     public static func isSubagentCommand(_ command: String) -> Bool {
-        command.contains("keel-subagent")
+        containsFileName(command, KeelScripts.subagentName)
     }
 
     /// A command that runs any of Keel's own scripts: the status line, the event hook, the guard, the ask script or
     /// the subagent script (new or old name). The one list the Library and the session rules share.
     public static func isKeelScriptCommand(_ command: String) -> Bool {
         isHookCommand(command) || isStatusLineCommand(command) || isGuardCommand(command)
-            || command.contains(KeelScripts.askName) || isSubagentCommand(command)
+            || isAskCommand(command) || isSubagentCommand(command)
     }
 
     /// The old script a command runs, e.g. "tend-hook.sh". The name must stand as a file name

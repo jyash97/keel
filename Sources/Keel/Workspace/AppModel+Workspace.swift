@@ -232,6 +232,23 @@ extension AppModel {
         panelUI.deselectedWorktrees.formUnion(unticked.intersection(Set(missing.map { $0.id })))
     }
 
+    /// A removed worktree whose git record stayed (git refused to drop it), as a scan would list it now: a deleted
+    /// copy still listed by git, which "Tidy up" offers (no protection reason, no size, not old, not in use).
+    /// Its folder already left (an earlier unlock, if any, stays undone), so it is not locked either.
+    private static func deletedCopy(_ old: Worktree) -> Worktree {
+        var wt = old
+        wt.isPrunable = true
+        wt.isStale = false
+        wt.staleReason = "folder already deleted"
+        wt.protectionReason = nil
+        wt.isDirty = false
+        wt.isLocked = false
+        wt.inUse = false
+        wt.sizeBytes = nil
+        wt.nodeModulesBytes = nil
+        return wt
+    }
+
     /// The end of every action: the tab is usable again, the list is saved, and sizes that were never
     /// measured (sizing was stopped when the action began) are measured now.
     private func finishWorkspaceAction(resumeSizing: Bool) {
@@ -285,17 +302,7 @@ extension AppModel {
                 self.putBack(list.filter { !removedPaths.contains($0.path) }, unticked: unticked)
                 // git refused to drop a record: the folder is gone, so it is listed like a scan would list it.
                 let keptRecords = Set(outcome.keptRecordPaths)
-                let listedByGit: [Worktree] = moved.filter { keptRecords.contains($0.path) }.map { old in
-                    var wt = old
-                    wt.isPrunable = true
-                    wt.isStale = false
-                    wt.staleReason = "folder already deleted"
-                    wt.inUse = false
-                    wt.sizeBytes = nil
-                    wt.nodeModulesBytes = nil
-                    return wt
-                }
-                self.putBack(listedByGit, unticked: [])
+                self.putBack(moved.filter { keptRecords.contains($0.path) }.map(Self.deletedCopy), unticked: [])
                 for wt in moved { self.worktreeSizeCache[wt.path] = nil }
                 self.finishWorkspaceAction(resumeSizing: true)
 
@@ -347,6 +354,9 @@ extension AppModel {
                 // until the next scan). The person's tick for them is not restored: this is an opt-in.
                 let removedPaths = Set(outcome.removedPaths)
                 self.putBack(rows.filter { !removedPaths.contains($0.path) }, unticked: unticked)
+                // git refused to drop a record: the folder is in the Trash, so it is listed as a deleted copy.
+                let keptRecords = Set(outcome.keptRecordPaths)
+                self.putBack(rows.filter { keptRecords.contains($0.path) }.map(Self.deletedCopy), unticked: [])
                 for wt in rows where removedPaths.contains(wt.path) { self.worktreeSizeCache[wt.path] = nil }
                 self.finishWorkspaceAction(resumeSizing: true)
                 self.track(.cleanupCompleted(kind: .protected, count: outcome.removed, skipped: outcome.skipped.count))

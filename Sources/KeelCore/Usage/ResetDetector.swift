@@ -50,7 +50,7 @@ public enum ResetDetector {
         if current.observedAt >= due {
             // Seen after the due time, but the new window began well before it: the reset was early.
             if let next = current.resetsAt {
-                let minutes = current.windowMinutes ?? nominalMinutes(windowKind)
+                let minutes = current.windowMinutes ?? windowKind.length / 60
                 if next.addingTimeInterval(-minutes * 60) < due.addingTimeInterval(-inferTolerance) {
                     return event(.early, previous: previous, current: current, due: due, window: windowKind)
                 }
@@ -78,10 +78,15 @@ public enum ResetDetector {
     /// A reset time missing on either side counts as not moved.
     public static func fallIsRestart(from previous: Double, previousResetsAt: Date?, to current: Double,
                                      currentResetsAt: Date?) -> Bool {
-        if let was = previousResetsAt, let next = currentResetsAt, abs(next.timeIntervalSince(was)) > margin {
-            return true
-        }
+        if resetMoved(from: previousResetsAt, to: currentResetsAt) { return true }
         return previous - current >= minimumDrop || current < restartedBelow
+    }
+
+    /// True when both reset times are known and lie more than `margin` apart: another window. A reset time missing on
+    /// either side counts as not moved. The usage history and the token-burn rules start a window again on it.
+    public static func resetMoved(from previous: Date?, to current: Date?) -> Bool {
+        guard let was = previous, let next = current else { return false }
+        return abs(next.timeIntervalSince(was)) > margin
     }
 
     /// Same account, plan, limit, login and window length. A field counts only when both sides have it
@@ -95,14 +100,6 @@ public enum ResetDetector {
     private static func agree<T: Equatable>(_ a: T?, _ b: T?) -> Bool {
         guard let a = a, let b = b else { return true }
         return a == b
-    }
-
-    /// The usual length of a window, used when the numbers do not say.
-    private static func nominalMinutes(_ kind: LimitWindowKind) -> Double {
-        switch kind {
-        case .fiveHour: return 300
-        case .weekly: return 10080
-        }
     }
 
     /// An early event backed only by low usage or a missing reset time (no new reset time). The tracker

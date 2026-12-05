@@ -159,7 +159,7 @@ extension AppModel {
             editorsToRestart = []
             if !running.isEmpty {
                 if restartHelps {
-                    text += " " + editorsKeepSentence(running)
+                    text += " " + AccountText.editorsKeepAccount(names: running.map { $0.name })
                 } else {
                     text += " " + AccountText.runningEditorsKeep
                 }
@@ -168,11 +168,6 @@ extension AppModel {
         if let note = note { text += " " + note }
         showToast(text)
         announceSwitchOutsidePanel(title: AccountText.switchedTitle(label: account.label), body: text)
-    }
-
-    /// "VS Code keeps its account until restarted." / "VS Code and Cursor keep their account until restarted."
-    private func editorsKeepSentence(_ editors: [EditorApp]) -> String {
-        AccountText.editorsKeepAccount(names: editors.map { $0.name })
     }
 
     /// A switch from the menu bar happens with the panel closed, so the toast would never be seen:
@@ -252,7 +247,8 @@ extension AppModel {
         }
         // The setup command is written for zsh, bash and fish. Another shell would get syntax it
         // cannot run, so say so instead (the same rule as Connect).
-        if currentShell() == .other {
+        let shell = currentShell()
+        if shell == .other {
             showToast(AccountError.shellUnsupported.errorDescription ?? AccountText.cannotOpenTerminalForShell, isError: true)
             return
         }
@@ -260,7 +256,6 @@ extension AppModel {
         let hosts = sessions.compactMap { $0.host }
         let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
                                                   iterm2Installed: platform.isITerm2Installed())
-        let shell = currentShell()
         let home = paths.home
         let keep = config.defaultConfigDirToKeep
         var extra: String? = nil

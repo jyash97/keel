@@ -60,12 +60,12 @@ you could unit test with plain objects.
 | `McpConfigParser.swift` | Pulls MCP servers out of `~/.claude.json`, `.mcp.json`, Gemini and Cursor JSON, and Codex TOML (`httpUrl`, `bearer_token_env_var`, `env_vars`, `env_http_headers` included). | one `parseMcp(json)` function |
 | `ClaudeJSONSlicer.swift` | Walks the bytes of `~/.claude.json` and copies out only the `mcpServers` objects. | a streaming JSON reader that pulls two paths |
 | `JSONComments.swift` | Removes `//` and `/* */` comments so Gemini and Cursor files with comments parse. | `strip-json-comments` |
-| `LibraryScanCaches.swift` | The two in-memory caches kept between scans: the servers of `~/.claude.json` and the findings of unchanged items. | two small memo maps |
+| `LibraryScanCaches.swift` | The two in-memory caches kept between scans: the servers of `~/.claude.json` and the findings of unchanged items. Both (and the hasher's file hashes) sit on `ScanMemo`, a locked map that forgets what a scan did not visit. | two small memo maps |
 | `SecurityScanRules.swift` | The static scan: regex rules over text, with a level that depends on where the text sits (code, a command the agent is told to run, prose, plain documents). Never runs anything. | an ESLint rule set |
 | `InstructionRules.swift` | Which tools read which instruction file, and whether the files drift. | a pure selector |
 | `SuggestionRules.swift` | At most 8 local hints, sorted by usefulness. | a selector returning a short list |
 | `LockfileRules.swift` | Builds the lockfile, encodes and decodes it, compares it with what is installed. | `package-lock` diffing |
-| `LibraryFileWalker.swift` | Lists the files inside one item (never follows symlinks). | `fast-glob`, with limits |
+| `LibraryFileWalker.swift` | Lists the files inside one item (never follows symlinks), and `readPlainFile`, which opens one of them without following a link. | `fast-glob`, with limits |
 | `LibraryHasher.swift` | SHA-256 per item, with an in-memory cache keyed by path, size and mtime. | a memoised hash function |
 | `LibraryCollector.swift` | Holds the lists being built and the shared helpers (internal, not `public`). | a reducer |
 | `LibraryReaders.swift` | One reader per tool, as extensions of the collector. | one fetcher per API |
@@ -74,7 +74,8 @@ you could unit test with plain objects.
 | `LockfileStore.swift` | Reads and writes the baseline and any lockfile the user picks. | a tiny repository class |
 | `GlobalSkillsModels.swift` | `SkillSource` (one place a skill lives), `GlobalFolderEntry` (what is in `~/.agents/skills`, with its scan findings), `GlobalSkillStatus`, `GlobalSkillEntry`, `SkillInventory`, `SkillOwner`. | TypeScript interfaces |
 | `GlobalSkillsLedger.swift` | The ledger of every link Keel made (`skill-links.json`, 0600) and the sync choice ("Keep every account up to date"). Tolerant decode. | a small persisted store |
-| `GlobalSkillsRules.swift` | Where a link may be made, what it may point at, which names are safe, worktree to main checkout, and every word the feature shows about one skill (Use everywhere, Works in, status and problem lines, the Add account line, the lines of every confirm card, the result sentence). | a validator plus a copy deck |
+| `GlobalSkillsRules.swift` | Where a link may be made, what it may point at, which names are safe, worktree to main checkout, and what a run did (`GlobalSkillOutcome`). | a validator |
+| `GlobalSkillsText.swift` | Every word the feature shows about one skill (`GlobalSkillsText`: Use everywhere, Works in, status and problem lines, the Add account line, the lines of every confirm card) and the result sentence (`GlobalSkillReport`). | a copy deck |
 | `SkillsScreenText.swift` | The words of the Skills tab that are not about one skill: title, subtitle, the "How skills work" lines and "Learn more", the "Needs attention" title, "Other add-ons" and what each list in it is. Pure, so a test can check them for jargon. | a copy deck |
 | `GlobalSkillsOwner.swift` | `SkillOwnerRules.owner`: whose a skill is, from git's two answers (the user's global or system email, and the author of the newest commit that touched the skill folder). Pure; the service runs git. | a small predicate |
 | `GlobalSkillsInventory.swift` | Groups the scan's skills by name and content, applies the status precedence and the stable order. | a pure selector |
@@ -199,7 +200,7 @@ place"), not as removing a skill from global. A broken link Keel did not make sa
 - If `~/.agents` itself is a link into a dotfiles repo, entries are still read, but "already inside
   `~/.agents/skills`" is judged on the written path, not the real one.
 - Plugin skills are not part of this (they live in a plugin and are loaded with it).
-- It works on macOS paths only; no network, no processes.
+- It works on macOS paths only; no network. Its one process use is the read-only git of the Make all card.
 
 ## Where each agent keeps its files
 
@@ -213,6 +214,12 @@ reads `~/.agents/skills` itself, with its own small reader in `GlobalSkillsServi
 | Gemini CLI | none | `commands/**/*.toml` (names only) | none | `settings.json` `mcpServers` (comments allowed, `httpUrl` understood) | `extensions/*/gemini-extension.json` | none | `GEMINI.md` |
 | Cursor | none | none | none | `~/.cursor/mcp.json` | none | none | none (reads `AGENTS.md`) |
 | Repos Keel already knows | `.claude/skills/*`, and `.agents/skills/*` (listed as Codex skills of the project; Codex reads that folder) | none | none | `.mcp.json` | none | none | `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `GEMINI.md` |
+
+**Adding a tool.** Add a `LibraryAgent` case (the compiler then points at every switch over it: the name,
+the order, the Global skills source kinds), write one `readX` in `LibraryReaders.swift` from the collector's
+helpers (`addSkills`, `addMarkdownItem`, `addMcp`, `addHooks`, `instructionFile`), call it once in
+`LibraryScanner.scan`, teach `InstructionRules.readers` its instruction file if it has one, and add a row to
+the table above. The app side groups by `LibraryAgent`, so it needs only a badge in `LibraryBadges`.
 
 Plugins also list their own skills, commands, sub-agents, hooks and MCP servers as children: the
 default folders (`skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`) and whatever
@@ -308,9 +315,12 @@ reused across versions.
   something outside the item. The item's own root is resolved once and may be a link, because that is
   how people wire up dotfiles; a single-file item is named after the link, not its target. A SKILL.md
   that is a link is read only when it points inside the skill; otherwise the skill is listed by its
-  folder name with a note.
+  folder name with a note. Global skills applies the same rule to the SKILL.md of an entry in
+  `~/.agents/skills` (it is then shown without a description and its text is not scanned).
 - **Only regular files are opened.** A named pipe or a device called SKILL.md is skipped, so it
-  cannot make a scan wait for ever.
+  cannot make a scan wait for ever. The hasher, the scan and Global skills open a file with
+  `LibraryFileWalker.readPlainFile` (`O_NOFOLLOW | O_NONBLOCK`, then the type is checked on the open
+  file), so a file swapped for a link, a pipe or a device after it was listed is refused, not followed.
 - **The scan is static.** Rules look at text. Nothing is executed, imported or evaluated.
 
 ## Performance and memory
@@ -326,7 +336,7 @@ reused across versions.
   scan are used and the file is not opened (`ClaudeJSONCache`). Otherwise it is read once, with a
   look at the stamp before and after, and tried once more if the read failed or raced a write. If it
   still cannot be read, the servers of the last good read are shown with the note
-  "~/.claude.json could not be read just now, so its MCP servers are from the last read.", so they do not all
+  "~/.claude.json could not be read just now, so its connected tools are from the last read.", so they do not all
   turn into "Missing" while Claude Code saves. A file that does not start with `{` and end with `}`
   is treated as half written. The bytes are walked by `ClaudeJSONSlicer`, which skips every value
   except the `mcpServers` objects without allocating, so the peak is about the size of the file

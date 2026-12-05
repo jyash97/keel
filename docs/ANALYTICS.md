@@ -205,3 +205,31 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
 2. Call `track(...)` where the outcome is known, not where the button is pressed.
 3. Add it to [PRIVACY.md](PRIVACY.md) and to this guide (which funnel or dashboard uses it).
 4. A new property that could identify a person, a machine or a project is not allowed.
+
+## 8. Website
+
+The website (keel.jyash97.com) sends its own anonymous events to PostHog: every visitor, not only opted-in app
+users, minus those with Do Not Track or Global Privacy Control on. The event list and properties are in
+[PRIVACY.md](PRIVACY.md#website-analytics); setup (the Vercel variables, **Discard client IP data**) is in
+`website/README.md` > Analytics.
+
+- **Keep it apart from the app.** Website events all have `$lib = keel-site`; filter on it (or use a separate
+  PostHog project). Website ids (`distinct_id`, one per tab session) never match app install ids, so a visitor
+  cannot be followed into the app. Join the two only in aggregate: downloads per week next to new installs per
+  week.
+- **One "person" is one tab session.** Unique `distinct_id` counts are visits, not people; a returning visitor
+  counts again.
+- **Web analytics dashboard.** PostHog's built-in Web analytics reads `$pageview`, `$session_id`, `$pathname`,
+  `$referring_domain` and `utm_*`, so visitors, top pages, referrers and campaigns work out of the box. Device and
+  browser breakdowns are empty (no user agent is parsed); use `viewport`.
+
+| Question | Insight |
+|---|---|
+| How many visitors turn into a download click? | Funnel `$pageview` (`$pathname = /`) → `download_clicked`, unique `distinct_id`, broken down by `$referring_domain` or `utm_source`. Add `section_viewed [section = download]` as a middle step to see who reaches the download section. |
+| Which buttons work, and where? | `cta_clicked` and `download_clicked` broken down by `location`; `cta_clicked` by `cta`. |
+| How far do people read? | `section_viewed` by `section` (unique `distinct_id` / `$pageview` on `/`); `scroll_depth` by `percent`; `story_progress` by `percent` (where the scroll story loses people). |
+| What do people want to know before downloading? | `faq_opened` by `question`. |
+| Where do visitors come from? | `$pageview` by `$referring_domain`, then by `utm_source` / `utm_campaign` (tag shared links with `?utm_source=...&utm_campaign=...`). |
+| Does anyone support the project from the site? | `cta_clicked` where `cta` is `sponsor` or `coffee`, by `location`. |
+| Do people stay? | `time_on_page` by `bucket` (best effort: phones that close tabs in the background may not send it). |
+| How many people actually download? | Not PostHog: a click is not a finished download, and people also download from the releases page. Use GitHub's per-asset `download_count`: `gh api repos/jyash97/keel/releases --jq '.[] \| {tag: .tag_name, assets: [.assets[] \| {name, download_count}]}'` (`Keel.dmg` is the copy the site links; `Keel-unreleased.dmg` the rolling pre-release). |

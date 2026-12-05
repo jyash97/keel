@@ -57,21 +57,21 @@ public enum SessionAssembler {
                     .filter { belongs(pids: $0.pids, cwd: $0.cwd, configDir: $0.configDir) }
                     .max { $0.capturedAt < $1.capturedAt }
             }
-            let busyKey = SessionActivity.key(pid: agent.pid, startSec: agent.startSec)
+            let busyKey = agent.sessionKey
+            // The newest event, only when it belongs to this process (an older one is from an earlier session in
+            // the same folder; the resolver ignores it too).
+            let current: SessionEvent? = event.flatMap { $0.time >= started ? $0 : nil }
             // While a hook event says a turn is running, every non-MCP process in the tree counts, however
             // old (a long tool); otherwise the stricter work CPU (root + young helpers) decides.
             // See AgentSession.workCpuPercent / turnCpuPercent.
-            var inTurn = false
-            if let latest = event, latest.time >= started {
-                inTurn = ["UserPromptSubmit", "PreToolUse", "PostToolUse"].contains(latest.name)
-            }
+            let inTurn = current.map { SessionStateResolver.turnEvents.contains($0.name) } ?? false
             let cpu = inTurn ? agent.turnCpuPercent : agent.workCpuPercent
             let busy = inTurn ? lastTurnBusy[busyKey] : lastBusy[busyKey]
             // A "Needs you" prompt that was approved fires no hook of its own. If something started
             // after the prompt, the user answered it (see toolStartedAfterPrompt).
             // A question (AskUserQuestion) is never "approved" this way: answering it fires PostToolUse.
             var approved = false
-            if let latest = event, latest.time >= started, SessionStateResolver.isApprovablePrompt(latest) {
+            if let latest = current, SessionStateResolver.isApprovablePrompt(latest) {
                 approved = toolStartedAfterPrompt(agent: agent, promptTime: latest.time,
                                                   lastTurnBusy: lastTurnBusy[busyKey], now: now)
             }
@@ -81,7 +81,7 @@ public enum SessionAssembler {
             session.status = resolved.status
             session.statusSince = resolved.since
             // Needs you from a hook event that is a question: the notification says so.
-            if resolved.status.isNeedsYou, let latest = event, latest.time >= started {
+            if resolved.status.isNeedsYou, let latest = current {
                 session.asksQuestion = SessionStateResolver.isQuestion(latest)
             }
             session.contextPercent = snapshot?.contextPercent

@@ -35,3 +35,25 @@ come back). Every one starts with `canStartWorkspaceAction` (refuses during a sc
 
 Main queue: nothing in this path does disk or git work. The list edits are in-memory; `ProcessScanner`, git,
 the rename, `rm` and the cache encoding run on `actionQueue`, `app.keel.deleting` and `worktreeQueue`.
+
+## Folders macOS does not let Keel read
+
+```
+ scan (worktreeQueue)  RepoDiscovery.discover: a folder that cannot be listed with "no permission"
+                       (FolderAccessRules.isPermissionDenied; most often Don't Allow on Desktop, Documents or Downloads)
+                       -> BlockedFolder { path, root, kind: ProtectedFolderKind } when it is a scan folder or a protected
+                          place itself (FolderAccessRules.shouldReport); WorktreeReport.blocked (never saved in the cache)
+ main                  AppModel.blockedScanFolders (only roots still in the list)
+                       -> WorkspaceViewModel.blockedCards: one card per place, WorkspaceText.blockedTitle / blockedBody
+                       -> WorkspaceView (BlockedFolderCard)
+ Ask again             AppModel.askFolderAccessAgain(kind) -> PlatformActions.resetFolderAccess (off main):
+                       /usr/bin/tccutil reset <service> <Keel's own bundle id> (FolderAccessRules.resetArguments refuses
+                       anything else) -> a scan at once; its first read brings back macOS's own prompt.
+                       A failure: a toast, then System Settings > Files and Folders.
+ Open System Settings  openFilesAndFoldersSettings; when Keel is active again (AppDelegate) ->
+                       rescanIfFolderAccessMayHaveChanged scans once
+ Remove folder         removeBlockedScanFolder: the same as Remove in "Folders and age"
+```
+
+`tccutil` runs only from this card, only when the person presses Ask again, and only for Keel's own bundle id. iCloud
+Drive and plain file permissions have no Ask again (macOS has no reset for them); the card says what to check instead.

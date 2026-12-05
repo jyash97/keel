@@ -4,13 +4,15 @@
 import XCTest
 @testable import KeelCore
 
+/// - ttyDev: the terminal's device number (processes of one tab share it); `tty: true` alone means "has a
+///   terminal, which one unknown". leader: it leads its own session (how launchd starts its jobs).
 private func proc(_ pid: Int32, _ ppid: Int32 = 1, _ name: String = "node", path: String = "/usr/local/bin/node",
                   cmd: String = "", kind: ProcKind = .other, leftover: String? = nil, start: UInt64 = 1_000,
                   cpuNanos: UInt64 = 5_000_000_000, tty: Bool = false, mb: UInt64 = 100,
-                  cwd: String? = nil, zombie: Bool = false) -> ProcInfo {
+                  cwd: String? = nil, zombie: Bool = false, ttyDev: UInt32? = nil, leader: Bool = false) -> ProcInfo {
     ProcInfo(pid: pid, ppid: ppid, startSec: start, name: name, path: path, footprint: mb * 1_048_576,
              cpuPercent: 0, kind: kind, command: name, cwd: cwd, commandLine: cmd, leftoverKind: leftover,
-             isZombie: zombie, hasTTY: tty, cpuNanos: cpuNanos)
+             isZombie: zombie, hasTTY: tty, cpuNanos: cpuNanos, ttyDev: ttyDev, isSessionLeader: leader)
 }
 
 final class LeftoverClassifierTests: XCTestCase {
@@ -238,13 +240,49 @@ final class AbandonRulesTests: XCTestCase {
         XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: false)), .parentExited)
     }
 
-    func testTerminalClosedBeatsParentExited() {
-        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: true)), .terminalClosed)
+    func testAnOrphanAloneOnItsTerminalBeatsParentExited() {
+        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: true)), .terminalUnused)
+    }
+
+    func testAnOrphanInATabThatIsStillOpenIsNotAbandoned() {
+        // macOS takes the terminal away from a closed tab's processes, so an orphan whose terminal the tab's
+        // shell still uses was started with `(cmd &)` or `nohup cmd &` in a tab that is open.
+        XCTAssertNil(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: true, terminalInUse: true)))
+    }
+
+    func testALaunchdJobIsNotAbandoned() {
+        // A LaunchAgent (`node` or `python` script): parent launchd, no terminal, its own session leader.
+        XCTAssertNil(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: false, sessionLeader: true)))
+        // Not a session leader: a `nohup cmd &` from a tab that has closed.
+        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: false, sessionLeader: false)), .parentExited)
+        // A session leader that still has a terminal is not launchd's.
+        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: true, sessionLeader: true)), .terminalUnused)
     }
 
     func testAgentExitedBeatsEverything() {
         let input = AbandonInput(ppid: 1, hadTTY: true, exitedAgentLabel: "Claude Code", unusedServerPort: 3000)
         XCTAssertEqual(AbandonRules.decide(input), .agentExited(label: "Claude Code"))
+        // Also over "open tab" and "launchd": a command the agent started that outlived it (an agent may
+        // start commands in a session of their own).
+        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: true, exitedAgentLabel: "Codex",
+                                                        terminalInUse: true)), .agentExited(label: "Codex"))
+        XCTAssertEqual(AbandonRules.decide(AbandonInput(ppid: 1, hadTTY: false, exitedAgentLabel: "Codex",
+                                                        sessionLeader: true)), .agentExited(label: "Codex"))
+    }
+
+    func testTerminalsInUse() {
+        let shell = proc(9, 50, "zsh", path: "/bin/zsh", ttyDev: 7)   // its parent `login` is root's: not listed
+        let orphan = proc(10, 1, "node", ttyDev: 7)
+        let lonelyOrphan = proc(20, 1, "npm", ttyDev: 8)
+        let kidOfLonely = proc(21, 20, "node", ttyDev: 8)
+        let procs = [shell, orphan, lonelyOrphan, kidOfLonely]
+        let byPid = Dictionary(uniqueKeysWithValues: procs.map { ($0.pid, $0) })
+        // Tab 7 has its shell. On terminal 8 there is only an orphan and its own child: the child does not
+        // keep the terminal "in use" (it would keep any orphan's terminal open by itself).
+        XCTAssertEqual(AbandonRules.terminalsInUse(procs: procs, byPid: byPid), [7])
+        // Zombies and processes without a terminal never count.
+        let zombieShell = proc(30, 50, "zsh", zombie: true, ttyDev: 9)
+        XCTAssertTrue(AbandonRules.terminalsInUse(procs: [zombieShell, proc(31, 50, "zsh")], byPid: [:]).isEmpty)
     }
 
     func testUnusedServerWithLiveParent() {
@@ -262,7 +300,7 @@ final class AbandonRulesTests: XCTestCase {
     func testReasonTexts() {
         XCTAssertEqual(AbandonReason.agentExited(label: "Codex").text, "Codex has closed")
         XCTAssertEqual(AbandonReason.agentExited(label: "").text, "Its agent has closed")
-        XCTAssertEqual(AbandonReason.terminalClosed.text, "Its terminal has closed")
+        XCTAssertEqual(AbandonReason.terminalUnused.text, "Nothing else runs in its terminal")
         XCTAssertEqual(AbandonReason.parentExited.text, "What started it has closed")
         XCTAssertEqual(AbandonReason.unusedServer(port: 3000).text, "Nothing has used it for a while")
         XCTAssertEqual(AbandonReason.codexServiceUnused.text, "No Codex session, app or editor is using it")
@@ -279,7 +317,9 @@ final class LeftoverReasonTests: XCTestCase {
 
     func testText() {
         XCTAssertEqual(LeftoverReason.text(abandon: .agentExited(label: "Agent"), idleSeconds: 96 * 60), "Agent has closed · quiet for 1h 36m")
-        XCTAssertEqual(LeftoverReason.text(abandon: .terminalClosed, idleSeconds: 86_400), "Its terminal has closed · quiet for 1d")
+        XCTAssertEqual(LeftoverReason.text(abandon: .terminalUnused, idleSeconds: 86_400), "Nothing else runs in its terminal · quiet for 1d")
+        // Under a minute: no "quiet for 0m".
+        XCTAssertEqual(LeftoverReason.text(abandon: .parentExited, idleSeconds: 59), "What started it has closed")
         XCTAssertEqual(LeftoverReason.text(abandon: .unusedServer(port: 3000), idleSeconds: 3 * 3_600 + 8 * 60),
                        "Nothing has used it for 3h 8m")
     }
@@ -352,7 +392,7 @@ final class LeftoverEngineTests: XCTestCase {
         var result = run(&engine, [orphan], at: 0)
         XCTAssertEqual(result.count, 1)
         XCTAssertFalse(result[0].isIdle)
-        XCTAssertEqual(result[0].reasonText, "What started it has closed · quiet for 0m")
+        XCTAssertEqual(result[0].reasonText, "What started it has closed")
         // Same CPU for 61 minutes: stale.
         result = run(&engine, [orphan], at: 61 * 60)
         XCTAssertTrue(result[0].isIdle)
@@ -372,10 +412,87 @@ final class LeftoverEngineTests: XCTestCase {
         XCTAssertTrue(run(&engine, [shell, child], at: 3 * hour).isEmpty)
     }
 
-    func testTerminalClosedWins() {
+    func testAnOrphanAloneOnItsTerminalSaysSoAndNeverThatTheTerminalClosed() {
         var engine = LeftoverEngine()
-        let p = proc(10, 1, "node", cmd: "node a.js", leftover: "Node script", tty: true)
-        XCTAssertTrue(run(&engine, [p], at: 0)[0].reasonText.hasPrefix("Its terminal has closed"))
+        let p = proc(10, 1, "node", cmd: "node a.js", leftover: "Node script", ttyDev: 7)
+        let text = run(&engine, [p], at: 0)[0].reasonText
+        XCTAssertTrue(text.hasPrefix("Nothing else runs in its terminal"))
+        XCTAssertFalse(text.contains("closed"))
+    }
+
+    func testAnOrphanInAnOpenTabIsNotALeftoverButQuiet() {
+        // `npx http-server &` in a tab that is still open: the tab's shell is on the same terminal.
+        var engine = LeftoverEngine()
+        let shell = proc(9, 50, "zsh", path: "/bin/zsh", ttyDev: 7)
+        let server = proc(10, 1, "node", cmd: "node http-server", leftover: "Dev server", ttyDev: 7)
+        let listening: [Int32: SocketSnapshot] = [10: SocketSnapshot(listenPort: 8080, established: 0)]
+        XCTAssertTrue(run(&engine, [shell, server], at: 0, sockets: listening).isEmpty)
+        XCTAssertTrue(run(&engine, [shell, server], at: 3 * hour, sockets: listening).isEmpty)
+        // Somebody's running work: "Quiet for a while" lists it, with its own stop icon.
+        XCTAssertEqual(engine.quiet.map { $0.pid }, [10])
+        XCTAssertEqual(engine.quiet.first?.port, 8080)
+    }
+
+    func testTheSameOrphanIsALeftoverOnceItsTabCloses() {
+        // The tab closed: macOS took the terminal away (no tty), and its shell is gone.
+        var engine = LeftoverEngine()
+        let server = proc(10, 1, "node", cmd: "node http-server", leftover: "Dev server")
+        _ = run(&engine, [server], at: 0)
+        let later = run(&engine, [server], at: 2 * hour)
+        XCTAssertEqual(later.count, 1)
+        XCTAssertTrue(later[0].isStoppableStale)
+        XCTAssertTrue(later[0].reasonText.hasPrefix("What started it has closed"))
+        XCTAssertTrue(engine.quiet.isEmpty)
+    }
+
+    func testALaunchAgentIsNeverALeftover() {
+        // A user's own LaunchAgent running a node script: parent launchd, no terminal, its own session.
+        var engine = LeftoverEngine()
+        let agent = proc(10, 1, "node", cmd: "node /Users/x/bin/sync.js", leftover: "Node script", leader: true)
+        XCTAssertTrue(run(&engine, [agent], at: 0).isEmpty)
+        XCTAssertTrue(run(&engine, [agent], at: 5 * hour).isEmpty)
+        XCTAssertTrue(engine.quiet.isEmpty, "launchd's: not offered anywhere")
+    }
+
+    func testAnAgentsCommandInItsOwnSessionIsStillALeftoverWhenTheAgentCloses() {
+        // An agent may start a command in a session of its own. Once the agent is gone it looks like a
+        // launchd job, but Keel saw it under the agent: "Claude Code has closed" wins.
+        var engine = LeftoverEngine()
+        let term = proc(4, 1, "Terminal", path: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal")
+        let agent = proc(5, 4, "claude", path: "/usr/local/bin/claude", kind: .claudeCode, start: 500, cwd: "/code/dunder")
+        let child = proc(10, 5, "node", cmd: "node ctx-mcp", leftover: "MCP server", leader: true)
+        XCTAssertTrue(run(&engine, [term, agent, child], at: 0).isEmpty)
+        var orphan = child
+        orphan.ppid = 1
+        let result = run(&engine, [orphan], at: 10)
+        XCTAssertEqual(result.count, 1)
+        XCTAssertTrue(result[0].reasonText.hasPrefix("Claude Code has closed"))
+    }
+
+    func testABusyChildKeepsALeftoverNotQuietAndItsRowSaysNoQuietTime() {
+        // `npm run dev` left by a closed agent: npm itself has done nothing for 2 hours, but the dev server
+        // below it is busy. Not idle, so not in the bulk stop, and no "quiet for 2h" beside "Not quiet yet".
+        var engine = LeftoverEngine()
+        let npm = proc(10, 1, "npm", cmd: "npm run dev", leftover: "Node script")
+        var vite = proc(11, 10, "node", cmd: "node vite")
+        _ = run(&engine, [npm, vite], at: 0)
+        vite.cpuPercent = 12
+        let result = run(&engine, [npm, vite], at: 2 * hour)
+        XCTAssertEqual(result.count, 1)
+        XCTAssertFalse(result[0].isIdle)
+        XCTAssertFalse(result[0].isStoppableStale)
+        XCTAssertEqual(result[0].idleSeconds, 0)
+        XCTAssertEqual(result[0].reasonText, "What started it has closed")
+        // Quiet again (a candidate child with its own clock): the row's quiet time is the tree's, not npm's.
+        var engine2 = LeftoverEngine()
+        let worker = proc(12, 10, "node", cmd: "node worker.js", leftover: "Node script", start: 2_000)
+        _ = run(&engine2, [npm, worker], at: 0)
+        var moved = worker
+        moved.cpuNanos += 1_000
+        _ = run(&engine2, [npm, moved], at: 2 * hour)
+        let later = run(&engine2, [npm, moved], at: 3 * hour + 60)
+        XCTAssertTrue(later[0].isIdle)
+        XCTAssertEqual(later[0].idleSeconds, Int(hour + 60))
     }
 
     func testAgentExited() {
@@ -474,12 +591,28 @@ final class LeftoverEngineTests: XCTestCase {
         XCTAssertTrue(later[0].isStoppableStale)
     }
 
-    func testOrphanedServerWithTerminalIsStillStale() {
-        // Parent gone (ppid 1): the terminal is closed, so this one really is abandoned.
+    func testOrphanedServerAloneOnItsTerminalIsStillStale() {
+        // Parent gone (ppid 1) and nothing else on its terminal (no shell of an open tab): abandoned.
         var engine = LeftoverEngine()
-        let orphan = proc(10, 1, "node", cmd: "node server.js", leftover: "Dev server", tty: true)
+        let orphan = proc(10, 1, "node", cmd: "node server.js", leftover: "Dev server", ttyDev: 7)
         _ = run(&engine, [orphan], at: 0)
         let later = run(&engine, [orphan], at: 2 * hour)
+        XCTAssertTrue(later[0].isStoppableStale)
+    }
+
+    func testOrphanedServerWithTheTabsShellOnItsTerminalIsNotStale() {
+        // Same server, but the tab's shell is still on that terminal: the tab is open.
+        var engine = LeftoverEngine()
+        let shell = proc(9, 50, "zsh", path: "/bin/zsh", ttyDev: 7)
+        let orphan = proc(10, 1, "node", cmd: "node server.js", leftover: "Dev server", ttyDev: 7)
+        _ = run(&engine, [shell, orphan], at: 0)
+        XCTAssertTrue(run(&engine, [shell, orphan], at: 2 * hour).isEmpty)
+        // The shell exits (the tab closes): macOS clears the terminal, and it becomes a leftover after all.
+        var closed = orphan
+        closed.ttyDev = nil
+        closed.hasTTY = false
+        let later = run(&engine, [closed], at: 2 * hour + 60)
+        XCTAssertEqual(later.count, 1)
         XCTAssertTrue(later[0].isStoppableStale)
     }
 

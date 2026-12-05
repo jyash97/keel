@@ -44,10 +44,6 @@ public enum SessionLimitRules {
     /// always the credits one.
     public static let creditsThreshold = 100
 
-    /// The length of each window, used as a hard bound for numbers that carry no reset time.
-    static let fiveHourLength: TimeInterval = 5 * 3600
-    static let weeklyLength: TimeInterval = 7 * 86_400
-
     /// - limits: one entry per account folder whose usage is known (Claude profiles, the Codex folder).
     /// - conversations: every live conversation with a known amount (also those under budget).
     /// - pauseBeforeCredits: "Pause agents instead of using credits" (Config.pauseBeforeCredits): a window at 100%
@@ -87,12 +83,11 @@ public enum SessionLimitRules {
             (.weekly, input.weekly, settings.enabled ? settings.weeklyPercent : 0),
         ]
         for (kind, found, line) in checks {
-            guard let window = found, !window.hasReset(now: now) else { continue }
-            // No reset time and numbers older than the window itself: it has reset since (a paused agent
-            // sends nothing, so nothing refreshed the numbers). Ignore it rather than pause for ever.
-            if window.resetsAt == nil, let seen = input.asOf,
-               now.timeIntervalSince(seen) >= (kind == .fiveHour ? fiveHourLength : weeklyLength) { continue }
-            guard window.usedPercent.isFinite else { continue }
+            // An ended window is ignored (its percent is stale), and so is one with no reset time whose numbers are
+            // older than the window itself: it has reset since (a paused agent sends nothing, so nothing refreshed
+            // the numbers). Ignore it rather than pause for ever. The same test as SpendRules.windowAtLimit.
+            guard let window = found, window.isLive(kind: kind, observedAt: input.asOf, now: now),
+                  window.usedPercent.isFinite else { continue }
             var threshold = 0
             if line > 0 && window.usedPercent.rounded() >= Double(line) { threshold = line }
             // Pause before credits: the limit itself is used up (the same test as SpendRules.windowAtLimit, not

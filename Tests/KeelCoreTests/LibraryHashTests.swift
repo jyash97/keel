@@ -282,6 +282,34 @@ final class LibraryHashTests: XCTestCase {
         XCTAssertTrue(LibraryFileWalker.walk(root: root + "/skill/pipe").files.isEmpty)
     }
 
+    func testAFileSwappedForALinkAfterTheListingIsNotFollowed() throws {
+        write("secret", "outside.txt")
+        write("one", "skill/a.txt")
+        let walk = LibraryFileWalker.walk(root: root + "/skill")
+        // Between the listing and the read, the file becomes a link to something outside the item.
+        try FileManager.default.removeItem(atPath: root + "/skill/a.txt")
+        try FileManager.default.createSymbolicLink(atPath: root + "/skill/a.txt",
+                                                   withDestinationPath: root + "/outside.txt")
+        let result = LibraryHasher().hash(walk: walk)
+        XCTAssertTrue(result.approximate)
+        XCTAssertEqual(result.hash, "sha256:" + LibraryHasher.sha256Hex("a.txt\0unreadable\n"))
+    }
+
+    func testReadPlainFileReadsOnlyAPlainFile() throws {
+        write("hello", "plain.txt")
+        write("", "empty.txt")
+        try FileManager.default.createSymbolicLink(atPath: root + "/link.txt", withDestinationPath: root + "/plain.txt")
+        XCTAssertEqual(LibraryFileWalker.readPlainFile(atPath: root + "/plain.txt", maxBytes: 100), Data("hello".utf8))
+        XCTAssertEqual(LibraryFileWalker.readPlainFile(atPath: root + "/plain.txt", maxBytes: 2), Data("he".utf8))
+        XCTAssertEqual(LibraryFileWalker.readPlainFile(atPath: root + "/empty.txt", maxBytes: 100), Data())
+        XCTAssertNil(LibraryFileWalker.readPlainFile(atPath: root + "/link.txt", maxBytes: 100))
+        XCTAssertNil(LibraryFileWalker.readPlainFile(atPath: root + "/missing.txt", maxBytes: 100))
+        XCTAssertNil(LibraryFileWalker.readPlainFile(atPath: root, maxBytes: 100))
+        // A named pipe with no writer: refused at once, never waited on.
+        try XCTSkipIf(mkfifo(root + "/pipe", 0o644) != 0, "could not make a named pipe here")
+        XCTAssertNil(LibraryFileWalker.readPlainFile(atPath: root + "/pipe", maxBytes: 100))
+    }
+
     func testTheItemRootItselfMayBeALink() throws {
         write("body", "real/SKILL.md")
         try FileManager.default.createSymbolicLink(atPath: root + "/wired",

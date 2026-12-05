@@ -21,7 +21,7 @@ public enum AskHookEditor {
     /// The hook event both agents call "about to ask the person for permission".
     public static let event = "PermissionRequest"
     /// How long `keel-ask.sh` waits when it is not given a cap (its default is the same number).
-    public static let waitSeconds = 120
+    public static let waitSeconds = AskRules.defaultCapSeconds
     /// The hook timeout of the entry: the wait plus a margin. Both agents take it in seconds.
     public static let timeoutSeconds = waitSeconds + 30
     /// Codex shows this beside a running hook.
@@ -46,7 +46,7 @@ public enum AskHookEditor {
     /// True when the entry runs Keel's ask script.
     static func isAskEntry(_ entry: [String: Any]) -> Bool {
         guard let command = entry["command"] as? String else { return false }
-        return command.contains("keel-ask")
+        return MigrationRules.isAskCommand(command)
     }
 
     /// True when some entry of the event runs Keel's ask script, whatever its path or timeout.

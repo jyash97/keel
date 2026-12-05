@@ -36,13 +36,15 @@ public final class ProcessStopper: ProcessStopping {
 
     private func send(_ targets: [StopTarget], _ sig: Int32) -> [StopTarget] {
         let verified = StopPlan.verified(targets, ownPid: getpid(), myUid: getuid(), lookup: ProcessStopper.identity)
+        var signalled: [StopTarget] = []
         for target in verified {
             // Re-check immediately before each signal: another stop may have taken a moment.
-            if StopPlan.isSameProcess(target, current: ProcessStopper.identity(target.pid), myUid: getuid()) {
-                _ = kill(target.pid, sig)
+            if StopPlan.isSameProcess(target, current: ProcessStopper.identity(target.pid), myUid: getuid()),
+               kill(target.pid, sig) == 0 {
+                signalled.append(target)
             }
         }
-        return verified
+        return signalled
     }
 
     /// What the OS says about a pid now. nil when it is gone or only a zombie (already dead).

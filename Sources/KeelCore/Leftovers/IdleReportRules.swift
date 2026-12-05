@@ -1,6 +1,6 @@
 // IdleReportRules.swift
 // Layer: KeelCore / Leftovers / rules (pure: values in, values out; no clock, no IO).
-// The rules behind "Idle for a while": things that are not leftovers (their parent is alive and
+// The rules behind "Quiet for a while" (idle in code): things that are not leftovers (their parent is alive and
 // somebody may still want them) but have done nothing for the user's idle threshold and hold a lot
 // of memory. A leftover is "idle AND abandoned"; this list is "idle, not abandoned".
 //
@@ -39,9 +39,10 @@ public enum IdleReportRules {
     // MARK: - Agent sessions: the quiet clock
 
     /// For every live session, since when it has been quiet: its work CPU under `busyPercent` and its
-    /// older helpers under `oldHelperBusyPercent` together. A busy reading moves the clock to `now`. The first time a session is seen the clock starts at the
-    /// moment a hook said it was idle (so a session that had been idle for hours before Keel
-    /// started is not forgotten), or at `now`. Sessions that are gone are dropped.
+    /// older helpers under `oldHelperBusyPercent` together. A busy reading moves the clock to `now`.
+    /// The first time a session is seen the clock starts at the moment a hook said it was idle (so a
+    /// session that had been idle for hours before Keel started is not forgotten), or at `now`.
+    /// Sessions that are gone are dropped.
     public static func updateQuietClocks(previous: [String: Date], sessions: [AgentSession],
                                          now: Date) -> [String: Date] {
         var next: [String: Date] = [:]

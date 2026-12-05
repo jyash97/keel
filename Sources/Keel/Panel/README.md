@@ -2,8 +2,9 @@
 
 This folder is the **window you see when you click the menu bar icon**: the header (name, account
 pill, memory state words, Settings button), the tab bar, the scrollable content area that
-shows one screen at a time, the Agent Awake footer, Keel's own cost line, and every overlay (confirm
-card, survivor card, account dropdown, editor restart card, Library compare card, toast). It owns no
+shows one screen at a time, the Cleanup tab's sticky action bar, the Agent Awake footer, the update line, and every
+overlay (confirm card, survivor card, lid-closed leftover card, account dropdown, Add account card, editor restart
+card, Library compare card, Make all skills global card, toast). It owns no
 feature logic: it creates the view model of each screen and decides which one to show.
 
 Written for a senior React/TypeScript developer who is new to Swift.
@@ -19,7 +20,7 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
  scrollable screen (NowView / MemoryView / WorkspaceView / LibraryView, or Settings)
 ---------------------------------------------------------------
  Keeping your Mac awake while agents work · stops at 25% battery   (switch)
- Keel uses 31 MB memory · 4.2 MB on disk
+ Update available   Details                    (only when a newer version is out)
  overlays on top: confirm card, "N didn't stop" card, account dropdown, toast ...
 ```
 
@@ -33,8 +34,8 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
   battery" or "Agent Awake is off") and a switch; the lid explanation is the row's tooltip.
 - The theme is chosen only in Settings > Appearance; the header has no theme control.
 - Clicking Settings swaps the content for the Settings screen (the tab bar then shows no tab selected).
-- **Keel uses 31 MB memory · 4.2 MB on disk** is always visible so the low-memory promise can be checked
-  on every tab; the tooltip splits app, data and cache.
+- Keel's own cost ("Keel uses 31 MB memory · 4.2 MB on disk") is no longer a strip under every tab: it sits in the
+  Settings footer, next to the version (`SettingsViewModel.selfUsageLine`).
 
 **Why.** Decisions:
 
@@ -63,16 +64,18 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
   never blocks a click.
 - *One place for "scroll to a section".* A notification action or a Now tab line sets
   `app.scrollTarget` (`"leftovers"`, `"idle"`, `"overview"`, `"docker"`; `"docker"` also opens the Memory
-  tab's folded "What's using memory" row); `pendingScrollTarget` exposes
-  it only while the Memory tab is showing; `PanelView` scrolls once and calls `didScroll()` to clear it.
+  tab's folded "What's using memory" row; `"library:..."` for a Skills section; `"settings:..."` for a Settings
+  section, see `SettingsSection`); `pendingScrollTarget` exposes it only while the screen it belongs to is
+  showing; `PanelView` scrolls once and calls `didScroll()` to clear it.
 
 **How.**
 
 ```
 AppModel (@Published) --ChangeForwarder--> PanelViewModel (objectWillChange) --> PanelView
-PanelViewModel: tabs / selectedTab / showingSettings, header strings (AppModel+Header), theme,
-                awake line, self usage, overlays (toast, confirm, survivorCard, library compare),
-                children: now, memory, workspace, library, settings, accounts
+PanelViewModel: tabs / selectedTab / showingSettings, header strings (AppModel+Header),
+                awake line, lid leftover card, overlays (toast, confirm, survivorCard, library compare,
+                global skills card), children (lazy): now, memory, workspace, library, settings, accounts,
+                updates, analytics, onboarding
 PanelView.screen:  showingSettings ? SettingsView : switch selectedTab { now, memory, workspace, library }
 intents: select(tab), toggleSettings, setAwake, acceptConfirm / cancelConfirm, forceQuit,
          dismissSurvivors, closeLibraryCompare, didScroll
@@ -86,9 +89,9 @@ instantiates the child hooks and exposes the shell's props, and `screen` is a ro
 | File | What it is |
 | --- | --- |
 | `TabSubtitle.swift` | The one-line subtitle under the tab bar (`Typo.meta`, `Tk.text3`, wraps). The text comes from `PanelTab.subtitle`; each screen view draws it at the top of its body. |
-| `AppModel+Header.swift` | Three computed strings on `AppModel` for the header: `headerStatusText`, `headerStatusTone`, `headerDetailText` ("62.1 of 64 GB used", also used in the menu bar tooltip). Kept in the store so `PanelView` does no formatting. |
-| `PanelViewModel.swift` | The shell's view model: tabs and selection (`tabChoices`, `select`), header and footer values, Keel's own usage line, the overlay values and their intents, and the scroll target. It creates each screen view model the first time that screen is shown (lazy) and forwards store changes with `ChangeForwarder`. |
-| `PanelView.swift` | The layout: `header`, `TabBar` (a full-width `SegmentedChoice`), `content` (a hidden-indicator `ScrollView` with a `ScrollViewReader`), the footer (`AwakeFooter` from `Awake/` and the usage line), and `overlays`. |
+| `AppModel+Header.swift` | Computed strings on `AppModel` for the header: `headerStatusText`, `headerStatusTone`, `headerDetailText` ("62.1 of 64 GB used", also used in the menu bar tooltip), `Pressure.plainWord` (the Memory tab heading), and `showNowIfPanelWasAwayLong` (back to the Now tab after 5 minutes away). Kept in the store so `PanelView` does no formatting. |
+| `PanelViewModel.swift` | The shell's view model: tabs and selection (`tabChoices`, `select`), header and footer values, the overlay values and their intents, and the scroll target. It creates each screen view model the first time that screen is shown (lazy) and forwards store changes with `ChangeForwarder`. |
+| `PanelView.swift` | The layout: `header`, `TabBar` (a full-width `SegmentedChoice`), `content` (a hidden-indicator `ScrollView` with a `ScrollViewReader`), the Cleanup action bar, the footer (`AwakeFooter` from `Awake/` and `UpdateFooterStrip`), and `overlays`. |
 | Header and tour | The header has the Keel mark before the title; while `PanelViewModel.showsOnboarding` is true the body shows `OnboardingView` (in `Onboarding/`) in place of the tabs and footer. |
 
 ## Permissions, safety and privacy
@@ -99,8 +102,8 @@ actions (see `ConfirmRequest` in `Store/`).
 ## Performance and memory
 
 The whole view tree is released on close. Content is one screen at a time (a `switch`, not a stack of
-hidden tabs), so only the visible tab is built. The self-usage line (now shown in the Settings footer) comes from values the tick already
-produced (`selfMemory` every tick, `selfStorage` once a minute).
+hidden tabs), so only the visible tab is built, and each screen's view model is made the first time its screen is
+shown (lazy).
 
 ## Limits and next steps
 

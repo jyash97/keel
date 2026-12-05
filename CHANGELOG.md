@@ -5,6 +5,27 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Each account's menu bar badge takes its colour.** With two or more Claude accounts, the badge of each one is filled
+  with its colour from Settings > Accounts (blue, purple or pink); the letter stays, and the numbers still turn amber and
+  red near a limit. Turn it off in Settings > Appearance > **Colour account badges in the menu bar**.
+- **Safer account fixes.** On a Claude Code older than 2.1.88 (one sign-in for every folder), **Sign in again** is no
+  longer offered, since signing out one account there would sign out all of them. fish universal variables
+  (`set -Ux`, in `fish_variables`) are now checked for credential variables too, by name only. The Add-account card says
+  Keel asks Claude Code and Codex whether you are signed in.
+- **Leftovers are more careful.** A server started in the background from a terminal tab that is still open, and your
+  own LaunchAgents, are never offered as left running. A process counts as quiet only when its own CPU, its clients and
+  everything it started are quiet, so `npm run dev` is not offered while the server below it is busy. After **Stop**,
+  the count only includes processes macOS really signalled.
+- **Answering prompts in Keel:** if Keel can't save your Allow or Deny, the agent asks in its terminal at once instead of
+  after two minutes.
+- **Cleanup:** a worktree locked after the scan is skipped ("locked since the scan"); a protected copy whose record git
+  kept is listed under **Tidy up**; removing a code folder takes its rows off the list.
+- **Your own hooks are never mistaken for Keel's.** Keel now recognises its scripts in `settings.json` and Codex's
+  hooks by their exact file name, so Disconnect can't remove a hook of yours whose path only contains `keel-hook`.
+- **Smaller fixes:** reset times read "Thu 9:00 am" like the rest of the app; the menu bar tooltip says "Memory is fine";
+  the setup's support line no longer mentions sponsoring when the build has no sponsor link; Global skills never read a
+  `SKILL.md` that links outside its skill, and the Skills scan reads files without following links swapped in
+  mid-scan.
 - **Accounts tell you who is really signed in, and what decides it.** Each account's row in Settings says what Claude
   Code itself reports ("Signed in", "Not signed in · Sign in", "Uses an API key (ANTHROPIC_API_KEY)"), not only the last
   email in `.claude.json`. When two accounts show the same email, the warning now says the same account was signed in

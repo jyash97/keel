@@ -19,13 +19,23 @@ enum Libproc {
         var status: UInt32
         /// proc_bsdinfo.e_tdev: device number of the controlling terminal, or NODEV.
         var ttyDev: UInt32
+        /// proc_bsdinfo.pbi_flags (PROC_FLAG_* from <sys/proc_info.h>).
+        var flags: UInt32
 
         /// SZOMB from <sys/proc.h>. Written out so we do not depend on the macro being imported.
         var isZombie: Bool { status == 5 }
         /// SSTOP from <sys/proc.h>: stopped by a signal (SIGSTOP, Ctrl-Z). Written out for the same reason.
         var isStopped: Bool { status == 4 }
         /// NODEV is (dev_t)-1; dev_t is a 32-bit Int32 on macOS, e_tdev is uint32_t, so 0xFFFFFFFF.
+        /// The kernel fills e_tdev from the session's terminal, and clears that terminal for the whole
+        /// session when the session leader (a tab's login shell) exits (xnu kern_exit.c, proc_info.c).
         var hasTTY: Bool { ttyDev != UInt32.max }
+        /// The controlling terminal's device number, nil without one. Every process of a terminal tab
+        /// has the same one.
+        var tty: UInt32? { hasTTY ? ttyDev : nil }
+        /// PROC_FLAG_SLEADER (0x20): the process leads its own session (its session id is its pid). launchd
+        /// starts its jobs that way; a command typed in a shell joins the shell's session instead.
+        var isSessionLeader: Bool { flags & 0x20 != 0 }
     }
 
     // MARK: - Process list
@@ -59,7 +69,7 @@ enum Libproc {
         var name = string(fromTuple: info.pbi_name)
         if name.isEmpty { name = string(fromTuple: info.pbi_comm) }
         return BSDInfo(uid: info.pbi_uid, ppid: pid_t(info.pbi_ppid), startSec: info.pbi_start_tvsec, name: name,
-                       status: info.pbi_status, ttyDev: info.e_tdev)
+                       status: info.pbi_status, ttyDev: info.e_tdev, flags: info.pbi_flags)
     }
 
     /// Executable path of a process ("" when it cannot be read).

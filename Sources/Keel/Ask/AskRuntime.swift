@@ -4,7 +4,8 @@
 // `AppModel+Ask.swift` decides what the requests mean; this file only reads the folder and says when.
 //
 // Threading: `queue`, `watcher`, `active` and `deliver` are touched on `queue` only (`deliver` is set once at
-// launch, before the first tick). `known`, `answered`, `installed` and `reconcileKey` are main thread only.
+// launch, before the first tick). `known`, `answered`, `installed`, `reconcileKey`, `heldNeeds` and `released` are
+// main thread only.
 import Foundation
 import KeelCore
 

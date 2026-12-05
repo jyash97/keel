@@ -10,8 +10,13 @@
 //   Codex        config.toml MCP servers, prompts, skills, AGENTS.md
 //   Gemini CLI   settings.json MCP servers, extensions, command names, GEMINI.md
 //   Cursor       mcp.json MCP servers
-//   Repos        CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, GEMINI.md, .mcp.json, .claude/skills
-//                (only repos Keel already knows from the Workspace scan; no new folders are crawled)
+//   Repos        CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, GEMINI.md, .mcp.json, .claude/skills,
+//                .agents/skills (only repos Keel already knows from the Workspace scan; no new
+//                folders are crawled)
+//
+// Adding a tool: a `LibraryAgent` case (the compiler then points at every switch over it), one
+// `readX` function here built from the collector's helpers (addSkills, addMarkdownItem, addMcp,
+// addHooks, instructionFile), one call in `LibraryScanner.scan`, and a row in the README table.
 import Foundation
 
 extension LibraryCollector {
@@ -24,14 +29,7 @@ extension LibraryCollector {
         let settings = jsonObject(at: cfg + "/settings.json", maxBytes: 8 * 1024 * 1024)
 
         // Skills: <cfg>/skills/*/SKILL.md
-        let skillsDir = cfg + "/skills"
-        for name in sortedNames(in: skillsDir) where !name.hasPrefix(".") {
-            let folder = skillsDir + "/" + name
-            if isFolderEntry(folder) {
-                addSkill(folder: folder, folderName: name, agent: .claude, profile: ref, source: "user",
-                         scanText: true)
-            }
-        }
+        addSkills(in: cfg + "/skills", agent: .claude, profile: ref, source: "user")
 
         // Commands: <cfg>/commands/**/*.md
         let commandsDir = cfg + "/commands"
@@ -42,7 +40,7 @@ extension LibraryCollector {
 
         // Sub-agents: <cfg>/agents/*.md
         let agentsDir = cfg + "/agents"
-        for name in sortedNames(in: agentsDir) where name.hasSuffix(".md") && !name.hasPrefix(".") {
+        for name in markdownNames(in: agentsDir) {
             addMarkdownItem(file: agentsDir + "/" + name, kind: .agent, name: String(name.dropLast(3)),
                             agent: .claude, profile: ref, source: "user", scanText: true)
         }
@@ -59,14 +57,9 @@ extension LibraryCollector {
         readClaudeMcp(path: mcpFile, profile: ref)
 
         // Global instructions: <cfg>/CLAUDE.md
-        if let file = instructionFile(at: cfg + "/CLAUDE.md", name: "CLAUDE.md", agent: .claude) {
-            if profile.isDefault {
-                globalInstructionFiles.append(file)
-            } else {
-                addInstructionGroup(id: "claude:" + tilde(cfg), title: "Claude Code · " + profile.label,
-                                    isGlobal: true, files: [file])
-            }
-        }
+        addAgentInstructionFile(instructionFile(at: cfg + "/CLAUDE.md", name: "CLAUDE.md", agent: .claude),
+                                isPrimary: profile.isDefault, groupId: "claude:" + tilde(cfg),
+                                title: "Claude Code · " + profile.label)
     }
 
     /// `~/.claude.json` is big, changes all the time, and holds other things (project history).
@@ -117,13 +110,14 @@ extension LibraryCollector {
             break
         }
 
+        let fromLastRead = "\(shown) could not be read just now, so its connected tools are from the last read."
         if let list = found {
             addClaudeServers(list, profile: profile, path: path)
         } else if let last = claudeCache.lastServers(for: shown) {
-            notes.append("\(shown) could not be read just now, so its connected tools are from the last read.")
+            notes.append(fromLastRead)
             addClaudeServers(last, profile: profile, path: path)
         } else if carryOverMcp(profile: profile, configPath: path) {
-            notes.append("\(shown) could not be read just now, so its connected tools are from the last read.")
+            notes.append(fromLastRead)
         } else {
             notes.append("Could not read \(shown).")
         }
@@ -208,12 +202,10 @@ extension LibraryCollector {
             return
         }
         let manifest = jsonObject(at: record.installPath + "/.claude-plugin/plugin.json", maxBytes: 1024 * 1024)
-        var description: String? = nil
-        if let text = manifest?["description"] as? String { description = LibraryText.shorten(text) }
         let spec = ItemSpec(kind: .plugin, agent: .claude, profile: profile.label, profileKey: profile.key,
                             name: name, source: record.source,
                             version: (manifest?["version"] as? String) ?? record.version,
-                            description: description, enabled: enabled)
+                            description: manifestDescription(manifest), enabled: enabled)
         addPathItem(spec, at: record.installPath, scanText: true, front: nil, mainFile: "")
         // A plugin installed for two projects points at one folder: its children are listed once.
         if readRoots.insert(resolve(record.installPath)).inserted {
@@ -270,11 +262,10 @@ extension LibraryCollector {
                let date = attrs[.modificationDate] as? Date {
                 modified = date.timeIntervalSince1970
             }
-            var description: String? = nil
-            if let text = manifest?["description"] as? String { description = LibraryText.shorten(text) }
             let candidate = FoundPlugin(root: root, marketplace: marketplace, isMarketplaceClone: isClone,
                                         modified: modified, manifest: manifest,
-                                        version: manifest?["version"] as? String, description: description)
+                                        version: manifest?["version"] as? String,
+                                        description: manifestDescription(manifest))
             let key = name + "@" + marketplace
             if let existing = best[key] {
                 if existing.isMarketplaceClone != candidate.isMarketplaceClone {
@@ -302,8 +293,8 @@ extension LibraryCollector {
     private func findPluginRoots(dir: String, depth: Int, visits: inout Int, into roots: inout [String]) {
         visits += 1
         if visits > 4000 { return }   // a runaway tree must not stall the scan
-        if isFile(dir + "/.orphaned_at") { return }
-        if isFile(dir + "/.claude-plugin/plugin.json") {
+        if isRegularFile(dir + "/.orphaned_at") { return }
+        if isRegularFile(dir + "/.claude-plugin/plugin.json") {
             roots.append(dir)
             return
         }
@@ -355,7 +346,7 @@ extension LibraryCollector {
             skillRoots.append((dir: custom, allowSelf: true))
         }
         for (dir, allowSelf) in skillRoots {
-            if allowSelf && isFile(dir + "/SKILL.md") {
+            if allowSelf && isRegularFile(dir + "/SKILL.md") {
                 if seen.insert("skill:" + resolve(dir)).inserted {
                     addSkill(folder: dir, folderName: lastComponent(dir), agent: .claude, profile: profile,
                              source: source, scanText: false)
@@ -370,33 +361,25 @@ extension LibraryCollector {
             }
         }
 
-        // Commands: markdown files, nested folders give "team:review".
-        for path in [root + "/commands"] + pluginPaths(manifest?["commands"], root: root) {
-            if isFolderEntry(path) {
-                for rel in files(under: path, fileExtension: "md", maxDepth: 6) {
-                    let file = path + "/" + rel
-                    guard seen.insert("file:" + resolve(file)).inserted else { continue }
-                    addMarkdownItem(file: file, kind: .command, name: commandName(rel, dropping: 3),
+        // Commands (markdown files; nested folders give "team:review") and sub-agents (markdown files
+        // directly in the folder). A path plugin.json names may also be one markdown file. Each entry is
+        // (kind, default folder and plugin.json key, whether subfolders are read).
+        let markdownKinds: [(LibraryKind, String, Bool)] = [(.command, "commands", true), (.agent, "agents", false)]
+        for (kind, folder, nested) in markdownKinds {
+            for path in [root + "/" + folder] + pluginPaths(manifest?[folder], root: root) {
+                if isFolderEntry(path) {
+                    let relatives = nested ? files(under: path, fileExtension: "md", maxDepth: 6) : markdownNames(in: path)
+                    for rel in relatives {
+                        let file = path + "/" + rel
+                        guard seen.insert("file:" + resolve(file)).inserted else { continue }
+                        addMarkdownItem(file: file, kind: kind, name: commandName(rel, dropping: 3),
+                                        agent: .claude, profile: profile, source: source, scanText: false)
+                    }
+                } else if path.lowercased().hasSuffix(".md"), isRegularFile(path),
+                          seen.insert("file:" + resolve(path)).inserted {
+                    addMarkdownItem(file: path, kind: kind, name: String(lastComponent(path).dropLast(3)),
                                     agent: .claude, profile: profile, source: source, scanText: false)
                 }
-            } else if path.lowercased().hasSuffix(".md"), isFile(path), seen.insert("file:" + resolve(path)).inserted {
-                addMarkdownItem(file: path, kind: .command, name: String(lastComponent(path).dropLast(3)),
-                                agent: .claude, profile: profile, source: source, scanText: false)
-            }
-        }
-
-        // Sub-agents: markdown files directly in the folder.
-        for path in [root + "/agents"] + pluginPaths(manifest?["agents"], root: root) {
-            if isFolderEntry(path) {
-                for name in sortedNames(in: path) where name.hasSuffix(".md") && !name.hasPrefix(".") {
-                    let file = path + "/" + name
-                    guard seen.insert("file:" + resolve(file)).inserted else { continue }
-                    addMarkdownItem(file: file, kind: .agent, name: String(name.dropLast(3)),
-                                    agent: .claude, profile: profile, source: source, scanText: false)
-                }
-            } else if path.lowercased().hasSuffix(".md"), isFile(path), seen.insert("file:" + resolve(path)).inserted {
-                addMarkdownItem(file: path, kind: .agent, name: String(lastComponent(path).dropLast(3)),
-                                agent: .claude, profile: profile, source: source, scanText: false)
             }
         }
 
@@ -442,7 +425,7 @@ extension LibraryCollector {
 
         // prompts/*.md (Codex's custom commands)
         let promptsDir = dir + "/prompts"
-        for name in sortedNames(in: promptsDir) where name.hasSuffix(".md") && !name.hasPrefix(".") {
+        for name in markdownNames(in: promptsDir) {
             addMarkdownItem(file: promptsDir + "/" + name, kind: .command, name: String(name.dropLast(3)),
                             agent: .codex, profile: ref, source: "user", scanText: true)
         }
@@ -457,13 +440,8 @@ extension LibraryCollector {
         }
 
         // AGENTS.md
-        if let file = instructionFile(at: dir + "/AGENTS.md", name: "AGENTS.md", agent: .codex) {
-            if isPrimary {
-                globalInstructionFiles.append(file)
-            } else {
-                addInstructionGroup(id: "codex:" + tilde(dir), title: "Codex · " + label, isGlobal: true, files: [file])
-            }
-        }
+        addAgentInstructionFile(instructionFile(at: dir + "/AGENTS.md", name: "AGENTS.md", agent: .codex),
+                                isPrimary: isPrimary, groupId: "codex:" + tilde(dir), title: "Codex · " + label)
     }
 
     /// Folders that contain a SKILL.md (a skill folder is not searched further).
@@ -474,7 +452,7 @@ extension LibraryCollector {
             let full = dir + "/" + name
             let kind = entryKind(full)
             if kind != .directory && kind != .symlinkDirectory { continue }
-            if isFile(full + "/SKILL.md") {
+            if isRegularFile(full + "/SKILL.md") {
                 out.append(full)
             } else if depth < maxDepth && kind == .directory {
                 findSkillFolders(in: full, depth: depth + 1, maxDepth: maxDepth, into: &out)
@@ -499,11 +477,9 @@ extension LibraryCollector {
             guard isFolderEntry(folder),
                   let manifest = jsonObject(at: folder + "/gemini-extension.json", maxBytes: 1024 * 1024) else { continue }
             let extensionName = LibraryText.shorten((manifest["name"] as? String) ?? name, limit: 80)
-            var description: String? = nil
-            if let text = manifest["description"] as? String { description = LibraryText.shorten(text) }
             let spec = ItemSpec(kind: .plugin, agent: .gemini, profile: ref.label, profileKey: ref.key,
-                                name: extensionName, source: "user",
-                                version: manifest["version"] as? String, description: description, enabled: nil)
+                                name: extensionName, source: "user", version: manifest["version"] as? String,
+                                description: manifestDescription(manifest), enabled: nil)
             addPathItem(spec, at: folder, scanText: true, front: nil, mainFile: "")
         }
 
@@ -575,23 +551,8 @@ extension LibraryCollector {
             }
         }
 
-        let skillsDir = repo + "/.claude/skills"
-        for name in sortedNames(in: skillsDir) where !name.hasPrefix(".") {
-            let folder = skillsDir + "/" + name
-            if isFolderEntry(folder) {
-                addSkill(folder: folder, folderName: name, agent: .claude, profile: ref, source: source,
-                         scanText: true)
-            }
-        }
-
+        addSkills(in: repo + "/.claude/skills", agent: .claude, profile: ref, source: source)
         // Codex also reads `<repo>/.agents/skills`; Global skills lists those folders as project skills too.
-        let agentsDir = repo + "/.agents/skills"
-        for name in sortedNames(in: agentsDir) where !name.hasPrefix(".") {
-            let folder = agentsDir + "/" + name
-            if isFolderEntry(folder) {
-                addSkill(folder: folder, folderName: name, agent: .codex, profile: ref, source: source,
-                         scanText: true)
-            }
-        }
+        addSkills(in: repo + "/.agents/skills", agent: .codex, profile: ref, source: source)
     }
 }

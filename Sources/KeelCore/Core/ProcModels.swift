@@ -94,6 +94,13 @@ public struct ProcInfo: Equatable {
     public var isZombie: Bool
     /// The process has a controlling terminal (proc_bsdinfo e_tdev is not NODEV).
     public var hasTTY: Bool
+    /// Which terminal: the device number of the controlling terminal (e_tdev), nil without one (or when a
+    /// test sets only `hasTTY`). Every process of one terminal tab has the same one, which is how the leftover
+    /// rules tell that a tab is still open (see `AbandonRules.terminalsInUse`).
+    public var ttyDev: UInt32?
+    /// The process leads its own session (proc_bsdinfo PROC_FLAG_SLEADER). launchd starts its jobs that
+    /// way; a command started from a shell joins the shell's session instead.
+    public var isSessionLeader: Bool
     /// Total CPU time (user + system) in nanoseconds. Drives idle tracking.
     public var cpuNanos: UInt64
     /// For a `.codexAppServer`: which part of the service it is. nil is read as `.server` (see `codexRole`).
@@ -110,7 +117,8 @@ public struct ProcInfo: Equatable {
                 commandLine: String = "", envOrigin: String? = nil, leftoverKind: String? = nil,
                 isZombie: Bool = false, hasTTY: Bool = false, cpuNanos: UInt64 = 0,
                 displayName: String? = nil, codexServiceRole: CodexServiceRole? = nil,
-                codexRemoteControl: Bool = false, codexResumeId: String? = nil) {
+                codexRemoteControl: Bool = false, codexResumeId: String? = nil,
+                ttyDev: UInt32? = nil, isSessionLeader: Bool = false) {
         self.codexServiceRole = codexServiceRole
         self.codexRemoteControl = codexRemoteControl
         self.codexResumeId = codexResumeId
@@ -119,7 +127,9 @@ public struct ProcInfo: Equatable {
         self.envOrigin = envOrigin
         self.leftoverKind = leftoverKind
         self.isZombie = isZombie
-        self.hasTTY = hasTTY
+        self.hasTTY = hasTTY || ttyDev != nil
+        self.ttyDev = ttyDev
+        self.isSessionLeader = isSessionLeader
         self.cpuNanos = cpuNanos
         self.pid = pid
         self.ppid = ppid

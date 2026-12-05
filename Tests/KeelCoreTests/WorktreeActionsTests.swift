@@ -169,6 +169,57 @@ final class WorktreeActionsTests: XCTestCase {
         XCTAssertEqual(outcome.trashed, 1)
     }
 
+    // MARK: - Locked since the scan
+
+    func testTheLiveListNamesEveryPathAndOnlyTheLockedOnes() {
+        // Real `git worktree list --porcelain` output (git 2.43): a main checkout, a detached worktree, a deleted
+        // one (prunable), a locked one, one locked with a reason, and folder names with spaces.
+        let text = """
+        worktree /r/repo
+        HEAD 1111111111111111111111111111111111111111
+        branch refs/heads/main
+
+        worktree /r/wt detached
+        HEAD 1111111111111111111111111111111111111111
+        detached
+
+        worktree /r/wt gone
+        HEAD 1111111111111111111111111111111111111111
+        branch refs/heads/gone
+        prunable gitdir file points to non-existent location
+
+        worktree /r/wt locked
+        HEAD 1111111111111111111111111111111111111111
+        branch refs/heads/lk
+        locked
+
+        worktree /r/wt locked with reason
+        HEAD 1111111111111111111111111111111111111111
+        branch refs/heads/lkr
+        locked on usb drive
+
+        """
+        let live = WorktreeNesting.parseLiveList(text)
+        XCTAssertEqual(live.paths, ["/r/repo", "/r/wt detached", "/r/wt gone", "/r/wt locked",
+                                    "/r/wt locked with reason"])
+        XCTAssertEqual(live.lockedPaths, ["/r/wt locked", "/r/wt locked with reason"])
+    }
+
+    func testAWorktreeLockedSinceTheScanIsNeverTrashed() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-locked")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-locked")   // the scan saw it unlocked
+        XCTAssertTrue(fx.git(repo, ["worktree", "lock", path]).ok)
+
+        let outcome = actions.trashWorktrees([wt])
+
+        XCTAssertEqual(outcome.trashed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-locked: " + WorktreeNesting.lockedSinceScanReason])
+        XCTAssertTrue(fx.exists(path + "/a.txt"))
+        XCTAssertTrue(fx.listedPaths(repo).contains(path))
+        XCTAssertTrue(fx.branchExists(repo, "wt-locked"))
+    }
+
     // MARK: - Never act on anything else
 
     func testTheMainCheckoutIsNeverTrashed() throws {
@@ -542,6 +593,19 @@ final class WorktreeDeleteNowTests: XCTestCase {
         XCTAssertEqual(outcome.pendingDeletions, [])
         XCTAssertTrue(fx.exists(repo + "/a.txt"))
         XCTAssertEqual(hiddenSiblings(), [])
+    }
+
+    func testAWorktreeLockedSinceTheScanIsSkippedAndLeftAlone() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-locked")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-locked")   // the scan saw it unlocked
+        XCTAssertTrue(fx.git(repo, ["worktree", "lock", "--reason", "on a USB drive", path]).ok)
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-locked: " + WorktreeNesting.lockedSinceScanReason])
+        XCTAssertEqual(outcome.keptRecordPaths, [])
+        assertUntouched(path, repo: repo, branch: "wt-locked", outcome)
     }
 
     func testAProcessInsideStopsItAndLeavesTheFolder() throws {

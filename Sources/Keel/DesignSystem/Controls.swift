@@ -100,14 +100,13 @@ private struct KeelButtonBody: View {
     }
 }
 
-/// A quiet text-only action ("Select all") that sits at the end of a section heading.
+/// A quiet text-only action ("Select all", "Turn on") at the end of a heading or a hint line.
 struct TextButton: View {
     let title: String
     let action: () -> Void
     @State private var hovering = false
 
-    // Explicit init: a `private` @State would make the memberwise init private, and SectionHeader
-    // (another file) creates this view.
+    // Explicit init: a `private` @State would make the memberwise init private, and other files create this view.
     init(title: String, action: @escaping () -> Void) {
         self.title = title
         self.action = action

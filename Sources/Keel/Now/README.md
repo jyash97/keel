@@ -61,7 +61,7 @@ line says what the tab is for: "What your agents are doing and how much of your 
    the tool's name leading the line. Left out when empty. With no card and no session at all: "No agents running" (the first-run
    guidance).
 4. **The usage stats question** (at most one ask card; only when the build has the key and nobody has decided): "Help improve
-   Keel?" The "Name this account" card is no longer drawn on Now (Settings > Accounts renames; only `NowViewModel.nameCard` is kept, with no intents).
+   Keel?" The "Name this account" card is no longer on Now (Settings > Accounts renames an account).
 5. **Worth a look**: at most two lines, amount first, each opening a tab: the one memory issue that wins (processes left running
    by agents "2.4 GB · 3 left running by agents", else fast growth "2.3 GB · Claude Code in dunder grew in 10 min", else things
    quiet for a while) and the cleanup line ("4.2 GB · 6 old worktrees", or "Old copies of your projects · Not checked yet" with
@@ -115,8 +115,14 @@ component, and `ChangeForwarder` the subscription to the store.
 | File | What it is |
 | --- | --- |
 | `NowGrouping.swift` | Pure rules: the card id of a session (`SessionLimitRules.targets`, so a pause, a session and a card meet on one key), grouping sessions into cards ("Other" for the rest), the pause and budget menus' labels and entries, and a conversation's amount against its budget. Tested. |
-| `NowViewModel.swift` | Row structs (`AccountCardModel`, `AccountMeterModel`, `SessionRowModel`, `WorthLookRowModel`, `NowAccountsModel`, `PlanLineModel`, the card models), then the class: `accounts` (`cardShells`, `meters`, `chart(id:...)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
-| `NowView.swift` | The subtitle and the sections, `AccountCardView`, `MeterRowView`, `SessionList` / `SessionRowView`, `WorthLookRowView` and the small card views. Rendering only. Uses `SectionHeader`, `RowGroup`, `DividedList`, `DisclosureRow`, `EmptyNote`, `Hairline`, `LimitMeter`, `InlineMenu`, `Pill` from `DesignSystem/` and `UsageBars` from `Usage/`. |
+| `NowModels.swift` | The display structs the view model builds and the views draw: `SessionRowModel` (with `extraLine`), `PlanLineModel`, `AccountMeterModel`, `AccountCardModel`, `NowAccountsModel`, `WorthLookRowModel`, `LimitPauseRowModel`, `AskRowModel` and the two notice card models. Final text only. |
+| `NowViewModel.swift` | The class: `accounts` (`cardShells`, `meters`, `pauseNote`, `planLine`, `chart(key:name:in:)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`, `summary`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
+| `NowView.swift` | The tab itself: the subtitle and the blocks in order (`askSection`, `memoryPauseSection`, `noticeSection`, `accountsSection`, `otherSessionsSection`, `worthALookSection`) and the row animation key. |
+| `NowAccountCard.swift` | `AccountCardView` (header, pause note, meters, plan line, the two menus, daily usage, the account's sessions), `PlanLineView`, `MeterRowView`. |
+| `NowRows.swift` | `SessionList` / `SessionRowView`, `AskRowView`, `LimitPauseRowView`, `WorthLookRowView`, `SleepNoticeCard`, `LidCheckCard`. |
+
+The three view files are rendering only. They use `SectionHeader`, `RowGroup`, `DividedList`, `DisclosureRow`, `EmptyNote`,
+`Hairline`, `LimitMeter`, `InlineMenu`, `Pill` from `DesignSystem/` and `UsageBars` from `Usage/`.
 
 ## Permissions, safety and privacy
 

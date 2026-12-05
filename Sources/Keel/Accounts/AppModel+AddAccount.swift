@@ -1,27 +1,15 @@
 // AppModel+AddAccount.swift
 // Layer: Features. Adding an account: the Add account card (what happens, how switching works, an
 // opt-in one-time "Copy from <current account>"), creating the folders after the confirm, and the
-// "Name your current setup" card for a folder Keel found. Folders are only ever CREATED, never deleted.
+// "Name this account" card for a folder Keel found. Folders are only ever CREATED, never deleted.
 import Foundation
 import KeelCore
 
 /// What Keel read about a folder under "Found on this Mac" while its naming card is open: the Claude
-/// login (used for the name chips, never saved or shown) and the Codex folder that would pair with it.
-/// `codexState` is no longer filled in (the card does not show Codex any more). Memory only.
+/// login, used for the name chips and never saved or shown. Memory only.
 struct FoundSetupInfo: Equatable {
     var dir: String
     var identity: ClaudeIdentity?
-    /// The Codex folder that would pair with it and exists, or nil.
-    var codexHome: String?
-    /// Not filled in since the naming card became one sentence; kept so the memberwise values stay as they were.
-    var codexState: CodexLoginState?
-
-    init(dir: String, identity: ClaudeIdentity?, codexHome: String?, codexState: CodexLoginState? = nil) {
-        self.dir = dir
-        self.identity = identity
-        self.codexHome = codexHome
-        self.codexState = codexState
-    }
 }
 
 /// One checkbox of the "Copy from <account>" section of the Add account card.
@@ -308,56 +296,16 @@ extension AppModel {
 
     // MARK: - Naming a setup Keel found
 
-    /// The accounts that still need a name, default account first, then the list order.
-    var accountsNeedingName: [Account] {
-        AccountRules.accountsNeedingName(accounts: config.accounts, confirmed: config.confirmedAccountNames)
-    }
-
-    /// Records that the user has decided this account's name (Save name) so the card never comes back. Only
-    /// the id is saved.
-    func confirmAccountName(_ id: String) {
-        namingLater.remove(id)
-        updateConfig { c in
-            if !c.confirmedAccountNames.contains(id) { c.confirmedAccountNames.append(id) }
-        }
-    }
-
-    /// "Save name" on the card. It goes through `renameAccount`, so the cleaning, the 24-character cut,
-    /// the duplicate check and the rewrite of the active-account files (KEEL_ACCOUNT) all apply. A name
-    /// that is refused leaves the card open (renameAccount says why in a toast). Only the label
-    /// changes: the id and the folders stay as they are.
-    func saveAccountName(_ id: String, name: String) {
-        guard config.accounts.contains(where: { $0.id == id }) else { return }
-        if AccountRules.cleanLabel(name).isEmpty { return }
-        guard renameAccount(id, to: name) else { return }
-        confirmAccountName(id)
-        let saved = config.accounts.first(where: { $0.id == id })?.label ?? AccountRules.cleanLabel(name)
-        showToast(AccountText.savedSetupName(name: saved))
-    }
-
-    /// "Later": hides the card until the next launch (memory only).
-    func postponeAccountName(_ id: String) {
-        namingLater.insert(id)
-    }
-
-    /// Settings > Found on this Mac > "Add": reads what the folder holds (its Claude email for the name
-    /// chips, its Codex folder; on accountQueue) and opens the naming card. The account is added only when
-    /// the user saves.
+    /// Settings > Found on this Mac > "Add": reads the folder's Claude email for the name chips (on
+    /// accountQueue) and opens the naming card. The account is added only when the user saves.
     func requestNameFoundProfile(dir: String) {
         guard profiles.contains(where: { $0.dir == dir }),
               !config.accounts.contains(where: { $0.claudeDir == dir }) else { return }
         let reader = identityReader
-        let discovery = accountDiscovery
         let home = paths.home
         accountQueue.async { [weak self] in
             let identity = reader.identity(forClaudeDir: dir, isDefault: dir == home + "/.claude", force: true)
-            var codexHome: String? = nil
-            if let paired = AccountRules.pairedCodexHome(forClaudeDir: dir, home: home,
-                                                         folderExists: { discovery.folderExists($0) }),
-               discovery.folderExists(paired) {
-                codexHome = paired
-            }
-            let info = FoundSetupInfo(dir: dir, identity: identity, codexHome: codexHome)
+            let info = FoundSetupInfo(dir: dir, identity: identity)
             DispatchQueue.main.async { self?.showFoundNaming(info) }
         }
     }

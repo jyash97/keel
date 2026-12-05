@@ -5,7 +5,7 @@ import Foundation
 
 public enum AskText {
 
-    // MARK: Settings > Notifications
+    // MARK: Settings > Alerts and prompts
 
     public static let settingTitle = "Answer permission prompts in Keel"
     public static let settingCaption = "Allow or deny what an agent wants to run from Keel or its notification. Without an answer, the agent asks in its terminal as usual."

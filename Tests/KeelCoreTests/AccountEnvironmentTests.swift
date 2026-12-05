@@ -55,6 +55,36 @@ final class AccountEnvironmentTests: XCTestCase {
         XCTAssertEqual(ShellHookRules.setNames(in: block, watched: AccountEnvironmentRules.overridingNames), [])
     }
 
+    /// `set -Ux ANTHROPIC_API_KEY ...` typed once at a fish prompt is kept only in fish_variables, as an exported
+    /// SETUVAR line. It reaches every fish terminal, so it is named like a line in config.fish. A universal variable
+    /// that is not exported never reaches Claude Code.
+    func testAFishUniversalVariableIsNamed() {
+        let text = """
+        # This file contains fish universal variable definitions.
+        # VERSION: 3.0
+        SETUVAR --export ANTHROPIC_API_KEY:sk\\x2dsecret
+        SETUVAR ANTHROPIC_AUTH_TOKEN:not\\x20exported
+        SETUVAR --export --path CLAUDE_CODE_USE_BEDROCK:1
+        SETUVAR --export ANTHROPIC_PROFILE_OLD:x
+        SETUVAR fish_greeting:
+        """
+        XCTAssertEqual(ShellHookRules.setNames(in: text, watched: AccountEnvironmentRules.overridingNames),
+                       ["ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK"])
+        XCTAssertEqual(ShellHookRules.userExportNames(in: "SETUVAR --export CLAUDE_CONFIG_DIR:/Users/y/\\x2eclaude\n"),
+                       ["CLAUDE_CONFIG_DIR"])
+        // The value is escaped by fish, so Keel never reads one from this file.
+        XCTAssertEqual(ShellHookRules.assignedValueWords(of: "CLAUDE_CONFIG_DIR",
+                                                         in: "SETUVAR --export CLAUDE_CONFIG_DIR:/Users/y/\\x2eclaude\n"), [])
+    }
+
+    func testTheScannerReadsFishUniversalVariables() {
+        write("SETUVAR --export ANTHROPIC_API_KEY:sk\\x2dsecret\n", to: tempHome + "/.config/fish/fish_variables")
+        let scanner = AccountEnvironmentScanner(paths: Paths(home: tempHome), getenv: { _ in nil })
+        let report = scanner.scan(shell: .fish, accounts: [], keelSetsConfigDir: false)
+        XCTAssertEqual(report.overrides, [CredentialOverride(name: "ANTHROPIC_API_KEY", source: "~/.config/fish/fish_variables")])
+        XCTAssertFalse(String(describing: report).contains("secret"))
+    }
+
     func testTheOldExportNamesStillWork() {
         XCTAssertEqual(ShellHookRules.userExportNames(in: "typeset -gx CODEX_HOME=/x\n"), ["CODEX_HOME"])
         XCTAssertEqual(ShellHookRules.userExportNames(in: "A=1 CLAUDE_CONFIG_DIR=/y claude\n"), ["CLAUDE_CONFIG_DIR"])
@@ -150,7 +180,7 @@ final class AccountEnvironmentTests: XCTestCase {
         XCTAssertEqual(AccountEnvironmentRules.scanFiles(for: .bash, home: home, exists: { $0 == "/Users/y/.bashrc" }),
                        ["/Users/y/.bash_profile", "/Users/y/.bashrc"])
         XCTAssertEqual(AccountEnvironmentRules.scanFiles(for: .fish, home: home, exists: { _ in false }),
-                       ["/Users/y/.config/fish/config.fish"])
+                       ["/Users/y/.config/fish/fish_variables", "/Users/y/.config/fish/config.fish"])
         XCTAssertEqual(AccountEnvironmentRules.scanFiles(for: .other, home: home, exists: { _ in true }), [])
     }
 

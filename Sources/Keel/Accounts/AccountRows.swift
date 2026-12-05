@@ -100,21 +100,21 @@ struct FoundProfileModel: Identifiable, Equatable {
     var nameCard: NameSetupCardModel?
 }
 
-/// The "Name your current setup" card: one sentence, the name chips and the text the field starts with.
+/// The "Name this account" card: one sentence, the name chips and the text the field starts with.
 /// The wording is decided in SetupNaming; the view only draws it.
 struct NameSetupCardModel: Equatable {
-    /// The account id, or the folder of a found profile.
+    /// "found:" and the folder of the found profile.
     var key: String
     var title: String
     /// One sentence.
     var explanation: String
     /// "Work", "Personal", the organisation from the email, the current name. At most four.
     var chips: [String]
-    /// What the field starts with: the organisation chip when there is one (a found folder: its automatic label).
+    /// What the field starts with: the folder's automatic label ("Work"), made unique.
     var prefill: String
     /// "Save".
     var saveLabel: String
-    /// "Later" for an account, "Cancel" for a found folder.
+    /// "Cancel".
     var dismissLabel: String
 }
 
@@ -185,15 +185,11 @@ struct NewAccountCardModel: Equatable {
 
 /// "New terminals use the selected account": its state, the note, and the exact line for Advanced.
 struct ShellHookModel: Equatable {
-    var shellName: String
     /// The switch shows on: Keel's block is in the shell file, or the user added the line by hand.
     var isOn: Bool
-    /// Keel's own block is in a file (so Keel can take it out again).
-    var isConnected: Bool
     /// "Connected" / "Connected for another shell" / "Connected (line added by hand)" / "Not connected" /
     /// "Needs a look" (Advanced shows it).
     var statusWord: String
-    var statusTone: Tone
     /// The exact line the switch adds (and the line to add by hand).
     var line: String
     /// "~/.zshrc"
@@ -206,7 +202,7 @@ struct ShellHookModel: Equatable {
 /// Everything the Accounts part of Settings draws.
 struct AccountsSettingsModel {
     var rows: [AccountSettingsRowModel]
-    /// "Found 2 more Claude setups on this Mac"; nil when there are none.
+    /// "Found 2 more Claude accounts on this Mac"; nil when there are none.
     var foundTitle: String?
     var foundExpanded: Bool
     var found: [FoundProfileModel]

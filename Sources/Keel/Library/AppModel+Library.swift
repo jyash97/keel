@@ -9,11 +9,11 @@
 //   - releaseLibraryMemory(): when the panel closes, the Library state and the scanner's caches are dropped
 //     (the saved copy on disk is what the next open starts from)
 //   - Save a snapshot (the lockfile) / Export… / Compare with a file…
-//   - after each scan, Global skills are read and (with "Keep agents in sync" on) linked into the Claude
-//     accounts on the same queue; their intents are in AppModel+GlobalSkills.swift
+//   - after each scan, Global skills are read and (with "Keep every account up to date" on) linked into the
+//     Claude accounts on the same queue; their intents are in AppModel+GlobalSkills.swift
+//   - the "How skills work" box remembers that you collapsed it (UserDefaults, `skillsExplainerCollapsed.v1`)
 // The scan is read-only: it never installs, edits or deletes anything in an agent folder, and it
 // never uses the network. Results come back with DispatchQueue.main.async like every other service.
-//   - the "How skills work" box remembers that you collapsed it (UserDefaults, `skillsExplainerCollapsed.v1`)
 // Read Sources/Keel/Library/README.md first.
 import Foundation
 import KeelCore
@@ -86,10 +86,7 @@ extension AppModel {
                    abs(Date().timeIntervalSince(fresh.scannedAt)) < AppModel.libraryRestoreMaxAge {
                     // A scan from the last few minutes is on disk: show it and read the shared skills against
                     // it, without hashing everything again.
-                    let skills = skillsService.refresh(snapshot: fresh, accounts: skillsInput.accounts,
-                                                       worktrees: skillsInput.worktrees,
-                                                       codexLabels: skillsInput.codexLabels,
-                                                       codexHomes: skillsInput.codexHomes)
+                    let skills = skillsService.refresh(snapshot: fresh, input: skillsInput)
                     DispatchQueue.main.async {
                         self?.finishLibraryRestore(baseline: baseline, snapshot: fresh, skills: skills)
                     }
@@ -103,10 +100,8 @@ extension AppModel {
             let snapshot = scanner.scan(context: scanContext)
             cache.save(snapshot)
             // Global skills: read ~/.agents/skills and the ledger, group the skills by name, and (when
-            // "Keep agents in sync" is on) link the global ones into every Claude account. Links only.
-            let skills = skillsService.refresh(snapshot: snapshot, accounts: skillsInput.accounts,
-                                               worktrees: skillsInput.worktrees, codexLabels: skillsInput.codexLabels,
-                                               codexHomes: skillsInput.codexHomes)
+            // "Keep every account up to date" is on) link the global ones into every Claude account. Links only.
+            let skills = skillsService.refresh(snapshot: snapshot, input: skillsInput)
             DispatchQueue.main.async { self?.finishLibraryScan(snapshot, skills: skills) }
             // The scan's temporary buffers are freed: give those pages back to macOS (once, on this queue).
             LibraryScanner.returnFreedMemoryToSystem()
@@ -181,14 +176,19 @@ extension AppModel {
     private func finishLibraryRestore(baseline: Lockfile?, snapshot: LibrarySnapshot, skills: GlobalSkillsState) {
         applySavedLibrary(baseline: baseline, snapshot: snapshot)
         isScanningLibrary = false
+        applyGlobalSkillsRefresh(skills)
+        releaseLibraryMemoryIfPanelClosed()
+    }
+
+    /// Publishes the Global skills read that followed a scan or a restore. When sync linked something on its
+    /// own (only what the user already approved), says so once.
+    private func applyGlobalSkillsRefresh(_ skills: GlobalSkillsState) {
         globalSkills = skills
         hasGlobalSkills = true
-        // Sync linked something (only what the user already approved): say so once.
         if let auto = skills.autoSync {
             trackGlobalSkillsLinked(auto)
             showToast(GlobalSkillReport.sentence(auto))
         }
-        releaseLibraryMemoryIfPanelClosed()
     }
 
     // MARK: - Dropping the Library state
@@ -234,8 +234,6 @@ extension AppModel {
         librarySnapshot = snapshot
         hasLibrarySnapshot = true
         isScanningLibrary = false
-        globalSkills = skills
-        hasGlobalSkills = true
         track(.libraryScanned(
             items: snapshot.items.count,
             skills: snapshot.items.filter { $0.kind == .skill }.count,
@@ -243,11 +241,7 @@ extension AppModel {
             plugins: snapshot.items.filter { $0.kind == .plugin }.count,
             findings: snapshot.findings.count,
             tools: snapshot.items.map { $0.agent }))
-        // Sync linked something on this scan (only what the user already approved): say so once.
-        if let auto = skills.autoSync {
-            trackGlobalSkillsLinked(auto)
-            showToast(GlobalSkillReport.sentence(auto))
-        }
+        applyGlobalSkillsRefresh(skills)
         refreshLibraryComparison()
         // The panel closed while the scan ran: nothing is looking at the result, so drop it again.
         if !panelOpen {

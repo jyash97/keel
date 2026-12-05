@@ -40,44 +40,14 @@ public struct ActiveAccountWriter {
     /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (see AccountRules.environment).
     public static func shContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        var lines = shHeader
-        if let dir = env.claudeConfigDir {
-            lines.append("export CLAUDE_CONFIG_DIR=" + ShellHookRules.quote(dir))
-        } else {
-            lines.append("unset CLAUDE_CONFIG_DIR")
-        }
-        if let codex = env.codexHome {
-            lines.append("export CODEX_HOME=" + ShellHookRules.quote(codex))
-        } else {
-            lines.append("unset CODEX_HOME")
-        }
-        lines.append("export KEEL_ACCOUNT=" + ShellHookRules.quote(env.label))
-        lines.append("export \(MigrationRules.legacyAccountVariable)=" + ShellHookRules.quote(env.label))
-        return lines.joined(separator: "\n") + "\n"
+        return (shHeader + env.shellLines(fish: false)).joined(separator: "\n") + "\n"
     }
 
-    /// The fish file for an account. A variable is cleared with `set -e -g`, never a bare `set -e`:
-    /// without a scope fish erases the variable from the smallest scope that has it, and when the
-    /// user keeps their own universal variable (`set -Ux CODEX_HOME ...`) and no global one exists,
-    /// that is the universal one, deleted for every fish session for good. `-g` only clears what
-    /// this shell inherited; a universal variable of the user's is left alone (and then wins, like
-    /// a line in config.fish).
+    /// The fish file for an account (see `AccountEnvironment.shellLines` for why a variable is cleared with
+    /// `set -e -g`, never a bare `set -e`).
     public static func fishContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        var lines = shHeader
-        if let dir = env.claudeConfigDir {
-            lines.append("set -gx CLAUDE_CONFIG_DIR " + ShellHookRules.fishQuote(dir))
-        } else {
-            lines.append("set -e -g CLAUDE_CONFIG_DIR")
-        }
-        if let codex = env.codexHome {
-            lines.append("set -gx CODEX_HOME " + ShellHookRules.fishQuote(codex))
-        } else {
-            lines.append("set -e -g CODEX_HOME")
-        }
-        lines.append("set -gx KEEL_ACCOUNT " + ShellHookRules.fishQuote(env.label))
-        lines.append("set -gx \(MigrationRules.legacyAccountVariable) " + ShellHookRules.fishQuote(env.label))
-        return lines.joined(separator: "\n") + "\n"
+        return (shHeader + env.shellLines(fish: true)).joined(separator: "\n") + "\n"
     }
 
     // MARK: - Writing
@@ -102,5 +72,40 @@ public struct ActiveAccountWriter {
         } catch {
             throw AccountError.writeFailed(error.localizedDescription)
         }
+    }
+}
+
+// MARK: - The variables, as shell lines
+
+extension AccountEnvironment {
+    /// The folder variables in the order every file, typed line and `launchctl` call writes them. nil means
+    /// "unset it". A third tool's folder variable is one more entry here.
+    var folderVariables: [(name: String, value: String?)] {
+        [("CLAUDE_CONFIG_DIR", claudeConfigDir), ("CODEX_HOME", codexHome)]
+    }
+
+    /// The lines that give a shell this environment, used by the active-account files and "Open terminal":
+    /// each folder variable (`export` / `unset` for sh, zsh and bash; `set -gx` / `set -e -g` for fish), then the
+    /// account's name as KEEL_ACCOUNT and as TEND_ACCOUNT (the name before v0.9.0, for prompt themes that read it).
+    /// Every value is single-quoted. fish clears with `set -e -g`, never a bare `set -e`: without a scope fish
+    /// erases the variable from the smallest scope that has it, and when the user keeps their own universal
+    /// variable (`set -Ux CODEX_HOME ...`) and no global one exists, that is the universal one, deleted for every
+    /// fish session for good. `-g` only clears what this shell inherited; a universal variable of the user's is
+    /// left alone (and then wins, like a line in config.fish).
+    func shellLines(fish: Bool) -> [String] {
+        var lines: [String] = []
+        for variable in folderVariables {
+            if let value = variable.value {
+                lines.append(fish ? "set -gx \(variable.name) " + ShellHookRules.fishQuote(value)
+                                  : "export \(variable.name)=" + ShellHookRules.quote(value))
+            } else {
+                lines.append(fish ? "set -e -g \(variable.name)" : "unset \(variable.name)")
+            }
+        }
+        for name in ["KEEL_ACCOUNT", MigrationRules.legacyAccountVariable] {
+            lines.append(fish ? "set -gx \(name) " + ShellHookRules.fishQuote(label)
+                              : "export \(name)=" + ShellHookRules.quote(label))
+        }
+        return lines
     }
 }

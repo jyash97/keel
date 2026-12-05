@@ -18,6 +18,8 @@ extension AppModel {
                 if !roots.contains(path) { roots.append(path) }
                 config.scanRoots = roots
             }
+            // Look in the new folder at once, like "Check again" (a scan that is running is followed by one more).
+            self.scanWorkspace(remeasure: false, trigger: .manual)
         }
     }
 
@@ -27,6 +29,23 @@ extension AppModel {
             roots.removeAll { $0 == path }
             config.scanRoots = roots
         }
+        // The folder's worktrees leave the Cleanup list at once, not only after "Check again" (unless another scan
+        // folder still holds them). A scan that is running read the old folders, so it is followed by one more.
+        let remaining = scanRoots
+        func isInside(_ repo: String, _ root: String) -> Bool {
+            repo == root || WorktreeNesting.containsOther(root, known: [repo])
+        }
+        func isDropped(_ repo: String) -> Bool {
+            isInside(repo, path) && !remaining.contains { isInside(repo, $0) }
+        }
+        if isScanningWorktrees { scanWorkspace() }
+        var report = worktrees
+        report.worktrees.removeAll { isDropped($0.repoPath) }
+        report.repoPaths.removeAll { isDropped($0) }
+        guard report != worktrees else { return }
+        worktrees = report
+        panelUI.prune(toWorktreeIds: Set(report.worktrees.map { $0.id }))
+        saveWorkspaceCache()
     }
 
     // MARK: - Thresholds

@@ -98,6 +98,7 @@ extension AppModel {
         var busyThreads = Set<String>()
         for agent in sessions {
             let key = codexKey(agent)
+            let sessionKey = agent.sessionKey
             let request = codexRequest(agent)
             var read: CodexRolloutRead?
             var observable = true
@@ -124,7 +125,7 @@ extension AppModel {
             }
             guard let found = read else { continue }
             if let id = threadId?.lowercased(), !id.isEmpty {
-                owners[id] = SessionActivity.key(pid: agent.pid, startSec: agent.startSec)
+                owners[id] = sessionKey
             }
             if case .folderGuess = found.source { observable = false }
             // Session limits: the conversation and its token total, but ONLY when it is certain which
@@ -133,7 +134,6 @@ extension AppModel {
             // The cumulative usage rides along for the token-burn weight, and the file's last change says when those
             // numbers were true (usage credits and token burn, Usage/AppModel+Spend.swift).
             if observable, let id = threadId?.lowercased(), !id.isEmpty {
-                let sessionKey = SessionActivity.key(pid: agent.pid, startSec: agent.startSec)
                 conversations[sessionKey] = CodexConversationFacts(threadId: id, tokens: found.conversationTokens,
                                                                    usage: found.conversationUsage)
                 rolloutTimes[sessionKey] = found.modified
@@ -166,7 +166,7 @@ extension AppModel {
                                                   command: command, observable: observable,
                                                   priorBoundary: found.carriedBoundary)
             if let result = verdict {
-                verdicts[SessionActivity.key(pid: agent.pid, startSec: agent.startSec)] = result
+                verdicts[sessionKey] = result
             }
         }
 

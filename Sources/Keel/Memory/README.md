@@ -27,7 +27,10 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    groups by origin, titled by the folder first ("dunder" over "Claude Code · 2 processes"; "Terminal" alone;
    `MemoryViewModel.originParts`), each expandable to process rows with a stop icon, a "Stop N processes · X"
    button, a calm note for ones left running recently. A process row is two lines: name, pill, size and stop icon,
-   then one fact ("Quiet for 1h 36m · port 3000", or its kind without a port; `leftoverSummary`). Its own small
+   then one fact ("Quiet for 1h 36m · port 3000", or its kind without a port; `leftoverSummary`). The pill says
+   "Left running" when it is idle (its own CPU, its port and everything it started quiet for the threshold; see
+   the Leftovers README) and "Not quiet yet" otherwise. The quiet time is the tree's, so a wrapper whose dev
+   server is busy shows no quiet time at all, never "Quiet for 2h" beside "Not quiet yet". Its own small
    **Details** (at the end of line 2) holds CPU and running time, "Dev server :3000 · Started by node", the plain
    reason ("Claude Code has closed · quiet for 1h 36m", "What started it has closed", "Nothing has used it for 3h 8m")
    and the command in monospace. VoiceOver reads every line on the row's first line (`ProcessRowModel.spokenLabel`),
@@ -141,9 +144,11 @@ files are the thunks that talk to services and then toast.
 | `MemoryViewModel+Intents.swift` | The click handlers: `requestStopProcess`, `requestGroupAction`, `requestCleanUpAll`, `requestQuit`, `present(targets:notes:)` (builds the confirm card, with the notes about protected or changed processes), jump and show-terminal helpers. |
 | `MemoryViewModel+Idle.swift` | `idleSection` and `requestStopIdle`. |
 | `MemoryViewModel+Service.swift` | The Codex helper group: header breakdown, one row per command tree, the stop icon and the bulk stop, with their confirm cards. |
+| `MemoryViewModel+Offers.swift` | The quiet "Protect your Mac" offer at the top (`pauseOffer`, `openPauseSettings`) and the Docker notes (`dockerNote`, `dockerNoteDetail`). |
 | `MemoryViewModel+Docker.swift` | `dockerSection` (hidden, empty note, list, "as of" note when the reading is older than 90 seconds), the container rows and `requestStopContainer` (a destructive-styled card). |
 | `MemoryView.swift` | The tab: the sections in the order above. Pure rendering. |
-| `MemoryGroups.swift` | `GroupRowView` and `ProcessRowView`: owner dot, name, bar, size, Jump arrow, stop or quit icon, lock; the Codex service group's two explanation lines (`serviceLines`, full width under the header) and the bulk text button (beside the toggle, never inside it) of the Codex service group. Constants for aligned columns (`jumpExtra`). |
+| `MemoryGroups.swift` | `GroupRowView`: owner dot, name, bar, size, Jump arrow, stop or quit icon; the Codex service group's two explanation lines (`serviceLines`, full width under the header) and the bulk text button (beside the toggle, never inside it) of the Codex service group. Constants for aligned columns (`nameIndent`, `actionSlot`, `jumpExtra`), shared with the other row files. |
+| `ProcessRowViews.swift` | `ProcessRowView`: one process inside an expanded group (two lines: name, pill, size and the stop icon or a lock; then one fact), with its own small Details fold (CPU and running time, who started it, the reason, the command). Renders `ProcessRowModel`, which `MemoryViewModel+Rows.swift` builds. |
 | `CommandTreeRowViews.swift` | `CommandTreeRowView`: one command the Codex service started (kind and port, "idle 3 h", folder, total, started by, "Possibly stuck ..."), opens into its process rows; its stop icon sits beside the toggle. |
 | `IdleRowViews.swift` | `IdleRowView`: kind pill, name, memory, "idle 3 h" line, stop icon. |
 | `DockerRowViews.swift` | `DockerVMRowView` and the container row: "Quiet" and "Folder gone" pills with the reason written underneath. |

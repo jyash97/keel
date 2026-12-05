@@ -3,7 +3,7 @@
 // The numbers Keel already reads, kept between two looks so a silent reset can be noticed:
 //   LimitSnapshot   one usage window of one account (percent, reset time, when the numbers were true)
 //   LimitReading    everything one account reported at one moment (both windows plus identity)
-//   LimitResetEvent a reset that was noticed ("72% -> 0%, it was due Thu 09:00")
+//   LimitResetEvent a reset that was noticed ("72% -> 0%, it was due Thu 9:00 am")
 // Saved in UserDefaults as plain numbers and strings only: no prompts, no log text. The decoders are
 // strict about what makes a record usable and the callers drop a bad record instead of failing.
 import Foundation
@@ -33,6 +33,27 @@ public enum LimitWindowKind: String, Codable, Equatable, CaseIterable {
         case .fiveHour: return "5-hour"
         case .weekly: return "Weekly"
         }
+    }
+
+    /// The usual length of the window: 5 hours or 7 days. The one place it is written down: reset detection uses it
+    /// when the numbers carry no window length, and `LimitWindow.isLive` as the bound for numbers without a reset time.
+    public var length: TimeInterval {
+        switch self {
+        case .fiveHour: return 5 * 3_600
+        case .weekly: return 7 * 86_400
+        }
+    }
+}
+
+extension LimitWindow {
+    /// The window has not ended yet: its reset time is ahead, or, without one, less than its own length has passed
+    /// since the numbers were true (`observedAt`; nil: no bound). Numbers that old must have reset since: a paused or
+    /// idle agent sends nothing, so nothing refreshed them. The credits rules (`SpendRules`) and the pause rules
+    /// (`SessionLimitRules`) both ask this, so a window is "at its limit" for both or for neither.
+    public func isLive(kind: LimitWindowKind, observedAt: Date?, now: Date) -> Bool {
+        if let resets = resetsAt { return resets > now }
+        guard let seen = observedAt else { return true }
+        return now.timeIntervalSince(seen) < kind.length
     }
 }
 

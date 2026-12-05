@@ -38,6 +38,26 @@ final class MigrationRulesTests: XCTestCase {
         XCTAssertFalse(MigrationRules.mentionsLegacyScript("{\"command\":\"/opt/extend-guard.sh\"}"))
     }
 
+    func testAUsersScriptWhosePathMerelyContainsAKeelNameIsNotKeels() {
+        // Disconnect removes what these match, so a near-miss must never count.
+        for command in ["/Users/x/bin/my-keel-hook.sh-wrapper", "~/tools/keel-hooks/run.sh", "/Users/x/bin/my-keel-hook.sh Stop",
+                        "\"/opt/keel-guard.sh.bak\" claude", "/opt/keel-ask.sh2", "/opt/old-keel-subagent.sh",
+                        "/opt/keel-statusline.sh.orig", "/opt/tend-hook.sh-old"] {
+            XCTAssertFalse(MigrationRules.isKeelScriptCommand(command), command)
+        }
+    }
+
+    func testEveryCommandKeelWritesStillMatchesItsOwnCheck() {
+        XCTAssertTrue(MigrationRules.isAskCommand("\"\(bin)/keel-ask.sh\" codex PermissionRequest"))
+        XCTAssertTrue(MigrationRules.isSubagentCommand("\"\(bin)/keel-subagent.sh\" claude PreToolUse"))
+        XCTAssertTrue(MigrationRules.isStatusLineCommand("'/Users/a$b\"c/Library/Application Support/Keel/bin/keel-statusline.sh'"))
+        XCTAssertTrue(MigrationRules.isHookCommand("/Users/x/Library/Application Support/Keel/bin/keel-hook.sh notification"))
+        XCTAssertTrue(MigrationRules.isHookCommand("\"$HOME/Library/Application Support/Keel/bin/keel-hook.sh\" PreToolUse"))
+        XCTAssertTrue(MigrationRules.isStatusLineCommand("\"\(bin)/keel-statusline.sh\"\n"), "a saved command with its newline")
+        XCTAssertTrue(MigrationRules.isGuardCommand("keel-guard.sh"), "a bare process name")
+        XCTAssertFalse(MigrationRules.isGuardCommand("\"\(bin)/keel-hook.sh\" Stop"))
+    }
+
     func testOnlyAnOldScriptThatStandsAsAFileNameIsALegacyCommand() {
         XCTAssertTrue(MigrationRules.isLegacyCommand("\"\(oldBin)/tend-hook.sh\" Stop"))
         XCTAssertFalse(MigrationRules.isLegacyCommand("\"\(bin)/keel-hook.sh\" Stop"))

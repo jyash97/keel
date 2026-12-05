@@ -128,7 +128,7 @@ public enum CodexHooksEditor {
             for group in (value as? [[String: Any]]) ?? [] {
                 for entry in (group["hooks"] as? [[String: Any]]) ?? [] {
                     guard let command = entry["command"] as? String else { continue }
-                    if MigrationRules.isGuardCommand(command) || command.contains(KeelScripts.askName) { return true }
+                    if MigrationRules.isGuardCommand(command) || MigrationRules.isAskCommand(command) { return true }
                 }
             }
         }

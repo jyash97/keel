@@ -161,7 +161,7 @@ final class OnboardingViewModel: ObservableObject {
 
     // Star and sponsor: a quiet ask at the end of the last screen. Each opens the browser and leaves the setup open.
 
-    var supportLine: String { SupportText.starLine }
+    var supportLine: String { showsSponsor ? SupportText.starLine : SupportText.starOnlyLine }
     var starTitle: String { SupportText.starTitle }
     var sponsorTitle: String { SupportText.sponsorShortTitle }
     var showsStar: Bool { app.buildConfig.repoURL != nil }

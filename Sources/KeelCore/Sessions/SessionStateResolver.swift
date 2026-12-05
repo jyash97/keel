@@ -52,6 +52,10 @@ public enum SessionStateResolver {
     /// nothing about this session waiting. The hook script does not even write them; older files may hold one.
     static let newsNotificationTypes: Set<String> = ["agent_completed", "plugin_notification"]
 
+    /// The hook events that say a turn is running (a prompt was sent, a tool starts or ended). SessionAssembler
+    /// uses the same set to pick the CPU number that counts while the turn runs.
+    static let turnEvents: Set<String> = ["UserPromptSubmit", "PreToolUse", "PostToolUse"]
+
     /// The tool Claude Code asks a multiple-choice question with.
     public static let questionTool = "AskUserQuestion"
     /// The row text of a question whose notification said nothing better.
@@ -94,7 +98,7 @@ public enum SessionStateResolver {
                 if toolStartedAfterPrompt { return (.working, nil) }
                 let text = (event.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 return (.needsYou(text.isEmpty ? "Waiting for you" : text), event.time)
-            case "UserPromptSubmit", "PreToolUse", "PostToolUse":
+            case _ where turnEvents.contains(name):
                 if now.timeIntervalSince(event.time) <= turnQuietLimit { return (.working, event.time) }
                 // An older event proves nothing on its own (a turn that was interrupted with Esc fires
                 // no Stop hook). It still counts while the turn's CPU showed life within the limit.

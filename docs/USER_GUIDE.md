@@ -130,7 +130,10 @@ Keel never moves, copies or reads a sign-in.
    name made from the folder exactly as written), so each account signs in once on its own.
 
 **What follows the account.** Each session row on the Now tab gets the colour dot of its account, from the
-`CLAUDE_CONFIG_DIR` / `CODEX_HOME` the process was started with (none means the default folders). Limits are per account:
+`CLAUDE_CONFIG_DIR` / `CODEX_HOME` the process was started with (none means the default folders). In the menu bar
+("AI limits"), each Claude account's badge is filled with the same colour and keeps its letter ("W", "P"); the Codex
+badge and the numbers do not change colour for this (numbers still turn amber at 70% and red at 90%). To keep the
+badges in one colour, switch off **Settings > Appearance > Colour account badges in the menu bar**. Limits are per account:
 switch on **Show limits and status** in each account's row (it edits only that folder's `settings.json`). Pausing near a
 limit pauses that account's folder, and every other folder signed in to the same Claude account (they share one
 limit); Resume on any of them resumes all of them.

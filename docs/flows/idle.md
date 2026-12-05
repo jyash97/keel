@@ -5,8 +5,8 @@ On screen this is "Quiet for a while" (Memory tab). In code it is "idle": `IdleR
 ```
  LeftoverEngine.update(...)                               (pure, value type, same call as leftovers)
    after the leftovers are decided: quiet = candidates that are NOT leftovers, not guarded, not inside an agent
-   tree, whose parent is alive, whose CPU time did not change for the idle threshold and (for a server) that
-   had no client for it, and whose descendants are quiet too. Only kinds IdleKind knows (dev server, language
+   tree, whose parent is alive or that sits in a terminal tab that is still open, whose CPU time did not change
+   for the idle threshold and (for a server) that had no client for it, and whose descendants are quiet too. Only kinds IdleKind knows (dev server, language
    server, build daemon, MCP server, node / Python script, headless Chrome, test runner). Nested candidates
    fold into the outer row. Each QuietProcess carries its tree's memory and up to 50 StopTargets; a
    leftover below it (and what that started) is left out of the memory and the targets, so each process

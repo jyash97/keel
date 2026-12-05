@@ -243,6 +243,16 @@ final class SettingsViewModel: ObservableObject {
          ChoiceModel(id: MenuBarMode.memory.rawValue, title: "Memory", isSelected: app.config.menuBarMode == .memory)]
     }
 
+    // Appearance > "Colour account badges in the menu bar" (on by default). Shown only in AI limits mode with two or
+    // more accounts: with one account there is no second badge to tell apart. See Store/AppModel+MenuBar.swift.
+    var colorAccountBadgesVisible: Bool { app.config.menuBarMode == .limits && app.config.accounts.count > 1 }
+    var colorAccountBadgesTitle: String { "Colour account badges in the menu bar" }
+    var colorAccountBadgesCaption: String {
+        "Each account's badge takes its colour from Settings > Accounts. Numbers still turn amber and red near a limit."
+    }
+    var colorAccountBadgesOn: Bool { app.config.colorAccountBadges }
+    func setColorAccountBadges(_ on: Bool) { app.setColorAccountBadges(on) }
+
     /// "Off | When very tight | When it gets tight": the memory alert, in Alerts and prompts. Ids are the WarnLevel raw values.
     var warnChoices: [ChoiceModel] {
         [ChoiceModel(id: WarnLevel.off.rawValue, title: "Off", isSelected: app.config.warnAt == .off),

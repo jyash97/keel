@@ -11,8 +11,8 @@
 //
 // Which words a shell understands differs, so the line is built per shell: sh / zsh / bash use
 // `export` and `unset`, fish uses `set -gx` and `set -e -g` (never a bare `set -e`: with no global
-// variable it would erase the user's own universal one, `set -Ux`, for every fish session; the same
-// rule as the active-account fish file).
+// variable it would erase the user's own universal one, `set -Ux`, for every fish session). The words
+// are the same lines as the active-account files (`AccountEnvironment.shellLines`), joined with "; ".
 //
 // Limit: the line is typed once, into the FIRST shell of that window. Anything that starts a new
 // shell inside it (tmux, a nested `zsh`, `exec zsh`) reads your shell file again and, with the shell
@@ -31,35 +31,8 @@ public enum TerminalCommandRules {
     public static func setupCommand(account: Account, home: String, shell: ShellKind, extra: String?,
                                     keepDefaultConfigDir: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        var parts: [String] = []
-        switch shell {
-        case .fish:
-            if let dir = env.claudeConfigDir {
-                parts.append("set -gx CLAUDE_CONFIG_DIR " + ShellHookRules.fishQuote(dir))
-            } else {
-                parts.append("set -e -g CLAUDE_CONFIG_DIR")
-            }
-            if let codex = env.codexHome {
-                parts.append("set -gx CODEX_HOME " + ShellHookRules.fishQuote(codex))
-            } else {
-                parts.append("set -e -g CODEX_HOME")
-            }
-            parts.append("set -gx KEEL_ACCOUNT " + ShellHookRules.fishQuote(env.label))
-            parts.append("set -gx \(MigrationRules.legacyAccountVariable) " + ShellHookRules.fishQuote(env.label))
-        case .zsh, .bash, .other:
-            if let dir = env.claudeConfigDir {
-                parts.append("export CLAUDE_CONFIG_DIR=" + ShellHookRules.quote(dir))
-            } else {
-                parts.append("unset CLAUDE_CONFIG_DIR")
-            }
-            if let codex = env.codexHome {
-                parts.append("export CODEX_HOME=" + ShellHookRules.quote(codex))
-            } else {
-                parts.append("unset CODEX_HOME")
-            }
-            parts.append("export KEEL_ACCOUNT=" + ShellHookRules.quote(env.label))
-            parts.append("export \(MigrationRules.legacyAccountVariable)=" + ShellHookRules.quote(env.label))
-        }
+        // The same lines as the active-account files (sh syntax for zsh, bash and any other shell).
+        var parts = env.shellLines(fish: shell == .fish)
         if let command = extra, !command.isEmpty {
             parts.append(command)
         } else {

@@ -92,12 +92,8 @@ public enum AskRules {
     public static func match(_ request: AskRequest, sessions: [AgentSession]) -> AgentSession? {
         let kind: ProcKind = request.agent == .claude ? .claudeCode : .codex
         let candidates = sessions.filter { $0.kind == kind }
-        if !request.pids.isEmpty {
-            let byPid = candidates.first { session in
-                let tree = Set(session.members.map { $0.pid } + [session.pid] + session.agentPids)
-                return request.pids.contains(where: { tree.contains($0) })
-            }
-            if let found = byPid { return found }
+        if !request.pids.isEmpty, let found = candidates.first(where: { $0.treeContains(anyOf: request.pids) }) {
+            return found
         }
         if !request.sessionId.isEmpty,
            let byId = candidates.first(where: { ($0.conversationId ?? "").lowercased() == request.sessionId.lowercased() }) {

@@ -740,6 +740,18 @@ final class LibraryScannerTests: XCTestCase {
         XCTAssertEqual(item?.description, "Read through a link")
     }
 
+    func testASubAgentFileLinkedFromDotfilesIsRead() throws {
+        // The user wired the file up with a link, so it is read through it (unlike a link inside a skill).
+        write("---\nname: helper-agent\ndescription: Linked from dotfiles\n---\nHelps.\n", "dotfiles/helper.md")
+        try FileManager.default.createDirectory(atPath: home + "/.claude/agents", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: home + "/.claude/agents/helper.md",
+                                                   withDestinationPath: home + "/dotfiles/helper.md")
+        let snapshot = scan()
+        let item = find(snapshot, .agent, "helper-agent")
+        XCTAssertEqual(item?.description, "Linked from dotfiles")
+        XCTAssertEqual(item?.path, "~/.claude/agents/helper.md")
+    }
+
     func testANamedPipeCalledSkillMdDoesNotHangTheScan() throws {
         let folder = home + "/.claude/skills/fifo-skill"
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

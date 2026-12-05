@@ -94,7 +94,6 @@ extension AppModel {
             c.confirmedAccountNames.removeAll { $0 == id }
             if wasActive { c.activeAccountId = AccountRules.active(accounts: c.accounts, activeId: nil)?.id }
         }
-        namingLater.remove(id)
         accountIdentities.removeValue(forKey: id)
         codexStates.removeValue(forKey: id)
         claudeAuthStates.removeValue(forKey: id)

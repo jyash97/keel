@@ -45,8 +45,9 @@ public enum SpendRules {
     public static let limitPercent: Double = 100
     /// The near line when no lower pause line is set.
     public static let nearPercent: Double = 90
-    /// A reset time that moved forward by more than this is a new window.
-    public static let resetMargin: TimeInterval = 5 * 60
+    /// A reset time that moved forward by more than this is a new window (the reset detector's margin, so every
+    /// usage rule draws the line in the same place).
+    public static let resetMargin: TimeInterval = ResetDetector.margin
     /// A stop sign this long before the episode began still belongs to it (the status line can lag the stop).
     public static let stopSlack: TimeInterval = 5 * 60
     /// Growth seen within this long after the limit only moves the baseline: a reply that was already on its way
@@ -107,7 +108,7 @@ public enum SpendRules {
         // paused or idle account sends nothing new, and would otherwise stay "on credits" for ever).
         if s.inEpisode, s.resetsAt == nil, let kind = s.window {
             let newest = max(s.lastObservedAt ?? input.observedAt, input.observedAt)
-            if now.timeIntervalSince(newest) >= windowLength(kind) { s.endEpisode() }
+            if now.timeIntervalSince(newest) >= kind.length { s.endEpisode() }
         }
         var begunNow = false
         let older = s.lastObservedAt.map { input.observedAt < $0 } ?? false
@@ -297,12 +298,12 @@ public enum SpendRules {
         let windows: [(LimitWindowKind, LimitWindow?)] = [(.weekly, input.weekly), (.fiveHour, input.fiveHour)]
         for (kind, window) in windows {
             guard let w = window, w.usedPercent >= line,
-                  isLive(w, kind: kind, observedAt: input.observedAt, now: now) else { continue }
-            if best == nil || w.usedPercent > best!.percent { best = (SpendWindow(kind), w.usedPercent, w.resetsAt) }
+                  w.isLive(kind: kind, observedAt: input.observedAt, now: now) else { continue }
+            if best.map({ w.usedPercent > $0.percent }) ?? true { best = (SpendWindow(kind), w.usedPercent, w.resetsAt) }
         }
         if input.provider == .claude, let gateway = input.spendLimit, let percent = gateway.effectivePercent,
            percent >= line, gateway.resetsAt.map({ $0 > now }) ?? true {
-            if best == nil || percent > best!.percent { best = (.spendLimit, percent, gateway.resetsAt) }
+            if best.map({ percent > $0.percent }) ?? true { best = (.spendLimit, percent, gateway.resetsAt) }
         }
         if let b = best { return .nearLimit(b.window, usedPercent: b.percent, resetsAt: b.resetsAt) }
         return .plan
@@ -310,31 +311,17 @@ public enum SpendRules {
 
     // MARK: - Helpers
 
-    /// The window at its limit (100% or more, still live: see `isLive`); the weekly one first.
+    /// The window at its limit (100% or more, still live: see `LimitWindow.isLive`); the weekly one first.
     /// - observedAt: when the numbers were true. A window without a reset time counts only until its own length
     ///   has passed since then (nil: no such bound).
     public static func windowAtLimit(fiveHour: LimitWindow?, weekly: LimitWindow?, observedAt: Date? = nil,
                                      now: Date) -> (kind: LimitWindowKind, window: LimitWindow)? {
         for (kind, window) in [(LimitWindowKind.weekly, weekly), (LimitWindowKind.fiveHour, fiveHour)] {
             guard let w = window, w.usedPercent >= limitPercent,
-                  isLive(w, kind: kind, observedAt: observedAt, now: now) else { continue }
+                  w.isLive(kind: kind, observedAt: observedAt, now: now) else { continue }
             return (kind, w)
         }
         return nil
-    }
-
-    /// The length of a window: 5 hours or 7 days (the bound SessionLimitRules uses for numbers without a reset time).
-    public static func windowLength(_ kind: LimitWindowKind) -> TimeInterval {
-        kind == .fiveHour ? SessionLimitRules.fiveHourLength : SessionLimitRules.weeklyLength
-    }
-
-    /// A window that has not ended: its reset time is ahead, or, without one, less than its length has passed since
-    /// the numbers were true (`observedAt`; nil: no bound). Numbers that old must have reset since: a paused agent
-    /// sends nothing, so nothing refreshed them.
-    static func isLive(_ window: LimitWindow, kind: LimitWindowKind, observedAt: Date?, now: Date) -> Bool {
-        if let resets = window.resetsAt { return resets > now }
-        guard let seen = observedAt else { return true }
-        return now.timeIntervalSince(seen) < windowLength(kind)
     }
 
     /// The episode is still open: its reset time is ahead, or, without one, its window's length has not passed since
@@ -343,7 +330,7 @@ public enum SpendRules {
         guard s.inEpisode else { return false }
         if let resets = s.resetsAt { return resets > now }
         guard let kind = s.window, let seen = s.lastObservedAt ?? s.limitSince else { return true }
-        return now.timeIntervalSince(seen) < windowLength(kind)
+        return now.timeIntervalSince(seen) < kind.length
     }
 
     /// Newer numbers in which the episode's window fell under 100% while its reset time stayed (within the margin):

@@ -274,7 +274,7 @@ private struct PlanBuilder {
         }
     }
 
-    /// Keep agents in sync: links only entries the user already approved (see `isApprovedForSync`). An
+    /// Keep every account up to date (sync): links only entries the user already approved (see `isApprovedForSync`). An
     /// approved entry with a critical finding is skipped with a reason; an entry that is not approved is
     /// left out quietly (it shows "not linked into Claude yet", with a button, in the list).
     mutating func syncAccounts() {

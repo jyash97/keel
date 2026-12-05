@@ -31,21 +31,10 @@ public enum CodexLoginStatus {
         authFileExists ? .loggedIn : .unknown
     }
 
-    /// Where `codex` may live. A menu bar app does not see the PATH of your shell, so the usual
-    /// install places are tried in this order. `nodeVersions` are the folder names inside
-    /// ~/.nvm/versions/node ("v22.1.0"); the newest version is tried first, compared as numbers
-    /// ("v22.1.0" is newer than "v9.0.0").
+    /// Where `codex` may live: `CLILocator.candidatePaths` for "codex" (the usual install places, then the
+    /// ~/.nvm/versions/node folders, the newest first, compared as numbers: "v22.1.0" is newer than "v9.0.0").
     public static func candidatePaths(home: String, nodeVersions: [String]) -> [String] {
-        var list = ["/opt/homebrew/bin/codex",
-                    "/usr/local/bin/codex",
-                    home + "/.local/bin/codex",
-                    home + "/.npm-global/bin/codex",
-                    home + "/.volta/bin/codex",
-                    home + "/.bun/bin/codex"]
-        for version in newestFirst(nodeVersions) {
-            list.append(home + "/.nvm/versions/node/" + version + "/bin/codex")
-        }
-        return list
+        CLILocator.candidatePaths(program: "codex", home: home, nodeVersions: nodeVersions)
     }
 
     /// "v22.1.0" as [22, 1, 0]; a part that is not a number counts as 0.
@@ -85,10 +74,7 @@ public struct CodexLoginChecker {
     /// The login state of one Codex folder. Runs a process (3 s limit): call it off the main thread.
     public func check(codexHome: String) -> CodexLoginState {
         if let executable = findCodex() {
-            let binDir = (executable as NSString).deletingLastPathComponent
-            // npm installs of Codex start with `#!/usr/bin/env node`, so node must be on the PATH.
-            let environment = ["CODEX_HOME": codexHome,
-                               "PATH": binDir + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"]
+            let environment = ["CODEX_HOME": codexHome, "PATH": CLILocator.searchPath(for: executable)]
             let result = Shell.run(executable: executable, args: ["login", "status"], timeout: 3,
                                    environment: environment, mergeStderr: true)
             if !result.timedOut {
@@ -100,19 +86,9 @@ public struct CodexLoginChecker {
         return CodexLoginStatus.fallback(authFileExists: FileManager.default.fileExists(atPath: authFile))
     }
 
+    /// The first `codex` program found in the usual places (Keel's own PATH is not searched), or nil.
     private func findCodex() -> String? {
         if let custom = locate { return custom() }
-        return locateCodex()
-    }
-
-    /// The first `codex` program found in the usual places, or nil.
-    func locateCodex() -> String? {
-        let fm = FileManager.default
-        let nvmRoot = paths.home + "/.nvm/versions/node"
-        let versions = (try? fm.contentsOfDirectory(atPath: nvmRoot)) ?? []
-        for path in CodexLoginStatus.candidatePaths(home: paths.home, nodeVersions: versions) {
-            if fm.isExecutableFile(atPath: path) { return path }
-        }
-        return nil
+        return CLILocator.locate(program: "codex", home: paths.home, pathVariable: nil)
     }
 }

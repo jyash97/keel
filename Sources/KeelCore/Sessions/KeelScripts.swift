@@ -340,7 +340,8 @@ exit 0
     ///        deny     -> prints the deny decision with the message "Denied in Keel."
     ///        terminal -> nothing (the agent asks in its terminal as usual)
     ///      The wait ends, with nothing printed, at the cap (3rd argument, 1 to 540 seconds, 120 when not
-    ///      given) or as soon as Keel's heartbeat stops.
+    ///      given), as soon as Keel's heartbeat stops, or as soon as the request file is gone with no answer
+    ///      (Keel writes the answer before it deletes the request, so a deleted request is never answered).
     /// Its request and answer files are always removed when it exits (a trap). It never uses the network and
     /// never exits with a non-zero status (a status of 2 would be read as a blocking error).
     /// The hook entries give it a timeout above the cap (`AskHookEditor.timeoutSeconds`).
@@ -403,7 +404,12 @@ now=$(date +%s)
 printf '{"t":%s,"id":"%s","tool":"%s","pid":%s,"gpid":%s,"cap":%s,"payload":%s}\n' \
   "$now" "$id" "$tool" "${PPID:-0}" "${gp:-0}" "$cap" "$input" > "$tmp" && mv -f "$tmp" "$req" || exit 0
 deadline=$((now + cap))
+gone=""
 while :; do
+  # Keel writes its answer first and then deletes the request, so a request that is gone with no answer will never
+  # get one (Keel could not write it, or cleared its folder): stop waiting. Looked at before the answer, so an answer
+  # written just before the request went is still read.
+  [ -f "$req" ] || gone=1
   if [ -f "$ans" ]; then
     answer=""
     IFS= read -r answer < "$ans" 2>/dev/null
@@ -413,6 +419,7 @@ while :; do
     esac
     exit 0
   fi
+  [ -z "$gone" ] || exit 0                 # the request was deleted unanswered: the agent asks in its terminal
   now=$(date +%s)
   [ "$now" -lt "$deadline" ] || exit 0     # the cap: the agent asks in its terminal
   alive || exit 0                          # Keel quit or crashed: the agent asks in its terminal

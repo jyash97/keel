@@ -26,6 +26,14 @@ struct GlobalSkillsInput {
     var codexHomes: [String]
 }
 
+extension GlobalSkillsService {
+    /// `refresh` with what the app collected in `AppModel.globalSkillsInput()`.
+    func refresh(snapshot: LibrarySnapshot, input: GlobalSkillsInput) -> GlobalSkillsState {
+        refresh(snapshot: snapshot, accounts: input.accounts, worktrees: input.worktrees,
+                codexLabels: input.codexLabels, codexHomes: input.codexHomes)
+    }
+}
+
 /// One line of the "Use your skills everywhere" card.
 struct GlobalSkillsDraftRow: Identifiable, Equatable {
     /// The skill's folder name.
@@ -139,8 +147,7 @@ extension AppModel {
         let snapshot = librarySnapshot
         libraryQueue.async { [weak self] in
             let result = service.run(plan: plan)
-            let state = service.refresh(snapshot: snapshot, accounts: input.accounts, worktrees: input.worktrees,
-                                        codexLabels: input.codexLabels, codexHomes: input.codexHomes)
+            let state = service.refresh(snapshot: snapshot, input: input)
             DispatchQueue.main.async { self?.finishGlobalSkillsChange(state: state, outcome: result.outcome) }
         }
     }
@@ -232,8 +239,7 @@ extension AppModel {
         let snapshot = librarySnapshot
         libraryQueue.async { [weak self] in
             service.setKeepInSync(on)
-            let state = service.refresh(snapshot: snapshot, accounts: input.accounts, worktrees: input.worktrees,
-                                        codexLabels: input.codexLabels, codexHomes: input.codexHomes)
+            let state = service.refresh(snapshot: snapshot, input: input)
             DispatchQueue.main.async { self?.finishSyncChange(state: state, on: on) }
         }
     }

@@ -10,6 +10,9 @@
 // 90 % or something needs attention, it is drawn in explicit colours (amber / red numbers, plus a
 // small mark at the end). The mark has a SHAPE as well as a colour: a plain amber dot means
 // "warning", a red disc with a cut-out "!" means "critical". At most 2 providers are drawn, then "+N".
+// With two or more Claude accounts side by side, each filled badge takes its account's colour
+// (`MenuBarUsage.colorIndex`, `accountColor`; Settings > Appearance can turn it off). The letter stays
+// cut out and the numbers keep their ink / amber / red, so the image is explicit-colour then too.
 import AppKit
 import CoreText
 import KeelCore
@@ -100,7 +103,8 @@ enum MenuBarIcon {
 
     /// "AI limits" mode with one badge + percentage per tool / account.
     static func usageImage(usages: [MenuBarUsage], moreCount: Int, attention: Attention, isDark: Bool) -> NSImage {
-        let needsColour = attention != .none || usages.contains { $0.tone != .neutral }
+        // An account-coloured badge is an explicit colour too: a template image would tint it back to one ink.
+        let needsColour = attention != .none || usages.contains { $0.tone != .neutral || $0.colorIndex != nil }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         let badgeSize: CGFloat = 14
         let badgeGap: CGFloat = 3      // badge -> number
@@ -126,7 +130,8 @@ enum MenuBarIcon {
                 // Whole points, so the badge edges land on pixels at 1x and 2x (a half-point offset made
                 // the outlined Codex badge look skewed).
                 let badgeRect = NSRect(x: x.rounded(), y: ((16 - badgeSize) / 2).rounded(), width: badgeSize, height: badgeSize)
-                MenuBarIcon.drawBadge(usage.badge, in: badgeRect, ink: ink)
+                let badgeInk = usage.colorIndex.flatMap { MenuBarIcon.accountColor($0, isDark: isDark) } ?? ink
+                MenuBarIcon.drawBadge(usage.badge, in: badgeRect, ink: badgeInk)
                 x += badgeSize + badgeGap
 
                 let colour: NSColor
@@ -158,6 +163,24 @@ enum MenuBarIcon {
 
     static let red = NSColor(srgbRed: 0.94, green: 0.33, blue: 0.29, alpha: 1)
     static let amber = NSColor(srgbRed: 0.96, green: 0.71, blue: 0.24, alpha: 1)
+
+    /// The account colours of Settings > Accounts (blue, purple, pink), for the dark and the light menu bar.
+    /// The same values as `Tk.profile` in DesignSystem/Tokens.swift: change both together. (The menu bar
+    /// image is drawn with plain NSColors for the menu bar's own appearance, not the panel's theme.)
+    static let accountHexDark: [UInt32] = [0x5B9DFF, 0xB48CFF, 0xFF7EB6]
+    static let accountHexLight: [UInt32] = [0x2563D0, 0x7A4FD6, 0xB8336F]
+
+    /// One account colour for a badge in the menu bar, picked by the menu bar's appearance. nil for an
+    /// index outside the palette (the badge then keeps the ink).
+    static func accountColor(_ index: Int, isDark: Bool) -> NSColor? {
+        let palette = isDark ? accountHexDark : accountHexLight
+        guard palette.indices.contains(index) else { return nil }
+        let hex = palette[index]
+        return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+                       green: CGFloat((hex >> 8) & 0xFF) / 255,
+                       blue: CGFloat(hex & 0xFF) / 255,
+                       alpha: 1)
+    }
 
     /// Width and height of the attention mark. The critical disc is bigger so its "!" can be read.
     static func attentionSize(_ attention: Attention) -> CGFloat {
@@ -353,8 +376,8 @@ enum MenuBarIcon {
             let ink: NSColor
             switch pressure {
             case .normal: ink = tinted ? (isDark ? .white : .black) : .black
-            case .warning: ink = NSColor(srgbRed: 0.96, green: 0.71, blue: 0.24, alpha: 1)
-            case .critical: ink = NSColor(srgbRed: 0.94, green: 0.33, blue: 0.29, alpha: 1)
+            case .warning: ink = MenuBarIcon.amber
+            case .critical: ink = MenuBarIcon.red
             }
             let f = min(max(fraction, 0), 1)
             let blockHeight: CGFloat = 3.6

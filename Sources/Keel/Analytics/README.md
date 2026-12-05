@@ -42,7 +42,7 @@ Rule: raise an event where the outcome is known, not where the button is. Highli
 | `AppDelegate` / `AppModel.init` / `analyticsTick` / `analyticsShutdown` | `app_launched`, `app_active` (once a day), `app_quit` |
 | `AppModel.panelDidOpen`, `analyticsTabChanged`, `analyticsSettingsChanged` | `panel_opened`, `tab_viewed`, `settings_opened`, `memory_tab_state` (at most once an hour) |
 | `Notifier` callbacks via `analyticsNotificationShown/Clicked(id:)` | `notification_shown`, `notification_clicked` (the kind comes from the notification id) |
-| `AppModel+Onboarding` and the scenes | `onboarding_started`, `onboarding_step_viewed` (screens 1 to 3), `onboarding_skipped`, `onboarding_goals_chosen`, `onboarding_applied`, `onboarding_completed`, `notification_permission_result` (`analyticsNotificationPermission`, also for the first-notification question) |
+| `AppModel+Onboarding` and the scenes | `onboarding_started`, `onboarding_step_viewed` (screens 1 to 3), `onboarding_skipped`, `onboarding_goals_chosen`, `onboarding_applied`, `onboarding_completed`, `notification_permission_result` (`analyticsNotificationPermission` in `AppModel+Analytics`, called by the app delegate, also for the first-notification question) |
 | `ConfirmRequest.shownEvent` / `cancelEvent`, sent by `requestConfirm` / `cancelConfirm` | every `*_confirm_shown`, `*_cancelled`, `account_connect_shown`, `session_limits_card_shown`, `lid_mode_warning_shown` |
 | `AppModel+AccountSwitching`, `+AddAccount`, `+AccountDetails`, `+ShellHook`, `AppModel+Settings` | `account_*`, `terminal_opened`, `account_connected`, `account_connect_failed` |
 | `AppModel+Workspace` | `workspace_scan_started/completed`, `cleanup_completed` |

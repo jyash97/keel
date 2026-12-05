@@ -11,15 +11,15 @@ or AppKit. The app-side counterpart is `Sources/Keel/Store/` (the store that hol
 
 ## What, why, how
 
-**What.** Twelve files, in three groups:
+**What.** Fifteen files, in three groups:
 
 - **Data shapes.** `ProcModels` (what a process is, what a session is, what one scan produced) and
   `Config` (every user setting).
 - **Plumbing.** `Paths` (every file location), `ConfigStore` (load and save `config.json`), `Shell`
   (run a program with a firm timeout), `Libproc` (the macOS process APIs behind safe Swift
-  functions).
-- **Small helpers.** `Fmt` (bytes and dates to short strings), `SelfUsage` (Keel's own memory and
-  disk).
+  functions), `BuildConfig`, `LoginItemRules` and `LoginAgentFile`, `BackupFiles`.
+- **Small helpers.** `Fmt` and `FixedDateFormatters` (bytes and dates to short strings), `KeelMarkData`,
+  `SelfUsage` (Keel's own memory and disk), `TabSubtitleVisits`.
 
 **Why.** Several decisions in `docs/DECISIONS.md` are enforced here, because here is the only place
 they can be enforced for every feature at once:
@@ -65,10 +65,11 @@ every field has `.catch(default)`.
 | `BuildConfig.swift` | `BuildConfig.fallbackVersion` and `BuildConfig.appVersion(info:)` (the app version: the bundle's, else the fallback a dev build shows; `scripts/bump-version.sh` and `scripts/prepare-release.sh` edit the fallback), and `BuildConfig.from(info:)`: the three public addresses in Info.plist (`KEEL_UPDATE_URL`, `KEEL_SPONSOR_URL`, `KEEL_COFFEE_URL`), https with a host or absent, plus `hasSupportLinks` and `httpsURL`; `SupportText`, the words of Settings > Support Keel. Tested in `BuildConfigTests`. | a typed `import.meta.env` |
 | `LoginItemRules.swift` | Pure rules for Open at login: `location(bundlePath:home:)` (applications, elsewhere, translocated when the path contains `/AppTranslocation/`, notAnApp), `needsMove`, `canRegister`, `needsFallback(after:location:)`, `buildStamp(version:modified:size:)`, `selfHeal(intent:status:storedPath:currentPath:location:storedStamp:currentStamp:)` (nothing, register, reregister; a new build at the same path re-registers once), `agentPlistData(bundlePath:)` (the fallback launch agent text) and `LoginItemText` (the sentences Settings shows). No ServiceManagement here: the App layer passes the status in. | the decision half of a `useLoginItem` hook |
 | `LoginAgentFile.swift` | The one fallback file, `~/Library/LaunchAgents/app.keel.mac.login.plist`: `install(bundlePath:)` (atomic, 0644, creates the folder), `remove()`, `isInstalled`. Takes `Paths`, so tests use a temporary home. | a tiny file adapter |
-| `Shell.swift` | `Shell.run(executable:args:cwd:timeout:environment:mergeStderr:)` and `Shell.git(dir, args)`. No shell is involved, arguments are an array, so there is no quoting to get wrong. Sets `GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0`. The timeout is firm: SIGTERM at the limit, SIGKILL one second later (also to the child's process group when it leads one), and the caller is released at most two seconds after that even if a helper keeps the output pipe open. Output is read as it arrives. | `child_process.execFile` with a hard `AbortSignal` |
+| `Shell.swift` | `Shell.run(executable:args:cwd:timeout:environment:mergeStderr:unsetting:)` (`unsetting` names variables of Keel's own environment the child must not get), `Shell.git(dir, args)` and `Shell.startDetached` (start a program and never wait for it; the freeze watchdog). No shell is involved, arguments are an array, so there is no quoting to get wrong. Sets `GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0`. The timeout is firm: SIGTERM at the limit, SIGKILL one second later (also to the child's process group when it leads one), and the caller is released at most two seconds after that even if a helper keeps the output pipe open. Output is read as it arrives. | `child_process.execFile` with a hard `AbortSignal` |
 | `Libproc.swift` | `internal` (not public) wrappers over `proc_listpids`, `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`, `PROC_PIDLISTFDS`), `proc_pidpath`, `proc_pid_rusage` (`RUSAGE_INFO_V4`), `proc_pidfdinfo` (`PROC_PIDFDVNODEPATHINFO`), and `sysctl` (`KERN_ARGMAX`, `KERN_PROCARGS2`, `KERN_PROC_PID`), plus `devname` for a tty path and mach ticks to nanoseconds. Every function returns `nil` or empty on failure, because processes exit at any moment. | a native-addon wrapper (`ffi-napi`) with no throws |
 | `ProcModels.swift` | `ProcKind`, `CodexServiceRole`, `ProcInfo` (one process), `AgentSession` (a root process plus its tree, with status fields filled later by `SessionAssembler`, and `conversationId` / `conversationAmount` for Session limits), `AppUsage`, `LeakAlert`, `CodexServiceUsage`, `ProcessReport` (everything one scan produced). | the main TypeScript interfaces |
 | `BackupFiles.swift` | The backup file name next to a file Keel edits: `.keel-backup`, and the old `.tend-backup` (old name, kept so a backup made under Tend still counts) (`allPaths(forFile:)`, `exists(forFile:)`: "Keel never made a backup" means neither exists). | a `backupPath()` helper |
+| `FixedDateFormatters.swift` | A small cache of fixed-pattern English `DateFormatter`s (one per pattern, time zone and calendar, at most 32), for texts built on every tick. Internal to KeelCore. | a memoised `Intl.DateTimeFormat` |
 | `KeelMarkData.swift` | The four paths of the Keel mark (hull, fin, bulb, rudder) as SVG path text in a 64 x 64 box and a small parser (M, H, L, Q, Z). The SwiftUI `KeelMark` shape and the AppKit menu bar image both read it, so the two cannot differ. | an SVG constants file |
 | `Fmt.swift` | `bytes` ("4.2 GB", binary units like Activity Monitor), `ramSize`, `duration` ("1 h 44 m"), `relative` ("2 min ago"), `clock`, `weekday`. The two `DateFormatter`s are created once. | `Intl` helpers |
 | `SelfUsage.swift` | `SelfUsage.memoryBytes()` (one `proc_pid_rusage` call on Keel's own pid) and `storage(appPath:paths:bundleId:)` (app bundle, support folder, `~/Library/Caches/<bundle id>`, measured with `WorktreeSizer.measure`). | `process.memoryUsage()` |
@@ -77,8 +78,12 @@ every field has `.catch(default)`.
 
 A pid alone is not an identity: macOS reuses pids. Keel therefore uses `(pid, start time in
 seconds)` as the key everywhere (`ProcInfo.key`, `ProcKey`). `Libproc.bsdInfo` supplies the start
-time (`pbi_start_tvsec`), the parent, the owner, the zombie flag (`pbi_status == 5`) and whether a
-controlling terminal exists (`e_tdev != NODEV`). `Libproc.usage` supplies the *physical footprint*
+time (`pbi_start_tvsec`), the parent, the owner, the zombie flag (`pbi_status == 5`), the controlling
+terminal (`e_tdev`, NODEV when there is none) and whether the process leads its own session (`pbi_flags`,
+PROC_FLAG_SLEADER: launchd starts its jobs that way, a command typed in a shell joins the shell's session).
+`e_tdev` is the terminal of the tab the process was started in; macOS clears it for the whole session when the
+tab's shell exits, so it tells whether that tab is still open. Both reach `ProcInfo` as `ttyDev` and
+`isSessionLeader` (the leftover and quiet rules use them). `Libproc.usage` supplies the *physical footprint*
 (`ri_phys_footprint`), which is the number Activity Monitor calls "Memory", and CPU time in mach
 ticks. On Apple silicon one tick is 125/3 ns, so `ticksToNanoseconds` reads `mach_timebase_info`
 once.
@@ -111,9 +116,14 @@ version number ("2.0.14"); the UI shows "claude", but every identity check (stop
 
 ## Limits and next steps
 
-- `Config.swift` imports types from Accounts (`Account`, `TerminalChoice`), and `SelfUsage` calls
-  `WorktreeSizer` (Workspace). Both are simple value or helper dependencies; if Core ever needs to
-  stand alone they would move out.
+- Core is not fully standalone. `Config.swift` holds the setting types of several features (`Account`,
+  `TerminalChoice`, `SessionLimitSettings`, `MemoryPauseSetting`, `WorktreeRemovalMode`, `LidModeRules`,
+  `SubagentRules`), `Paths` names `MigrationRules` and `KeelScripts`, and `SelfUsage` calls `WorktreeSizer`
+  (Workspace). They are simple value dependencies, kept because one `config.json` needs one tolerant decoder.
+- `SelfUsage` (read by the Store) and `TabSubtitleVisits` (read by the Panel) each have a single feature as
+  their only user; they would sit better in that feature's folder.
+- `Shell.run` keeps all of a child's output in memory until it ends; only the timeout bounds it, so
+  callers should run commands whose output is small (git status, log, a status check).
 - `Config` is one flat struct. A future export / import bundle (see the "Not built yet" list in
   `docs/DECISIONS.md`) will want to pick which fields travel.
 - Check that needs a Mac (`Libproc.ttyPath` gives `/dev/ttysNNN`): [Manual tests](../../../docs/MANUAL_TESTS.md#memory-tab).

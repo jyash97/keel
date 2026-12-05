@@ -93,7 +93,6 @@ enum Tk {
     /// Pressed state of a destructive button (a slightly darker red).
     static let critPressed = pair(0xE5584B, 0xA82B21)
 
-    /// Thumb of the switch while on (sits on the green track).
     /// The switch knob: white in both themes and both states, like macOS and iOS switches.
     static let switchThumb = pair(0xFFFFFF, 0xFFFFFF)
     /// The switch track when off: a neutral grey (iOS-style), lighter than text so the white knob stands out.
@@ -121,6 +120,7 @@ enum Tk {
     }
 
     /// Profile colours: Office blue, Personal purple, Client pink. One 8 pt dot per profile, never a fill behind text.
+    /// The menu bar draws the same six values in AppKit (MenuBarIcon.accountHexDark / accountHexLight): change both.
     static let profile: [Color] = [pair(0x5B9DFF, 0x2563D0), pair(0xB48CFF, 0x7A4FD6), pair(0xFF7EB6, 0xB8336F)]
 
     static func profileColor(_ index: Int?) -> Color {
@@ -184,6 +184,17 @@ enum Typo {
     static let monoSmall = Font.system(size: 11, design: .monospaced)
 }
 
+extension View {
+    /// The quiet wrapping line used for captions, hints and footnotes: `Typo.meta` in `color` (`Tk.text3` by default,
+    /// `Tk.text2` for one a little stronger), 2 pt between lines, and never cut: it wraps to as many lines as it needs.
+    func noteStyle(_ color: Color = Tk.text3) -> some View {
+        font(Typo.meta)
+            .foregroundStyle(color)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 // MARK: - Spacing and shape (4 pt grid)
 
 enum Sp {
@@ -202,9 +213,11 @@ enum Sp {
     static let contentWidth: CGFloat = 380 - 32
 }
 
-/// Corner radii from the spec: 14 panel, 12 sheets, 10 row groups, 8 buttons, 999 pills.
+/// Corner radii from the spec: 14 panel, 12 sheets, 10 row groups, 8 buttons; pills are `Capsule()`.
 /// Corners stay concentric: an inner radius is the outer one minus the padding between them.
 enum Rad {
+    /// The outer step of the scale. The popover's own corner is drawn by macOS, so no view uses this; it stays as
+    /// the number the smaller radii are measured from.
     static let panel: CGFloat = 14
     static let sheet: CGFloat = 12
     static let group: CGFloat = 10
@@ -215,5 +228,4 @@ enum Rad {
     static let track: CGFloat = 9
     static let segment: CGFloat = 7
     static let checkbox: CGFloat = 5
-    static let pill: CGFloat = 999
 }

@@ -53,8 +53,8 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | `AccountPill.swift` | The header pill. |
 | `AccountDropdown.swift` | The list under the pill: rows, the terminal icon, "Manage accounts...". |
 | `EditorRestartCard.swift` | "VS Code and Cursor keep their account until restarted" with Restart buttons. |
-| `SetupNaming.swift` | The wording and card choice for the "Name this account" card (Accounts builds it for "Found on this Mac > Add"; the Now view model can still ask for it, but no view draws it). |
-| `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save and Later or Cancel. |
+| `SetupNaming.swift` | The wording and the taps of the "Name this account" card of "Found on this Mac > Add". |
+| `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save and Cancel. |
 | `AddAccountCard.swift` | The Add account card: one sentence and one checkbox; the steps, "How switching works", the individual copy rows, the global skills line and what is never copied sit under Details. |
 | `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning with "Sign in again in <account>", the note about credential variables, the Claude Code version line, "Next: sign in", found setups, Add account, the one terminals switch). |
 | `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name, status; opened in place it holds the rename field, colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. |
@@ -93,7 +93,7 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   card after Add account (Sign in to Claude, Sign in to Codex, Done; both open a new window as that account. Sign in to
   Claude prints the live `CLAUDE_CONFIG_DIR` next to the value it should have before you type claude and /login, and
   Sign in to Codex runs `codex login` only when `CODEX_HOME` really is the account's folder. Open terminal in a row
-  that is not signed in to Claude yet prints the same lines), one line "Found 2 more Claude setups on this Mac
+  that is not signed in to Claude yet prints the same lines), one line "Found 2 more Claude accounts on this Mac
   · Add" that opens to list them, **Add account** (a name field and Add), and one switch, **New terminals use the selected account**
   (the shell hook; its confirm card is one sentence with the file under Details). **Settings > Advanced** keeps
   the rest: the shell hook's state in words and the exact line with Copy line, "Apps opened from the Dock
@@ -102,11 +102,9 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
 - **Naming a setup you add.** When you press **Add** on a folder under "Found on this Mac" in Settings > Accounts, a card
   opens first and asks for a name. It is one sentence ("Pick a name so you can tell your accounts apart. Nothing else
   changes."), chips (Work, Personal, your organisation from the sign-in email's domain, the current name), a field
-  prefilled with the organisation, **Save** (off while the field is empty) and a way to cancel. Save adds the account
-  with that name; cancel adds nothing. The card is not drawn on the Now tab any more: an account that already
-  exists is renamed in its open row in Settings. `NowViewModel.nameCard` still asks `SetupNaming` for the next
-  unnamed account, but no view draws it. Only the label changes: the id and folders never change, nothing is created,
-  moved or touched, and the email is shown but never saved.
+  prefilled with the name Keel lists for the folder ("Work" for `~/.claude-work`), **Save** (off while the field is empty) and
+  **Cancel**. Save adds the account with that name; Cancel adds nothing. An account that already exists is renamed in
+  its open row in Settings. No folder is created, moved or touched, and the email is used for a chip but never saved.
 - **Add account card.** Title `Add "Personal"?`, one sentence about what is made, and ONE checkbox,
   "Copy my commands and instructions from Work" (ticked to start with; it ticks and unticks the commands and instructions rows
   together and shows a dash when they differ; the settings row is never part of it and starts off, because settings.json can hold keys and hooks). Everything else is folded under **Details**: the numbered
@@ -154,14 +152,15 @@ Every status is a word as well as a colour.
 - Nothing reads a Keychain, a token or `auth.json`. `claude auth status` and `launchctl getenv` run on
   `accountCheckQueue`; only `loggedIn` / `authMethod` and "is it set" are kept, never a value of a credential variable.
   Nothing is unset.
-- The naming card changes a label and nothing else. The copy in Add account never touches sign-ins, history or MCP
+- The naming card only adds a found folder to Keel's list under the chosen name: no folder is touched. The copy in Add account never touches sign-ins, history or MCP
   files, never overwrites, and only runs inside the two account folders.
 - With "Keep every account up to date" on, Add account (and adding a found Claude folder as an account) also makes
   symbolic links (one per global skill that sync may link) inside the new account's `skills/` folder, on `libraryQueue` (the one writer of the ledger), after the folders exist. It never
   creates an account folder for this, never overwrites, and the links are listed in the ledger
   (`~/Library/Application Support/Keel/skill-links.json`). The card reads only a count and the switch
   (`GlobalSkillsService.summary()` on `accountQueue`, no write; the count is only what would really be linked).
-- Views do not import `KeelCore` and do not touch `AppModel`.
+- Views do not touch `AppModel`. Three of them (`AccountDropdown`, `AccountSettingsRow`, `AccountsSettingsSection`)
+  import `KeelCore` only for fixed words from `AccountText`; every decision reaches them through `AccountsViewModel`.
 - When the Dock setting is on, Keel removes `CODEX_HOME` and `CLAUDE_CONFIG_DIR` from its own
   environment at launch. Both came from its own `launchctl setenv`, and a relaunched Keel would
   otherwise take the account that was active at the last switch for its own setting.

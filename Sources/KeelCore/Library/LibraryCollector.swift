@@ -106,10 +106,6 @@ final class LibraryCollector {
         return (attrs[.type] as? FileAttributeType) == FileAttributeType.typeRegular
     }
 
-    func isFile(_ path: String) -> Bool {
-        isRegularFile(path)
-    }
-
     /// True when the path itself (not what it points at) is a symbolic link.
     func isSymbolicLink(_ path: String) -> Bool {
         guard let attrs = try? fm.attributesOfItem(atPath: path) else { return false }
@@ -159,6 +155,11 @@ final class LibraryCollector {
         return names.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
     }
 
+    /// The `.md` names directly inside a folder (hidden ones left out), sorted. Empty when missing.
+    func markdownNames(in dir: String) -> [String] {
+        sortedNames(in: dir).filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") }
+    }
+
     /// Size of the file a path points at (links resolved), or nil when it is missing.
     func fileSize(_ path: String) -> UInt64? {
         guard let attrs = try? fm.attributesOfItem(atPath: resolve(path)) else { return nil }
@@ -166,18 +167,24 @@ final class LibraryCollector {
     }
 
     /// The first `maxBytes` of a text file as a string, or nil when it is missing, unreadable or
-    /// not text (it contains a zero byte).
+    /// not text (it contains a zero byte). A link at `path` itself is followed (it is a place the user
+    /// wired up, such as a command file linked from dotfiles); the real file is then opened without
+    /// following links. For a file the walker listed, use `readListedText`.
     func readText(_ path: String, maxBytes: Int) -> String? {
-        guard isRegularFile(path) else { return nil }
-        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { _ = try? handle.close() }
-        var data = Data()
-        do {
-            if let chunk = try handle.read(upToCount: maxBytes) { data = chunk }
-        } catch {
-            return nil
-        }
-        if data.contains(0) { return nil }
+        let real = resolve(path)
+        guard isRegularFile(real) else { return nil }
+        return LibraryCollector.text(LibraryFileWalker.readPlainFile(atPath: real, maxBytes: maxBytes))
+    }
+
+    /// The same for a file inside an item, opened exactly where the walker listed it: a link swapped in
+    /// since the listing is refused, never followed out of the item.
+    func readListedText(_ file: WalkedFile, maxBytes: Int) -> String? {
+        LibraryCollector.text(LibraryFileWalker.readPlainFile(atPath: file.path, maxBytes: maxBytes))
+    }
+
+    /// Bytes as text ("" for an empty file), or nil when the file could not be read or is not text (a zero byte).
+    private static func text(_ data: Data?) -> String? {
+        guard let data = data, !data.contains(0) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -192,6 +199,11 @@ final class LibraryCollector {
     func jsonObject(at path: String, maxBytes: Int) -> [String: Any]? {
         guard let data = smallFileData(path, maxBytes: maxBytes) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any]
+    }
+
+    /// The `description` of a plugin or extension manifest, shortened to one line of 200 characters.
+    func manifestDescription(_ manifest: [String: Any]?) -> String? {
+        (manifest?["description"] as? String).map { LibraryText.shorten($0) }
     }
 
     /// Relative paths of the files with this extension under a folder, sorted. Hidden folders and
@@ -341,10 +353,10 @@ final class LibraryCollector {
         for file in walk.files where !file.isSymlink && file.size <= UInt64(LibraryCollector.maxTextBytes) {
             if out.count >= 200 { break }   // the list is cut to 20 later; do not read the rest
             let kind = SecurityScanRules.textKind(relativePath: file.relativePath, isSingleFileItem: isSingleFile,
-                                                  hasShebang: { self.startsWithShebang(file.path) })
+                                                  hasShebang: { self.startsWithShebang(file) })
             guard let textKind = kind else { continue }
             autoreleasepool { () -> Void in
-                if let text = readText(file.path, maxBytes: LibraryCollector.maxTextBytes) {
+                if let text = readListedText(file, maxBytes: LibraryCollector.maxTextBytes) {
                     out.append(contentsOf: SecurityScanRules.scanText(text, file: file.relativePath,
                                                                       itemId: itemId, kind: textKind))
                 }
@@ -354,17 +366,29 @@ final class LibraryCollector {
     }
 
     /// True when the file starts with `#!`. Only two bytes are read.
-    private func startsWithShebang(_ path: String) -> Bool {
-        guard let head = readText(path, maxBytes: 2) else { return false }
+    private func startsWithShebang(_ file: WalkedFile) -> Bool {
+        guard let head = readListedText(file, maxBytes: 2) else { return false }
         return head == "#!"
     }
 
     // MARK: - Skills and single-file items
 
+    /// Every folder (or link to a folder) directly inside `dir` is read as a skill; hidden ones are
+    /// skipped. The `skills` folder of a Claude profile, and `.claude/skills` and `.agents/skills` of a repo.
+    func addSkills(in dir: String, agent: LibraryAgent, profile: ProfileRef, source: String) {
+        for name in sortedNames(in: dir) where !name.hasPrefix(".") {
+            let folder = dir + "/" + name
+            if isFolderEntry(folder) {
+                addSkill(folder: folder, folderName: name, agent: agent, profile: profile, source: source,
+                         scanText: true)
+            }
+        }
+    }
+
     func addSkill(folder: String, folderName: String, agent: LibraryAgent, profile: ProfileRef, source: String,
                   scanText: Bool) {
         let skillFile = folder + "/SKILL.md"
-        guard isFile(skillFile) else { return }
+        guard isRegularFile(skillFile) else { return }
 
         // A SKILL.md that is a link is read only when it points inside the skill. Anything else is
         // not read at all: the item is named after its folder and says so.
@@ -394,7 +418,7 @@ final class LibraryCollector {
     /// A command or sub-agent that is one markdown file.
     func addMarkdownItem(file: String, kind: LibraryKind, name: String, agent: LibraryAgent, profile: ProfileRef,
                          source: String, scanText: Bool) {
-        guard isFile(file) else { return }
+        guard isRegularFile(file) else { return }
         let text = readText(file, maxBytes: LibraryCollector.maxTextBytes) ?? ""
         let front = Frontmatter.parse(text)
         var itemName = name
@@ -525,13 +549,8 @@ final class LibraryCollector {
     /// Describes one CLAUDE.md / AGENTS.md / GEMINI.md without keeping its text.
     func instructionFile(at path: String, name: String, agent: LibraryAgent) -> InstructionFile? {
         guard isRegularFile(path) else { return nil }
-        var isSymlink = false
-        var linkTarget: String? = nil
-        if let attrs = try? fm.attributesOfItem(atPath: path),
-           (attrs[.type] as? FileAttributeType) == FileAttributeType.typeSymbolicLink {
-            isSymlink = true
-            linkTarget = try? fm.destinationOfSymbolicLink(atPath: path)
-        }
+        let isSymlink = isSymbolicLink(path)
+        let linkTarget: String? = isSymlink ? (try? fm.destinationOfSymbolicLink(atPath: path)) : nil
         let resolved = resolve(path)
         guard let attrs = try? fm.attributesOfItem(atPath: resolved) else { return nil }
         let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
@@ -553,6 +572,18 @@ final class LibraryCollector {
     func addInstructionGroup(id: String, title: String, isGlobal: Bool, files: [InstructionFile]) {
         if files.isEmpty { return }
         instructionGroups.append(InstructionRules.makeGroup(id: id, title: title, isGlobal: isGlobal, files: files))
+    }
+
+    /// The instruction file of an agent's own folder (CLAUDE.md of a Claude profile, AGENTS.md of a
+    /// Codex home). The primary folder's file is judged with the other global files; any other
+    /// folder's file gets a group of its own.
+    func addAgentInstructionFile(_ file: InstructionFile?, isPrimary: Bool, groupId: String, title: String) {
+        guard let file = file else { return }
+        if isPrimary {
+            globalInstructionFiles.append(file)
+        } else {
+            addInstructionGroup(id: groupId, title: title, isGlobal: true, files: [file])
+        }
     }
 
     // MARK: - The result

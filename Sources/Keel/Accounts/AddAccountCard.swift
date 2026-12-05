@@ -58,10 +58,7 @@ struct AddAccountCard: View {
         }
         .padding(16)
         .frame(width: 332)
-        .background(Tk.raise)
-        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
-        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+        .floatingSheet()
     }
 
     // MARK: - The one checkbox

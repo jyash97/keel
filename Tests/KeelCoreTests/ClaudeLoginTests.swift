@@ -35,6 +35,29 @@ final class ClaudeLoginTests: XCTestCase {
                        .signedIn)
     }
 
+    func testTheFullPrettyPrintedAnswerOfARecentClaudeCode() {
+        // The shape `claude auth status --json` prints: several lines, more fields than Keel keeps.
+        let signedIn = """
+        {
+          "loggedIn": true,
+          "authMethod": "claude.ai",
+          "apiProvider": "firstParty",
+          "email": "me@example.com",
+          "orgId": "00000000-0000-0000-0000-000000000000",
+          "orgName": "Example",
+          "subscriptionType": "max",
+          "loginExpiresAt": null
+        }
+
+        """
+        XCTAssertEqual(ClaudeAuthStatusParser.parse(signedIn), ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai"))
+        // A new account's folder before /login (exit code 1, the JSON is still printed).
+        let signedOut = "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\",\n  \"apiProvider\": \"firstParty\"\n}\n"
+        XCTAssertEqual(ClaudeAuthStatusParser.state(ClaudeAuthStatusParser.parse(signedOut)), .notSignedIn)
+        // An older Claude Code that does not know --json prints an error: can't tell, quietly.
+        XCTAssertNil(ClaudeAuthStatusParser.parse("error: unknown option '--json'\n"))
+    }
+
     func testALinePrintedBeforeTheJsonIsSkipped() {
         XCTAssertEqual(ClaudeAuthStatusParser.parse("Warning: something\n{\"loggedIn\": true}\n"),
                        ClaudeAuthStatus(loggedIn: true, authMethod: nil))

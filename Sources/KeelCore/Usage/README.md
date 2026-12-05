@@ -39,6 +39,37 @@ different places. Decisions from `docs/DECISIONS.md` and the code comments:
   or Claude reports. No new network use, no new process, no sign-in. The rule is in `ResetDetector`
   and is written to avoid false alarms (see below).
 
+**The whole flow at a glance.** Every usage feature reads the same numbers once per tick and then goes its own way.
+Read left to right; the sections below zoom in on each rule.
+
+```
+FILES (work queue)           PARSE + MERGE, per account           RULES (pure)                     SHOWN BY THE APP
+Claude status files     ->   ClaudeStatusParser.limits      ->   ResetTracker / ResetDetector ->  reset notice, list
+  rate_limits                  newest snapshot per folder,         UsageHistoryRules.record     ->  daily chart, pace
+  (five_hour, seven_day),      each window raised to the           SpendRules.observe,          ->  plan line, menu bar
+  cost.total_cost_usd          highest % (LimitMerge)                planState
+Codex rollouts          ->   CodexLimitsReader.readDetailed ->   BurnRules.observe            ->  "using fast" line
+  token_count: rate_limits,    newest file + up to 3 others        SessionLimitRules.evaluate   ->  guard files, Paused
+  credits,                     written within 15 min                 (work queue)
+  rate_limit_reached_type      (LimitMerge)
+                             = [ProfileLimits] + CodexUsageReading, handed to the main thread in TickResult
+```
+
+The app (`Sources/Keel/Usage/`, `Sources/Keel/SessionLimits/`) only turns these values into each rule's input type
+(one account = one login, keyed by `UsageHistoryRules.accountKey(provider:folder:shared:)`) and publishes the results.
+
+**Shared rules, one place each.** Several features ask the same questions; each answer lives in one place, so the
+features cannot disagree:
+
+| Question | Answer | Asked by |
+| --- | --- | --- |
+| Several readings of one account: which percent? | `LimitMerge.window`: the highest within one window | `ClaudeStatusParser`, `CodexLimitsReader` |
+| Is another reset time another window? | More than `ResetDetector.margin` (5 min) apart; `ResetDetector.resetMoved` | history, burn, `fallIsRestart`; reset detection, `LimitMerge`, and `SpendRules.resetMargin`, `BurnRules.resetMargin`, `SessionLimitRules.sameWindowMargin` use the same margin |
+| A lower percent in one window: a restart, or another session's older numbers? | `ResetDetector.fallIsRestart` | history, credits (`isStaleDip`), burn |
+| Has a window ended (also without a reset time)? | `LimitWindow.isLive` with `LimitWindowKind.length` | `SpendRules.windowAtLimit`, `SessionLimitRules` (both pause lines) |
+| At the limit? | `SpendRules.limitPercent` (100, not rounded) | credits, and the pause before credits |
+| Which Codex numbers count? | The default bucket: `CodexUsageReading.defaultBucket` ("codex"), `isDefaultBucket` | resets (`ResetTracker`), history, credits, burn |
+
 **How.**
 
 ```
@@ -92,7 +123,7 @@ every tick (AppModel.apply, main thread)
 
 **Timing is honest.** Keel learns of a Codex reset only when Codex next writes numbers (a session
 gets a reply), and of a Claude reset when a Claude Code status line next refreshes. Every message
-therefore says what it read and when ("Still 72% at 13:05, 0% by 16:40": the last look that still
+therefore says what it read and when ("Still 72% at 1:05 pm, 0% by 4:40 pm": the last look that still
 showed the old numbers, and the first that showed the new ones), never an exact moment. A reset while Keel was closed is still
 caught at the next look, because the last snapshot per account and window is saved (`limitSnapshots.v1`).
 The README line: "Keel notices a reset the next time Codex or Claude reports usage."
@@ -222,9 +253,9 @@ does not blank the UI.
 | File | What it is |
 | --- | --- |
 | `ProfileDiscovery.swift` | `discover(extraDirs:config:isConnected:)` builds `[ClaudeProfile]`: the default folder, `~/.claude-*` folders with a marker file, and the extra folders; default first, rest alphabetical; label from `Config.profileLabels` or `defaultLabel` ("Default" for `~/.claude`, `.claude-work` becomes "Work"); colour index from `Config.profileColors` or its position modulo 3. Also `normalize` (trailing slashes) used all over the code base. |
-| `CodexLimitsReader.swift` | `read(codexHome:)`: finds the newest session files (a resumed session appends to an older day's file, so seven day folders are looked at), reads the last 256 KB of each, finds the newest `rate_limits` object (any depth), and builds a `ProfileLimits`: `primary` and `secondary` windows are assigned by `window_minutes` (300 or less is the five-hour window, more is weekly), or by position when the length is missing; `resets_at` (seconds or milliseconds) or `resets_in_seconds` relative to the file time. `asOf` is the `timestamp` of the line that held `rate_limits` (every rollout line carries an ISO 8601 UTC one, for example `2025-01-03T12:00:00.000Z`; it is ignored when unreadable or more than 5 minutes after the file's last write) and the file's modification time when the line has none. `readDetailed` also returns `plan_type`, `limit_id` (a missing one reads as `"codex"`, Codex's own default), the window lengths and the login tag (`CodexUsageReading`); `read` is the same without them. Since the usage-credits work it also returns `credits` (`CodexCredits`: `has_credits`, `unlimited`, `balance` as a number; taken from an older line of the same tail when the newest leaves it out, with `creditsAsOf`) and `rate_limit_reached_type`; `used_percent` above 100 is kept. `reading(fromLine:fileTime:home:)` parses one line (tests). `readDetailed` also reads up to 3 other rollouts written within 15 minutes of the newest one and raises each window to the highest percent of the same window (`merged`). |
-| `LimitSnapshot.swift` | The models: `LimitProvider`, `LimitWindowKind` (5-hour, weekly), `LimitResetKind` (early, scheduled), `LimitSnapshot` (one window of one account), `LimitReading` (both windows plus identity), `LimitResetEvent` (a noticed reset with `since` and `until`), and `LimitLogin` (the login tag and when a Claude profile's login is worth reading). Codable by hand: plain numbers and strings, and a record that cannot be read throws so the caller can drop it. |
-| `ResetDetector.swift` | The rule above, pure, and `fallIsRestart` (a fall within one window: restart or older numbers), used by the usage history, the credits and the burn rules. |
+| `CodexLimitsReader.swift` | `read(codexHome:)`: finds the newest session files (a resumed session appends to an older day's file, so seven day folders are looked at), reads the last 256 KB of each, finds the newest `rate_limits` object (any depth), and builds a `ProfileLimits`: `primary` and `secondary` windows are assigned by `window_minutes` (600 or less is the five-hour window, more is weekly), or by position when the length is missing; `resets_at` (seconds or milliseconds) or `resets_in_seconds` relative to the file time. `asOf` is the `timestamp` of the line that held `rate_limits` (every rollout line carries an ISO 8601 UTC one, for example `2025-01-03T12:00:00.000Z`; it is ignored when unreadable or more than 5 minutes after the file's last write) and the file's modification time when the line has none. `readDetailed` also returns `plan_type`, `limit_id` (a missing one reads as `"codex"`, Codex's own default: `CodexUsageReading.defaultBucket`, `isDefaultBucket`), the window lengths and the login tag (`CodexUsageReading`); `read` is the same without them. Since the usage-credits work it also returns `credits` (`CodexCredits`: `has_credits`, `unlimited`, `balance` as a number; taken from an older line of the same tail when the newest leaves it out, with `creditsAsOf`) and `rate_limit_reached_type`; `used_percent` above 100 is kept. `reading(fromLine:fileTime:home:)` parses one line (tests). `readDetailed` also reads up to 3 other rollouts written within 15 minutes of the newest one and raises each window to the highest percent of the same window (`merged`). |
+| `LimitSnapshot.swift` | The models: `LimitProvider`, `LimitWindowKind` (5-hour, weekly, and its `length`), `LimitWindow.isLive` (the window has not ended), `LimitResetKind` (early, scheduled), `LimitSnapshot` (one window of one account), `LimitReading` (both windows plus identity), `LimitResetEvent` (a noticed reset with `since` and `until`), and `LimitLogin` (the login tag and when a Claude profile's login is worth reading). Codable by hand: plain numbers and strings, and a record that cannot be read throws so the caller can drop it. |
+| `ResetDetector.swift` | The rule above, pure, plus `fallIsRestart` (a fall within one window: restart or older numbers) and `resetMoved` (another reset time is another window), used by the usage history, the credits and the burn rules. |
 | `LimitMerge.swift` | `window(base:others:)`: the highest percent of one window among several readings of an account; `sameWindow`. |
 | `ResetTracker.swift` | The state around it: the last snapshot per account, window and bucket, the history, the skips for stale or wrong-clock readings, "older data never replaces", the field merge and identity reset, the second look for weak early events, forgetting accounts not seen for 30 days. `observe` returns the events and whether anything worth saving changed. |
 | `ResetHistory.swift` | Newest first, 20 early and 5 scheduled at most, never the same reset twice (same account and window within 30 minutes). |

@@ -455,7 +455,6 @@ final class WorkspaceViewModel: ObservableObject {
     func openInTerminal(path: String) { app.openFolderInTerminal(path) }
     func toggleProtectedExpanded() { protectedExpanded.toggle() }
 
-
     func requestTrash() {
         let list = selectedWorktrees
         guard !list.isEmpty else { return }

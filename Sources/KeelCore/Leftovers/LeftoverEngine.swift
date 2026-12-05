@@ -3,6 +3,11 @@
 // Combines everything: for each candidate process it updates idle tracking, remembers its origin
 // and agent parent, applies the guards, decides "abandoned", and returns the leftovers.
 //   Stale = Idle AND Abandoned (never just one of them).
+// Idle means all of: its CPU time did not change for the threshold; a listening server had no
+// connection for the threshold; and nothing it started was busy (stopping a wrapper such as
+// `npm run dev` also stops the server below it). The quiet time shown is the shortest of those.
+// Abandoned is decided by AbandonRules; an orphan in a terminal tab that is still open is not.
+// The clocks of what runs below a Codex background service live in LeftoverEngine+ServiceActivity.swift.
 // No IO and no clock: the scanner passes in the processes, socket snapshots and `now`.
 import Foundation
 
@@ -36,12 +41,12 @@ public struct LeftoverEngine {
     /// collects them, and listing those made the Leftovers section flicker.
     private var zombieSeen: [ProcKey: Date] = [:]
     public static let zombieMinSeconds: TimeInterval = 5
-    /// Since when each Codex background service has been used by nothing at all (see `update`).
+    /// Since when each Codex background service has been used by nothing at all (see `codexServicesInUse`).
     private var serviceUnusedSince: [ProcKey: Date] = [:]
 
     /// Processes that are NOT leftovers (their parent is alive) but have been quiet for the whole
     /// idle threshold: no CPU time change and, for a server, no client. Replaced on every `update`.
-    /// `IdleReportRules` turns these (and the idle agent sessions) into the "Idle for a while" list.
+    /// `IdleReportRules` turns these (and the idle agent sessions) into the "Quiet for a while" list.
     public private(set) var quiet: [QuietProcess] = []
 
     /// Apps that can start the Codex background service: the Codex and ChatGPT desktop apps and the
@@ -54,37 +59,20 @@ public struct LeftoverEngine {
     /// are guarded (see `LeftoverGuards`), so no list offers them for stopping.
     public private(set) var inUseCodexService: Set<Int32> = []
 
+    // What runs below a Codex background service. Kept here because an extension cannot add stored
+    // properties; the logic is in LeftoverEngine+ServiceActivity.swift.
+
     /// What the engine knows about each process below a Codex background service (not the service itself):
     /// how long it has used no CPU, and how long its connections have not changed. Replaced on every
     /// `update`. `ReportBuilder` turns these into the idle time of the service's command trees.
-    public private(set) var serviceActivity: [ProcKey: ProcessActivity] = [:]
+    public internal(set) var serviceActivity: [ProcKey: ProcessActivity] = [:]
     /// The TCP port each process below a Codex background service listens on (remembered between the
     /// scans that look at sockets).
-    public private(set) var listenPorts: [ProcKey: UInt16] = [:]
-
+    public internal(set) var listenPorts: [ProcKey: UInt16] = [:]
     /// The clocks behind `serviceActivity`.
-    private struct ActivityClock: Equatable {
-        /// The last time the process used CPU (or the first time it was seen).
-        var lastActive: Date
-        /// Established TCP connections at the last socket check, nil before the first one.
-        var established: Int?
-        /// The last time that number changed (or the first time it was read).
-        var lastConnChange: Date
-        /// The process's total CPU time at the last scan, saved with the clock (see `activityRecords`).
-        var cpuNanos: UInt64
-    }
-    private var activityClocks: [ProcKey: ActivityClock] = [:]
-
-    /// A clock saved by an earlier run of Keel (see `restoreActivity`).
-    private struct SavedClock: Equatable {
-        var lastActive: Date
-        var cpuNanos: UInt64
-    }
+    var activityClocks: [ProcKey: ActivityClock] = [:]
     /// Clocks restored at launch; each is used once, at the first scan that sees its process, then dropped.
-    private var savedClocks: [ProcKey: SavedClock] = [:]
-    /// A process using at least this much CPU counts as busy. A little CPU time that trickles in (a file
-    /// watcher, a timer) is below it, so it does not keep a dev server awake for ever.
-    static let activeCpuPercent = 1.0
+    var savedClocks: [ProcKey: SavedClock] = [:]
 
     public init() {}
 
@@ -101,57 +89,43 @@ public struct LeftoverEngine {
                                 idleThreshold: TimeInterval, ownPid: Int32, now: Date,
                                 codexServiceThreads: [Int32: Int] = [:]) -> [Leftover] {
         var byPid: [Int32: ProcInfo] = [:]
-        for p in procs { byPid[p.pid] = p }
+        var children: [Int32: [Int32]] = [:]
+        for p in procs {
+            byPid[p.pid] = p
+            children[p.ppid, default: []].append(p.pid)
+        }
         let aliveKeys = Set(procs.map { $0.key })
 
-        var leftovers: [Leftover] = []
-        var keepIdle = Set<ProcKey>()
-        // Is the Codex app, or an editor that hosts the Codex extension, running?
-        let codexHostRunning = procs.contains { !$0.isZombie && Self.codexHostApps.contains($0.bundleName ?? "") }
-
-        // The Codex background service. A plain terminal `codex` starts it and every later terminal
-        // session shares it, so "its parent is launchd" says nothing. A server is IN USE when any of these
-        // holds: it takes remote clients (`--remote-control`); a Codex session runs; a host app runs;
-        // its parent is a live process (not launchd); or it holds an open conversation. An in-use
-        // server and its updater are guarded: never a leftover, never offered for stopping. A server
-        // that nothing uses becomes a leftover only after it has been unused for the idle threshold.
-        let liveCodexSession = procs.contains { !$0.isZombie && $0.kind == .codex }
-        let codexServers = procs.filter { $0.codexRole == .server && !$0.isZombie }
-        var inUse = Set<Int32>()
-        for server in codexServers {
-            let parentAlive = server.ppid > 1 && (byPid[server.ppid].map { !$0.isZombie } ?? false)
-            let used = server.codexRemoteControl || liveCodexSession || codexHostRunning || parentAlive
-                || (codexServiceThreads[server.pid] ?? 0) > 0
-            if used {
-                inUse.insert(server.pid)
-                serviceUnusedSince[server.key] = nil
-            } else if serviceUnusedSince[server.key] == nil {
-                serviceUnusedSince[server.key] = now
-            }
-        }
-        for updater in procs where updater.codexRole == .updater && !updater.isZombie {
-            if codexServers.contains(where: { $0.codexHome == updater.codexHome && inUse.contains($0.pid) }) {
-                inUse.insert(updater.pid)
-            }
-        }
+        let inUse = codexServicesInUse(procs: procs, byPid: byPid, codexServiceThreads: codexServiceThreads, now: now)
         inUseCodexService = inUse
+        // The terminals a tab still uses, so an orphan in an open tab is not read as abandoned.
+        let openTerminals = AbandonRules.terminalsInUse(procs: procs, byPid: byPid)
 
+        // The clocks first, for every candidate (and its parent, so "busy parent" can be answered), so
+        // the rules below, and the look at what a candidate started, all see this scan's readings.
+        var keepIdle = Set<ProcKey>()
+        for p in procs where !p.isZombie {
+            guard let kind = p.leftoverKind else { continue }
+            // Idle tracking: has the CPU time changed?
+            keepIdle.insert(p.key)
+            idle[p.key] = Self.nextIdleState(idle[p.key], of: p, threshold: idleThreshold, now: now)
+            if p.ppid > 1, let parent = byPid[p.ppid] {
+                keepIdle.insert(parent.key)
+                idle[parent.key] = Self.nextIdleState(idle[parent.key], of: parent, threshold: idleThreshold, now: now)
+            }
+            // Server activity: only when a socket check ran, or we already track it.
+            if LeftoverClassifier.canBeServer(kindLabel: kind), sockets[p.pid] != nil || servers[p.key] != nil {
+                servers[p.key] = ServerActivity.update(previous: servers[p.key], snapshot: sockets[p.pid], now: now)
+            }
+        }
+
+        var leftovers: [Leftover] = []
         for p in procs {
             let key = p.key
 
             // Zombies: listed once they have been around for a few seconds, never stoppable, no idle logic.
             if p.isZombie {
-                let firstSeen = zombieSeen[key] ?? now
-                zombieSeen[key] = firstSeen
-                if now.timeIntervalSince(firstSeen) < Self.zombieMinSeconds { continue }
-                let parentName = byPid[p.ppid]?.name ?? "its parent"
-                let chain = ProcessChain.ancestors(of: p, byPid: byPid)
-                leftovers.append(Leftover(
-                    pid: p.pid, ppid: p.ppid, parentName: parentName, startSec: p.startSec, name: p.name,
-                    kindLabel: "Zombie", origin: OriginResolver.fromChain(chain) ?? OriginResolver.unknown,
-                    reasonText: LeftoverReason.zombieText(parentName: parentName), idleSeconds: 0,
-                    footprint: 0, cpuPercent: 0, uptimeSeconds: Self.uptime(p, now: now),
-                    isZombie: true, isIdle: true, port: nil, shortCommand: "", displayName: p.displayName))
+                if let zombie = zombieLeftover(p, byPid: byPid, now: now) { leftovers.append(zombie) }
                 continue
             }
             guard let kind = p.leftoverKind else { continue }
@@ -170,30 +144,12 @@ public struct LeftoverEngine {
                 agentLinks[key] = AgentLink(root: root.key, label: root.kind.label)
             }
 
-            // 2. Idle tracking (also for the parent, so "busy parent" can be answered).
-            keepIdle.insert(key)
-            idle[key] = IdleTracker.update(previous: idle[key], cpuNanos: p.cpuNanos, cpuPercent: p.cpuPercent,
-                                           startDate: Date(timeIntervalSince1970: TimeInterval(p.startSec)),
-                                           threshold: idleThreshold, now: now)
-            if p.ppid > 1, let parent = byPid[p.ppid] {
-                keepIdle.insert(parent.key)
-                idle[parent.key] = IdleTracker.update(previous: idle[parent.key], cpuNanos: parent.cpuNanos,
-                                                      cpuPercent: parent.cpuPercent,
-                                                      startDate: Date(timeIntervalSince1970: TimeInterval(parent.startSec)),
-                                                      threshold: idleThreshold, now: now)
-            }
-
-            // 3. Server activity (only when a socket check ran, or we already track it).
-            if LeftoverClassifier.canBeServer(kindLabel: kind), sockets[p.pid] != nil || servers[key] != nil {
-                servers[key] = ServerActivity.update(previous: servers[key], snapshot: sockets[p.pid], now: now)
-            }
-
-            // 4. Guards: protected processes are never leftovers. A Codex service in use is one.
+            // 2. Guards: protected processes are never leftovers. A Codex service in use is one.
             if LeftoverGuards.reason(for: p, ancestors: chain, ownPid: ownPid, inUseCodexService: inUse) != nil {
                 continue
             }
 
-            // 5. Abandoned?
+            // 3. Abandoned?
             var decided: AbandonReason?
             if kind == LeftoverClassifier.codexAppServer {
                 // The Codex background service: its parent is launchd by design (or the first terminal
@@ -222,21 +178,37 @@ public struct LeftoverEngine {
                 }
                 let input = AbandonInput(ppid: p.ppid, hadTTY: p.hasTTY, exitedAgentLabel: exitedLabel,
                                          unusedServerPort: ServerActivity.unusedPort(servers[key], threshold: idleThreshold, now: now),
-                                         parentBusy: parentBusy)
+                                         parentBusy: parentBusy,
+                                         terminalInUse: Self.inOpenTerminal(p, openTerminals),
+                                         sessionLeader: p.isSessionLeader)
                 decided = AbandonRules.decide(input)
             }
             guard let reason = decided else { continue }
             // An unused server whose parent is a live process on a terminal is most likely a dev
-            // server the user left running in an open tab on purpose. It is not a leftover: "Idle for
+            // server the user left running in an open tab on purpose. It is not a leftover: "Quiet for
             // a while" (findQuiet below) lists it once it has been quiet for the idle threshold, with
             // the memory floor, its own stop icon and the notification. Its idle clock and server
             // state were updated above, so findQuiet can judge it.
             if case .unusedServer = reason, p.hasTTY, p.ppid > 1 { continue }
 
-            // 6. Idle? An unused server counts as idle through its own (connection) clock.
-            guard let state = idle[key] else { continue }   // always set in step 2; never crash on it
-            let idleSecs = IdleTracker.idleSeconds(state, now: now)
-            let isIdle = IdleTracker.isIdle(state, threshold: idleThreshold, now: now)
+            // 4. Idle? CPU time unchanged for the threshold, no client lately, nothing below it busy. The
+            //    quiet time is the shortest of the three, so a row never says "quiet for 2h" while
+            //    something in its tree was busy a minute ago.
+            guard let state = idle[key] else { continue }   // always set above; never crash on it
+            var idleSecs = IdleTracker.idleSeconds(state, now: now)
+            // A server with a client lately (a browser tab on its port) is in use, whatever happened to
+            // the agent or terminal that started it. (An unused server had none, by definition.)
+            if let connected = recentConnection(key, threshold: idleThreshold, now: now) {
+                idleSecs = min(idleSecs, max(0, now.timeIntervalSince(connected)))
+            }
+            // What it started must be quiet too: stopping a wrapper such as `npm run dev` also stops the
+            // dev server below it, which may be the one in use.
+            let below = ReportBuilder.descendants(of: p.pid, children: children, byPid: byPid)
+                .prefix(Self.maxTreeWalk)
+            if let belowQuiet = quietSeconds(below, threshold: idleThreshold, now: now) {
+                idleSecs = min(idleSecs, belowQuiet)
+            }
+            let isIdle = idleSecs >= idleThreshold
             // "Recently orphaned" only makes sense for exited parents; a busy server is just a server.
             // A Codex service that is still busy (it may be finishing a turn) is not a leftover yet.
             if !isIdle {
@@ -264,128 +236,131 @@ public struct LeftoverEngine {
         zombieSeen = zombieSeen.filter { aliveKeys.contains($0.key) }
         serviceUnusedSince = serviceUnusedSince.filter { aliveKeys.contains($0.key) }
 
-        quiet = findQuiet(procs: procs, byPid: byPid, leftoverPids: Set(leftovers.map { $0.pid }),
-                          idleThreshold: idleThreshold, ownPid: ownPid, now: now)
+        quiet = findQuiet(procs: procs, byPid: byPid, children: children, leftoverPids: Set(leftovers.map { $0.pid }),
+                          openTerminals: openTerminals, idleThreshold: idleThreshold, ownPid: ownPid, now: now)
         updateServiceActivity(procs: procs, byPid: byPid, sockets: sockets, idleThreshold: idleThreshold, now: now)
 
         // Oldest first, never by size: a size order made rows swap places every refresh.
         return leftovers.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
     }
 
-    // MARK: - Below the Codex background service
+    // MARK: - The Codex background service
 
-    /// The pids of the processes that sit below a Codex server (children, grandchildren ...). The server
-    /// itself and its updater are not in the set.
-    static func serviceDescendantPids(procs: [ProcInfo], byPid: [Int32: ProcInfo]) -> Set<Int32> {
-        guard procs.contains(where: { $0.codexRole == .server && !$0.isZombie }) else { return [] }
-        var out = Set<Int32>()
-        for p in procs where p.codexRole == nil && !p.isZombie {
-            var current = p
-            var steps = 0
-            while steps < 40, let parent = byPid[current.ppid] {
-                if parent.codexRole == .server {
-                    out.insert(p.pid)
-                    break
-                }
-                current = parent
-                steps += 1
+    /// The Codex servers (and their updaters) that are in use, by pid; also starts or clears each server's
+    /// "unused since" clock. A plain terminal `codex` starts the service and every later terminal session
+    /// shares it, so "its parent is launchd" says nothing. A server is IN USE when any of these holds: it
+    /// takes remote clients (`--remote-control`); a Codex session runs; a host app runs; its parent is a
+    /// live process (not launchd); or it holds an open conversation. An in-use server and its updater are
+    /// guarded: never a leftover, never offered for stopping. A server that nothing uses becomes a leftover
+    /// only after it has been unused for the idle threshold.
+    private mutating func codexServicesInUse(procs: [ProcInfo], byPid: [Int32: ProcInfo],
+                                             codexServiceThreads: [Int32: Int], now: Date) -> Set<Int32> {
+        // Is the Codex app, or an editor that hosts the Codex extension, running?
+        let codexHostRunning = procs.contains { !$0.isZombie && Self.codexHostApps.contains($0.bundleName ?? "") }
+        let liveCodexSession = procs.contains { !$0.isZombie && $0.kind == .codex }
+        let codexServers = procs.filter { $0.codexRole == .server && !$0.isZombie }
+        var inUse = Set<Int32>()
+        for server in codexServers {
+            let parentAlive = server.ppid > 1 && (byPid[server.ppid].map { !$0.isZombie } ?? false)
+            let used = server.codexRemoteControl || liveCodexSession || codexHostRunning || parentAlive
+                || (codexServiceThreads[server.pid] ?? 0) > 0
+            if used {
+                inUse.insert(server.pid)
+                serviceUnusedSince[server.key] = nil
+            } else if serviceUnusedSince[server.key] == nil {
+                serviceUnusedSince[server.key] = now
             }
         }
-        return out
-    }
-
-    /// Keeps the activity clocks of what runs below a Codex server: one for CPU, one for connections.
-    private mutating func updateServiceActivity(procs: [ProcInfo], byPid: [Int32: ProcInfo],
-                                                sockets: [Int32: SocketSnapshot],
-                                                idleThreshold: TimeInterval, now: Date) {
-        let below = Self.serviceDescendantPids(procs: procs, byPid: byPid)
-        var clocks: [ProcKey: ActivityClock] = [:]
-        var result: [ProcKey: ProcessActivity] = [:]
-        var ports = listenPorts
-        for p in procs where below.contains(p.pid) {
-            let key = p.key
-            var clock: ActivityClock
-            if let before = activityClocks[key] {
-                clock = before
-                if p.cpuPercent >= Self.activeCpuPercent { clock.lastActive = now }
-                clock.cpuNanos = p.cpuNanos
-            } else if let saved = savedClocks[key], p.cpuNanos >= saved.cpuNanos,
-                      p.cpuNanos - saved.cpuNanos < IdleTracker.negligibleCpuNanos,
-                      p.cpuPercent < Self.activeCpuPercent {
-                // Keel was relaunched: the process did (almost) nothing since the clock was saved, so the
-                // saved time still holds. Any real CPU use since then starts the clock now, below.
-                clock = ActivityClock(lastActive: saved.lastActive, established: nil, lastConnChange: now,
-                                      cpuNanos: p.cpuNanos)
-            } else {
-                // First sight: how long it was quiet before is unknown, so the clock starts now, unless
-                // the process is older than the threshold and has hardly used any CPU at all.
-                let start = Date(timeIntervalSince1970: TimeInterval(p.startSec))
-                let oldAndQuiet = now.timeIntervalSince(start) > idleThreshold
-                    && p.cpuNanos < IdleTracker.negligibleCpuNanos && p.cpuPercent < Self.activeCpuPercent
-                clock = ActivityClock(lastActive: oldAndQuiet ? start : now, established: nil, lastConnChange: now,
-                                      cpuNanos: p.cpuNanos)
+        for updater in procs where updater.codexRole == .updater && !updater.isZombie {
+            if codexServers.contains(where: { $0.codexHome == updater.codexHome && inUse.contains($0.pid) }) {
+                inUse.insert(updater.pid)
             }
-            if let snap = sockets[p.pid] {
-                if let port = snap.listenPort { ports[key] = port }
-                // A client (a browser tab) connected to the port it serves counts as use.
-                if snap.inbound > 0 { clock.lastActive = now }
-                if let was = clock.established, was != snap.established { clock.lastConnChange = now }
-                clock.established = snap.established
+        }
+        return inUse
+    }
+
+    // MARK: - Clocks and activity
+
+    private static func nextIdleState(_ previous: IdleState?, of p: ProcInfo, threshold: TimeInterval,
+                                      now: Date) -> IdleState {
+        IdleTracker.update(previous: previous, cpuNanos: p.cpuNanos, cpuPercent: p.cpuPercent,
+                           startDate: Date(timeIntervalSince1970: TimeInterval(p.startSec)),
+                           threshold: threshold, now: now)
+    }
+
+    /// When a listening server last had a connection, if that was within the threshold (a browser tab on
+    /// its port, say): such a server is in use. nil for everything else, including servers whose sockets
+    /// were never looked at.
+    private func recentConnection(_ key: ProcKey, threshold: TimeInterval, now: Date) -> Date? {
+        guard let server = servers[key], server.port != nil,
+              ServerActivity.unusedPort(server, threshold: threshold, now: now) == nil else { return nil }
+        return server.lastEstablished
+    }
+
+    /// How long all of `procs` have been quiet, as far as Keel can tell: 0 when one uses more than 1 % CPU
+    /// now, else the shortest time since one's CPU time changed (for the processes with an idle clock) or
+    /// since a client last connected to one's listening port (within the threshold). nil when none of
+    /// them has a clock or a recent client: nothing below did anything Keel saw.
+    private func quietSeconds(_ procs: ArraySlice<ProcInfo>, threshold: TimeInterval, now: Date) -> TimeInterval? {
+        var shortest: TimeInterval?
+        for d in procs {
+            if d.cpuPercent > 1 { return 0 }
+            var seconds: TimeInterval?
+            if let state = idle[d.key] { seconds = IdleTracker.idleSeconds(state, now: now) }
+            if let connected = recentConnection(d.key, threshold: threshold, now: now) {
+                seconds = min(seconds ?? .infinity, max(0, now.timeIntervalSince(connected)))
             }
-            clocks[key] = clock
-            let idleSecs = Int(max(0, now.timeIntervalSince(clock.lastActive)))
-            var quietSecs: Int?
-            if clock.established != nil { quietSecs = Int(max(0, now.timeIntervalSince(clock.lastConnChange))) }
-            result[key] = ProcessActivity(idleSeconds: idleSecs, networkQuietSeconds: quietSecs)
+            if let s = seconds { shortest = min(shortest ?? s, s) }
         }
-        activityClocks = clocks
-        serviceActivity = result
-        listenPorts = ports.filter { clocks[$0.key] != nil }
-        // Saved clocks are used at the first scan only.
-        savedClocks = [:]
+        return shortest
     }
 
-    /// The CPU clocks of what runs below a Codex server, for saving: "pid:start" -> [lastActive, cpuNanos].
-    /// Only pids, start times and two numbers: nothing about what the process does.
-    public func activityRecords() -> [String: [Double]] {
-        var out: [String: [Double]] = [:]
-        for (key, clock) in activityClocks {
-            out["\(key.pid):\(key.startSec)"] = [clock.lastActive.timeIntervalSince1970, Double(clock.cpuNanos)]
-        }
-        return out
+    /// True when none of `procs` did anything within the threshold (see `quietSeconds`).
+    private func isQuiet(_ procs: ArraySlice<ProcInfo>, threshold: TimeInterval, now: Date) -> Bool {
+        (quietSeconds(procs, threshold: threshold, now: now) ?? .infinity) >= threshold
     }
 
-    /// Clocks saved by an earlier run of Keel. Used once, at the first scan.
-    public mutating func restoreActivity(_ records: [String: [Double]]) {
-        var saved: [ProcKey: SavedClock] = [:]
-        for (text, values) in records {
-            let parts = text.split(separator: ":")
-            guard parts.count == 2, values.count == 2, let pid = Int32(parts[0]), let start = UInt64(parts[1]),
-                  values[0].isFinite, values[1].isFinite, values[1] >= 0, values[1] < 1.0e18 else { continue }
-            saved[ProcKey(pid: pid, startSec: start)] = SavedClock(
-                lastActive: Date(timeIntervalSince1970: values[0]), cpuNanos: UInt64(values[1]))
-        }
-        savedClocks = saved
+    /// An orphan (ppid 1) whose terminal a tab still uses (see `AbandonRules.terminalsInUse`).
+    private static func inOpenTerminal(_ p: ProcInfo, _ openTerminals: Set<UInt32>) -> Bool {
+        p.ppid == 1 && (p.ttyDev.map { openTerminals.contains($0) } ?? false)
     }
 
-    // MARK: - Quiet candidates ("Idle for a while")
+    // MARK: - Zombies
 
-    /// How many descendants of one process are looked at (memory sum and stop list).
+    /// The row for a zombie once it has been around for `zombieMinSeconds`, else nil (and its first
+    /// sighting is remembered).
+    private mutating func zombieLeftover(_ p: ProcInfo, byPid: [Int32: ProcInfo], now: Date) -> Leftover? {
+        let firstSeen = zombieSeen[p.key] ?? now
+        zombieSeen[p.key] = firstSeen
+        if now.timeIntervalSince(firstSeen) < Self.zombieMinSeconds { return nil }
+        let parentName = byPid[p.ppid]?.name ?? "its parent"
+        let chain = ProcessChain.ancestors(of: p, byPid: byPid)
+        return Leftover(
+            pid: p.pid, ppid: p.ppid, parentName: parentName, startSec: p.startSec, name: p.name,
+            kindLabel: "Zombie", origin: OriginResolver.fromChain(chain) ?? OriginResolver.unknown,
+            reasonText: LeftoverReason.zombieText(parentName: parentName), idleSeconds: 0,
+            footprint: 0, cpuPercent: 0, uptimeSeconds: Self.uptime(p, now: now),
+            isZombie: true, isIdle: true, port: nil, shortCommand: "", displayName: p.displayName)
+    }
+
+    // MARK: - Quiet candidates ("Quiet for a while")
+
+    /// How many descendants of one process are looked at (quiet check, memory sum and stop list).
     private static let maxTreeWalk = 400
     /// How many stop targets one quiet process carries.
     private static let maxTargets = 50
 
-    /// Candidate kinds that are quiet for the whole threshold, whose parent is alive, that are not
-    /// leftovers, not guarded and not inside an agent's tree (a session counts its own tree).
-    private func findQuiet(procs: [ProcInfo], byPid: [Int32: ProcInfo], leftoverPids: Set<Int32>,
-                           idleThreshold: TimeInterval, ownPid: Int32, now: Date) -> [QuietProcess] {
-        var children: [Int32: [Int32]] = [:]
-        for p in procs { children[p.ppid, default: []].append(p.pid) }
-
+    /// Candidate kinds that are quiet for the whole threshold, whose parent is alive (or that sit in a
+    /// terminal tab that is still open, `openTerminals`), that are not leftovers, not guarded and not
+    /// inside an agent's tree (a session counts its own tree).
+    private func findQuiet(procs: [ProcInfo], byPid: [Int32: ProcInfo], children: [Int32: [Int32]],
+                           leftoverPids: Set<Int32>, openTerminals: Set<UInt32>, idleThreshold: TimeInterval,
+                           ownPid: Int32, now: Date) -> [QuietProcess] {
         var found: [QuietProcess] = []
         var foundPids = Set<Int32>()
         for p in procs {
-            guard !p.isZombie, p.ppid > 1, byPid[p.ppid] != nil, !leftoverPids.contains(p.pid),
+            let parentAlive = p.ppid > 1 && byPid[p.ppid] != nil
+            guard !p.isZombie, parentAlive || Self.inOpenTerminal(p, openTerminals), !leftoverPids.contains(p.pid),
                   let label = p.leftoverKind, let kind = IdleKind.from(leftoverKind: label),
                   let state = idle[p.key], IdleTracker.isIdle(state, threshold: idleThreshold, now: now)
             else { continue }
@@ -407,15 +382,7 @@ public struct LeftoverEngine {
             // Everything it started must be quiet too.
             let below = ReportBuilder.descendants(of: p.pid, children: children, byPid: byPid)
                 .prefix(Self.maxTreeWalk)
-            var busyBelow = false
-            for d in below {
-                if d.cpuPercent > 1 { busyBelow = true; break }
-                if let st = idle[d.key], !IdleTracker.isIdle(st, threshold: idleThreshold, now: now) {
-                    busyBelow = true
-                    break
-                }
-            }
-            if busyBelow { continue }
+            if !isQuiet(below, threshold: idleThreshold, now: now) { continue }
 
             // A leftover below this process (and whatever it started) is listed under Leftovers, so it
             // is neither counted in this row's memory nor offered as one of its stop targets. Each

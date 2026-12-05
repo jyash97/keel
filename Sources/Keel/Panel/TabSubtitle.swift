@@ -23,10 +23,7 @@ struct TabSubtitle: View {
     var body: some View {
         if visible && !text.isEmpty {
             Text(text)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .noteStyle()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onAppear {
                     if !counted {

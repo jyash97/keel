@@ -1,10 +1,10 @@
 // Indicators.swift
-// Layer: UI / DesignSystem. Small read-only shapes that show a value: status dots, thin bars,
-// the two usage rings and the little label pills. Everything is drawn with SwiftUI shapes (no
+// Layer: UI / DesignSystem. Small read-only shapes that show a value: status dots, thin bars, the limit
+// meter, the little label pills and the agent badge. Everything is drawn with SwiftUI shapes (no
 // image files) and has a fixed size. The one motion here: a bar's fill glides to its new length when the
 // number behind it changes (250 ms, Motion.open; never on first appear, instant with Reduce Motion).
 //
-// Colour rule (from the spec): rings and bars are neutral until 70 % (amber) and 90 % (red), and a
+// Colour rule (from the spec): bars are neutral until 70 % (amber) and 90 % (red), and a
 // colour never appears alone; screens always put a word or number next to it. The view models decide
 // the `Tone`; these views only map a tone to a colour.
 import AppKit
@@ -67,45 +67,6 @@ struct MiniBar: View {
         guard fraction.isFinite, width.isFinite else { return 0 }
         let clamped = min(max(fraction, 0), 1)
         return Int((clamped * Double(width) * 2).rounded())
-    }
-}
-
-/// Two concentric rings: outer = weekly usage, inner = 5-hour usage. Proportions follow the spec's
-/// 48-unit drawing: line 4, outer circle 40 across, inner circle 26 across, so the gap is even.
-struct UsageRings: View {
-    let outer: Double
-    let inner: Double
-    var outerTone: Tone = .neutral
-    var innerTone: Tone = .neutral
-    var size: CGFloat = 44
-
-    var body: some View {
-        let line = size * 4 / 48
-        ZStack {
-            RingArc(fraction: outer, tone: outerTone, line: line)
-                .frame(width: size * 40 / 48, height: size * 40 / 48)
-            RingArc(fraction: inner, tone: innerTone, line: line)
-                .frame(width: size * 26 / 48, height: size * 26 / 48)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-private struct RingArc: View {
-    let fraction: Double
-    let tone: Tone
-    let line: CGFloat
-
-    var body: some View {
-        let clamped = CGFloat(min(max(fraction, 0), 1))
-        ZStack {
-            Circle()
-                .stroke(Tk.track, lineWidth: line)
-            Circle()
-                .trim(from: 0, to: clamped)
-                .stroke(Tk.fill(tone), style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))   // start at 12 o'clock (a fixed rotation, not an animation)
-        }
     }
 }
 

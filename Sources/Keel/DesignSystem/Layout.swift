@@ -8,26 +8,21 @@
 // (a row group), and use a hairline only as a last resort.
 import SwiftUI
 
-/// "Limits ............ outer week · inner 5 h". A 13 pt semibold heading with an optional quiet
+/// "Memory ............ 12.1 of 16 GB used". A 13 pt semibold heading with an optional quiet
 /// note on the right. `word` is an optional coloured word after the title ("Memory pressure · Normal"):
-/// colour is always paired with a word. Give `actionTitle` + `action` for a text button on the right
-/// instead of the note ("Select all").
+/// colour is always paired with a word.
 struct SectionHeader: View {
     let title: String
     var trailing: String?
     var word: String?
     var wordTone: Tone = .neutral
-    var actionTitle: String?
-    var action: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             headline
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if let actionTitle = actionTitle, let action = action {
-                TextButton(title: actionTitle, action: action)
-            } else if let trailing = trailing, !trailing.isEmpty {
+            if let trailing = trailing, !trailing.isEmpty {
                 Text(trailing)
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text3)

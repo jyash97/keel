@@ -6,8 +6,9 @@
 //   - a variable that hands Claude Code one credential whatever the folder: ANTHROPIC_API_KEY,
 //     ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_SECURESTORAGE_CONFIG_DIR, ANTHROPIC_PROFILE,
 //     CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX. Looked for in the shell files the user's shell reads
-//     (the same files the shell hook looks at for CLAUDE_CONFIG_DIR, plus ~/.zshenv and ~/.zprofile for zsh)
-//     and in launchd (`launchctl getenv NAME`, what apps opened from the Dock get);
+//     (the same files the shell hook looks at for CLAUDE_CONFIG_DIR, plus ~/.zshenv and ~/.zprofile for zsh,
+//     and fish's universal variables in ~/.config/fish/fish_variables) and in launchd (`launchctl getenv
+//     NAME`, what apps opened from the Dock get);
 //   - an `apiKeyHelper` in an account's settings.json (that account then uses the key it prints);
 //   - the user's own CLAUDE_CONFIG_DIR set to the DEFAULT folder (`export CLAUDE_CONFIG_DIR=~/.claude`).
 //     Claude Code names its Keychain entry after a hash of CLAUDE_CONFIG_DIR as written, and "unset" is
@@ -73,12 +74,13 @@ public enum AccountEnvironmentRules {
 
     /// The shell files a new terminal of `shell` reads, in the order it reads them. zsh: ~/.zshenv, ~/.zprofile,
     /// ~/.zshrc. bash: the files the shell hook edits (the login file bash really reads, then ~/.bashrc when it
-    /// exists). fish: config.fish. Another shell: none.
+    /// exists). fish: fish_variables, where fish keeps its universal variables (a `set -Ux ANTHROPIC_API_KEY ...`
+    /// typed once at a prompt lives only there, and fish loads it at start), then config.fish. Another shell: none.
     public static func scanFiles(for shell: ShellKind, home: String, exists: (String) -> Bool) -> [String] {
         switch shell {
         case .zsh: return [home + "/.zshenv", home + "/.zprofile", home + "/.zshrc"]
         case .bash: return ShellHookRules.targetFiles(for: .bash, home: home, exists: exists)
-        case .fish: return [home + "/.config/fish/config.fish"]
+        case .fish: return [home + "/.config/fish/fish_variables", home + "/.config/fish/config.fish"]
         case .other: return []
         }
     }

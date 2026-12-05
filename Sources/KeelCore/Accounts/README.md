@@ -49,14 +49,15 @@ and can take it out again, and the readers are small async data sources.
 | `AccountText.swift` | Pure text: the toasts, confirm cards, Settings cards and status lines of Accounts, so the wording lives in one place. |
 | `AccountModels.swift` | `Account` (with a tolerant decoder), `ClaudeIdentity`, `CodexLoginState`, terminal and editor types, `ShellKind`, `AccountProposal`, `AccountError`, `Config.activeAccount`. |
 | `AccountRules.swift` | Pure rules: clean names, slugs and ids, which account is active, the first-run migration, the Codex pairing, what Add account proposes, which account a session belongs to, the environment an account stands for (with the user's kept `CLAUDE_CONFIG_DIR` for the default account), shared-login groups, their warning text and fix buttons, and which account shares another's Codex folder. |
-| `ShellHookRules.swift` | Pure text work for the shell hook: the marked block, detect / insert / remove (an exact inverse pair that keeps every line ending as it was), quoting for sh and fish, which files a shell really reads (bash: the login file order), a line the user added by hand, the variables the user's own lines set (`setNames`) and the text a line gives one (`assignedValueWords`, `literalValue`), `ZDOTDIR` (also `: ${ZDOTDIR:=...}` and a bare `export ZDOTDIR`). |
+| `ShellHookRules.swift` | Pure text work for the shell hook: the marked block, detect / insert / remove (an exact inverse pair that keeps every line ending as it was), quoting for sh and fish, which files a shell really reads (bash: the login file order), a line the user added by hand. |
+| `ShellHookRules+UserLines.swift` | Reading the user's own lines outside the block: the variables they set (`setNames`, `userExportNames`), the text a line gives one (`assignedValueWords`, `literalValue`; nil when only running the shell could tell), `ZDOTDIR` (also `: ${ZDOTDIR:=...}` and a bare `export ZDOTDIR`). |
 | `ShellHookInstaller.swift` | The file handling around it: backup first, symlinks resolved, atomic writes, Connect and Disconnect, the state of the hook, whether the current shell follows, whether `ZDOTDIR` is set. |
-| `ActiveAccountWriter.swift` | The text of the two active-account files and the atomic 0600 write. |
+| `ActiveAccountWriter.swift` | The text of the two active-account files and the atomic 0600 write. Also `AccountEnvironment.folderVariables` and `shellLines(fish:)`: the one place the `export` / `unset` / `set -gx` / `set -e -g` lines are written, used by the files, "Open terminal" and `launchctl`. |
 | `TerminalCommandRules.swift` | The one line typed into a new terminal for "Open terminal as ...", what Sign in to Claude prints (`claudeSignInNote`), the guarded `codex login` of Sign in to Codex (`codexLoginCommand`), the guarded `claude auth logout; claude auth login` of "Sign in again" (`claudeReloginCommand`), and which terminal app opens (Terminal or iTerm2). |
-| `LaunchctlEnv.swift` | The `launchctl setenv / unsetenv` calls for "Apps opened from the Dock use the selected account too". |
+| `LaunchctlEnv.swift` | The `launchctl setenv / unsetenv` calls for "Apps opened from the Dock use the selected account too" (one per `folderVariables` entry). |
 | `AccountIdentityReader.swift` | Reads `oauthAccount` (email, name, organisation) out of `.claude.json`, and nothing else in it. For the default account `~/.claude.json` decides whenever it exists (also while it is cut in half or too big: then the last good answer, or none); `~/.claude/.claude.json` is read only when `~/.claude.json` is missing. Any other account reads only `<its folder>/.claude.json`. |
-| `CodexLoginStatus.swift` | Parses `codex login status` and runs it (3 s) with a fallback. The `codex` program is searched in the usual places (nvm versions newest first, compared as numbers); a test can pass its own `locate`. |
-| `ClaudeAuthStatus.swift` | The real Claude login: `ClaudeAuthStatusParser` keeps `loggedIn` and `authMethod` from `claude auth status --json` (both spellings; anything else is "can't tell"), `ClaudeLoginRules` (every 10 minutes per account, the `.claude.json` that must exist first, the 2.1.88 version rule), `CLILocator` (where `claude` and `codex` live) and `ClaudeLoginChecker` (runs it, 5 s, with CLAUDE_CONFIG_DIR set or removed exactly as Keel would). |
+| `CodexLoginStatus.swift` | Parses `codex login status` and runs it (3 s) with a fallback. The `codex` program is found with `CLILocator` in the usual places only (nvm versions newest first, compared as numbers); a test can pass its own `locate`. |
+| `ClaudeAuthStatus.swift` | The real Claude login: `ClaudeAuthStatusParser` keeps `loggedIn` and `authMethod` from `claude auth status --json` (both spellings; anything else is "can't tell"), `ClaudeLoginRules` (every 10 minutes per account, the `.claude.json` that must exist first, the 2.1.88 version rule), `CLILocator` (where `claude` and `codex` live, and the PATH they run with) and `ClaudeLoginChecker` (runs it, 5 s, with CLAUDE_CONFIG_DIR set or removed exactly as Keel would). |
 | `AccountEnvironmentScan.swift` | What makes switching pointless: credential variables (`ANTHROPIC_API_KEY` and six more) in the shell files and `launchctl`, an `apiKeyHelper` in an account's settings.json, and the user's own `CLAUDE_CONFIG_DIR` set to the default folder (its exact text). Names only, never a value. |
 | `AccountDiscovery.swift` | Migration from the Claude profiles found, the `~/.codex*` folders, creating the two empty folders for Add account, and making a Codex folder again (0700) when it was deleted before `CODEX_HOME` points at it (`recreateMissingCodexFolder`). |
 | `AccountCopy.swift` | Pure: the rows of "Copy from <account>", the never-copied names, `AccountCopyPlan.make` (what goes where; refuses anything outside the two account folders, skips what already exists), the 200 MB cap, and the result sentence. |
@@ -125,7 +126,8 @@ and can take it out again, and the readers are small async data sources.
   folders that report the same Claude email were signed in to the same account twice (usually from a terminal of the
   other account, or through a variable that applies to every account). Settings shows the calm warning from
   `AccountRules.sharedLoginWarning` with a **Sign in again in <account>** button for every account of the group but the
-  one that keeps the login (`sharedLoginFixTargets`: the default account, else the first). The usage history and
+  one that keeps the login (`sharedLoginFixTargets`: the default account, else the first; no button while
+  `claude --version` is older than 2.1.88, whose logout would sign every folder out). The usage history and
   credits count that login once, and a limit pause of one of its folders holds the others too
   (`SessionLimitRules.expandingSharedLogins`). Two accounts that list the same folder (a hand-edited `config.json`, or
   two spellings of one folder) are one login, not a shared one: no warning, and a session there belongs to the first.
@@ -213,7 +215,8 @@ and otherwise prints why it did not run. Both lines work in sh, zsh, bash and fi
   For Codex, existence of `auth.json` is checked (`fileExists`), nothing more.
 - `claude auth status --json` (5 s, `accountCheckQueue`): only `loggedIn` and `authMethod` are kept; the email and
   anything else it prints are dropped with the output. `claude --version` once per launch.
-- The environment scan reads the shell files the user's shell reads and each account's `settings.json` (only whether
+- The environment scan reads the shell files the user's shell reads (for fish also `~/.config/fish/fish_variables`,
+  its universal variables; a credential variable is matched by its NAME only, never its value) and each account's `settings.json` (only whether
   `apiKeyHelper` is there), and runs `launchctl getenv NAME` for the seven credential variables and `CLAUDE_CONFIG_DIR`.
   A credential value is compared with "" and dropped; only `CLAUDE_CONFIG_DIR` (a path) is kept, for "keep it". Nothing
   is unset or edited.
@@ -264,6 +267,10 @@ and otherwise prints why it did not run. Both lines work in sh, zsh, bash and fi
   looked at. The Claude desktop app keeps its own sign-in and ignores Keel.
 - A value Keel cannot read without running the shell (`CLAUDE_CONFIG_DIR=$XDG_CONFIG_HOME/claude`) is not guessed: no
   warning and no "keep it" for it.
+- Two tools are built in (Claude Code and Codex). A third tool's folder variable would need: a field on `Account`
+  (and its decoder), one entry in `AccountEnvironment.folderVariables` (the files, "Open terminal" and `launchctl`
+  follow), its default-folder rule in `AccountRules.environment`, the pairing and proposal rules, a login checker
+  like `CodexLoginChecker` (`CLILocator` already finds any program), and its words in `AccountText.statusLine`.
 
 ## How to test
 

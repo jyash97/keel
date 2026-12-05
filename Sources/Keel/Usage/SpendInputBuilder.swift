@@ -181,7 +181,7 @@ enum SpendInputBuilder {
         }
         let readFolder = sources.codexReadFolder.map(ProfileDiscovery.normalize)
         // Only Codex's default limit bucket, like the reset detection and the usage history.
-        if let reading = codexReading, (reading.limitId ?? "codex") == "codex" {
+        if let reading = codexReading, reading.isDefaultBucket {
             let folder = ProfileDiscovery.normalize(reading.limits.profileDir)
             if !folder.isEmpty {
                 let accountKey = UsageHistoryRules.accountKey(provider: .codex, folder: folder)

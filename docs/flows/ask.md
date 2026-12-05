@@ -73,7 +73,7 @@ the agent shows its own permission dialog.
 | --- | --- |
 | Keel is not running, or quits | No fresh heartbeat: the script prints nothing at once (or within 45 s if Keel stops while it waits). The agent asks in its terminal. |
 | Nobody answers | After the cap (2 minutes) the script prints nothing: the terminal asks. Keel drops the request after cap + 5 s. |
-| The answer file cannot be written | A toast says so; the script times out into the terminal. |
+| The answer file cannot be written | A toast says so; the script stops at once (its request is gone) and the agent asks in the terminal. |
 | The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
 | Nobody answers, and the terminal's own prompt was already showing | Keel's banner goes with the request; the session's "needs you" banner, held until then, is sent now. |
 | The agent asks a question (AskUserQuestion) | `keel-ask.sh` exits at once; the question gets its own banner, "... is asking you a question" ([needs-you.md](needs-you.md)). |

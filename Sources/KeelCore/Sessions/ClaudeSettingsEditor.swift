@@ -421,7 +421,10 @@ public enum ClaudeSettingsEditor {
 
     private static func groupContainsCurrentGuard(_ group: [String: Any]) -> Bool {
         guard let entries = group["hooks"] as? [[String: Any]] else { return false }
-        return entries.contains { ($0["command"] as? String)?.contains("keel-guard") == true }
+        return entries.contains { entry in
+            guard let command = entry["command"] as? String else { return false }
+            return MigrationRules.containsFileName(command, KeelScripts.guardName)
+        }
     }
 
     private static func isKeelHook(_ entry: [String: Any]) -> Bool {

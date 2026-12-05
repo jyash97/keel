@@ -101,7 +101,8 @@ Details worth knowing:
 Pieces elsewhere: `Store/AppModel.swift` (state, wiring in `init`, `start`, `shutdown`, the tick and
 `apply`), `Store/Presentation.swift` (`TickResult.limitPauses`), `Sessions/AppModel+Codex.swift`
 (`workCodexConversations`), `Settings/SettingsViewModel.swift` and `SettingsView.swift` (the section),
-`Now/NowViewModel.swift` and `NowView.swift` (the block, the Resume button, the row note).
+`Now/NowViewModel.swift` (`accounts`: the pause note and Resume of each `AccountCardModel`) and
+`Now/NowAccountCard.swift` (the card header with Paused and Resume, the pause note).
 
 ### Pause agents when memory is tight (this folder's second file)
 

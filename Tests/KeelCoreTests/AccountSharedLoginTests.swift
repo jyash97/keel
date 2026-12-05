@@ -70,6 +70,18 @@ final class AccountSharedLoginTests: XCTestCase {
         XCTAssertEqual(AccountText.signInAgain(label: "Work"), "Sign in again in Work")
     }
 
+    func testNoSignInAgainButtonWhileClaudeCodeKeepsOneSignInForEveryFolder() {
+        // Older than 2.1.88: `claude auth logout` in Work would sign Default out too, so no button is offered.
+        let group = [defaultAccount, workAccount]
+        XCTAssertEqual(AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: "2.1.87 (Claude Code)").count, 0)
+        XCTAssertEqual(AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: "2.1.88 (Claude Code)")
+                       .map { $0.id }, ["work"])
+        // An unknown version (claude not found, or an answer Keel cannot read) keeps the button.
+        XCTAssertEqual(AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: nil).map { $0.id }, ["work"])
+        XCTAssertEqual(AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: "Claude Code").map { $0.id },
+                       ["work"])
+    }
+
     func testSignInAgainRunsOnlyInTheAccountsOwnFolder() {
         let work = TerminalCommandRules.claudeReloginCommand(account: workAccount, home: home, shell: .zsh)
         let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"

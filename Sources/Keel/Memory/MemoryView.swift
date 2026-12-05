@@ -109,18 +109,12 @@ struct MemoryView: View {
     /// The by-owner memory bar and its legend (the first thing inside "What's using memory").
     private var ownerBreakdown: some View {
         let model = vm.overview
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Sp.heading) {
-                OwnerBar(segments: model.segments)
-                OwnerLegend(segments: model.segments)
-                // The technical split (wired, compressed, cached, swap) is one tap away, not on the screen.
-                DetailsDisclosure {
-                    Text(model.caption)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        return VStack(alignment: .leading, spacing: Sp.heading) {
+            OwnerBar(segments: model.segments)
+            OwnerLegend(segments: model.segments)
+            // The technical split (wired, compressed, cached, swap) is one tap away, not on the screen.
+            DetailsDisclosure {
+                metaNote(model.caption)
             }
         }
     }
@@ -133,11 +127,7 @@ struct MemoryView: View {
         if !model.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: model.title, trailing: model.trailing)
-                Text(model.subtitle)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                metaNote(model.subtitle)
                     .padding(.bottom, Sp.heading)
                 RowGroup(verticalPad: 4) {
                     VStack(spacing: 0) {
@@ -193,11 +183,7 @@ struct MemoryView: View {
         if let model = section {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: model.title, trailing: model.trailing)
-                Text(model.subtitle)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                metaNote(model.subtitle)
                     .padding(.bottom, Sp.heading)
                 RowGroup(verticalPad: 4) {
                     VStack(spacing: 0) {
@@ -209,18 +195,10 @@ struct MemoryView: View {
                         }
                     }
                 }
-                Text(model.note)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                metaNote(model.note)
                     .padding(.top, Sp.heading)
                 DetailsDisclosure {
-                    Text(model.noteDetail)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    metaNote(model.noteDetail)
                 }
             }
             .id("idle")
@@ -285,18 +263,10 @@ struct MemoryView: View {
                     }
                 }
                 // Say what Keel reads and what stopping does (spec copy rule).
-                Text(vm.dockerNote)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                metaNote(vm.dockerNote)
                     .padding(.top, Sp.heading)
                 DetailsDisclosure {
-                    Text(vm.dockerNoteDetail)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    metaNote(vm.dockerNoteDetail)
                 }
             }
             // Where the Now tab's "Containers, doing nothing" line scrolls to.
@@ -321,6 +291,15 @@ struct MemoryView: View {
                 groupRow(group)
             }
         }
+    }
+
+    /// A quiet line of small grey text that wraps: a section's subtitle, or a note under a list.
+    private func metaNote(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.meta)
+            .foregroundStyle(Tk.text3)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

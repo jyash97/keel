@@ -79,7 +79,7 @@ public struct ResetTracker: Equatable {
     static func shouldSkip(_ r: LimitReading, now: Date) -> Bool {
         if r.observedAt > now.addingTimeInterval(futureSlack) { return true }
         if now.timeIntervalSince(r.observedAt) > forgetAfter { return true }
-        if r.provider == .codex, let id = r.limitId, id != "codex" { return true }
+        if r.provider == .codex, let id = r.limitId, id != CodexUsageReading.defaultBucket { return true }
         for window in [r.fiveHour, r.weekly] {
             if let resets = window?.resetsAt, resets < r.observedAt.addingTimeInterval(-staleSlack) { return true }
         }

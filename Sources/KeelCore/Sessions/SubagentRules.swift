@@ -190,12 +190,8 @@ public enum SubagentRules {
     public static func owner(of activity: SubagentActivity, in sessions: [AgentSession]) -> AgentSession? {
         let kind: ProcKind = activity.source == "codex" ? .codex : .claudeCode
         let candidates = sessions.filter { $0.kind == kind }
-        if !activity.pids.isEmpty {
-            for session in candidates {
-                var tree = Set(session.members.map { $0.pid } + session.agentPids)
-                tree.insert(session.pid)
-                if activity.pids.contains(where: { tree.contains($0) }) { return session }
-            }
+        if !activity.pids.isEmpty, let found = candidates.first(where: { $0.treeContains(anyOf: activity.pids) }) {
+            return found
         }
         // By conversation id only for a session process that was already running when the subagent started: a
         // conversation resumed in a new process (`claude --resume` after the old one was quit mid-subagent) has the
@@ -223,7 +219,7 @@ public enum SubagentRules {
         var grouped: [String: [SubagentReport]] = [:]
         for activity in activities {
             guard let session = owner(of: activity, in: sessions) else { continue }
-            let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            let key = session.sessionKey
             // The latest wake or hold that applies to this session: silence and a tool's age start again from it.
             let resume = [lastWake, heldUntil[key]].compactMap { $0 }.max()
             let context = SubagentContext(thresholdSeconds: threshold, lastWake: resume,
@@ -259,7 +255,7 @@ public enum SubagentRules {
         for session in sessions where SessionLimitRules.pause(for: session, in: pauses,
                                                                defaultClaudeDir: defaultClaudeDir,
                                                                defaultCodexHome: defaultCodexHome) != nil {
-            keys.insert(SessionActivity.key(pid: session.pid, startSec: session.startSec))
+            keys.insert(session.sessionKey)
         }
         return keys
     }

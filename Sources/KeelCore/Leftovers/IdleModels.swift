@@ -1,6 +1,6 @@
 // IdleModels.swift
 // Layer: KeelCore / Leftovers / models (plain data, no behaviour beyond small labels).
-// Values for the "Idle for a while" report: things that are NOT leftovers (their parent is alive,
+// Values for the "Quiet for a while" report (idle in code): things that are NOT leftovers (their parent is alive,
 // somebody may still want them) but have done nothing for a long time and hold a lot of memory.
 //
 // For a React developer: these are like TypeScript interfaces. A Swift `struct` is a value type, so
@@ -109,7 +109,7 @@ public struct QuietProcess: Equatable, Identifiable {
     public var key: ProcKey { ProcKey(pid: pid, startSec: startSec) }
 }
 
-/// One row of "Idle for a while".
+/// One row of "Quiet for a while".
 public struct IdleItem: Equatable, Identifiable {
     /// "session:<pid>:<start>" or "proc:<pid>:<start>". Stable for the life of the process, which
     /// is also what the notification bookkeeping keys on.

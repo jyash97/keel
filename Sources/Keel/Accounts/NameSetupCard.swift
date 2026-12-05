@@ -1,10 +1,10 @@
 // NameSetupCard.swift
-// Layer: UI (SwiftUI). The "Name your current setup" card. Pure rendering of NameSetupCardModel: one
-// sentence, name chips, a text field and Save / Later.
+// Layer: UI (SwiftUI). The "Name this account" card. Pure rendering of NameSetupCardModel: one
+// sentence, name chips, a text field, Save and the model's dismiss button (Cancel).
 //
 // The field is the only state here (@State, started from the model's prefill). A chip fills the field
 // and the user can still edit it. "Save" is off while the field is empty. The card draws no
-// background of its own: the Now tab puts it in a row group, "Found on this Mac" draws it inside the row.
+// background of its own: "Found on this Mac" draws it inside the folder's row.
 // Every button is a KeelButtonStyle button or has its own .contentShape. Only the press feedback moves.
 import SwiftUI
 

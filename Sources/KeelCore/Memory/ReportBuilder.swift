@@ -1,7 +1,9 @@
 // ReportBuilder.swift
 // Layer: KeelCore / Memory / rules (pure).
-// Turns a flat list of processes into the ProcessReport the UI shows:
-// agent sessions (root + descendants), orphaned MCP servers, and per-app memory totals.
+// Turns a flat list of processes into the ProcessReport the UI shows: agent sessions (root +
+// descendants, `session`), the Codex background services (`codexServices`), orphaned MCP servers,
+// per-app memory totals (with the Codex service's command trees, CommandTreeBuilder.swift) and the
+// Docker VM's memory.
 //
 // Order rule: nothing here is ordered by memory size. A size order made rows and groups swap places
 // on every refresh (two similar sessions trading places every couple of seconds). Sessions and
@@ -82,96 +84,14 @@ public enum ReportBuilder {
         for tree in trees {
             claimed.insert(tree.root.pid)
             for d in tree.descendants { claimed.insert(d.pid) }
-
-            let mcp = tree.descendants.filter { $0.kind == .mcp }.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
-            let helpers = tree.descendants.filter { $0.kind != .mcp }
-            let helperBytes = helpers.reduce(UInt64(0)) { $0 + $1.footprint }
-            let mcpBytes = mcp.reduce(UInt64(0)) { $0 + $1.footprint }
-            let cpu = tree.root.cpuPercent + tree.descendants.reduce(0.0) { $0 + $1.cpuPercent }
-            // "Work" CPU for session status: the root plus young helpers that are not MCP servers.
-            // A polling MCP server or an old dev server in the tree must not keep a session Working.
-            let nowSec = Int(now.timeIntervalSince1970)
-            let workCpu = tree.root.cpuPercent + tree.descendants.reduce(0.0) { sum, d in
-                let age = nowSec - Int(d.startSec)
-                return (d.kind != .mcp && age < workCpuMaxAgeSeconds) ? sum + d.cpuPercent : sum
-            }
-            // "Turn" CPU: the same without the age limit. SessionAssembler uses it only while a hook
-            // event says a turn is running, so one long tool process still counts as working.
-            let turnCpu = tree.root.cpuPercent + tree.descendants.reduce(0.0) { sum, d in
-                d.kind != .mcp ? sum + d.cpuPercent : sum
-            }
-
-            // Leftovers inside this tree are counted in totalBytes; remember how much, so the overview
-            // can show them once (as Leftovers) and not twice.
-            let leftoverInside = tree.descendants.reduce(UInt64(0)) { sum, d in
-                leftoverPids.contains(d.pid) ? sum + d.footprint : sum
-            }
-
-            // Commands the agent started and that are alive: neither MCP servers, nor other agent
-            // processes (a wrapper script and the program it starts are one agent), nor zombies.
-            let commandKids = tree.descendants.filter { $0.kind == .other && !$0.isZombie }
-            let agentKids = tree.descendants.filter { $0.kind.isAgent && !$0.isZombie }
-                .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
-            // The fallback start time looks at every live process below the root that is not an agent
-            // (a test runner in a folder with "mcp" in its name is classified as an MCP server, and
-            // would be missed by `commandKids`). Anything older than the call is still ruled out by
-            // the start-time comparison in CodexTurnRules.
-            let liveNonAgents = tree.descendants.filter { !$0.isZombie && !$0.kind.isAgent }
-            let probeKeys = liveNonAgents.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
-                .suffix(serviceCommandKeyCap).map { $0.key }
-
-            let everyone = [tree.root] + tree.descendants
-            let listing = makeMembers(everyone, byPid: byPid, now: now, ownPid: ownPid,
-                                      inUse: inUseCodexService) { p in
-                if p.pid == tree.root.pid { return .agent }
-                return p.kind == .mcp ? .mcp : .helper
-            }
-            sessions.append(AgentSession(
-                pid: tree.root.pid, startSec: tree.root.startSec, kind: tree.root.kind,
-                cwd: tree.root.cwd, configDir: tree.root.configDir,
-                rootBytes: tree.root.footprint,
-                totalBytes: tree.root.footprint + mcpBytes + helperBytes,
-                cpuPercent: cpu, mcpChildren: mcp,
-                helperCount: helpers.count, helperBytes: helperBytes,
-                members: listing.members, hiddenCount: listing.hidden,
-                host: host(of: tree.root, byPid: byPid),
-                workCpuPercent: workCpu, leftoverBytes: leftoverInside,
-                codexHome: tree.root.codexHome, hiddenTargets: listing.hiddenTargets,
-                turnCpuPercent: turnCpu,
-                commandChildren: commandKids.count,
-                agentPids: agentKids.map { $0.pid },
-                newestCommandChildStart: liveNonAgents.map { $0.startSec }.max(),
-                codexResumeId: tree.root.codexResumeId, commandKeys: probeKeys))
+            sessions.append(session(root: tree.root, descendants: tree.descendants, byPid: byPid, now: now,
+                                    ownPid: ownPid, inUse: inUseCodexService, leftoverPids: leftoverPids))
         }
         sessions.sort { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
 
-        // 2b. The Codex background services: each server with its updater and everything it started
-        //     (minus what a session already claimed, such as a nested agent). Oldest first.
-        let servers = procs.filter { $0.codexRole == .server && !$0.isZombie }
-            .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
-        var takenUpdaters = Set<Int32>()
-        var services: [CodexServiceUsage] = []
-        for server in servers {
-            let below = descendants(of: server.pid, children: children, byPid: byPid)
-                .filter { !claimed.contains($0.pid) }
-            let updaters = procs.filter { u in
-                u.codexRole == .updater && !u.isZombie && u.codexHome == server.codexHome
-                    && !takenUpdaters.contains(u.pid)
-            }
-            for u in updaters { takenUpdaters.insert(u.pid) }
-            let alive = below.filter { !$0.isZombie }
-            // Split into separate lines: one long sum with two closures is slow for the type checker.
-            let updaterBytes: UInt64 = updaters.reduce(UInt64(0)) { $0 + $1.footprint }
-            let belowBytes: UInt64 = below.reduce(UInt64(0)) { $0 + $1.footprint }
-            let bytes: UInt64 = server.footprint + updaterBytes + belowBytes
-            let keys = alive.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
-                .suffix(serviceCommandKeyCap).map { $0.key }
-            services.append(CodexServiceUsage(
-                pid: server.pid, startSec: server.startSec, bytes: bytes, childCount: alive.count,
-                mcpCount: alive.filter { $0.kind == .mcp }.count, remoteControl: server.codexRemoteControl,
-                codexHome: server.codexHome, inUse: inUseCodexService.contains(server.pid),
-                openThreads: codexServiceThreads[server.pid] ?? 0, commandKeys: keys))
-        }
+        // 2b. The Codex background services (minus what a session already claimed).
+        let services = codexServices(procs: procs, children: children, byPid: byPid, claimed: claimed,
+                                     inUse: inUseCodexService, threads: codexServiceThreads)
 
         // 3. Orphans: MCP servers re-parented to launchd (pid 1) that no agent owns,
         //    together with anything they started.
@@ -257,6 +177,104 @@ public enum ReportBuilder {
         return ProcessReport(agents: sessions, orphans: orphanSet, aiApps: ai, otherApps: Array(others),
                              scannedAt: now, leftovers: leftovers, dockerVmBytes: vmBytes,
                              codexServices: services)
+    }
+
+    /// One agent session: its root, everything below it, and the numbers the tabs show.
+    /// - leftoverPids: the leftovers; their memory inside the tree is remembered (`leftoverBytes`).
+    private static func session(root: ProcInfo, descendants: [ProcInfo], byPid: [Int32: ProcInfo], now: Date,
+                                ownPid: Int32, inUse: Set<Int32>, leftoverPids: Set<Int32>) -> AgentSession {
+        let mcp = descendants.filter { $0.kind == .mcp }.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+        let helpers = descendants.filter { $0.kind != .mcp }
+        let helperBytes = helpers.reduce(UInt64(0)) { $0 + $1.footprint }
+        let mcpBytes = mcp.reduce(UInt64(0)) { $0 + $1.footprint }
+        let cpu = root.cpuPercent + descendants.reduce(0.0) { $0 + $1.cpuPercent }
+        // "Work" CPU for session status: the root plus young helpers that are not MCP servers.
+        // A polling MCP server or an old dev server in the tree must not keep a session Working.
+        let nowSec = Int(now.timeIntervalSince1970)
+        let workCpu = root.cpuPercent + descendants.reduce(0.0) { sum, d in
+            let age = nowSec - Int(d.startSec)
+            return (d.kind != .mcp && age < workCpuMaxAgeSeconds) ? sum + d.cpuPercent : sum
+        }
+        // "Turn" CPU: the same without the age limit. SessionAssembler uses it only while a hook
+        // event says a turn is running, so one long tool process still counts as working.
+        let turnCpu = root.cpuPercent + descendants.reduce(0.0) { sum, d in
+            d.kind != .mcp ? sum + d.cpuPercent : sum
+        }
+
+        // Leftovers inside this tree are counted in totalBytes; remember how much, so the overview
+        // can show them once (as Leftovers) and not twice.
+        let leftoverInside = descendants.reduce(UInt64(0)) { sum, d in
+            leftoverPids.contains(d.pid) ? sum + d.footprint : sum
+        }
+
+        // Commands the agent started and that are alive: neither MCP servers, nor other agent
+        // processes (a wrapper script and the program it starts are one agent), nor zombies.
+        let commandKids = descendants.filter { $0.kind == .other && !$0.isZombie }
+        let agentKids = descendants.filter { $0.kind.isAgent && !$0.isZombie }
+            .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+        // The fallback start time looks at every live process below the root that is not an agent
+        // (a test runner in a folder with "mcp" in its name is classified as an MCP server, and
+        // would be missed by `commandKids`). Anything older than the call is still ruled out by
+        // the start-time comparison in CodexTurnRules.
+        let liveNonAgents = descendants.filter { !$0.isZombie && !$0.kind.isAgent }
+        let probeKeys = liveNonAgents.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+            .suffix(serviceCommandKeyCap).map { $0.key }
+
+        let listing = makeMembers([root] + descendants, byPid: byPid, now: now, ownPid: ownPid,
+                                  inUse: inUse) { p in
+            if p.pid == root.pid { return .agent }
+            return p.kind == .mcp ? .mcp : .helper
+        }
+        return AgentSession(
+            pid: root.pid, startSec: root.startSec, kind: root.kind,
+            cwd: root.cwd, configDir: root.configDir,
+            rootBytes: root.footprint,
+            totalBytes: root.footprint + mcpBytes + helperBytes,
+            cpuPercent: cpu, mcpChildren: mcp,
+            helperCount: helpers.count, helperBytes: helperBytes,
+            members: listing.members, hiddenCount: listing.hidden,
+            host: host(of: root, byPid: byPid),
+            workCpuPercent: workCpu, leftoverBytes: leftoverInside,
+            codexHome: root.codexHome, hiddenTargets: listing.hiddenTargets,
+            turnCpuPercent: turnCpu,
+            commandChildren: commandKids.count,
+            agentPids: agentKids.map { $0.pid },
+            newestCommandChildStart: liveNonAgents.map { $0.startSec }.max(),
+            codexResumeId: root.codexResumeId, commandKeys: probeKeys)
+    }
+
+    /// The Codex background services, oldest first: each server with its updater and everything it
+    /// started, minus what a session already `claimed` (such as a nested agent).
+    /// - inUse: `LeftoverEngine.inUseCodexService`. threads: open conversations per server pid.
+    private static func codexServices(procs: [ProcInfo], children: [Int32: [Int32]], byPid: [Int32: ProcInfo],
+                                      claimed: Set<Int32>, inUse: Set<Int32>,
+                                      threads: [Int32: Int]) -> [CodexServiceUsage] {
+        let servers = procs.filter { $0.codexRole == .server && !$0.isZombie }
+            .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+        var takenUpdaters = Set<Int32>()
+        var services: [CodexServiceUsage] = []
+        for server in servers {
+            let below = descendants(of: server.pid, children: children, byPid: byPid)
+                .filter { !claimed.contains($0.pid) }
+            let updaters = procs.filter { u in
+                u.codexRole == .updater && !u.isZombie && u.codexHome == server.codexHome
+                    && !takenUpdaters.contains(u.pid)
+            }
+            for u in updaters { takenUpdaters.insert(u.pid) }
+            let alive = below.filter { !$0.isZombie }
+            // Split into separate lines: one long sum with two closures is slow for the type checker.
+            let updaterBytes: UInt64 = updaters.reduce(UInt64(0)) { $0 + $1.footprint }
+            let belowBytes: UInt64 = below.reduce(UInt64(0)) { $0 + $1.footprint }
+            let bytes: UInt64 = server.footprint + updaterBytes + belowBytes
+            let keys = alive.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+                .suffix(serviceCommandKeyCap).map { $0.key }
+            services.append(CodexServiceUsage(
+                pid: server.pid, startSec: server.startSec, bytes: bytes, childCount: alive.count,
+                mcpCount: alive.filter { $0.kind == .mcp }.count, remoteControl: server.codexRemoteControl,
+                codexHome: server.codexHome, inUse: inUse.contains(server.pid),
+                openThreads: threads[server.pid] ?? 0, commandKeys: keys))
+        }
+        return services
     }
 
     /// The group a process is listed in: its app bundle, else its own name. The Codex background

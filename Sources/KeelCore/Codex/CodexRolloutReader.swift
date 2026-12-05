@@ -217,26 +217,24 @@ public final class CodexRolloutReader {
         }
         let tail = readTail(path: path, size: size)
         let events = tail.events
-        // Token totals: carried over while the same file just grew (no extra read), and each token_count line
-        // of the window that was not counted yet is added in file order. A total that fell is a reset
-        // (CodexTokenAccumulator), never less use. Another file, or a file that shrank, starts again.
-        var accumulator = CodexTokenAccumulator()
-        var fedTo: UInt64 = 0
-        if let hit = cache[key], hit.path == path, size >= hit.size {
-            accumulator = hit.tokens
-            fedTo = hit.tokensFedTo
-        }
+        // The last read of this session, when it was the same file and the file only grew since: what it found
+        // (token totals, the turn boundary) carries over. Another file, or a file that shrank, starts again.
+        let grown = cache[key].flatMap { hit -> Cached? in hit.path == path && size >= hit.size ? hit : nil }
+        // Token totals: carried over, and each token_count line of the window that was not counted yet is added in
+        // file order. A total that fell is a reset (CodexTokenAccumulator), never less use.
+        var accumulator = grown?.tokens ?? CodexTokenAccumulator()
+        var fedTo: UInt64 = grown?.tokensFedTo ?? 0
         for item in tail.usages where item.end > fedTo {
             accumulator.add(item.usage)
             fedTo = item.end
         }
         let usage = accumulator.current
-        // The newest turn boundary: in this window, else the one carried from the last read (only
-        // while the same file just grew), else searched for once in the part before the window.
+        // The newest turn boundary: in this window, else the one carried from the last read (`grown`), else
+        // searched for once in the part before the window.
         var boundary = Self.lastBoundary(in: events)
         var searched = false
         if boundary == nil {
-            if let hit = cache[key], hit.path == path, size >= hit.size {
+            if let hit = grown {
                 boundary = hit.lastBoundary
                 searched = hit.searchedBefore
             }

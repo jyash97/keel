@@ -31,11 +31,7 @@ struct EmptyNote: View {
                     .font(Typo.name)
                     .foregroundStyle(Tk.text)
                 if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).noteStyle(Tk.text2)
                 }
             }
             Spacer(minLength: 0)
@@ -226,10 +222,7 @@ struct ConfirmCard: View {
         }
         .padding(Sp.pad)
         .frame(width: 332)
-        .background(Tk.raise)
-        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
-        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+        .floatingSheet()
     }
 
     /// Esc cancels. Return confirms only when the action is not destructive: a destructive card has no default.
@@ -332,6 +325,18 @@ struct Toast: View {
             .multilineTextAlignment(.leading)
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension View {
+    /// The look of a card that floats over the panel and asks something (the confirm card; the Add account, Make
+    /// all skills global and Library compare cards and the account dropdown use the same look): the raised surface,
+    /// `Rad.sheet` corners, a 1 px line and the one big shadow. Set the padding and the width before it.
+    func floatingSheet() -> some View {
+        background(Tk.raise)
+            .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
+            .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
     }
 }
 

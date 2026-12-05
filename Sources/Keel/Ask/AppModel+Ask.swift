@@ -142,7 +142,7 @@ extension AppModel {
 
     // MARK: - The switch
 
-    /// Settings > Notifications. Turning it on asks first (the confirm card lists every file); turning it off
+    /// Settings > Alerts and prompts. Turning it on asks first (the confirm card lists every file); turning it off
     /// takes Keel's entry out again at once.
     func requestAnswerPrompts(on: Bool) {
         guard !askBusy else { return }
@@ -288,14 +288,7 @@ extension AppModel {
                     installed.insert(id)
                 }
             }
-            DispatchQueue.main.async {
-                self.askBusy = false
-                rt.installed = installed
-                UserDefaults.standard.set(Array(installed).sorted(), forKey: AskRuntime.installedKey)
-                if !problems.isEmpty {
-                    self.settingsError = problems.joined(separator: "\n")
-                }
-            }
+            DispatchQueue.main.async { self.finishAskEdit(installed: installed, problems: problems) }
         }
     }
 
@@ -318,13 +311,19 @@ extension AppModel {
                 }
             }
             DispatchQueue.main.async {
-                self.askBusy = false
-                rt.installed = left
                 rt.reconcileKey = "?"
-                UserDefaults.standard.set(Array(left).sorted(), forKey: AskRuntime.installedKey)
-                if !problems.isEmpty { self.settingsError = problems.joined(separator: "\n") }
+                self.finishAskEdit(installed: left, problems: problems)
             }
         }
+    }
+
+    /// Main thread, after a reconcile or a removal on `actionQueue`: remembers where the entry now is (saved, so a
+    /// folder that stops being Keel's can still be cleaned after a relaunch) and shows any problem in Settings.
+    private func finishAskEdit(installed: Set<String>, problems: [String]) {
+        askBusy = false
+        askRuntime.installed = installed
+        UserDefaults.standard.set(Array(installed).sorted(), forKey: AskRuntime.installedKey)
+        if !problems.isEmpty { settingsError = problems.joined(separator: "\n") }
     }
 
     /// One folder by its id ("claude:<dir>" or "codex:<dir>"). Returns a problem text, or nil when it worked.

@@ -36,43 +36,22 @@ public final class LibraryHasher {
     /// Files bigger than this contribute size + modification time instead of their content.
     public static let maxFileBytes: UInt64 = 10 * 1024 * 1024
 
-    private let lock = NSLock()
-    /// "path\0size\0mtimeMillis" to the hex SHA-256 of the content.
-    private var cache: [String: String] = [:]
-    private var touched = Set<String>()
+    /// "path\0size\0mtimeMillis" to the hex SHA-256 of the content (locked, pruned per scan).
+    private let cache = ScanMemo<String>()
 
     public init() {}
 
     /// How many file hashes are remembered (for tests).
-    public var cachedFileCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return cache.count
-    }
+    public var cachedFileCount: Int { cache.count }
 
     /// Forgets every remembered hash (the panel closed: the next scan reads the files again).
-    public func dropCache() {
-        lock.lock()
-        cache = [:]
-        touched = Set<String>()
-        lock.unlock()
-    }
+    public func dropCache() { cache.removeAll() }
 
     /// Call before a scan: starts a fresh list of the files that are still there.
-    public func beginScan() {
-        lock.lock()
-        touched.removeAll()
-        lock.unlock()
-    }
+    public func beginScan() { cache.beginScan() }
 
     /// Call after a scan: forgets the hashes of files that were not seen.
-    public func finishScan() {
-        lock.lock()
-        let seen = touched
-        cache = cache.filter { seen.contains($0.key) }
-        touched.removeAll()
-        lock.unlock()
-    }
+    public func finishScan() { cache.finishScan() }
 
     // MARK: - Hashing an item
 
@@ -104,21 +83,19 @@ public final class LibraryHasher {
     /// The hex SHA-256 of one file's content, from the cache when size and date are unchanged.
     private func contentHash(of file: WalkedFile) -> String? {
         let key = file.path + "\0" + String(file.size) + "\0" + String(Int64(file.mtime * 1000))
-        lock.lock()
-        touched.insert(key)
-        let hit = cache[key]
-        lock.unlock()
-        if let hit = hit { return hit }
+        if let hit = cache.value(for: key) { return hit }
 
         // autoreleasepool: a scan reads many files; free the temporary Foundation objects each time.
+        // The file is opened where the walker listed it, without following a link (see readPlainFile). One
+        // byte more than the cap is asked for, so a file that grew past it since the listing is "unreadable".
         let computed: String? = autoreleasepool { () -> String? in
-            guard let data = FileManager.default.contents(atPath: file.path) else { return nil }
+            let cap = Int(LibraryHasher.maxFileBytes)
+            guard let data = LibraryFileWalker.readPlainFile(atPath: file.path, maxBytes: cap + 1),
+                  data.count <= cap else { return nil }
             return LibraryHasher.sha256Hex(data)
         }
         guard let value = computed else { return nil }
-        lock.lock()
-        cache[key] = value
-        lock.unlock()
+        cache.store(value, for: key)
         return value
     }
 

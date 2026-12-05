@@ -1,0 +1,226 @@
+// NowAccountCard.swift
+// Layer: UI / Now. One account card of the "Now" tab (AccountCardView): the header with the menu bar's badge, the
+// pause note, the two meter lines (MeterRowView) and the plan line (PlanLineView), the shared pause-level and budget
+// menus, the daily usage chart and, under a hairline, the account's own sessions (SessionList, NowRows.swift).
+// Rendering only: every word comes from AccountCardModel (NowModels.swift); taps call NowViewModel's intents.
+import SwiftUI
+import KeelCore
+
+// MARK: - Account card
+
+/// One account: a header (badge, colour dot, name; Paused and Resume while its limit pause holds), the two meter
+/// lines, one line of controls (pause level and budget, written as a sentence; only on the first card of each tool,
+/// because every account shares them), the daily usage and, under a hairline, the account's own sessions. A Claude
+/// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls.
+struct AccountCardView: View {
+    let model: AccountCardModel
+    let vm: NowViewModel
+
+    var body: some View {
+        RowGroup {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if let note = model.pauseNote {
+                    Text(note)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.bottom, 8)
+                }
+                limitsBlock
+                if model.showsUsage { usageBlock }
+                if !model.activeRows.isEmpty || !model.idleRows.isEmpty {
+                    Hairline()
+                    SessionList(active: model.activeRows, idle: model.idleRows, idleKey: model.id,
+                                idleOpen: model.idleOpen, idleTitle: model.idleTitle, vm: vm)
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            // The same badge as in the menu bar, so "[W] 86%" up there is this card.
+            AgentBadgeView(badge: model.badge)
+            if let color = model.colorIndex {
+                StatusDot(color: Tk.profileColor(color), size: 8)
+            }
+            Text(model.name)
+                .font(Typo.name)
+                .foregroundStyle(Tk.text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let pauseId = model.pauseId {
+                Pill(text: "Paused", tone: .warn)
+                Button("Resume") { vm.resumePause(id: pauseId) }
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .help("Let this account's agents carry on. Then send the agent a message to continue.")
+                    .accessibilityLabel(Text("Resume \(model.name)"))
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.top, Sp.rowV)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Meters and controls
+
+    private var limitsBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !model.meters.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(model.meters) { meter in
+                        MeterRowView(model: meter)
+                    }
+                    // Near a limit, on usage credits, or stopped: one line under the meters, words and colour.
+                    if let plan = model.plan {
+                        PlanLineView(model: plan)
+                    }
+                }
+            } else if let plan = model.plan {
+                PlanLineView(model: plan)
+            }
+            if let note = model.staleNote {
+                Text(note)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+            }
+            // After an early reset: words in a calm green, for 24 hours. No animation.
+            if let note = model.resetNote {
+                Text(note)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.goodText)
+                    .lineLimit(1)
+            }
+            if let hint = model.hint {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(hint)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.offersTurnOn {
+                        TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimits() })
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if model.showsControls { controls }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.bottom, Sp.rowV)
+    }
+
+    /// "Pause at 90% \u{00B7} Budget $5 a chat": two menus written as one sentence. They change the settings for
+    /// EVERY account (the tooltips say so). When the line is too wide it breaks into two.
+    private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                pauseMenu
+                Text("\u{00B7}").font(Typo.meta).foregroundStyle(Tk.text3)
+                budgetMenu
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                pauseMenu
+                budgetMenu
+            }
+        }
+    }
+
+    private var pauseMenu: some View {
+        InlineMenu(title: model.pauseLabel, accessibilityLabel: "Pause agents at",
+                   help: "Applies to all accounts. Agents stop before their next step when the 5-hour or weekly limit reaches this level.",
+                   entries: model.pauseEntries, onSelect: { vm.choosePauseAt($0) })
+            .disabled(vm.limitControlsBusy)
+    }
+
+    private var budgetMenu: some View {
+        InlineMenu(title: model.budgetLabel, accessibilityLabel: "Budget per conversation",
+                   help: model.isCodex
+                       ? "Applies to all accounts. A Codex conversation stops when it has used this many tokens."
+                       : "Applies to all accounts. A Claude Code conversation stops when it has cost this much.",
+                   entries: model.budgetEntries, onSelect: { vm.chooseBudget($0, codex: model.isCodex) })
+            .disabled(vm.limitControlsBusy)
+    }
+
+    // MARK: Daily usage
+
+    /// The headline over the compact chart, with "Last 14 days" to open the longer one. No data yet: one quiet note.
+    private var usageBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let chart = model.usage {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // The headline already has words; the colour (from 70 % pace) only backs them up.
+                    Text(chart.headline)
+                        .font(Typo.meta)
+                        .foregroundStyle(chart.paceTone == .neutral ? Tk.text2 : Tk.textColor(chart.paceTone))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    TextButton(title: model.usageExpanded ? "Show less" : "Last 14 days",
+                               action: { vm.toggleOpen("usage:" + model.id) })
+                }
+                UsageBars(model: chart, compact: !model.usageExpanded, showsLegend: false)
+            } else {
+                EmptyUsageNote()
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.bottom, Sp.rowV)
+    }
+}
+
+/// "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm": the account's plan line under its meters. Amber
+/// near a limit and on credits (then with a small credit symbol), red when work stopped; the words always say which.
+struct PlanLineView: View {
+    let model: PlanLineModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if model.showsCreditsSymbol {
+                Image(systemName: "creditcard")
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.textColor(model.tone))
+                    .accessibilityHidden(true)
+            }
+            Text(model.text)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.textColor(model.tone))
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "41%" "5-hour" [bar with a tick at the pause level] "resets 2:00 pm". The number leads; it turns amber / red only
+/// from 70 % / 90 %, and the window's name is always next to it. One VoiceOver element reads the whole line.
+struct MeterRowView: View {
+    let model: AccountMeterModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(model.percentText)
+                .font(Typo.name)
+                .foregroundStyle(model.tone == .neutral ? Tk.text : Tk.textColor(model.tone))
+                .frame(width: 40, alignment: .trailing)
+            Text(model.window)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text2)
+                .frame(width: 44, alignment: .leading)
+            LimitMeter(fraction: model.fraction, tone: model.tone, pauseAt: model.pauseAt, width: 120)
+            Text(model.resetText)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(model.spoken))
+    }
+}

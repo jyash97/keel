@@ -5,7 +5,7 @@
 // and when it was made. It is how Keel knows which links are its own:
 //   - Keel only ever removes or repairs a link that is in the ledger AND still points where the
 //     ledger says. A link the user made, or one the user changed, is never touched.
-//   - It also keeps the "Keep agents in sync" choice. nil means "not chosen": the switch is on as soon
+//   - It also keeps the "Keep every account up to date" choice. nil means "not chosen": the switch is on as soon
 //     as the user has made a skill global (a global link is in the ledger), off before that.
 //
 // Tolerant on purpose: a missing or damaged file is an empty ledger (Keel then owns no link, which is
@@ -73,7 +73,7 @@ public struct SkillLink: Codable, Equatable {
 /// The links Keel made, and the sync choice.
 public struct SkillLedger: Equatable {
     public var links: [SkillLink]
-    /// The user's choice for "Keep agents in sync"; nil = not chosen (see `syncIsOn`).
+    /// The user's choice for "Keep every account up to date"; nil = not chosen (see `syncIsOn`).
     public var keepInSync: Bool?
 
     public init(links: [SkillLink] = [], keepInSync: Bool? = nil) {

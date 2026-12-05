@@ -170,6 +170,51 @@ final class ProtectedWorktreeRemoverTests: XCTestCase {
         XCTAssertTrue(fx.branchExists(repo, "wt-locked"))
     }
 
+    func testAWorktreeLockedSinceTheScanIsSkippedAndNothingIsStashed() throws {
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-newlock")
+        try fx.write("unsaved\n", to: path + "/notes.txt")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-newlock", stale: false, dirty: true,
+                            protection: "1 uncommitted file")
+        let item = try plan(wt)
+        XCTAssertFalse(item.steps.contains(.unlock), "the card did not say it would unlock")
+        XCTAssertTrue(fx.git(repo, ["worktree", "lock", path]).ok)
+
+        let outcome = remover.remove([item])
+
+        XCTAssertEqual(outcome.removed, 0)
+        XCTAssertEqual(outcome.skipped, ["wt-newlock: " + WorktreeNesting.lockedSinceScanReason])
+        XCTAssertTrue(fx.exists(path + "/notes.txt"))
+        XCTAssertTrue(fx.stashList(repo).isEmpty)
+        XCTAssertTrue(fx.listedPaths(repo).contains(path))
+    }
+
+    // MARK: - git keeps the record: reported, not dropped
+
+    func testARecordGitWouldNotRemoveIsReported() throws {
+        try requireTrash()
+        // Folder permissions are what make git refuse here; they do not stop root.
+        try XCTSkipIf(getuid() == 0, "file permissions do not apply to root")
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-kept")
+        XCTAssertTrue(fx.git(path, ["commit", "--allow-empty", "-q", "-m", "only here"]).ok)
+        let wt = fx.scanned(path, repo: repo, branch: "wt-kept", merged: false, stale: false, localOnly: 1,
+                            protection: "1 commit not pushed")
+        let item = try plan(wt)
+        // git cannot delete its admin folder for this worktree, so `git worktree remove` fails after the Trash.
+        let admin = repo + "/.git/worktrees"
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: admin)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: admin) }
+
+        let outcome = remover.remove([item])
+
+        XCTAssertEqual(outcome.removed, 1)
+        XCTAssertEqual(outcome.removedPaths, [path])
+        XCTAssertEqual(outcome.keptRecordPaths, [path], "the caller lists it as a deleted copy")
+        XCTAssertFalse(fx.exists(path), "the folder is in the Trash")
+        XCTAssertTrue(fx.branchExists(repo, "wt-kept"))
+    }
+
     // MARK: - Re-checks: anything doubtful skips the worktree untouched
 
     func testWorktreeWhoseHeadMovedSinceTheScanIsSkippedAndNothingIsStashed() throws {

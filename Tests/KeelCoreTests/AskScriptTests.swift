@@ -187,6 +187,61 @@ final class AskScriptTests: XCTestCase {
         XCTAssertEqual(leftovers(), [])
     }
 
+    /// Starts the script with a 30 s cap and returns once its request file is there (the process, its output, the
+    /// request's file name).
+    private func startWaiting() throws -> (process: Process, output: Pipe, name: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = [paths.askScript, "claude", "PermissionRequest", "30"]
+        process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = Pipe()
+        try process.run()
+        try? input.fileHandleForWriting.write(contentsOf: Data(payload.utf8))
+        try? input.fileHandleForWriting.close()
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, requestFiles().isEmpty { Thread.sleep(forTimeInterval: 0.05) }
+        let name = requestFiles().first
+        if name == nil {
+            process.terminate()
+            process.waitUntilExit()
+        }
+        let found = try XCTUnwrap(name, "the script wrote no request file")
+        return (process, output, found)
+    }
+
+    func testARequestDeletedWithoutAnAnswerStopsTheWaitAtOnce() throws {
+        // Keel writes its answer before it deletes the request, so a request that is gone with no answer (the answer
+        // could not be written, or Keel cleared its folder) will never get one: the agent asks in its terminal now.
+        beat()
+        let waiting = try startWaiting()
+        let deleted = Date()
+        try fm.removeItem(atPath: paths.askDir + "/" + waiting.name)
+        waiting.process.waitUntilExit()
+        let text = String(decoding: waiting.output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertEqual(waiting.process.terminationStatus, 0)
+        XCTAssertEqual(text, "", "the agent asks in its terminal as usual")
+        XCTAssertLessThan(Date().timeIntervalSince(deleted), 5, "it did not wait for the 30 s cap")
+        XCTAssertEqual(leftovers(), [])
+    }
+
+    func testAnAnswerWrittenRightBeforeTheRequestIsDeletedIsStillPassedOn() throws {
+        // Keel's own order (AppModel.answerAsk): the answer file, then the request goes at once.
+        beat()
+        let waiting = try startWaiting()
+        let id = String(waiting.name.dropLast(".json".count))
+        let folder = AskFolder(paths: paths)
+        XCTAssertTrue(folder.writeAnswer(.allow, forId: id))
+        folder.removeRequest(id: id)
+        waiting.process.waitUntilExit()
+        let text = String(decoding: waiting.output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertEqual(text.trimmingCharacters(in: .whitespacesAndNewlines), allowJSON)
+        XCTAssertEqual(leftovers(), [])
+    }
+
     func testItStopsWaitingWhenKeelStopsBeating() throws {
         // A heartbeat with a pid that is alive but old enough to expire while the script waits.
         beat(at: Date().addingTimeInterval(-42))

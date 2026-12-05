@@ -13,7 +13,8 @@
 //              credits". Folder details and scope notes are under
 //              one "Details" disclosure; a hint that needs an action ("Turn on") stays visible.
 //   Mac        Open at login, "Let the Mac sleep below" (the Agent Awake battery floor), lid-closed mode
-//   Appearance Theme and what the menu bar shows
+//   Appearance Theme and what the menu bar shows (with two or more accounts in AI limits mode, also "Colour account
+//              badges in the menu bar")
 //   Advanced   (closed to start with, and it stays as left) the two usage-limit reset notices and recent resets,
 //              terminal and Dock details, Codex folders, Thresholds (the fast-growth alert, "Offer to stop after quiet
 //              for", "Counts as stuck after", "Fast use without plan limits"),
@@ -86,10 +87,7 @@ struct SettingsView: View {
     /// A neutral note (not an error): what the Tend -> Keel folder migration did or could not do.
     private func quietNote(_ text: String) -> some View {
         Text(text)
-            .font(Typo.meta)
-            .foregroundStyle(Tk.text2)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
+            .noteStyle(Tk.text2)
             .padding(Sp.rowH)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.raise))
@@ -97,10 +95,7 @@ struct SettingsView: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(Typo.meta)
-            .foregroundStyle(Tk.text3)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
+            .noteStyle()
             .padding(.top, Sp.heading)
     }
 
@@ -187,10 +182,7 @@ struct SettingsView: View {
             if vm.answerPromptsOn {
                 DetailsDisclosure {
                     Text(vm.answerPromptsDetail)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .noteStyle()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, 2)
@@ -259,10 +251,7 @@ struct SettingsView: View {
     private var customLimits: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(vm.customLimitsNote)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .noteStyle()
             compactChoice(title: "5-hour limit", caption: "Pause when your 5-hour usage reaches this.",
                           choices: vm.fiveHourChoices, onSelect: { vm.chooseFiveHourLimit($0) })
             compactChoice(title: "Weekly limit", caption: "Pause when your weekly usage reaches this.",
@@ -286,10 +275,7 @@ struct SettingsView: View {
                     .font(Typo.body)
                     .foregroundStyle(Tk.text)
                 Text(caption)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .noteStyle()
             }
             SegmentedChoice(choices: choices, style: .inset, fullWidth: true, label: title, onSelect: onSelect)
         }
@@ -307,10 +293,7 @@ struct SettingsView: View {
             }
             ForEach(Array(vm.memoryPauseDetails.enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .noteStyle()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -321,10 +304,7 @@ struct SettingsView: View {
     private func hintRow(_ hint: SettingsHintModel) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(hint.text)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text2)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .noteStyle(Tk.text2)
             if hint.offersTurnOn {
                 TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimitsAndStatus(dir: hint.turnOnDir) })
             }
@@ -355,10 +335,7 @@ struct SettingsView: View {
                 .foregroundStyle(Tk.text3)
                 .fixedSize(horizontal: false, vertical: true)
             Text(vm.sessionLimitsDetail)
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .noteStyle()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -376,10 +353,7 @@ struct SettingsView: View {
                 if let detail = vm.loginItemDetail {
                     DetailsDisclosure {
                         Text(detail)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text3)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .noteStyle()
                     }
                     .padding(.horizontal, Sp.rowH)
                     .padding(.bottom, Sp.rowH)
@@ -417,10 +391,7 @@ struct SettingsView: View {
                 footnote("Closing the lid puts a MacBook to sleep unless lid-closed mode is running, or it has power, an external display and a keyboard or mouse attached.")
                 DetailsDisclosure {
                     Text(vm.lidUndoByHand)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .noteStyle()
                 }
                 .padding(.top, 2)
             }
@@ -448,10 +419,7 @@ struct SettingsView: View {
             Hairline(inset: Sp.rowH)
             HStack(spacing: 12) {
                 Text(vm.lidStateLine)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .noteStyle(Tk.text2)
                 Spacer(minLength: 8)
                 if vm.lidCanRestoreNow {
                     Button("Restore normal sleep now") { vm.restoreSleepNow() }
@@ -466,17 +434,11 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let line = vm.lidCheckLine {
                     Text(line)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .noteStyle(Tk.text2)
                 }
                 if vm.lidModeOn {
                     Text(vm.lidCheckHint)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .noteStyle()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -486,7 +448,8 @@ struct SettingsView: View {
 
     // MARK: - Appearance
 
-    /// Match system (default), Light or Dark, and what the menu bar shows. Both take effect at once.
+    /// Match system (default), Light or Dark, and what the menu bar shows. Both take effect at once. With two or more
+    /// accounts in AI limits mode, a switch for the account colours on the menu bar badges.
     private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Appearance")
@@ -499,6 +462,13 @@ struct SettingsView: View {
                 SettingBlock(title: "Menu bar shows", caption: "Memory draws three blocks that fill as memory is used.") {
                     SegmentedChoice(choices: vm.menuBarChoices, style: .inset, fullWidth: true,
                                     onSelect: { vm.chooseMenuBar($0) })
+                }
+                if vm.colorAccountBadgesVisible {
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: vm.colorAccountBadgesTitle, caption: vm.colorAccountBadgesCaption) {
+                        Switch(isOn: vm.colorAccountBadgesOn, label: vm.colorAccountBadgesTitle,
+                               onChange: { vm.setColorAccountBadges($0) })
+                    }
                 }
             }
         }
@@ -630,10 +600,7 @@ struct SettingsView: View {
             } else {
                 ForEach(rows) { row in
                     Text(row.text)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .noteStyle(Tk.text2)
                 }
             }
         }
@@ -662,10 +629,7 @@ struct SettingsView: View {
                 RowGroup {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(vm.supportLine)
-                            .font(Typo.meta)
-                            .foregroundStyle(Tk.text2)
-                            .lineSpacing(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .noteStyle(Tk.text2)
                         HStack(spacing: 8) {
                             if vm.showsSponsorButton {
                                 Button(vm.sponsorTitle) { vm.openSponsor() }

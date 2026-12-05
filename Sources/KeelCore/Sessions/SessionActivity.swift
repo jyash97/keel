@@ -17,7 +17,7 @@ public enum SessionActivity {
                               cpu: (AgentSession) -> Double = { $0.workCpuPercent }) -> [String: Date] {
         var next: [String: Date] = [:]
         for agent in agents {
-            let k = key(pid: agent.pid, startSec: agent.startSec)
+            let k = agent.sessionKey
             if cpu(agent) > SessionStateResolver.cpuWorkingThreshold {
                 next[k] = now
             } else if let last = previous[k] {
@@ -25,5 +25,19 @@ public enum SessionActivity {
             }
         }
         return next
+    }
+}
+
+extension AgentSession {
+    /// This session's identity, `SessionActivity.key` ("pid:startSec"): the key of every per-session map.
+    public var sessionKey: String { SessionActivity.key(pid: pid, startSec: startSec) }
+
+    /// True when one of `pids` is in this session's process tree: the root, a member, or one of its agent
+    /// processes (`agentPids`). How a permission request or a subagent is tied to exactly one session, so two
+    /// sessions in one folder stay apart.
+    public func treeContains(anyOf pids: [Int32]) -> Bool {
+        var tree = Set(members.map { $0.pid } + agentPids)
+        tree.insert(pid)
+        return pids.contains(where: { tree.contains($0) })
     }
 }

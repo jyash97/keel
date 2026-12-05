@@ -63,7 +63,8 @@ public struct NodeModulesOutcome: Equatable {
 }
 
 /// Nested worktrees: moving or deleting a folder takes everything inside it along, so a worktree (or repo)
-/// that lives inside another one must stop the outer one from being removed.
+/// that lives inside another one must stop the outer one from being removed. `liveList` reads git's list again
+/// right before a removal, for the nesting check and for worktrees locked since the scan.
 public enum WorktreeNesting {
     /// True when one of `known` (worktree and repo paths from the scan) is inside `path`.
     public static func containsOther(_ path: String, known: [String]) -> Bool {
@@ -71,17 +72,34 @@ public enum WorktreeNesting {
         return known.contains { $0 != path && $0.hasPrefix(prefix) }
     }
 
-    /// The scan's paths plus every worktree git lists for this repo right now (one may have been added
-    /// since the scan, for example by an agent that started inside the folder).
-    public static func knownPaths(repo: String, scanned: [String]) -> [String] {
-        var out = scanned
+    /// The skip reason for a worktree that git now lists as locked although the scan saw it unlocked.
+    public static let lockedSinceScanReason = "locked since the scan"
+    /// The skip reason when git cannot list the repo's worktrees right before a removal.
+    public static let listFailedReason = "could not ask git about its worktrees"
+
+    /// What git lists for one repo right now, read right before a removal: a worktree may have been added
+    /// (for example by an agent that started inside the folder) or locked since the scan.
+    public struct LiveList: Equatable {
+        /// Every listed worktree, the main checkout first.
+        public var paths: [String]
+        /// The listed worktrees that are locked (`git worktree lock`).
+        public var lockedPaths: Set<String>
+    }
+
+    /// Runs `git worktree list --porcelain` in the repo. nil when git cannot answer.
+    public static func liveList(repo: String) -> LiveList? {
         let list = Shell.git(repo, ["worktree", "list", "--porcelain"])
-        if list.ok {
-            for line in list.stdout.components(separatedBy: "\n") where line.hasPrefix("worktree ") {
-                out.append(String(line.dropFirst("worktree ".count)))
-            }
-        }
-        return out
+        return list.ok ? parseLiveList(list.stdout) : nil
+    }
+
+    /// Pure: the `LiveList` in the output of `git worktree list --porcelain`.
+    public static func parseLiveList(_ porcelain: String) -> LiveList {
+        let paths = porcelain.components(separatedBy: "\n")
+            .filter { $0.hasPrefix("worktree ") }
+            .map { String($0.dropFirst("worktree ".count)) }
+        // The parser drops the main checkout, which git never lets anyone lock.
+        let locked = WorktreePorcelainParser.parse(porcelain).filter { $0.isLocked }.map { $0.path }
+        return LiveList(paths: paths, lockedPaths: Set(locked))
     }
 }
 
@@ -184,7 +202,17 @@ public final class WorktreeActions {
                     continue
                 }
             }
-            if WorktreeNesting.containsOther(wt.path, known: WorktreeNesting.knownPaths(repo: wt.repoPath, scanned: knownPaths)) {
+            // What git lists now: a worktree locked since the scan is left alone (git would also refuse to drop
+            // its record, so the folder would go and the record stay), and so is one with another inside it.
+            guard let live = WorktreeNesting.liveList(repo: wt.repoPath) else {
+                skipped.append("\(wt.folderName): \(WorktreeNesting.listFailedReason)")
+                continue
+            }
+            if live.lockedPaths.contains(wt.path) {
+                skipped.append("\(wt.folderName): \(WorktreeNesting.lockedSinceScanReason)")
+                continue
+            }
+            if WorktreeNesting.containsOther(wt.path, known: knownPaths + live.paths) {
                 skipped.append("\(wt.folderName): another worktree or repo is inside it")
                 continue
             }

@@ -14,13 +14,13 @@ AppKit.
 
 ## What, why, how
 
-**What the user sees.** A row per running agent on the Now tab ("dunder · Claude Code · main · 12 min")
-with a status dot, a Jump button, a memory number and, when asked, an expanded list of the processes
-in its tree. Behind it:
+**What the user sees.** A row per running agent on the Now tab ("dunder · Working" over "main · 12 min")
+with a status dot and a Jump button, under the card of its account; the Memory tab shows the same session
+with its memory and the processes in its tree. Behind it:
 
 - **Status.** Working, Idle, or Needs you (with the question the agent asked).
-- **Name.** The terminal tab's title when known, else the folder; the subtitle lists branch, model, host
-  app, profile and age (`SessionLabelRules`).
+- **Name.** The terminal tab's title when known, else the folder; the line under it holds the branch and
+  age (`SessionLabelRules` joins the parts each screen picks).
 - **Usage.** The five-hour and weekly limit bars for each Claude profile (from the status line).
 - **Jump.** Brings the right window, and in Terminal and iTerm2 the right tab, to the front.
 - **Connect Claude Code** (Settings): makes all of the above exact instead of guessed.
@@ -87,10 +87,10 @@ into the row model, and `ClaudeSettingsEditor` is a JSON patch library with an u
 | `ClaudeSettingsEditor.swift` | Pure JSON edit of `settings.json`: adds Keel's command to the hook events (`SessionStart`, `UserPromptSubmit`, `PreToolUse` with the matcher `AskUserQuestion`, `PostToolUse` with `*`, `Notification`, `Stop`, `SessionEnd`, `StopFailure`; `hookMatchers`) and replaces the status line; `isConnected`, `connect`, `disconnect`; `addingMissingHooks` adds only Keel's missing groups to an already Connected file (the launch refresh, `ClaudeIntegration.refreshHooks`). Keeps every other key and hook. A shape it does not understand is refused (`unexpectedShape`). Also `addGuard` / `removeGuard` / `hasGuard` for the two Session limits hooks (`PreToolUse` with matcher `*`, `UserPromptSubmit`; timeout 5; a stale guard entry is replaced), kept apart from `connect`; `disconnect` removes them too. `ClaudeIntegration` has `addGuard(profileDir:)` / `removeGuard` / `hasGuard` (backup only when the profile was never Connected and has none). |
 | `ClaudeIntegration.swift` | The file side of Connect: scripts installed, `settings.json` backed up to `settings.json.keel-backup` (refreshed on each connect of an unconnected profile, temp file then swap), the old status line saved under `orig-statusline/<key>`, symlinks resolved, atomic write that keeps the file mode, `disconnect` restores. `refreshScriptsIfInstalled` updates the scripts after an app update and cleans old payload event files. `readState` is the per-tick read described above. |
 | `SessionStateResolver.swift` | Pure: status from the latest event and CPU. Constants: `turnQuietLimit` 300 s, `approvalMargin` 2 s, `cpuWorkingThreshold` 2 %, `quietHold` 60 s, `workingWindow` 15 min (Codex). Events older than the process start are ignored. A question (`isQuestion`: `PreToolUse` of `AskUserQuestion`, or a Notification carrying the open question's time) is Needs you and never turned into Working by CPU. Notification kinds: idle (`idle_prompt`, `auth_success`, `quota_auto_resume_disabled`), answered (`elicitation_response`, `elicitation_complete`, `quota_auto_resume_fired`: the turn goes on), news (`agent_completed`, `plugin_notification`: CPU decides), everything else Needs you. `StopFailure` (a turn that ended on an API error) is Idle. `quotaWaitNotificationTypes` (`quota_auto_resume_fired`, `_stale`, `_disabled`) are the limit-stop kinds `Usage/SpendInputs` reads. |
-| `SessionActivity.swift` | Pure: keeps "pid:startSec" to "last time the session had work CPU", so the 60 s hold survives between ticks. `key(pid:startSec:)` is the session identity used everywhere (dictionaries in the store, the details maps, notification ids). |
+| `SessionActivity.swift` | Pure: keeps "pid:startSec" to "last time the session had work CPU", so the 60 s hold survives between ticks. `key(pid:startSec:)` is the session identity used everywhere (dictionaries in the store, the details maps, notification ids); `AgentSession.sessionKey` is the same key, and `AgentSession.treeContains(anyOf:)` ties a hook's pids to one session (permission requests, subagents). |
 | `SessionAssembler.swift` | Pure: joins the process report, the Claude files, the activity map and the Codex verdicts into `[AgentSession]`. Event matching by pids in the tree; `toolStartedAfterPrompt` (a child process started at least 2 s after the prompt, other than Keel's own scripts, or a turn CPU sample whose whole window, `cpuSampleWindow` 17 s, lies after it, means the approval was given; never for a question); `asksQuestion` set from the event or the Codex verdict; a Stop event gives `finishedToken` "stop:<t>"; a Codex verdict overrides status, note, tokens and `countsAsWork`. |
 | `AgentNoticeRules.swift` | Pure: the notification keys and texts. `needsYouKey` ("call:" with a call id, else "at:" with a time) makes sure a question notifies once; `needsYouTitle` / `needsYouBody` ("orbit needs you", or for a question "Claude Code in orbit is asking you a question" over the agent's message made one line by `questionMessage` / `oneLine`); `finishedMinGap` is 120 s; `finishedTitle`. |
-| `SessionDetails.swift` | `SessionDetails` (tab title and branch of one session) and `SessionLabelRules` (`titleLine`, `subtitle`: folder if named, kind, profile, model, host, branch, age, MCP count). |
+| `SessionDetails.swift` | `SessionDetails` (tab title and branch of one session) and `SessionLabelRules` (`titleLine`: the tab title, else the folder; `subtitle`: the parts the caller gives, empty ones left out, joined with " · "). |
 | `TerminalTitleRules.swift` | Pure: parses the AppleScript answer (`tty<TAB>title[<TAB>profile]`) and cleans a title (spinner glyphs, the shell, program, folder and profile names, a bracketed version, cut to 60 characters). |
 | `GitBranchRules.swift` | Pure: turns the text of `.git/HEAD` into a branch name or a short detached commit. |
 | `GitBranchReader.swift` | Reads `.git/HEAD` (or follows the `gitdir:` file of a worktree), climbing at most 20 folders, reading at most 4096 bytes, cached for 30 s with at most 64 entries. No git process. |
@@ -213,8 +213,8 @@ exercised by hand.
 Installs made under the name Tend have the scripts `tend-statusline.sh`, `tend-hook.sh` and
 `tend-guard.sh` in their settings. `KeelScripts` keeps the old names (`legacyStatusLineName` ...) and `currentName(forLegacy:)`
 for the migration. `ClaudeSettingsEditor` and `ClaudeIntegration` recognise both names everywhere
-(`MigrationRules.isStatusLineCommand` / `isHookCommand` / `isGuardCommand`, word-bounded so a foreign
-`extend-guard` is not ours), `migrateLegacy` rewrites old entries to the new scripts (de-duplicating if both
+(`MigrationRules.isStatusLineCommand` / `isHookCommand` / `isGuardCommand`, matched on the exact script file name, so a foreign
+`extend-guard.sh` or `my-keel-hook.sh-wrapper` is not ours), `migrateLegacy` rewrites old entries to the new scripts (de-duplicating if both
 were present, and `statusMessage` "Tend" becomes "Keel") without a new backup, and Disconnect removes either.
 The guard script stops on `KEEL_GUARD_OFF` or the old `TEND_GUARD_OFF`. See `Migration/README.md`.
 

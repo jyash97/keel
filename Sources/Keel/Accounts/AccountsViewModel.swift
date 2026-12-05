@@ -16,7 +16,7 @@ final class AccountsViewModel: ObservableObject {
     private var forwarder: ChangeForwarder?
     /// The user's shell, looked up once when the panel opens.
     private let shell: ShellKind
-    /// The wording and the taps of the "Name your current setup" card (shared with the Now tab).
+    /// The wording and the taps of the "Name this account" card of a folder found on this Mac.
     private let naming: SetupNaming
 
     /// The one account row that is open in Settings (only one at a time). Memory only: it starts closed
@@ -138,7 +138,7 @@ final class AccountsViewModel: ObservableObject {
 
         let groups = AccountRules.sharedLoginGroups(accounts: accounts, identities: app.accountIdentities)
         let warnings = groups.map { (group: [Account]) -> SharedLoginWarningModel in
-            let fixes = AccountRules.sharedLoginFixTargets(group: group).map {
+            let fixes = AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: app.claudeVersionOutput).map {
                 SharedLoginFixModel(id: $0.id, title: AccountText.signInAgain(label: $0.label))
             }
             return SharedLoginWarningModel(id: group.map { $0.id }.joined(separator: "|"),
@@ -220,29 +220,23 @@ final class AccountsViewModel: ObservableObject {
     private var hookModel: ShellHookModel {
         let files = app.shellHookInstaller.targets(for: shell).map { app.accountDisplayPath($0) }
         var word = AccountText.hookWordNotConnected
-        var tone = Tone.neutral
         var note: String? = nil
         var canToggle = true
-        var connected = false
         var isOn = false
         switch app.shellHookState {
         case .connected:
-            connected = true
+            isOn = true
             if app.shellHookFollows {
                 word = AccountText.hookWordConnected
-                tone = .good
-                isOn = true
             } else {
                 // Keel's block is in a file that the current shell does not read (another shell's file).
                 word = AccountText.hookWordOtherShell
-                isOn = true
                 note = AccountText.hookNoteOtherShell(shellName: shell == .other ? nil : shell.displayName)
             }
         case .notConnected:
             if app.shellHookFollows {
                 // The user followed "Or add this line yourself": it works, and Keel did not write it.
                 word = AccountText.hookWordByHand
-                tone = .good
                 isOn = true
                 note = AccountText.hookNoteByHand
                 canToggle = false
@@ -252,13 +246,11 @@ final class AccountsViewModel: ObservableObject {
             }
         case .damaged(let path):
             word = AccountText.hookWordNeedsLook
-            tone = .warn
             note = AccountError.damagedBlock(app.accountDisplayPath(path)).errorDescription
             canToggle = false
         }
-        return ShellHookModel(shellName: shell.displayName, isOn: isOn, isConnected: connected, statusWord: word,
-                              statusTone: tone, line: ShellHookRules.displayLine(for: shell), files: files,
-                              note: note, canToggle: canToggle)
+        return ShellHookModel(isOn: isOn, statusWord: word, line: ShellHookRules.displayLine(for: shell),
+                              files: files, note: note, canToggle: canToggle)
     }
 
     // MARK: - How switching works (one text, used in two places)

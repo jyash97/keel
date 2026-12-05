@@ -128,7 +128,7 @@ public final class GlobalSkillsService {
         var findings: [SecurityFinding] = []
         if !light {
             hash = hasher.hash(walk: LibraryFileWalker.walk(root: real)).hash
-            if let text = readHead(real + "/SKILL.md") {
+            if let text = readSkillHead(folder: real) {
                 if let found = Frontmatter.parse(text).description { description = LibraryText.shorten(found) }
                 // A folder the user put in ~/.agents/skills was never scanned by the Library: scan its SKILL.md
                 // like any prompt file, so a critical line is shown and keeps sync from linking it further.
@@ -140,20 +140,14 @@ public final class GlobalSkillsService {
                                  hash: hash, description: description, findings: findings)
     }
 
-    /// The first 64 KB of a file as text (nil when it cannot be opened, or is not a regular file: a named
-    /// pipe would block the Library queue for ever).
-    private func readHead(_ file: String) -> String? {
-        let real = (file as NSString).resolvingSymlinksInPath
-        guard let attrs = try? fm.attributesOfItem(atPath: real),
-              (attrs[.type] as? FileAttributeType) == .typeRegular,
-              let handle = FileHandle(forReadingAtPath: real) else { return nil }
-        defer { try? handle.close() }
-        let data: Data
-        do {
-            data = try handle.read(upToCount: 65_536) ?? Data()   // nil = empty file
-        } catch {
-            return nil
-        }
+    /// The first 64 KB of a skill's SKILL.md as text. nil when it cannot be opened, is not a regular file (a
+    /// named pipe would block the Library queue for ever), or is a link that leads outside the skill folder:
+    /// the same rule as the Library scan, so a link can never make Keel read a file elsewhere on the Mac.
+    /// - folder: the skill folder's real path (from `realPath`).
+    private func readSkillHead(folder: String) -> String? {
+        // `readPlainFile` checks the type on the open file, so a pipe swapped in after `realpath` is never waited on.
+        guard let real = GlobalSkillsService.realPath(folder + "/SKILL.md"), real.hasPrefix(folder + "/"),
+              let data = LibraryFileWalker.readPlainFile(atPath: real, maxBytes: 65_536) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -219,7 +213,7 @@ public final class GlobalSkillsService {
         return out
     }
 
-    /// "Keep agents in sync" on or off. The choice is kept in the ledger file.
+    /// "Keep every account up to date" on or off. The choice is kept in the ledger file.
     @discardableResult
     public func setKeepInSync(_ on: Bool) -> SkillLedger {
         var ledger = prune(store.load())
@@ -262,7 +256,7 @@ public final class GlobalSkillsService {
                                     resolve: { (path: String) -> String? in GlobalSkillsService.realPath(path) })
     }
 
-    /// One Library refresh: reads everything, and when "Keep agents in sync" is on links the global skills
+    /// One Library refresh: reads everything, and when "Keep every account up to date" is on links the global skills
     /// into every Claude account that lacks them (then reads again so the screen shows the new links).
     public func refresh(snapshot: LibrarySnapshot, accounts: [SkillAccountRef], worktrees: [SkillWorktreeRef],
                         codexLabels: [String: String], codexHomes: [String], now: Date = Date()) -> GlobalSkillsState {
@@ -335,7 +329,7 @@ public final class GlobalSkillsService {
         return out
     }
 
-    /// Links the global skills sync may link into one new account (Add account), when "Keep agents in sync"
+    /// Links the global skills sync may link into one new account (Add account), when "Keep every account up to date"
     /// is on: entries Keel made or that were linked into Claude once, and not a name in `heldNames`.
     /// - heldNames: lowercased names with a critical finding (or held back), from the app's current state.
     /// nil when syncing is off or nothing was linked (or failed): there is then nothing to tell the user.

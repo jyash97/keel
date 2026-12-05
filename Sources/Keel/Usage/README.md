@@ -18,11 +18,13 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 - *Menu bar*: at most two badges with a percentage ("C 86%", "X 12%"), then "+N" if there are more.
   The tooltip lists all of them ("Claude Code · Work: 5 h 86%, week 40%").
-- *Now tab* ("Usage limits"): one row per provider named "Claude · Work" or "Codex", with a ring, "41% of 5-hour · 58% of week", "resets 2:00 pm", "as of ..." when old, and a hint line.
-  For 24 hours after an early reset of that account, a small green line "Reset early · today 16:40"
-  under the row's text (the same words follow the numbers in the menu bar tooltip).
+- *Now tab* ("Your accounts"): one card per account named "Claude · Work" or "Codex", with one meter line per
+  window ("41%" "5-hour" [bar] "resets 2:00 pm"), "As of ..." when the numbers are old, and a hint line while
+  Claude has sent no numbers yet (`NowViewModel.accounts`, `AccountCardModel`, drawn in `Now/NowAccountCard.swift`).
+  For 24 hours after an early reset of that account, a small green line "Reset early · today 4:40 pm"
+  under the meters (the same words follow the numbers in the menu bar tooltip).
 - *A notification* "Codex limits were reset early" (or "Codex (Work) ...", "Claude ...") with one line
-  per window: "Weekly: 72% → 0%. It was due Thu 09:00. Still 72% at 13:05, 0% by 16:40." Clicking it opens
+  per window: "Weekly: 72% → 0%. It was due Thu 9:00 am. Still 72% at 1:05 pm, 0% by 4:40 pm." Clicking it opens
   the panel on the Now tab.
 - *Settings > Advanced > Usage limit resets*: "Usage limits reset early" (on) and, only while that is on, "Scheduled resets
   too" (off). The last five resets, with a Clear button, are under **Settings > Advanced > Usage limit resets >
@@ -64,8 +66,7 @@ AppModel.usageProviders  (computed; no storage)
         v
    [UsageProvider { name, badge: AgentBadge, colorIndex, limits }]
         |-- AppModel.updateMenuBar        first two + "+N", tooltip lines, MenuBarState.usages
-        |-- NowViewModel.limitRows        one LimitRowModel per provider
-        `-- NowViewModel hint             tightest Claude account at 90% or more of its 5 h window
+        `-- NowViewModel.accounts         one AccountCardModel per provider (meters, reset note, plan line)
 ```
 
 In React terms: a selector (`selectUsageProviders(state)`) that two components call; because it is a
@@ -140,11 +141,11 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | File | What it is |
 | --- | --- |
 | `AppModel+Resets.swift` | `loadLimitResets` (from `init`), `observeLimitResets` (every tick), the private notification step, `claudeReading` / `codexReading` (readings and account labels), `limitResetNote(for:now:)` for the Now row and the tooltip, the two Settings intents and `clearResetHistory`. |
-| `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usageChartModels` and its private helpers (account names, colours, shared-login folders). |
-| `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `spendKey(for:shared:)`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
+| `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usageSharedFolders` and `usageAccountKey(for:shared:)` (the account key of a usage row, used by the chart and the credits tooltip), `usageChartModels` and its private helpers (fallback names and colours). |
+| `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
 | `SpendInputBuilder.swift` | Pure: `CodexConversationReading`, `SpendTickSources`, `SpendTickInputs`, `SpendInputBuilder.build` and `SpendWords` (the tooltip line, the `credits:` and `burn:` ids, the burn tone). Tested in `SpendAppTests`. |
 | `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |
-| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders` and the private `codexName(for:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
+| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders`, the private `codexName(for:)`, and the three helpers every usage feature names an account with: `claudeAccountFolder` (the cleaned folder a Claude profile is keyed by), `claudeAccountLabel(forFolder:)` and `codexAccountLabel(forFolder:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
 
 ## Permissions, safety and privacy
 
@@ -172,7 +173,7 @@ that changes something) and when the Now tab renders. No caching needed.
 ## Limits and next steps
 
 - Keel learns of a reset only when Codex or Claude next reports usage, so a message says "Still 72% at
-  13:05, 0% by 16:40", never an exact time. The row note's time is when the new numbers were reported.
+  1:05 pm, 0% by 4:40 pm", never an exact time. The row note's time is when the new numbers were reported.
   It shows for 24 hours from then, so a reset learned at launch after a long gap is in the notification
   and the list, not on the row. The line "Keel notices a reset the next time Codex or Claude reports
   usage." is also in Settings.

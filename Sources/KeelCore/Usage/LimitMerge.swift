@@ -25,7 +25,8 @@ public enum LimitMerge {
         var best: LimitWindow?
         for w in timed {
             guard let at = w.resetsAt, abs(at.timeIntervalSince(anchor)) <= ResetDetector.margin else { continue }
-            if best == nil || w.usedPercent > best!.usedPercent { best = w }
+            if let kept = best, w.usedPercent <= kept.usedPercent { continue }
+            best = w
         }
         guard let top = best else { return base }
         return LimitWindow(usedPercent: top.usedPercent, resetsAt: anchor)

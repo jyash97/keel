@@ -33,7 +33,8 @@ public struct AccountCopier {
     private let paths: Paths
     private let maxVisited: Int
 
-    /// - paths: where Keel keeps the saved original status lines (read when copying settings.json).
+    /// - paths: the home folder (its other `~/.claude*` / `~/.codex*` folders are never followed into) and where
+    ///   Keel keeps the saved original status lines (read when copying settings.json).
     /// - maxVisited: stop sizing after this many entries; the answer is then "incomplete".
     public init(paths: Paths = .standard, maxVisited: Int = 200_000) {
         self.paths = paths
@@ -120,13 +121,13 @@ public struct AccountCopier {
         let sources = roots(plan.source, fallback: fromParents)
         let destinations = roots(plan.destination, fallback: toParents)
         return WalkContext(sourceRoots: sources, destinationRoots: destinations,
-                           otherRoots: AccountCopier.otherAccountRoots(excluding: sources + destinations))
+                           otherRoots: otherAccountRoots(excluding: sources + destinations))
     }
 
     /// The hidden account-like folders directly in the home folder (names only are listed), as real
     /// paths, minus the two accounts being copied between.
-    private static func otherAccountRoots(excluding known: [String]) -> [String] {
-        let home = NSHomeDirectory()
+    private func otherAccountRoots(excluding known: [String]) -> [String] {
+        let home = paths.home
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: home) else { return [] }
         var result: [String] = []
         for name in names where name.hasPrefix(".claude") || name.hasPrefix(".codex") {

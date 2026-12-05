@@ -7,227 +7,15 @@ import Foundation
 import Combine
 import KeelCore
 
-enum SessionDot {
-    case needsYou
-    case working
-    case idle
-}
-
-struct SessionRowModel: Identifiable {
-    var id: Int32
-    var pid: Int32
-    var name: String
-    /// "feat/login \u{00B7} 2 h 5 m" (branch and age). The host app is in `help`, not here.
-    var subtitle: String
-    /// The tooltip of the row's jump button: "Running in iTerm2. Bring its terminal to the front".
-    var help: String
-    var dot: SessionDot
-    /// "Needs you" / "Asking you a question" / "Working" / "Idle for 12 min": the word that goes with the dot, so
-    /// colour never stands alone.
-    var statusWord: String
-    var contextText: String?
-    var contextFraction: Double?
-    var contextTone: Tone
-    /// What this conversation has used: "$3.10 of $5" with a bar when a budget is set, else "$3.10" / "1.2M tokens".
-    var amountText: String?
-    var amountFraction: Double?
-    var amountTone: Tone = .neutral
-    /// The id of the pause that holds THIS conversation because it reached its budget (Resume lifts it); nil otherwise.
-    var budgetPauseId: String?
-    /// "2 subagents working" or "1 subagent may be stuck \u{00B7} 14 min"; nil when the session has no subagent.
-    var subagentLine: String? = nil
-    /// True when one of them may be stuck: the line is drawn in the warning tone (and says so in words).
-    var subagentStuck = false
-    /// One line per subagent (type, running for, last step, current tool): the row's tooltip and VoiceOver text.
-    var subagentDetails: [String] = []
-    /// False when this session's question is already in the "Waiting for you" block (Allow is the primary action
-    /// there): its Jump button is then drawn as a secondary one, so the screen has one clear primary action.
-    var jumpIsPrimary = true
-    /// "Using your 5-hour limit fast · 18% in 15 min" (amber) or "At this pace the 5-hour limit runs out around 3:40 pm"
-    /// (red) while this session uses tokens fast (Usage/AppModel+Spend.swift); nil otherwise. A stuck subagent's line
-    /// wins the slot: the row shows at most one of the two.
-    var burnLine: String? = nil
-    /// `.warn` or `.crit` with a burn line, nil without one (the row crossfades when it changes).
-    var burnTone: Tone? = nil
-
-    /// The one extra line under the subtitle: a stuck subagent first, then the burn line, then "2 subagents working".
-    var extraLine: (text: String, tone: Tone)? {
-        if subagentStuck, let line = subagentLine { return (text: line, tone: Tone.warn) }
-        if let line = burnLine { return (text: line, tone: burnTone ?? Tone.warn) }
-        if let line = subagentLine { return (text: line, tone: Tone.neutral) }
-        return nil
-    }
-}
-
-/// The line under an account's meters when it is not simply on its plan: near a limit (amber), carrying on with usage
-/// credits (amber, with a small credit symbol), or stopped (red). The words always carry the meaning.
-struct PlanLineModel: Equatable {
-    var text: String
-    var tone: Tone
-    var showsCreditsSymbol: Bool
-}
-
-/// One of the two meter lines of an account card: "41%" "5-hour" [bar with a tick] "resets 2:00 pm".
-struct AccountMeterModel: Identifiable {
-    var id: String
-    /// "5-hour" or "week".
-    var window: String
-    /// "41%": the number leads.
-    var percentText: String
-    var fraction: Double
-    /// Neutral until 70 %, amber, red from 90 %.
-    var tone: Tone
-    /// The level Keel pauses at (0 ... 1), nil when pausing is off for this window.
-    var pauseAt: Double?
-    /// "resets 2:00 pm", "back at 2:00 pm" (this window holds a pause), "reset since 2:00 pm", or "".
-    var resetText: String
-    /// What VoiceOver reads for the whole line.
-    var spoken: String
-}
-
-/// One account on the Now tab: its meters, the two limit controls, its daily usage and its sessions.
-struct AccountCardModel: Identifiable {
-    /// The pause target id ("claude:/Users/me/.claude", "codex:/Users/me/.codex").
-    var id: String
-    var isCodex: Bool
-    /// "Claude \u{00B7} Work", "Codex".
-    var name: String
-    /// The usage history's key for this account (`UsageHistoryRules.accountKey`: folders that share one login share
-    /// the key), which is the id of its `UsageChartModel`.
-    var usageKey: String
-    var badge: AgentBadge
-    var colorIndex: Int?
-    var meters: [AccountMeterModel]
-    /// "As of 12 min ago" when the numbers are older than 10 minutes.
-    var staleNote: String?
-    /// "Reset early \u{00B7} today 16:40" for 24 hours after an early reset; else nil.
-    var resetNote: String?
-    /// "Claude limits are not shown yet." / "Limits appear after Claude's next reply."; nil when there are meters.
-    var hint: String?
-    /// True with the first hint: the card then shows a "Turn on" button and no controls.
-    var offersTurnOn: Bool
-    /// The pause that holds the whole account (Resume lifts it); nil when it is not paused.
-    var pauseId: String?
-    /// While paused: why and until when, also for a session started after the account went over the line
-    /// ("Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after Resume, send the agent
-    /// a message to continue.").
-    var pauseNote: String?
-    /// The pause level and budget line. The settings are shared by every account, so the line is drawn once per
-    /// tool: on the first Claude card and the first Codex card that can show it, not repeated on every card.
-    var showsControls: Bool
-    var pauseLabel: String
-    var pauseEntries: [InlineMenuEntry]
-    var budgetLabel: String
-    var budgetEntries: [InlineMenuEntry]
-    /// "On usage credits · ≈ $4.20 since the 5-hour limit · resets 3:45 pm", "Stopped at the weekly limit · resets Sat",
-    /// "Near the 5-hour limit · 92% used"; nil on the plan, and while Keel itself paused the account (the pause note
-    /// says it then).
-    var plan: PlanLineModel? = nil
-    /// The daily-usage chart of this account (Usage/UsageChartModel.swift), nil when none matches.
-    var usage: UsageChartModel?
-    var showsUsage: Bool
-    var usageExpanded: Bool
-    /// Needs-you and working sessions of this account, then its idle ones (folded under "N idle").
-    var activeRows: [SessionRowModel]
-    var idleRows: [SessionRowModel]
-    var idleOpen: Bool
-    var idleTitle: String
-}
-
-/// Everything under "Your accounts" and "Other sessions".
-struct NowAccountsModel {
-    var cards: [AccountCardModel]
-    /// Sessions with no known account (Gemini, opencode, a folder with no card).
-    var otherActive: [SessionRowModel]
-    var otherIdle: [SessionRowModel]
-    var otherIdleOpen: Bool
-    var otherIdleTitle: String
-    /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session.
-    var summary: String
-    var hasSessions: Bool
-}
-
-/// One line of "Worth a look": the amount first, one line of why, and where it leads.
-struct WorthLookRowModel: Identifiable {
-    enum Action: Equatable {
-        /// Open the Memory tab at this section ("idle", "leftovers", "docker" or "overview").
-        case memory(String)
-        /// Open the Cleanup tab (and scan when it never ran).
-        case cleanup
-    }
-    var id: String
-    /// SF Symbol name for the icon tile.
-    var icon: String
-    var title: String
-    var subtitle: String
-    /// "Review", "Check now", or "Fix" (a folder Keel cannot read).
-    var button: String
-    var action: Action
-}
-
-/// One line of the "Paused for memory" block: who is paused and why, with a Resume button.
-struct LimitPauseRowModel: Identifiable {
-    var id: String
-    /// "Agents paused".
-    var title: String
-    /// "Memory is very tight. They carry on by themselves when memory frees up."
-    var detail: String
-    /// The button: "Resume now" for a memory pause.
-    var action: String = "Resume"
-}
-
-/// One permission request in the "Waiting for you" block: who asks, what, and what the buttons do.
-struct AskRowModel: Identifiable {
-    var id: String
-    /// "Claude Code \u{00B7} api".
-    var who: String
-    /// "wants to run", "wants to edit src/main.swift".
-    var action: String
-    /// The command or the target, in full (a few lines); empty when there is nothing more to say.
-    var detail: String
-    /// True for a command: drawn in a monospaced font.
-    var monospaced: Bool
-    /// False when no running session could be matched: there is no terminal to jump to.
-    var hasTerminal: Bool
-}
-
-/// The one-time card at the top of the Now tab after the Mac slept while an agent was working.
-struct SleepNoticeCardModel {
-    var title: String
-    var body: String
-    /// The text button that opens Settings > Mac (lid-closed mode); nil on a Mac without a battery (no lid) or
-    /// when lid-closed mode is already on.
-    var lidButton: String? = AwakeRules.lidButton
-}
-
-/// The one-time "Lid check" card at the top of the Now tab after the lid was closed during something worth
-/// checking (see AppModel+LidCheck.swift).
-struct LidCheckCardModel {
-    var verdict: LidCheckVerdict
-    var title: String
-    /// "Passed", "Didn't hold", "Couldn't tell": always next to the dot.
-    var word: String
-    /// "Lid closed 1 h 12 min. Your Mac stayed awake and Claude Code in orbit kept working."
-    var summary: String
-    /// The reason and fix after a failure; nil otherwise.
-    var detail: String?
-    /// The text button that opens Settings > Mac, only when the fix is there.
-    var settingsButton: String?
-}
-
 final class NowViewModel: ObservableObject {
     private let app: AppModel
     private var forwarder: ChangeForwarder?
-
-    /// The wording and taps of the "Name this account" card (shared with Settings > Accounts).
-    private let naming: SetupNaming
 
     /// The one-time "Help improve Keel?" card (opt-in usage stats). NowView draws it from this.
     let analytics: AnalyticsViewModel
 
     init(app: AppModel) {
         self.app = app
-        self.naming = SetupNaming(app: app)
         self.analytics = AnalyticsViewModel(app: app)
         self.forwarder = ChangeForwarder(from: app, to: objectWillChange)
     }
@@ -488,7 +276,7 @@ final class NowViewModel: ObservableObject {
         // account and the host app are not repeated here: the card names the account, the tooltip the host). When
         // the first line shows the session's name instead of the folder, the folder leads this line so it is not
         // lost. Sessions under "Other sessions" have no card, so their tool leads.
-        let details = app.sessionDetails[SessionActivity.key(pid: session.pid, startSec: session.startSec)]
+        let details = app.sessionDetails[session.sessionKey]
         let started = Date(timeIntervalSince1970: TimeInterval(session.startSec))
         let lead: String? = details?.title == nil ? nil : session.folderName
         let tool: String? = showTool ? session.kind.label : nil
@@ -530,7 +318,7 @@ final class NowViewModel: ObservableObject {
         }
         var help = session.host.map { "Running in \($0). Bring its terminal to the front" } ?? "Bring its terminal to the front"
         // Subagents of this session (see Sessions/AppModel+Subagents.swift): one line on the row, one per subagent in the tooltip.
-        let reports = app.subagentReports(forSessionKey: SessionActivity.key(pid: session.pid, startSec: session.startSec))
+        let reports = app.subagentReports(forSessionKey: session.sessionKey)
         let subagentDetails = SubagentText.detailLines(reports, now: now)
         if !subagentDetails.isEmpty { help += "\n" + subagentDetails.joined(separator: "\n") }
         // Using tokens fast (Usage/AppModel+Spend.swift): the flag is keyed by the conversation.
@@ -605,7 +393,7 @@ final class NowViewModel: ObservableObject {
     }
 
     /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session (zero counts are left out).
-    var sessionSummary: String {
+    private var sessionSummary: String {
         let all = app.sessions
         return Self.summary(needsYou: all.filter { $0.status.isNeedsYou }.count,
                             working: all.filter { $0.status == .working }.count,
@@ -777,13 +565,6 @@ final class NowViewModel: ObservableObject {
 
     /// Resume now: the agents go on at once; Keel will not hold them again until memory was fine for 30 seconds.
     func resumeMemoryPause() { app.resumeMemoryPause() }
-
-    // MARK: - Name your current setup
-
-    /// The "Name this account" card is no longer drawn on the Now tab (Settings > Accounts renames an account).
-    /// The intent stays: the next account whose name Keel chose and the user has not decided; nil when there is
-    /// none (or each was set aside with "Later" until the next launch).
-    var nameCard: NameSetupCardModel? { naming.nowCard() }
 
     // MARK: - Intents
 

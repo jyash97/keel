@@ -269,14 +269,6 @@ extension AppModel {
         }
     }
 
-    // MARK: - Usage stats
-
-    /// macOS was really asked (it had not been asked before) and answered. Sent for the setup's question and for
-    /// the first-notification question alike.
-    func analyticsNotificationPermission(_ answer: NotificationPermission) {
-        track(.notificationPermissionResult(answer == .granted ? .granted : .denied))
-    }
-
     // MARK: - Leaving
 
     /// "Open Keel" (last screen): the switches as the person left them are applied, then the normal panel shows.

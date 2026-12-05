@@ -9,32 +9,36 @@
 //    work* are only touched on workQueue.
 //  - Background results come back with DispatchQueue.main.async.
 //
-// This file: state + the sampling tick. Other files extend AppModel:
-//   AppModel+Actions.swift   confirm step, Jump
-//   AppModel+MenuBar.swift   the menu bar item (updateMenuBar) and the memory pressure notification
-//   AppModel+Notifications.swift  "needs you", "finished", idle and leak notifications
-//   AppModel+Awake.swift     Agent Awake
-//   AppModel+LidMode.swift   Agent Awake with the lid closed (asks for the admin password)
-//   AppModel+LidCheck.swift  the lid check: did the Mac stay awake while the lid was closed?
-//   AppModel+Codex.swift     what a Codex session is doing, from its rollout log
-//   AppModel+Details.swift   session name (terminal tab title), git branch, model
-//   AppModel+Subagents.swift  subagents that may be stuck: the rules, the Now-tab line, the notification
-//   AppModel+Docker.swift    Docker readings and stopping a container
-//   AppModel+Header.swift    strings for the panel header
-//   AppModel+Settings.swift  Settings intents
-//   SessionLimits/AppModel+SessionLimits.swift  Session limits: pausing agents near a limit (guard files)
+// This file: state + the sampling tick. Other files extend AppModel (paths under Sources/Keel/):
+//   Store/AppModel+Actions.swift        confirm step, Jump, where a banner click leads
+//   Store/AppModel+MenuBar.swift        the menu bar item (updateMenuBar) and the memory pressure notification
+//   Store/AppModel+Notifications.swift  "needs you", "finished", idle and leak notifications
+//   Store/AppModel+Migration.swift      the rest of the Tend -> Keel migration and the old Tend app
+//   Panel/AppModel+Header.swift         strings for the panel header; back to Now after a long absence
+//   Settings/AppModel+Settings.swift    Settings intents
+//   Settings/AppModel+LoginItem.swift   Open at login
+//   Awake/AppModel+Awake.swift          Agent Awake
+//   Awake/AppModel+LidMode.swift        Agent Awake with the lid closed (asks for the admin password)
+//   Awake/AppModel+LidCheck.swift       the lid check: did the Mac stay awake while the lid was closed?
+//   Sessions/AppModel+Codex.swift       what a Codex session is doing, from its rollout log
+//   Sessions/AppModel+Details.swift     session name (terminal tab title), git branch, model
+//   Sessions/AppModel+Subagents.swift   subagents that may be stuck: the rules, the Now-tab line, the notification
+//   Memory/AppModel+Docker.swift        Docker readings and stopping a container
+//   Memory/AppModel+Stop.swift          stopping processes, Force quit
+//   Workspace/AppModel+Workspace.swift  worktree scans and cleanup (+FolderAccess: folders macOS blocks)
+//   SessionLimits/AppModel+SessionLimits.swift  pausing agents near a limit (guard files)
 //   SessionLimits/AppModel+MemoryPause.swift    holding working agents while memory is tight (the memory guard file)
 //   SessionLimits/AppModel+Freeze.swift         freezing the commands agents started (opt-in, under the memory pause)
-//   Ask/AppModel+Ask.swift   answering permission prompts from Keel (opt-in; AskRuntime holds the folder watcher)
-//   AppModel+Stop.swift      stopping processes, Force quit
-//   AppModel+Workspace.swift worktree scans and cleanup
-//   Usage/AppModel+Resets.swift     silent usage-limit reset detection (Codex and Claude)
-//   Usage/AppModel+UsageHistory.swift  the daily usage history and the chart models
-//   Usage/AppModel+Spend.swift      usage credits past a limit (plan lines, notices) and sessions using tokens fast
-//   Library/AppModel+Library.swift  the Library tab
-//   Updates/AppModel+Updates.swift  the once-a-day "a new version is out" notice
+//   Ask/AppModel+Ask.swift              answering permission prompts from Keel (opt-in; AskRuntime holds the folder watcher)
+//   Usage/AppModel+Resets.swift         silent usage-limit reset detection (Codex and Claude)
+//   Usage/AppModel+UsageHistory.swift   the daily usage history and the chart models
+//   Usage/AppModel+Spend.swift          usage credits past a limit (plan lines, notices) and sessions using tokens fast
+//   Library/AppModel+Library.swift      the Skills tab (+GlobalSkills: skills linked for every tool)
+//   Updates/AppModel+Updates.swift      the once-a-day "a new version is out" notice
+//   Onboarding/AppModel+Onboarding.swift  the first-launch setup
 //   Analytics/AppModel+Analytics.swift  opt-in anonymous usage stats: `track(_:)` is the one entry point
-//   Accounts/AppModel+Accounts.swift (+AccountSwitching, +AddAccount, +ShellHook, +AccountDetails)  accounts: switching, the shell hook, editors, terminals
+//   Accounts/AppModel+Accounts.swift (+AccountSwitching, +AddAccount, +ShellHook, +AccountDetails, +AccountLogin)
+//                                       accounts: switching, the shell hook, editors, terminals, logins
 import Foundation
 import Combine
 import KeelCore
@@ -150,7 +154,7 @@ final class AppModel: ObservableObject {
     /// and "Review" notification actions, and the Memory rows on the Now tab): the id of the
     /// section ("leftovers" or "idle"). The panel scrolls there once and clears it.
     @Published var scrollTarget: String? = nil
-    /// "Idle for a while": sessions and processes that have done nothing for the idle threshold and
+    /// "Quiet for a while": sessions and processes that have done nothing for the idle threshold and
     /// hold a lot of memory (see IdleReportRules). Replaced on every tick.
     @Published var idleItems: [IdleItem] = []
     /// The session name (terminal tab title) and git branch of each session, keyed like
@@ -256,9 +260,6 @@ final class AppModel: ObservableObject {
     /// The name of the account Keel is creating right now (folders, then the copy), nil otherwise.
     /// Settings says so and a second Add waits. Memory only; set and cleared on main.
     @Published var accountBeingAdded: String? = nil
-    /// "Name your current setup": the accounts whose card was set aside with "Later". Memory only, so
-    /// the card comes back at the next launch.
-    @Published var namingLater: Set<String> = []
     /// Settings > Found on this Mac, "Add...": the folder whose card is open, with what Keel read about
     /// it (the email, the Codex folder). Memory only; nothing in it is saved.
     @Published var namingFound: FoundSetupInfo? = nil
@@ -392,31 +393,13 @@ final class AppModel: ObservableObject {
     /// When the Mac last woke and when Keel last held each session (time asleep or held never counts as a
     /// subagent's silence; see KeelCore `SubagentClock`). workQueue only.
     var workSubagentClock = SubagentClock()
-    private var leakDetector = LeakDetector()
-    private var codexCache: CodexUsageReading?
-    private var lastCodexRead = Date.distantPast
-    private var lastCodexHome: String?
+    /// What the tick remembers between runs that nothing outside this file reads (see `TickMemory`). workQueue only.
+    private var tickMemory = TickMemory()
+    /// The key of the saved idle clocks of what runs below a Codex service (see `TickMemory.activityRestored`).
+    private static let activityKey = "serviceActivityClocks"
     /// The last Claude limits seen per profile folder (reset detection: when to read the login). workQueue only.
     var workClaudeLimitMarks: [String: ProfileLimits] = [:]
-    /// Last time each session's CPU showed activity (see SessionActivity). workQueue only.
-    private var sessionActivity: [String: Date] = [:]
-    /// The same, built from the "turn" CPU (every non-MCP process, any age). Used for sessions whose
-    /// newest hook event says a turn is running. workQueue only.
-    private var turnActivity: [String: Date] = [:]
-    /// Since when each session's whole tree has been quiet (see IdleReportRules). workQueue only.
-    private var quietClocks: [String: Date] = [:]
-    /// The idle clocks of what runs below a Codex service are saved once a minute and given back at the
-    /// first tick after a launch (see LeftoverEngine.restoreActivity). Pids, start times and two numbers
-    /// each; nothing else. workQueue only.
-    private var activityRestored = false
-    private var lastActivitySave = Date.distantPast
-    /// What was last written (or read back at launch), so an unchanged set is not written again. workQueue only.
-    private var lastSavedActivity: [String: [Double]]?
-    private static let activityKey = "serviceActivityClocks"
-    private var lastSelfStorageRead = Date.distantPast
     var workProfiles: [ClaudeProfile] = []
-    private var lastProfileRefresh = Date.distantPast
-    private var profilesDirty = true
     /// True while the panel is open: the only time tab titles and branches are read (see
     /// AppModel+Details.swift). Set through the work queue by panelDidOpen / panelDidClose.
     var detailsWatching = false
@@ -471,9 +454,7 @@ final class AppModel: ObservableObject {
     var workFreeze = FreezeState()
     /// At most one extra tick waits in the work queue, however often `refreshSoon` is asked (TickPacing). Thread safe.
     let tickRequest = PendingFlag()
-    /// When the last tick finished (system uptime, seconds), so the timer fire merged during a slow tick is skipped
-    /// (see `timerFired`). Work queue only.
-    private var lastTickEnded: TimeInterval?
+
     // MARK: - Docker queue state (touch only on dockerQueue)
 
     /// True while the panel is open on the Memory tab; the idle clocks live here and are dropped
@@ -772,6 +753,42 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// What `tick()` remembers from one run to the next: the readers' caches, clocks and "last done" times. Only
+    /// this file reads it, and only on workQueue. Kept as one value so the tick's own memory is not mixed in with the
+    /// state the feature files share. (The `work...` properties above are still separate: the extension files read
+    /// them. Moving them in here is the next step towards the TickEngine in ARCHITECTURE.md.)
+    private struct TickMemory {
+        /// The memory growth watch.
+        var leakDetector = LeakDetector()
+        /// The last Codex reading (kept while nothing newer is found: it shows "as of ..."), when the folder was last
+        /// read, and which folder that was.
+        var codexCache: CodexUsageReading?
+        var lastCodexRead = Date.distantPast
+        var lastCodexHome: String?
+        /// Last time each session's CPU showed activity (see SessionActivity).
+        var sessionActivity: [String: Date] = [:]
+        /// The same, built from the "turn" CPU (every non-MCP process, any age). Used for sessions whose newest hook
+        /// event says a turn is running.
+        var turnActivity: [String: Date] = [:]
+        /// Since when each session's whole tree has been quiet (see IdleReportRules).
+        var quietClocks: [String: Date] = [:]
+        /// The idle clocks of what runs below a Codex service are saved once a minute (`AppModel.activityKey`) and
+        /// given back at the first tick after a launch (see LeftoverEngine.restoreActivity). Pids, start times and two
+        /// numbers each; nothing else. `lastSavedActivity` is what was last written (or read back at launch), so an
+        /// unchanged set is not written again.
+        var activityRestored = false
+        var lastActivitySave = Date.distantPast
+        var lastSavedActivity: [String: [Double]]?
+        /// When Keel's own disk use was last measured.
+        var lastSelfStorageRead = Date.distantPast
+        /// When the profiles were last discovered, and whether something changed since (`markProfilesDirty`).
+        var lastProfileRefresh = Date.distantPast
+        var profilesDirty = true
+        /// When the last tick finished (system uptime, seconds), so the timer fire merged during a slow tick is
+        /// skipped (see `timerFired`).
+        var lastTickEnded: TimeInterval?
+    }
+
     /// `TickRhythm.open` while the panel is open. When it is closed: `pressure` under Elevated / Critical
     /// memory pressure and `closed` when memory is Normal.
     private func desiredInterval() -> TimeInterval {
@@ -821,19 +838,19 @@ final class AppModel: ObservableObject {
     /// would run right after a slow tick ends; that one is skipped so the work queue gets a rest (TickPacing).
     private func timerFired() {
         dispatchPrecondition(condition: .onQueue(workQueue))
-        guard TickPacing.timerFireShouldRun(lastTickEnded: lastTickEnded,
+        guard TickPacing.timerFireShouldRun(lastTickEnded: tickMemory.lastTickEnded,
                                             now: ProcessInfo.processInfo.systemUptime) else { return }
         tick()
     }
 
     private func tick() {
         dispatchPrecondition(condition: .onQueue(workQueue))
-        defer { lastTickEnded = ProcessInfo.processInfo.systemUptime }
-        if !activityRestored {
-            activityRestored = true
+        defer { tickMemory.lastTickEnded = ProcessInfo.processInfo.systemUptime }
+        if !tickMemory.activityRestored {
+            tickMemory.activityRestored = true
             if let saved = UserDefaults.standard.dictionary(forKey: AppModel.activityKey) as? [String: [Double]] {
                 processScanner.restoreActivity(saved)
-                lastSavedActivity = saved
+                tickMemory.lastSavedActivity = saved
             }
         }
         let now = Date()
@@ -842,19 +859,19 @@ final class AppModel: ObservableObject {
         let memorySample = memoryMonitor.sample()
         var processReport = processScanner.scan(idleThreshold: cfg.idleThresholdSeconds,
                                                 codexServiceThreads: codexServiceThreadCounts)
-        if now.timeIntervalSince(lastActivitySave) >= 60 {
+        if now.timeIntervalSince(tickMemory.lastActivitySave) >= 60 {
             // Written only when the clocks changed: on most Macs there is no Codex service and the records stay
             // empty, and an unchanged write still costs a round trip to cfprefsd and a plist write.
             let records = processScanner.activityRecords()
-            if records != lastSavedActivity {
+            if records != tickMemory.lastSavedActivity {
                 UserDefaults.standard.set(records, forKey: AppModel.activityKey)
-                lastSavedActivity = records
+                tickMemory.lastSavedActivity = records
             }
-            lastActivitySave = now
+            tickMemory.lastActivitySave = now
         }
 
         // Memory growth watch.
-        leakDetector.thresholdBytes = cfg.leakThresholdBytes
+        tickMemory.leakDetector.thresholdBytes = cfg.leakThresholdBytes
         // Sample what restarting the session would free: the agent process plus its MCP servers.
         // Not the whole tree: a build or test run under the agent can grow by gigabytes and then
         // simply ends, which is not a leak in the session.
@@ -863,7 +880,7 @@ final class AppModel: ObservableObject {
             return LeakSample(pid: agent.pid, name: agent.folderName, totalBytes: agent.rootBytes + mcpBytes,
                               kind: agent.kind)
         }
-        let leaks = leakDetector.update(samples: leakSamples, now: now)
+        let leaks = tickMemory.leakDetector.update(samples: leakSamples, now: now)
 
         // Small files written by Keel's Claude scripts.
         let files = claude.readState(now: now)
@@ -896,22 +913,22 @@ final class AppModel: ObservableObject {
             defaultHome: paths.defaultCodexDir)
         let codexHome = AccountRules.codexFolderToRead(
             running: runningHomes, activeHome: cfg.activeAccount?.codexHome ?? paths.defaultCodexDir)
-        if now.timeIntervalSince(lastCodexRead) >= 60 || codexHome != lastCodexHome {
+        if now.timeIntervalSince(tickMemory.lastCodexRead) >= 60 || codexHome != tickMemory.lastCodexHome {
             // Keep the last known numbers when nothing newer is found (they show "as of …").
             if let fresh = codexReader.readDetailed(codexHome: codexHome) {
-                codexCache = fresh
-            } else if let old = codexCache {
+                tickMemory.codexCache = fresh
+            } else if let old = tickMemory.codexCache {
                 // The folder has no numbers. The old ones belong to another folder: keep them only
                 // while a Codex session still runs there, otherwise they describe no one.
                 let oldHome = ProfileDiscovery.normalize(old.limits.profileDir)
-                if oldHome != codexHome && !runningHomes.contains(oldHome) { codexCache = nil }
+                if oldHome != codexHome && !runningHomes.contains(oldHome) { tickMemory.codexCache = nil }
             }
-            lastCodexRead = now
-            lastCodexHome = codexHome
+            tickMemory.lastCodexRead = now
+            tickMemory.lastCodexHome = codexHome
         }
 
         // Profiles: every 10 seconds (60 while memory is very tight), or right after something changed.
-        if TickPacing.profilesDue(last: lastProfileRefresh, now: now, dirty: profilesDirty,
+        if TickPacing.profilesDue(last: tickMemory.lastProfileRefresh, now: now, dirty: tickMemory.profilesDirty,
                                   pressure: memorySample.pressure) {
             var seen = Set<String>()
             for agent in processReport.agents { if let dir = agent.configDir { seen.insert(dir) } }
@@ -922,15 +939,17 @@ final class AppModel: ObservableObject {
             workProfiles = profileDiscovery.discover(extraDirs: Array(seen), config: cfg) {
                 integration.isConnected(profileDir: $0)
             }
-            lastProfileRefresh = now
-            profilesDirty = false
+            tickMemory.lastProfileRefresh = now
+            tickMemory.profilesDirty = false
             // A profile first seen now may still run the old tend-*.sh scripts (see AppModel+Migration).
             migrateNewlySeenProfiles(workProfiles.map { $0.dir })
         }
 
-        sessionActivity = SessionActivity.update(previous: sessionActivity, agents: processReport.agents, now: now)
-        turnActivity = SessionActivity.update(previous: turnActivity, agents: processReport.agents, now: now,
-                                              cpu: { $0.turnCpuPercent })
+        tickMemory.sessionActivity = SessionActivity.update(previous: tickMemory.sessionActivity,
+                                                            agents: processReport.agents, now: now)
+        tickMemory.turnActivity = SessionActivity.update(previous: tickMemory.turnActivity,
+                                                         agents: processReport.agents, now: now,
+                                                         cpu: { $0.turnCpuPercent })
         // Codex has no hook events: its rollout log says whether a command waits for approval.
         let codexVerdicts = codexTurnVerdicts(agents: processReport.agents, services: processReport.codexServices,
                                               now: now, keepProbed: serviceTreeRootKeys(processReport))
@@ -940,12 +959,12 @@ final class AppModel: ObservableObject {
         let sessions = SessionAssembler.assemble(agents: processReport.agents, statuses: files.statuses,
                                                  events: files.events,
                                                  defaultConfigDir: paths.defaultClaudeDir,
-                                                 lastBusy: sessionActivity, lastTurnBusy: turnActivity,
+                                                 lastBusy: tickMemory.sessionActivity, lastTurnBusy: tickMemory.turnActivity,
                                                  codexVerdicts: codexVerdicts,
                                                  codexConversations: workCodexConversations, now: now)
         // Session limits: decide what to pause and keep the guard files in step.
-        let limitPauses = evaluateSessionLimits(claudeLimits: claudeLimits, codexLimits: codexCache?.limits,
-                                                codexCredits: codexCache?.credits,
+        let limitPauses = evaluateSessionLimits(claudeLimits: claudeLimits, codexLimits: tickMemory.codexCache?.limits,
+                                                codexCredits: tickMemory.codexCache?.credits,
                                                 sessions: sessions, config: cfg, now: now)
         // Memory pause: hold the working agents while the polled pressure is tight (after the limit step, so
         // the memory guard file is written last).
@@ -960,11 +979,12 @@ final class AppModel: ObservableObject {
         // Session name and branch: only while the panel is open (see AppModel+Details.swift).
         updateSessionDetails(sessions: sessions, now: now)
 
-        // "Idle for a while": the sessions and quiet processes that hold memory and do nothing.
-        quietClocks = IdleReportRules.updateQuietClocks(previous: quietClocks, sessions: sessions, now: now)
+        // "Quiet for a while": the sessions and quiet processes that hold memory and do nothing.
+        tickMemory.quietClocks = IdleReportRules.updateQuietClocks(previous: tickMemory.quietClocks,
+                                                                   sessions: sessions, now: now)
         // Idle command trees of the Codex background service count too (the engine does not look below it).
         let quietAll = processReport.quiet + serviceQuietProcesses(processReport, thresholdSeconds: cfg.idleThresholdSeconds)
-        let idleItems = IdleReportRules.items(sessions: sessions, quietClocks: quietClocks,
+        let idleItems = IdleReportRules.items(sessions: sessions, quietClocks: tickMemory.quietClocks,
                                               quiet: quietAll,
                                               thresholdSeconds: cfg.idleThresholdSeconds, now: now)
 
@@ -972,22 +992,22 @@ final class AppModel: ObservableObject {
         // tight (a folder walk on a swapping disk; the last value stays on screen).
         let selfMemory = SelfUsage.memoryBytes()
         var selfStorage: SelfStorage?
-        if TickPacing.selfStorageDue(last: lastSelfStorageRead, now: now, pressure: memorySample.pressure) {
+        if TickPacing.selfStorageDue(last: tickMemory.lastSelfStorageRead, now: now, pressure: memorySample.pressure) {
             // Outside Keel.app (`swift run`) bundlePath is the whole build folder; measure only
             // the executable then, so a dev build never walks thousands of files every minute.
             let bundle = Bundle.main.bundlePath
             let appPath = bundle.hasSuffix(".app") ? bundle : (Bundle.main.executablePath ?? "")
             selfStorage = SelfUsage.storage(appPath: appPath, paths: paths,
                                             bundleId: Bundle.main.bundleIdentifier ?? "app.keel.mac")
-            lastSelfStorageRead = now
+            tickMemory.lastSelfStorageRead = now
         }
         let power = powerInfo.read()
 
         var result = TickResult(now: now, memory: memorySample, report: processReport, sessions: sessions,
-                                leaks: leaks, claudeLimits: claudeLimits, codexLimits: codexCache?.limits,
+                                leaks: leaks, claudeLimits: claudeLimits, codexLimits: tickMemory.codexCache?.limits,
                                 profiles: workProfiles, power: power,
                                 selfMemory: selfMemory, selfStorage: selfStorage, idle: idleItems,
-                                threadOwners: workThreadOwners, codexReading: codexCache,
+                                threadOwners: workThreadOwners, codexReading: tickMemory.codexCache,
                                 claudeLoginTags: claudeLoginTags, limitPauses: limitPauses,
                                 memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
         // Usage credits and token burn (Usage/AppModel+Spend.swift): what the main thread needs, copied here.
@@ -1079,7 +1099,7 @@ final class AppModel: ObservableObject {
         let snapshot = copy
         workQueue.async { [weak self] in
             self?.workConfig = snapshot
-            self?.profilesDirty = true
+            self?.tickMemory.profilesDirty = true
             self?.configStore.save(snapshot)
         }
     }
@@ -1092,7 +1112,7 @@ final class AppModel: ObservableObject {
 
     /// Forces the next tick to re-read profiles (after Connect / Disconnect).
     func markProfilesDirty() {
-        workQueue.async { [weak self] in self?.profilesDirty = true }
+        workQueue.async { [weak self] in self?.tickMemory.profilesDirty = true }
         refreshSoon()
     }
 

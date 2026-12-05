@@ -5,17 +5,17 @@ The feature READMEs end with a short "React terms" paragraph that uses this tabl
 | React / TypeScript | Swift / SwiftUI | In Keel |
 | --- | --- | --- |
 | Component (function returning JSX) | `struct Foo: View { var body: some View { ... } }` | `NowView`, `Pill`, `ConfirmCard` |
-| Props | `let` / `var` properties of the struct, set by the initializer | `LimitRowView(model:)` |
+| Props | `let` / `var` properties of the struct, set by the initializer | `MeterRowView(model:)` |
 | JSX children (`children`) | `@ViewBuilder` closure | `RowGroup { ... }` |
 | Fragment `<>...</>` | `Group { }` or just several views in a `@ViewBuilder` | `NowView.body` |
-| Conditional `{cond && <X/>}` | `if cond { X() }` inside a `@ViewBuilder` | `if let hint = vm.limitsHint { ... }` |
+| Conditional `{cond && <X/>}` | `if cond { X() }` inside a `@ViewBuilder` | `if let card = vm.lidCheckCard { ... }` |
 | `list.map(x => <Row/>)` | `ForEach(items) { item in Row(item) }` (items must be `Identifiable`, like a `key`) | `DividedList` |
-| `useState` | `@State` (view-local) | `ProfileRowView.draft` |
+| `useState` | `@State` (view-local) | `NameSetupCard.name`, `ProcessRowView.showsDetails` |
 | Store / external state (Zustand, Redux) | `ObservableObject` class with `@Published` properties | `AppModel` |
 | `useSelector(store)` / subscribing | `@ObservedObject var model` (the owner creates it) or `@StateObject` | `PanelView`, `NowView` |
 | Created once per mount (`useRef`, `useMemo`) | `@StateObject`, or an object created by the owner and passed in | `StatusItemController` creates `PanelViewModel` on each open; the views observe it with `@ObservedObject` |
 | Context / provider | `@EnvironmentObject` (Keel passes models explicitly instead, which is simpler to follow) | – |
-| Derived data / selectors | computed property on the view model | `NowViewModel.limitRows` |
+| Derived data / selectors | computed property on the view model | `NowViewModel.accounts` |
 | Callback props `onClick` | `() -> Void` closure property | `onJump`, `onToggle` |
 | Event handler calling the store | intent method on the view model | `vm.requestTrash()` |
 | `useEffect(() => ..., [])` | `.onAppear { }`, or start work in a model's `start()` | `AppModel.start()` |

@@ -1,7 +1,8 @@
 // ProcessScanner.swift
 // Layer: KeelCore / Memory / services.
 // Lists the current user's processes through libproc (see Libproc.swift), measures memory and CPU,
-// classifies agents / MCP servers, and hands the flat list to ReportBuilder.
+// classifies agents / MCP servers, looks at the sockets of possible servers, and hands the flat list
+// to LeftoverEngine (leftovers, quiet processes) and ReportBuilder (the report).
 //
 // Memory/CPU notes:
 //  - Arguments and environment are read ONCE per process lifetime and only for "candidate"
@@ -64,7 +65,9 @@ public final class ProcessScanner: ProcessScanning {
     private var staticCache: [pid_t: StaticInfo] = [:]
     /// Previous CPU reading per pid, used to turn cumulative CPU time into a percentage.
     /// `percent` is the value computed at that reading, reused when the next scan comes too soon.
-    private var previousCPU: [pid_t: (cpuNanos: UInt64, wallNanos: UInt64, percent: Double)] = [:]
+    /// `startSec` tells a reused pid apart: a new process never inherits the old one's baseline.
+    private var previousCPU: [pid_t: CPUReading] = [:]
+    private typealias CPUReading = (startSec: UInt64, cpuNanos: UInt64, wallNanos: UInt64, percent: Double)
     /// A CPU percentage needs at least this much wall time between two readings. Extra scans
     /// (after a stop, when the panel opens) can land a few milliseconds after a scheduled one;
     /// a tiny burst over that span would read as 25% or more.
@@ -94,7 +97,7 @@ public final class ProcessScanner: ProcessScanning {
 
         var procs: [ProcInfo] = []
         var alive = Set<pid_t>()
-        var newCPU: [pid_t: (cpuNanos: UInt64, wallNanos: UInt64, percent: Double)] = [:]
+        var newCPU: [pid_t: CPUReading] = [:]
 
         for pid in Libproc.listPids() {
             if pid == myPid { continue }
@@ -106,7 +109,8 @@ public final class ProcessScanner: ProcessScanning {
                 alive.insert(pid)
                 procs.append(ProcInfo(pid: pid, ppid: bsd.ppid, startSec: bsd.startSec, name: bsd.name, path: "",
                                       footprint: 0, cpuPercent: 0, kind: .other, command: bsd.name,
-                                      isZombie: true, hasTTY: bsd.hasTTY))
+                                      isZombie: true, hasTTY: bsd.hasTTY, ttyDev: bsd.tty,
+                                      isSessionLeader: bsd.isSessionLeader))
                 continue
             }
             guard let usage = Libproc.usage(pid) else { continue }
@@ -119,16 +123,17 @@ public final class ProcessScanner: ProcessScanning {
             // Less than 1 s since the last reading is too short to measure: reuse the earlier value
             // and keep the earlier baseline, so the next full interval is measured correctly.
             var cpuPercent = 0.0
-            if let before = previousCPU[pid], wallNow > before.wallNanos, cpuNanos >= before.cpuNanos {
+            if let before = previousCPU[pid], before.startSec == bsd.startSec, wallNow > before.wallNanos,
+               cpuNanos >= before.cpuNanos {
                 if wallNow - before.wallNanos < ProcessScanner.minCpuWindowNanos {
                     cpuPercent = before.percent
                     newCPU[pid] = before
                 } else {
                     cpuPercent = Double(cpuNanos - before.cpuNanos) / Double(wallNow - before.wallNanos) * 100
-                    newCPU[pid] = (cpuNanos, wallNow, cpuPercent)
+                    newCPU[pid] = (bsd.startSec, cpuNanos, wallNow, cpuPercent)
                 }
             } else {
-                newCPU[pid] = (cpuNanos, wallNow, 0)
+                newCPU[pid] = (bsd.startSec, cpuNanos, wallNow, 0)
             }
 
             // The working directory is only needed for agents (it names the session).
@@ -142,7 +147,8 @@ public final class ProcessScanner: ProcessScanning {
                                   hasTTY: bsd.hasTTY, cpuNanos: cpuNanos, displayName: info.displayName,
                                   codexServiceRole: info.codexServiceRole,
                                   codexRemoteControl: info.codexRemoteControl,
-                                  codexResumeId: info.codexResumeId))
+                                  codexResumeId: info.codexResumeId,
+                                  ttyDev: bsd.tty, isSessionLeader: bsd.isSessionLeader))
         }
 
         // Forget processes that are gone. Only the dead entries are removed: on most scans none died, and
@@ -194,13 +200,7 @@ public final class ProcessScanner: ProcessScanning {
     /// Current working directories of all of the user's processes. Used once per workspace scan to
     /// find worktrees that are "in use" (a shell or editor sits inside them).
     public static func userCwds() -> [String] {
-        let myUid = getuid()
-        var result = Set<String>()
-        for pid in Libproc.listPids() {
-            guard let bsd = Libproc.bsdInfo(pid), bsd.uid == myUid, let dir = Libproc.cwd(pid) else { continue }
-            result.insert(dir)
-        }
-        return Array(result)
+        Array(Set(userCwdOwners().map { $0.path }))
     }
 
     /// Like `userCwds`, but with the name of the process, so the UI can say "In use by node".

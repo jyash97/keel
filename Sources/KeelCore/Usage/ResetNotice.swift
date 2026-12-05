@@ -2,9 +2,10 @@
 // Layer: KeelCore / Usage / rules (pure text; the time zone is a parameter so tests do not depend on
 // the machine).
 // The words for a noticed reset: the notification, the line in Settings > Usage, and the small note on a
-// usage row. Times are 24-hour ("Thu 09:00", "16:40") in English, as in the notification examples.
+// usage row. Times are 12-hour with lower-case am / pm ("Thu 9:00 am", "4:40 pm") in English, like every other
+// time in the app.
 // The copy is honest about timing: Keel only learns of a reset when Codex or Claude next reports
-// usage, so it says what it read and when ("Still 72% at 13:05, 0% by 16:40"), never an exact moment.
+// usage, so it says what it read and when ("Still 72% at 1:05 pm, 0% by 4:40 pm"), never an exact moment.
 import Foundation
 
 /// One notification: every reset found for one account in one look (both windows share it).
@@ -44,7 +45,10 @@ public struct ResetNotice: Equatable {
             let name = ResetText.accountName(provider: first.provider, label: first.accountLabel)
             let title = anyEarly ? "\(name) limits were reset early" : "\(name) limits reset on schedule"
             let body = group.map { ResetText.noticeLine($0, timeZone: timeZone) }.joined(separator: "\n")
-            notices.append(ResetNotice(id: "limitreset:\(key):\(Int(first.until.timeIntervalSince1970))", title: title, body: body))
+            // Clamped like `LimitResetEvent.id`, so an odd time can never trap in the Int conversion.
+            let raw = first.until.timeIntervalSince1970
+            let seconds = raw.isFinite ? Int(Swift.max(-1.0e15, Swift.min(1.0e15, raw))) : 0
+            notices.append(ResetNotice(id: "limitreset:\(key):\(seconds)", title: title, body: body))
         }
         return notices
     }
@@ -75,10 +79,10 @@ public enum ResetText {
         return "\(shown)%"
     }
 
-    /// "Weekly: 72% → 0%. It was due Thu 09:00. Still 72% at 13:05, 0% by 16:40."
-    /// A new window found after the due time: "Weekly: 72% → 5%. It was due Thu 09:00, but a new window
-    /// started before then. Still 72% at Mon 13:05, 5% by Fri 10:00."
-    /// A scheduled one: "Weekly: 72% → 0%. It reset as scheduled (due Thu 09:00)."
+    /// "Weekly: 72% → 0%. It was due Thu 9:00 am. Still 72% at 1:05 pm, 0% by 4:40 pm."
+    /// A new window found after the due time: "Weekly: 72% → 5%. It was due Thu 9:00 am, but a new
+    /// window started before then. Still 72% at Mon 1:05 pm, 5% by Fri 10:00 am."
+    /// A scheduled one: "Weekly: 72% → 0%. It reset as scheduled (due Thu 9:00 am)."
     public static func noticeLine(_ event: LimitResetEvent, timeZone: TimeZone = .current) -> String {
         let head = "\(event.window.label): \(percent(event.previousPercent)) \u{2192} \(percent(event.currentPercent))."
         switch event.kind {
@@ -95,7 +99,7 @@ public enum ResetText {
         }
     }
 
-    /// "Codex · Weekly · reset early · Oct 23 16:40 · 72% → 0%" (the list in Settings).
+    /// "Codex · Weekly · reset early · Oct 23 4:40 pm · 72% → 0%" (the list in Settings).
     public static func historyLine(_ event: LimitResetEvent, timeZone: TimeZone = .current) -> String {
         let what: String
         switch event.kind {
@@ -103,14 +107,14 @@ public enum ResetText {
         case .scheduled: what = "reset on schedule"
         }
         let name = accountName(provider: event.provider, label: event.accountLabel)
-        let when = format(event.until, "MMM d HH:mm", timeZone)
+        let when = format(event.until, "MMM d h:mm a", timeZone)
         return [name, event.window.label, what, when,
                 "\(percent(event.previousPercent)) \u{2192} \(percent(event.currentPercent))"].joined(separator: " · ")
     }
 
-    /// "Reset early · today 16:40" (the note next to a usage row's bars).
+    /// "Reset early · today 4:40 pm" (the note next to a usage row's bars).
     public static func noteLine(_ event: LimitResetEvent, now: Date, timeZone: TimeZone = .current) -> String {
-        "Reset early · \(dayWord(event.until, now: now, timeZone: timeZone)) \(format(event.until, "HH:mm", timeZone))"
+        "Reset early · \(dayWord(event.until, now: now, timeZone: timeZone)) \(format(event.until, "h:mm a", timeZone))"
     }
 
     /// The newest early reset of this account that was noticed within the last 24 hours, or nil.
@@ -129,16 +133,16 @@ public enum ResetText {
 
     // MARK: - Time words
 
-    /// "16:40" on the same day as `other`, "Tue 16:40" within 6 days, else "Oct 20 16:40".
+    /// "4:40 pm" on the same day as `other`, "Tue 4:40 pm" within 6 days, else "Oct 20 4:40 pm".
     private static func when(_ date: Date, other: Date, _ timeZone: TimeZone) -> String {
-        if sameDay(date, other, timeZone) { return format(date, "HH:mm", timeZone) }
+        if sameDay(date, other, timeZone) { return format(date, "h:mm a", timeZone) }
         if abs(date.timeIntervalSince(other)) <= 6 * 86_400 { return weekdayClock(date, timeZone) }
-        return format(date, "MMM d HH:mm", timeZone)
+        return format(date, "MMM d h:mm a", timeZone)
     }
 
-    /// "Thu 09:00".
+    /// "Thu 9:00 am".
     private static func weekdayClock(_ date: Date, _ timeZone: TimeZone) -> String {
-        format(date, "EEE HH:mm", timeZone)
+        format(date, "EEE h:mm a", timeZone)
     }
 
     /// "today", "yesterday", or the weekday ("Tue").
@@ -157,10 +161,11 @@ public enum ResetText {
         return calendar.isDate(a, inSameDayAs: b)
     }
 
-    /// A fixed English pattern in the given time zone. The formatter is kept per pattern and time zone
-    /// (`FixedDateFormatters`): this runs for the menu bar tooltip and the Now tab for a day after an early reset,
-    /// and a change of time zone simply gets its own formatter.
+    /// A fixed English pattern in the given time zone, with lower-case am / pm like the other times in the app
+    /// ("4:40 pm"). The formatter is kept per pattern and time zone (`FixedDateFormatters`): this runs for the menu
+    /// bar tooltip and the Now tab for a day after an early reset, and a change of time zone simply gets its own
+    /// formatter.
     private static func format(_ date: Date, _ pattern: String, _ timeZone: TimeZone) -> String {
-        FixedDateFormatters.formatter(pattern: pattern, timeZone: timeZone).string(from: date)
+        FixedDateFormatters.formatter(pattern: pattern, timeZone: timeZone, lowercaseAmPm: true).string(from: date)
     }
 }

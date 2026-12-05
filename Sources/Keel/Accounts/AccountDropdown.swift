@@ -42,10 +42,7 @@ struct AccountDropdown: View {
             manageButton
         }
         .frame(width: 340)
-        .background(Tk.raise)
-        .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
-        .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+        .floatingSheet()
     }
 
     /// Up to five accounts are drawn in full; more scroll inside a fixed-height box.

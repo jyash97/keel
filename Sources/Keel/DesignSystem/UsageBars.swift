@@ -163,9 +163,6 @@ struct UsageBars: View {
 struct EmptyUsageNote: View {
     var body: some View {
         Text("Daily usage starts today. Keel keeps 14 days on this Mac.")
-            .font(Typo.meta)
-            .foregroundStyle(Tk.text2)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
+            .noteStyle(Tk.text2)
     }
 }

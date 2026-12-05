@@ -5,7 +5,6 @@
 // words of the account status lines. The app passes plain strings and numbers (labels, shown paths, counts)
 // and gets the sentence back, so the wording lives in one place and the plurals and names are tested.
 // Same idea as SessionLimitText and WorkspaceText. Nothing here decides anything.
-// The wording itself is unchanged from when it sat in AppModel+Accounts.swift and AccountsViewModel.swift.
 import Foundation
 
 public enum AccountText {
@@ -78,9 +77,7 @@ public enum AccountText {
     /// "VS Code keeps its account until restarted." / "VS Code and Cursor keep their account until restarted."
     public static func editorsKeepAccount(names: [String]) -> String {
         if names.count == 1 { return names[0] + " keeps its account until restarted." }
-        let head = names.dropLast().joined(separator: ", ")
-        let tail = names.last ?? ""
-        return head + " and " + tail + " keep their account until restarted."
+        return AccountCopyReport.join(names) + " keep their account until restarted."
     }
 
     // MARK: - Apps opened from the Dock
@@ -157,11 +154,6 @@ public enum AccountText {
     /// "Added Work to Keel." (a Claude folder Keel found, added from the naming card)
     public static func addedToKeel(label: String) -> String {
         "Added \(label) to Keel."
-    }
-
-    /// "Saved. This setup is now "Work"."
-    public static func savedSetupName(name: String) -> String {
-        "Saved. This account is now \"\(name)\"."
     }
 
     // MARK: - Remove an account
@@ -442,7 +434,7 @@ public enum AccountText {
         "Turn on and keep it: \(defaultName) sets CLAUDE_CONFIG_DIR to \(value) exactly as your file does, instead of clearing it, so its sign-in stays the one you use now."
     }
 
-    /// "Found 1 more Claude setup on this Mac" / "Found 2 more Claude setups on this Mac".
+    /// "Found 1 more Claude account on this Mac" / "Found 2 more Claude accounts on this Mac".
     public static func foundTitle(count: Int) -> String {
         "Found \(count) more Claude \(count == 1 ? "account" : "accounts") on this Mac"
     }
@@ -519,7 +511,7 @@ public enum AccountText {
             "You sign in once inside the new account: Sign in to Claude opens a terminal (run claude, then /login), and Sign in to Codex finishes in the browser.",
             history,
             switchingSummary,
-            "Sign-ins stay where they are: Keel never moves or copies them. To show who is signed in, it reads the email in .claude.json and asks Codex whether you are logged in. Switching only changes which folder new sessions use."
+            "Sign-ins stay where they are: Keel never moves or copies them. To show who is signed in, it reads the email in .claude.json and asks Claude Code and Codex whether you are signed in. Switching only changes which folder new sessions use."
         ]
     }
 

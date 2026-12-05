@@ -105,9 +105,13 @@ Format: **Decision**: why. *(where it lives)*
 
 ## Memory and leftovers
 
-- **A leftover is idle AND abandoned** (Strays rules): idle = no CPU change for the threshold; abandoned
-  = its agent, terminal or parent is gone. Guards (tmux, supervisors, Docker, services, system, Keel)
-  are never offered. *(LeftoverEngine, AbandonRules, LeftoverGuards)*
+- **A leftover is idle AND abandoned** (Strays rules): idle = no CPU change for the threshold, no client
+  on its port for the threshold, and nothing it started busy (stopping a wrapper also stops the dev
+  server below it); abandoned = its agent or parent is gone. An orphan in a terminal tab that is still
+  open (its terminal is shared with the tab's shell; macOS clears the terminal of a closed tab) and an
+  orphan launchd started (no terminal, its own session leader) are not abandoned, unless their agent
+  exited. The reason never says a terminal closed: Keel cannot know that. Guards (tmux, supervisors,
+  Docker, services, system, Keel) are never offered. *(LeftoverEngine, AbandonRules, LeftoverGuards)*
 - **Stopping is SIGTERM, then a separate Force quit after 3 s; identity (pid + start time + uid + name)
   is re-checked right before every signal.** *(ProcessStopper, StopPlan)*
 - **Stop icons on rows instead of checkboxes + a Stop N button**: the user's request. *(MemoryGroups)*
@@ -163,7 +167,7 @@ Format: **Decision**: why. *(where it lives)*
   older data never replaces a snapshot; stale readings are skipped; one event per account and window per
   30 minutes. The
   cost of "no polling" is stated in the copy: Keel learns of a reset only when Codex or Claude next
-  reports usage, so it says what it read and when ("Still 72% at 13:05, 0% by 16:40"), never an exact time. Snapshots survive a
+  reports usage, so it says what it read and when ("Still 72% at 1:05 pm, 0% by 4:40 pm"), never an exact time. Snapshots survive a
   relaunch (`limitSnapshots.v1`, `limitResetHistory.v1`: numbers, dates, folder and label only), so a
   reset while Keel was closed is still caught. Snapshots are kept per Codex limit bucket (`limit_id`)
   because Codex writes the numbers of whichever bucket the last turn used; since the review that
@@ -1188,12 +1192,39 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   and goes once the end is in view. Text beside a switch or button takes the remaining width (no Spacer) and the row is
   as tall as its words at that width, so a caption is never measured at one width and drawn at a narrower one.
 
+## Usage credits and sessions using tokens fast (unreleased)
+
+- **From numbers Keel already reads.** Claude Code's status line and hooks and Codex's session log; nothing new from the
+  network, no transcript. *(SpendRules, BurnRules, flows/credits-and-burn.md)*
+- **An estimate is marked as one.** Codex reports its credits; Claude Code does not, so Keel infers them from the
+  conversation costs past a limit and writes "≈" in front. *(SpendText)*
+- **Quiet by default.** At most one credits notification per account and limit window, and one token-burn notification
+  per session and window, only at the red level; the amber level is a line on the session row. *(SpendWords, BurnRules)*
+- **Pausing instead of credits is opt-in** and uses the existing Session limits guard, not a new mechanism.
+  *(SessionLimitRules.creditsThreshold)*
+
+## Folders macOS blocks in Cleanup (unreleased)
+
+- **Say why a folder looks empty.** A scan folder macOS refuses (Don't Allow on Desktop, Documents or Downloads, a
+  volume) is recorded instead of skipped, and the Cleanup tab shows a card for it. *(RepoDiscovery, BlockedFolders)*
+- **`tccutil` only for Keel, only on a press.** "Ask again" runs `/usr/bin/tccutil reset <service> app.keel.mac` for
+  the services Keel knows, never through a shell and never for another app; a failure opens System Settings instead.
+  *(FolderAccessRules.resetArguments, AppModel+FolderAccess)*
+- **Not remembered.** The blocked list is not written to the scan cache, so a fixed permission never shows a stale card.
+
+## Unreleased builds (unreleased)
+
+- **The newest main for people who ask for it.** Every push to `main` that passes CI replaces one rolling pre-release,
+  `Keel-unreleased.dmg` under the tag `unreleased`, with the notes that are not released yet. It never changes
+  `VERSION`, `CHANGELOG.md` or `version.json`, so installed copies are never told about it.
+  *(.github/workflows/unreleased.yml, RELEASING.md)*
+
 ## Not built yet (decided order)
 
 1. Export / import bundle (settings, prompts, lockfile; no secrets).
 2. ~~One folder per feature for the older features (Library and Accounts already follow it).~~ Done: every
    file now lives in a feature folder in both targets, with a README in each (see `docs/ARCHITECTURE.md`,
-   "Layout: one folder per feature"). Files were moved only; no code changed except the layer line in each
+   "The folders"). Files were moved only; no code changed except the layer line in each
    moved file's header comment.
 3. ~~Lid-closed mode~~ (built in v0.5.0 after the user's approval), notch variant, ~~onboarding~~ (built in
    v0.9.0, see below),

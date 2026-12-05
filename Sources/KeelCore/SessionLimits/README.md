@@ -71,7 +71,8 @@ not enforced.
 **The rules** (`SessionLimitRules`, each has a test):
 
 - A window pauses its account when its rounded used percent is at or over the threshold and the window has
-  not ended (`resetsAt` missing or in the future). An ended window is ignored (its stored percent is stale).
+  not ended (`LimitWindow.isLive`, the same test the credits rules use: `resetsAt` in the future, or, without
+  one, numbers younger than the window's length). An ended window is ignored (its stored percent is stale).
 - When both windows are over there is **one** pause for the account, worded for the weekly one, lifting at
   the later reset (unknown if either has none).
 - A conversation pauses when its amount reaches the budget; only that conversation is paused.
