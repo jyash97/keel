@@ -49,7 +49,7 @@ export function PrivacySection() {
             <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Reads</p>
             <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
               <li>Process names, memory use and folders</li>
-              <li>Usage numbers from Claude Code and Codex</li>
+              <li>Usage numbers from Claude Code and Codex (for Codex, the end of its session log, in memory)</li>
             </ul>
           </div>
           <div style={{ flex: '1 1 200px', minWidth: '0' }}>

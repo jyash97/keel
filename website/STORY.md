@@ -202,5 +202,5 @@ the story. `lib/voyage.ts` (one small script, through `components/FeatureVoyage.
 feature's little story has got, following the scroll, and `app/features.css` draws that state, so the stories are
 scrubbed by the scroll like the story itself (nothing on a timer). On wide screens a slice of the
 same Mac (wallpaper, menu bar, the Keel panel) is pinned beside the scrolling text, the menu bar clock runs through
-a day and a night (the wallpaper darkens for Stay awake), and Keel's mark sails down a course of seven waypoints.
+a day and a night (the wallpaper darkens for Stay awake), and Keel's mark sails down a course of one waypoint per feature (six).
 README.md (_The features voyage_) has each feature's story and where to change it.

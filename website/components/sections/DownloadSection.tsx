@@ -20,7 +20,7 @@ export function DownloadSection() {
           letterSpacing: '-0.035em',
         }}
       >
-        Free. No trial, no license key.
+        No trial, no license key.
       </h2>
       <p style={{ margin: '16px auto 0', color: 'var(--text2)', fontSize: '18px', maxWidth: '520px' }}>
         No account, no card, nothing to activate.
@@ -67,13 +67,12 @@ export function DownloadSection() {
               className="num"
               style={{ fontSize: '56px', lineHeight: '1', fontWeight: '600', letterSpacing: '-0.035em' }}
             >
-              $0
+              Free
             </span>
-            <span style={{ fontSize: '15px', color: 'var(--text3)' }}>for good</span>
           </div>
           <ul className="spec" style={{ margin: '24px 0 0', padding: '0', listStyle: 'none', flex: '1 1 auto' }}>
             <li>Every feature, on all your Macs</li>
-            <li>Free updates</li>
+            <li>Every update</li>
             <li>Open source (MIT)</li>
           </ul>
           <a

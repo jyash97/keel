@@ -701,12 +701,13 @@ span.fxs {
   }
 }
 
-/* ---- 5. The rail: harbour at the top, one waypoint per feature, the boat at --fx-at ---- */
+/* ---- 5. The rail: harbour at the top, one waypoint per feature, the boat at --fx-at. `--fx-ways` (the number of
+   features) is set by Features.tsx. ---- */
 .fx-rail-in {
   --gap: 46px;
   position: sticky;
-  top: calc(64px + (var(--fx-row, 100vh) - 7 * var(--gap)) / 2);
-  height: calc(7 * var(--gap));
+  top: calc(64px + (var(--fx-row, 100vh) - var(--fx-ways, 6) * var(--gap)) / 2);
+  height: calc(var(--fx-ways, 6) * var(--gap));
 }
 .fx-course,
 .fx-sailed {
@@ -722,7 +723,7 @@ span.fxs {
   width: 1.5px;
   background: var(--text3);
   transform-origin: 50% 0;
-  transform: scaleY(calc(var(--fx-at, 0) / 7));
+  transform: scaleY(calc(var(--fx-at, 0) / var(--fx-ways, 6)));
 }
 .fx-harbour {
   position: absolute;
@@ -957,12 +958,6 @@ span.fxs {
 [data-ch='cleanup'] .fx-mb-x {
   --v0: 2;
 }
-[data-ch='skills'] .fx-mb-c {
-  --v0: 9;
-}
-[data-ch='skills'] .fx-mb-x {
-  --v0: 3;
-}
 /* The clock: the voyage takes a day and a night. A time changes at one moment (the middle of a handoff, or of a
    Walk away beat), never by fading. */
 .fx-clock > .fxs {
@@ -977,8 +972,7 @@ span.fxs {
 [data-ch='needsYou'] [data-t='needsYou'],
 [data-ch='memory'] [data-t='memory'],
 [data-ch='awake'] [data-t='awake'],
-[data-ch='cleanup'] [data-t='cleanup'],
-[data-ch='skills'] [data-t='skills'] {
+[data-ch='cleanup'] [data-t='cleanup'] {
   --i0: 1;
   --i1: 1;
   --i2: 1;
@@ -1354,13 +1348,6 @@ span.fxs {
 .m-bigbtn.m-btn-p {
   background: var(--a-primary);
   color: var(--a-primaryLabel);
-}
-.fx-chev {
-  flex: 0 0 auto;
-  color: var(--a-text3);
-}
-.fx-chev-shut {
-  transform: rotate(-90deg);
 }
 
 /* ---- 8. Each feature's pieces ---- */
@@ -1866,51 +1853,6 @@ span.fxs {
 .fx-trash-full i:last-child {
   right: 0;
   transform: rotate(9deg);
-}
-
-/* Skills */
-.fx-skills-h {
-  font-size: 15px;
-  font-weight: 600;
-}
-.fx-sk-sum {
-  padding: 6px 12px 7px;
-}
-.fx-sk-list {
-  position: relative;
-}
-.fx-sources {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
-  align-content: center;
-  padding: 10px 12px;
-  border-top: 1px solid var(--a-line);
-  background: var(--a-raise);
-  border-radius: 0 0 10px 10px;
-}
-.fx-src-tool {
-  margin-bottom: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--a-text2);
-}
-.fx-chip {
-  display: inline-block;
-  margin: 0 4px 4px 0;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--a-raise2);
-  font-size: 11px;
-}
-.fx-sk {
-  gap: 12px;
-}
-.fx-others .m-row {
-  padding: 7px 12px;
 }
 
 /* ---- 9. Reduce motion: no movement at all; every illustration rests finished (no script state is written). ---- */

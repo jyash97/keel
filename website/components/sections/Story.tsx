@@ -13,8 +13,11 @@ import { StoryHead } from './StoryHead';
 import type { SceneVals } from '@/lib/scene/types';
 
 // The captions of the story as plain text for screen readers: the same words the scene shows as you scroll
-// (CAPTIONS in lib/scene/story-script.ts), in the order they appear.
-const storyCaptions = CAPTIONS.map((c, i) => `${c.text} ${i === FIRE_CAPTION ? FIRE_ASIDE.scroll : c.aside}`.trim());
+// (CAPTIONS in lib/scene/story-script.ts), in the order they appear. The scroll hint over the hero (a caption
+// with no headline) is left out: it tells you how to watch, it is not part of the story.
+const storyCaptions = CAPTIONS.flatMap((c, i) =>
+  c.text ? [`${c.text} ${i === FIRE_CAPTION ? FIRE_ASIDE.scroll : c.aside}`.trim()] : [],
+);
 
 // The scene draws the "Last login..." line in TERM_COLORS.system (#6E727B), which is only 4.0:1 on the terminal's
 // black. Lift it to 4.5:1 or better here. (Drop this once TERM_COLORS.system itself is #80848C or lighter.)
@@ -190,10 +193,10 @@ export function Story({ v }: { v: SceneVals }) {
                 <canvas id="keel-wake" aria-hidden="true" className="hero-cv" style={{ zIndex: '1' }}></canvas>
                 <div className="hero-in">
                   <HeroBoat v={v} />
-                  <h1 className="hero-h1">Keep your AI coding agents running.</h1>
+                  <h1 className="hero-h1">A menu bar app for Claude Code and Codex.</h1>
                   <p className="hero-p">
-                    Keel is a free Mac menu bar app for Claude Code and Codex. It warns you before you hit a usage
-                    limit, tells you when an agent needs you, and frees up memory and disk.
+                    AI coding agents run into usage limits, wait for your answer while you look away, and leave dev
+                    servers and project copies behind. Keel sits in your menu bar and keeps an eye on all three.
                   </p>
                   <div
                     className="hero-ctas"
@@ -218,7 +221,8 @@ export function Story({ v }: { v: SceneVals }) {
                     </a>
                   </div>
                   <p className="num hero-meta">
-                    Free and open source · Runs on your Mac · Never keeps or sends your chats
+                    <span className="hero-keep">Free and open source</span> ·{' '}
+                    <span className="hero-keep">Runs on your Mac</span> · <span className="hero-keep">No account</span>
                   </p>
                 </div>
               </div>
@@ -985,7 +989,7 @@ export function Story({ v }: { v: SceneVals }) {
                         letterSpacing: '-0.035em',
                       }}
                     >
-                      Your agents kept working.
+                      12 GB of memory and 52 GB of disk back.
                     </h2>
                     <p
                       style={{
@@ -995,7 +999,7 @@ export function Story({ v }: { v: SceneVals }) {
                         color: 'var(--text2)',
                       }}
                     >
-                      Keel freed 12 GB of memory and 52 GB of disk, and asked you first.
+                      Your agents kept working, and Keel asked you before it cleared anything.
                     </p>
                     <div
                       // Faded in only at the end of the story.

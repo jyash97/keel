@@ -22,7 +22,6 @@ import {
   LimitsMockup,
   MemoryMockup,
   NeedsYouMockup,
-  SkillsMockup,
 } from './FeatureMockups';
 
 const mockups: Record<FeatureId, ReactNode> = {
@@ -32,17 +31,20 @@ const mockups: Record<FeatureId, ReactNode> = {
   memory: <MemoryMockup />,
   awake: <AwakeMockup />,
   cleanup: <CleanupMockup />,
-  skills: <SkillsMockup />,
 };
 
 /** The panel tab each illustration is on, when it is not Now (0): the stage's tab pill slides to it. */
-const tabs: Partial<Record<FeatureId, number>> = { cleanup: 2, skills: 3 };
+const tabs: Partial<Record<FeatureId, number>> = { cleanup: 2 };
 
 export function Features() {
   return (
     <section id="features" className="fx" aria-labelledby="features-title">
-      {/* --fx-rows: the intro and one row per feature (the pinned parts span them all). */}
-      <div className="fx-voyage" data-fx-voyage style={vars({ '--fx-rows': features.length + 1 })}>
+      {/* --fx-rows: the intro and one row per feature (the pinned parts span them all); --fx-ways: the rail's stops. */}
+      <div
+        className="fx-voyage"
+        data-fx-voyage
+        style={vars({ '--fx-rows': features.length + 1, '--fx-ways': features.length })}
+      >
         <div className="fx-intro" data-fx-row>
           <p className="eyebrow">What Keel does</p>
           <h2 id="features-title" className="fx-h2">

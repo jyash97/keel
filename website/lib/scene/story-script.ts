@@ -49,9 +49,9 @@ export const ITEMS: readonly StoryItem[] = [
 /** The status line under each card once Keel has looked at it, by kind. */
 export const ITEM_TAGS: Record<ItemKind, { text: string; color: string }> = {
   agent: { text: 'Working · kept safe', color: 'var(--good)' },
-  dev: { text: 'Idle 3 h · nobody uses it', color: 'var(--warn)' },
+  dev: { text: 'Idle for 3 h', color: 'var(--warn)' },
   app: { text: 'In use', color: 'var(--text3)' },
-  wt: { text: 'Old · no activity in 18 d', color: 'var(--warn)' },
+  wt: { text: 'Untouched for 18 days', color: 'var(--warn)' },
   left: { text: 'Left running · agent is gone', color: 'var(--warn)' },
   stuck: { text: 'Possibly stuck · 4 h', color: 'var(--warn)' },
 };
@@ -70,30 +70,36 @@ export interface Caption {
 }
 
 /** One caption at a time. The fifth (the fire) has a different aside on the physics desk, see FIRE_ASIDE.
- *  The first one sits over the hero, so it is only a grey hint: the hero's own headline says what Keel is. */
+ *  The first one sits over the hero, so it has no text, only a small hint (StoryHead draws it small): the hero's
+ *  own headline is the one headline on the first screen. */
 export const CAPTIONS: readonly Caption[] = [
-  { from: -1, to: 0.04, text: '', aside: 'Scroll to watch a workday with AI agents.' },
+  { from: -1, to: 0.04, text: '', aside: 'Scroll to watch a workday ↓' },
   { from: 0.05, to: 0.14, text: '9:41. Your agents get to work.', aside: 'Claude Code fixes a bug.' },
   { from: 0.14, to: 0.28, text: 'Codex starts two dev servers.', aside: 'Nobody stops them.' },
   {
     from: 0.28,
     to: T.chapters[1],
     text: 'Claude copies the project six times.',
-    aside: 'Worktrees, about 9 GB each.',
+    aside: 'Extra copies (git worktrees), 9 GB each.',
   },
   { from: T.chapters[1], to: T.panelOpen[0], text: 'Then things go wrong.', aside: '' },
-  { from: T.panelOpen[0], to: 0.7, text: 'Keel opens from the menu bar.', aside: 'It finds what nobody uses.' },
+  {
+    from: T.panelOpen[0],
+    to: 0.7,
+    text: 'Keel opens from the menu bar.',
+    aside: 'It finds servers idle for hours and copies untouched for days.',
+  },
   {
     from: 0.7,
     to: T.chapters[3],
-    text: 'You confirm. Keel clears it.',
+    text: 'You confirm. Keel clears them.',
     aside: 'Your agents keep working.',
   },
   {
     from: T.chapters[3],
     to: 1.2,
-    text: '12 GB of memory and 52 GB of disk back.',
-    aside: 'The tests pass.',
+    text: 'Claude runs the tests again.',
+    aside: 'This time they pass.',
   },
 ];
 /** Index of the fire caption in CAPTIONS (its aside depends on the desk). */
@@ -104,7 +110,7 @@ export const FIRE_ASIDE = {
 };
 /** On the physics desk, once Keel runs by hand, the fire caption turns into this. */
 export const FIRE_CAPTION_CLEANING = {
-  text: 'You confirm. Keel clears it.',
+  text: 'You confirm. Keel clears them.',
   aside: 'Your agents keep working.',
 };
 

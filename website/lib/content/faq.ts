@@ -5,12 +5,12 @@ export const faqItems: { id: string; q: string; a: string }[] = [
   {
     id: 'what-is-keel',
     q: 'What is Keel?',
-    a: 'A free menu bar app for Macs that keeps AI coding agents like Claude Code and Codex running. It shows your usage limits and can pause agents before they run out. It tells you when an agent needs you. And it frees the memory and disk space agents leave behind.',
+    a: 'A small native Mac app (Swift, no web views) that sits in the menu bar. Click it to see your limits, your agent sessions and what agents left running.',
   },
   {
     id: 'who-for',
     q: 'Who is it for?',
-    a: 'Anyone who runs Claude Code or Codex on a Mac, especially several agents at once or for hours. Gemini CLI and opencode sessions show up too. It needs macOS 13 or later.',
+    a: 'Developers who run Claude Code or Codex on a Mac with macOS 13 or later, especially several agents at once or for hours. Keel is built for those two: limits, alerts and pausing work with them. Gemini CLI and opencode sessions are listed too, without limits, and the skills list also covers Gemini CLI and Cursor.',
   },
   {
     // The id predates the question's wording; ids stay stable for analytics.
@@ -19,9 +19,10 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     a: 'Yes. Every feature is free, with no account and no paid version. Keel is open source (MIT), and you can build it yourself from the code on GitHub.',
   },
   {
+    // Also answers what the old "Does Keel collect data?" question (id `analytics`) did.
     id: 'reads-transcripts',
-    q: 'Does it read my code or chats?',
-    a: 'It never keeps or sends them. For Claude Code, Keel only gets the usage numbers and status updates that Claude Code sends it. For Codex, it reads the end of the session log in memory to find the usage numbers, and drops the rest. It never reads your sign-in tokens or the Keychain.',
+    q: 'Does Keel read my code or chats? Does it collect data?',
+    a: 'Keel never keeps or sends your code or chats. Claude Code sends Keel its usage numbers and status. For Codex, Keel reads the end of its session log in memory and keeps only the numbers. Anonymous usage stats are off unless you turn them on, and never include names, paths, prompts or code. This website counts anonymous visits and clicks, with no cookies.',
   },
   {
     id: 'vs-usage-trackers',
@@ -31,17 +32,17 @@ export const faqItems: { id: string; q: string; a: string }[] = [
   {
     id: 'two-accounts',
     q: 'Can I use two Claude accounts, like work and personal?',
-    a: 'Yes. Each account keeps its own sign-in and settings, and you see each one’s limits. Pick an account, and new terminals use it. Keel never switches accounts by itself, not even when a limit is reached, and it never reads, copies or moves a sign-in.',
+    a: 'Yes. Each account keeps its own sign-in and settings, and you see each one’s limits. Pick an account, and new terminals use it. Keel never switches accounts by itself, not even when a limit is reached.',
   },
   {
     id: 'tracks-credits',
     q: 'Does Keel spend my usage credits?',
-    a: 'No. Keel never turns credits on or spends them. If a limit is used up and your plan goes on with paid credits, Keel tells you. Codex reports the credits left. Claude Code does not, so Keel shows an estimate, which is not your bill. If you would rather stop at the limit, turn on Pause agents instead of using credits.',
+    a: 'No. If a limit runs out and your plan carries on with paid credits, Keel tells you. For Claude Code the amount is an estimate, not your bill. You can also have Keel pause agents instead of using credits.',
   },
   {
     id: 'pause-near-limit',
     q: 'How does pausing near a limit work?',
-    a: 'Keel adds a small check (a hook) to Claude Code and Codex. Before each step, the agent asks Keel, and stops cleanly once you are past your level. It is off until you turn it on, and Keel shows you each file it changes first. In Codex, type /hooks once and trust Keel’s check.',
+    a: 'Keel adds a hook (a small script the agent runs before each step) to Claude Code and Codex. Once you pass your level, the agent waits instead of going on. It is off until you turn it on, and Keel shows each file it changes first. In Codex, type /hooks once and trust Keel.',
   },
   {
     id: 'stops-something-needed',
@@ -57,10 +58,5 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     id: 'asks-for-password',
     q: 'Does it ever ask for my password?',
     a: 'Only if you turn on lid-closed mode, which keeps agents running with the lid shut. It is the standard macOS prompt, and Keel never sees or stores the password.',
-  },
-  {
-    id: 'analytics',
-    q: 'Does Keel collect data?',
-    a: 'Only if you say yes. Anonymous usage stats are off until you turn them on, and never include names, paths, prompts or code. This website counts anonymous visits and clicks, with no cookies.',
   },
 ];
