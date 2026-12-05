@@ -42,6 +42,7 @@ being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests
 | Version | The last release's number with this build's number; nothing in the repository changes | The next number; VERSION, the code's version and CHANGELOG.md are updated in a `Release X.Y.Z` commit |
 | Notes | What is on main but not released: the `[Unreleased]` notes and the commits since the last release | The new version's section of CHANGELOG.md |
 | Who hears about it | Nobody: no update notice, not GitHub's "latest release", the website keeps the stable download | Everyone: `version.json` is updated, so installed copies say a new version is out, and the website is redeployed |
+| Website | Not redeployed (unless the push changed only the website, or says `[deploy site]`) | Redeployed, so it describes what people can now download; its Download button always gives the newest release's `Keel.dmg` |
 
 The unreleased build (`.github/workflows/unreleased.yml`) replaces itself on every push, so its page always shows what
 is coming next. Use it to try changes on your own Mac before you cut a release.

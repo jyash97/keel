@@ -46,7 +46,11 @@ headers as `public/_headers`:
 4. Wait for the domain to show *Valid Configuration* in Vercel. Leave the Cloudflare secrets unset in GitHub, so
    the *Website* workflow only builds and checks the site and never deploys to Cloudflare too.
 
-Vercel deploys every push to `main` (and gives each pull request a preview, which Vercel keeps out of search).
+Vercel builds only what should go live (`scripts/vercel-ignore.sh`, the `ignoreCommand` in `vercel.json`): on
+`main`, a **release** (the `Release X.Y.Z` commit Prepare release makes), a push that changes **only the website**,
+or a commit whose message says `[deploy site]`. App work that is not released yet leaves the live site alone, so it
+never describes features people can't download. Pull requests and other branches always get a preview link (kept
+out of search by Vercel).
 
 **By hand.** `npx wrangler login`, then `npm run deploy`.
 
