@@ -14,6 +14,7 @@
 // The mesh-gradient shader is from @paper-design/shaders (Apache-2.0), https://shaders.paper.design.
 import { SceneBase } from './scene-base';
 import { site } from '../site';
+import { track } from '../analytics';
 import { applyTheme, readTheme, saveTheme, systemPrefersDark } from '../theme';
 import { IDS, SEL, NAV_SECTIONS, chipId } from './dom-ids';
 import { T } from './timeline';
@@ -37,6 +38,7 @@ const HEADER_H = 64;
 export class KeelScene extends SceneBase {
   // ---- Handlers. Created once, so React sees the same function every render; they read the state when called.
   toggleMenu = () => {
+    if (!this.state.menuOpen) track('nav_menu_opened');
     this.setState({ menuOpen: !this.state.menuOpen });
   };
   closeMenu = () => {
@@ -45,7 +47,9 @@ export class KeelScene extends SceneBase {
   /** The theme button cycles Auto -> Light -> Dark ("Auto" is stored as 'system', see ../theme.ts). */
   cycleTheme = () => {
     const pref = this.state.themePref || 'system';
-    this.setTheme(pref === 'system' ? 'light' : pref === 'light' ? 'dark' : 'system');
+    const to = pref === 'system' ? 'light' : pref === 'light' ? 'dark' : 'system';
+    this.setTheme(to);
+    track('theme_toggled', { to });
   };
   /** The physics desk: "Open Keel" (the menu bar icon) runs the cleanup by hand. */
   runKeel = () => {

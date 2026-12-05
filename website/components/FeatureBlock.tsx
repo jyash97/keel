@@ -1,8 +1,12 @@
-// FeatureBlock.tsx: one feature, text on one side and an illustration on the other. It numbers itself
-// ("02 / 06 · Label") and alternates sides: even blocks put the illustration on the left and get a rule above.
+// FeatureBlock.tsx: one feature of the features voyage (components/sections/Features.tsx): its text, then its
+// illustration. On phones and with Reduce motion the two sit side by side (or stacked) and alternate sides; on wide
+// screens this wrapper steps aside (`display: contents`), the text joins the scrolling column and the illustration
+// is stacked into the pinned stage (app/features.css). The text is always plain HTML in reading order.
 import type { ReactNode } from 'react';
 
 export interface FeatureBlockProps {
+  /** The feature id (lib/content/features.ts): the anchor `#feature-<id>` and the illustration's `data-ch`. */
+  id: string;
   /** Short name after the number, e.g. "Memory". */
   eyebrow: string;
   /** Position in the list, from 0. */
@@ -14,7 +18,9 @@ export interface FeatureBlockProps {
   specs: { term: string; text: string }[];
   /** Text for screen readers: the illustration is drawn as one image. */
   mockupLabel: string;
-  /** Puts the illustration first. Defaults to every other block (odd index). */
+  /** Its name in the website's analytics (section_viewed, lib/analytics.ts), e.g. "feature_limits". */
+  analyticsSection?: string;
+  /** Puts the illustration first on phones and tablets. Defaults to every other block (odd index). */
   reverse?: boolean;
   /** The illustration. */
   children: ReactNode;
@@ -23,6 +29,7 @@ export interface FeatureBlockProps {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function FeatureBlock({
+  id,
   eyebrow,
   index,
   total,
@@ -30,37 +37,18 @@ export function FeatureBlock({
   body,
   specs,
   mockupLabel,
+  analyticsSection,
   reverse = index % 2 === 1,
   children,
 }: FeatureBlockProps) {
-  const first = index === 0;
+  const classes = ['fx-chapter', index === 0 ? 'fx-first' : '', reverse ? 'fx-rev' : ''].filter(Boolean).join(' ');
   return (
-    <article
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        flexDirection: reverse ? 'row-reverse' : undefined,
-        alignItems: 'center',
-        gap: '48px 72px',
-        padding: first ? '96px 0 80px' : '80px 0',
-        borderTop: first ? undefined : '1px solid var(--line)',
-      }}
-    >
-      <div style={{ flex: '1 1 340px', minWidth: '0' }}>
+    <div className={classes}>
+      <article id={`feature-${id}`} className="fx-copy" data-fx-row data-analytics-section={analyticsSection}>
         <p className="eyebrow">{`${pad(index + 1)} / ${pad(total)} · ${eyebrow}`}</p>
-        <h3
-          style={{
-            margin: '0',
-            fontSize: '34px',
-            lineHeight: '1.12',
-            fontWeight: '600',
-            letterSpacing: '-0.025em',
-          }}
-        >
-          {title}
-        </h3>
-        <p style={{ margin: '16px 0 24px', fontSize: '16px', color: 'var(--text2)' }}>{body}</p>
-        <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
+        <h3 className="fx-title">{title}</h3>
+        <p className="fx-lede">{body}</p>
+        <ul className="spec">
           {specs.map((s) => (
             <li key={s.term}>
               <b>{s.term}</b>
@@ -68,12 +56,12 @@ export function FeatureBlock({
             </li>
           ))}
         </ul>
-      </div>
-      <div className="stage" style={{ flex: '1.2 1 460px', minWidth: '0' }}>
-        <div className="app" role="img" aria-label={mockupLabel}>
+      </article>
+      <div className="fx-fig" data-fx-fig data-ch={id} data-first={index === 0 ? '' : undefined}>
+        <div className="fx-scene" role="img" aria-label={mockupLabel}>
           {children}
         </div>
       </div>
-    </article>
+    </div>
   );
 }

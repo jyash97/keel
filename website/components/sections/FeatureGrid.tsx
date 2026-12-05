@@ -13,14 +13,31 @@ const groups: { name: string; items: Item[] }[] = [
         text: 'Your limits or memory at a glance. Grey while all is well; amber or red with a mark when not, and the words on hover.',
       },
       {
-        term: 'Accounts',
-        text: 'Switch from the pill in the header or with a right-click, and open a terminal as any account. New terminals follow the one you pick.',
+        term: 'Fast sessions',
+        text: 'The session eating most of your 5-hour limit says so on its row: “Using your 5-hour limit fast · 18% in 15 min”. One notification if, at that pace, the limit runs out within the hour.',
       },
       {
         term: 'Separate levels',
         text: 'Pause the 5-hour and weekly limits at different levels, in Settings › Pause agents.',
       },
       { term: 'Early resets', text: 'When limits are reset ahead of schedule, Keel tells you.' },
+    ],
+  },
+  {
+    name: 'Accounts',
+    items: [
+      {
+        term: 'Colour dots',
+        text: 'With two or more accounts, each session on the Now tab carries a dot in its account’s colour.',
+      },
+      {
+        term: 'Found on this Mac',
+        text: 'Claude setups in other folders are listed, ready to add and name. Nothing is moved.',
+      },
+      {
+        term: 'Apps from the Dock',
+        text: 'Optional: VS Code, Cursor and other apps you open after a switch use the selected account too. Apps already open keep theirs until restarted.',
+      },
     ],
   },
   {
@@ -90,6 +107,10 @@ const groups: { name: string; items: Item[] }[] = [
         text: 'Worktrees with unsaved work sit in a closed “Kept safe” row, each with why, plus Show in Finder and Open in Terminal.',
       },
       {
+        term: 'Blocked folders',
+        text: 'If macOS won’t let Keel read a folder such as Desktop, a card says so, with Ask again, Open System Settings or Remove folder.',
+      },
+      {
         term: 'Git’s loose ends',
         text: 'Clears git’s entries for worktree folders that are already gone.',
       },
@@ -105,10 +126,6 @@ const groups: { name: string; items: Item[] }[] = [
       {
         term: 'Two versions',
         text: 'When two skills share a name but differ, Keel says so and lets you choose which one to use everywhere.',
-      },
-      {
-        term: 'Add an account',
-        text: 'A new account gets its own folders. Keel can copy your commands and settings over, never sign-ins.',
       },
       {
         term: 'Settings',
@@ -128,7 +145,11 @@ const groups: { name: string; items: Item[] }[] = [
 
 export function FeatureGrid() {
   return (
-    <section id="feature-grid" style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 24px 104px' }}>
+    <section
+      id="feature-grid"
+      data-analytics-section="more_features"
+      style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 24px 104px' }}
+    >
       {/* The small label is the section's heading (an h2 with the label's look). */}
       <h2 style={{ margin: '0 0 8px', fontSize: '28px', fontWeight: '600', letterSpacing: '-0.025em' }}>
         Everything in Keel

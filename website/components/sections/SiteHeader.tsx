@@ -3,6 +3,7 @@
 // and Download; a menu sheet on phones. Starts with a "Skip to content" link for keyboard users.
 import { useRef, type KeyboardEvent } from 'react';
 import { KeelLogo } from '@/components/KeelLogo';
+import { DownloadIcon, HeartIcon } from '@/components/Icons';
 import type { SceneVals } from '@/lib/scene/types';
 
 export function SiteHeader({ v }: { v: SceneVals }) {
@@ -10,8 +11,8 @@ export function SiteHeader({ v }: { v: SceneVals }) {
 
   // Escape closes the phone menu and puts focus back on the button that opened it.
   const onKeyDown = (e: KeyboardEvent) => {
-    // (`menuOpen` is the string 'true' or 'false' for aria-expanded, or a boolean once the scene types it.)
-    if (e.key === 'Escape' && String(v.menuOpen) === 'true') {
+    // (`v.menuOpen` is the string 'true' or 'false', ready for aria-expanded.)
+    if (e.key === 'Escape' && v.menuOpen === 'true') {
       v.closeMenu();
       menuButton.current?.focus();
     }
@@ -36,22 +37,22 @@ export function SiteHeader({ v }: { v: SceneVals }) {
           boxShadow: `0 1px 0 ${v.hdrLine}`,
         }}
       >
-        <nav aria-label="Main" className="topnav">
-          <a className="brand" href="#keel-story" aria-label="Keel, back to the top">
+        <nav aria-label="Main" className="topnav" data-analytics-location="nav">
+          <a className="brand" href="#keel-story" aria-label="Keel, back to the top" data-analytics="top">
             <KeelLogo />
             <span>Keel</span>{' '}
           </a>
           <div className="toplinks hide-sm">
-            <a className="toplink" href="#features" aria-current={v.nav_features}>
+            <a className="toplink" href="#features" aria-current={v.nav_features} data-analytics="features">
               Features
             </a>
-            <a className="toplink" href="#privacy" aria-current={v.nav_privacy}>
+            <a className="toplink" href="#privacy" aria-current={v.nav_privacy} data-analytics="privacy">
               Privacy
             </a>
-            <a className="toplink" href="#download" aria-current={v.nav_download}>
+            <a className="toplink" href="#download" aria-current={v.nav_download} data-analytics="download_section">
               Download
             </a>
-            <a className="toplink" href="#faq" aria-current={v.nav_faq}>
+            <a className="toplink" href="#faq" aria-current={v.nav_faq} data-analytics="faq">
               FAQ
             </a>
           </div>
@@ -64,19 +65,9 @@ export function SiteHeader({ v }: { v: SceneVals }) {
               style={{ display: v.sponsorNav }}
               aria-label="Support Keel"
               title="Support Keel"
+              data-analytics="sponsor"
             >
-              <svg
-                aria-hidden="true"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinejoin="round"
-              >
-                <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"></path>
-              </svg>
+              <HeartIcon size={15} />
             </a>{' '}
             <button
               className="theme-btn"
@@ -128,19 +119,7 @@ export function SiteHeader({ v }: { v: SceneVals }) {
             </button>{' '}
             <span className="topsep hide-sm" aria-hidden="true"></span>{' '}
             <a className="btn btn-primary topcta hide-sm" href={v.downloadHref}>
-              <svg
-                aria-hidden="true"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path>
-              </svg>
+              <DownloadIcon size={15} />
               Download
             </a>{' '}
             <button
@@ -167,17 +146,17 @@ export function SiteHeader({ v }: { v: SceneVals }) {
             </button>
           </div>
         </nav>
-        <div id="keel-menu" className="sheet show-sm" style={{ display: v.menuDisplay }}>
-          <a className="sheetlink" href="#features" onClick={v.closeMenu}>
+        <div id="keel-menu" className="sheet show-sm" style={{ display: v.menuDisplay }} data-analytics-location="menu">
+          <a className="sheetlink" href="#features" onClick={v.closeMenu} data-analytics="features">
             Features
           </a>
-          <a className="sheetlink" href="#privacy" onClick={v.closeMenu}>
+          <a className="sheetlink" href="#privacy" onClick={v.closeMenu} data-analytics="privacy">
             Privacy
           </a>
-          <a className="sheetlink" href="#download" onClick={v.closeMenu}>
+          <a className="sheetlink" href="#download" onClick={v.closeMenu} data-analytics="download_section">
             Download
           </a>
-          <a className="sheetlink" href="#faq" onClick={v.closeMenu}>
+          <a className="sheetlink" href="#faq" onClick={v.closeMenu} data-analytics="faq">
             FAQ
           </a>{' '}
           <a
@@ -186,19 +165,7 @@ export function SiteHeader({ v }: { v: SceneVals }) {
             onClick={v.closeMenu}
             style={{ width: '100%', boxSizing: 'border-box', marginTop: '8px' }}
           >
-            <svg
-              aria-hidden="true"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path>
-            </svg>
+            <DownloadIcon size={15} />
             Download Keel
           </a>
         </div>

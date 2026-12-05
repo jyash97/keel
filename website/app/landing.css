@@ -129,7 +129,18 @@
   contain-intrinsic-size: auto 900px;
 }
 #features {
-  contain-intrinsic-size: auto 5290px;
+  contain-intrinsic-size: auto 6230px;
+}
+/* The features voyage: a screen-tall row for the intro and each feature (features.css), plus the longer texts. */
+@media (min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  #features {
+    contain-intrinsic-size: auto calc(8.4 * (100vh - 64px) + 500px);
+  }
+}
+@media (max-width: 1023px) {
+  #features {
+    contain-intrinsic-size: auto 9360px;
+  }
 }
 #feature-grid {
   contain-intrinsic-size: auto 1060px;
@@ -148,7 +159,7 @@
 }
 @media (max-width: 760px) {
   #features {
-    contain-intrinsic-size: auto 9170px;
+    contain-intrinsic-size: auto 12150px;
   }
   #feature-grid {
     contain-intrinsic-size: auto 2040px;
@@ -617,13 +628,6 @@
   font-size: 13px;
   line-height: 1.35;
 }
-.stage {
-  background: var(--bg2);
-  border-radius: 14px;
-  padding: 48px 20px;
-  display: flex;
-  justify-content: center;
-}
 
 /* ---- Phones ---- */
 @media (max-width: 760px) {
@@ -635,9 +639,6 @@
   }
   .spec li b {
     flex-basis: 88px;
-  }
-  .stage {
-    padding: 24px 12px;
   }
   .capbox {
     height: 64px !important;

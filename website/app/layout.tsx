@@ -4,6 +4,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { Analytics } from '@/components/Analytics';
 import { site } from '@/lib/site';
 import { themeInitScript } from '@/lib/theme';
 import './globals.css';
@@ -80,7 +81,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* Runs before paint: puts the saved or system theme on <html> (lib/theme.ts), so there is no flash. */}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Anonymous visit and click counts (lib/analytics.ts): off without NEXT_PUBLIC_POSTHOG_KEY. */}
+        <Analytics />
+      </body>
     </html>
   );
 }

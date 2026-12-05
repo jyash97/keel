@@ -1,9 +1,11 @@
 # Cloudflare Pages response headers (https://developers.cloudflare.com/pages/configuration/headers/).
 # Rules apply to every file whose path matches; headers of matching rules are added together.
 #
-# Content-Security-Policy: everything is first-party (next/font self-hosts the fonts, no external scripts,
-# images or analytics). Next.js inlines small scripts and styles (the page data, the theme script, style
-# attributes), hence 'unsafe-inline'. If the site ever loads something from elsewhere, allow it here.
+# Content-Security-Policy: everything is first-party (next/font self-hosts the fonts, no external scripts or
+# images). Next.js inlines small scripts and styles (the page data, the theme script, style attributes), hence
+# 'unsafe-inline'. connect-src allows PostHog's US and EU capture hosts, where lib/analytics.ts (bundled, not a
+# third-party script) sends the anonymous visit counts; a different NEXT_PUBLIC_POSTHOG_HOST must be added there,
+# here and in vercel.json. If the site ever loads something from elsewhere, allow it here.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -11,7 +13,7 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Cross-Origin-Opener-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://us.i.posthog.com https://eu.i.posthog.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # Preview deployments (<hash>.keel.pages.dev, <branch>.keel.pages.dev) are not for search engines, and
 # neither is keel.pages.dev itself: the site lives at https://keel.jyash97.com, so search engines should

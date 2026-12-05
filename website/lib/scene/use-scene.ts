@@ -46,7 +46,6 @@ export function useScene(): SceneVals {
     };
   }, [scene]);
 
-  // renderVals() builds a few hundred values; do it once per state change, not once per render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // renderVals() builds a few hundred values; do it once per state change (`version`), not once per render.
   return useMemo(() => scene.renderVals(), [scene, version]);
 }

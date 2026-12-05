@@ -1,6 +1,8 @@
-// features.ts: the main features, as text, one per job (limits, needs you, memory, walk away, cleanup, skills). Features.tsx lays each one out next to its illustration, so
-// adding a feature is one entry here plus one illustration in components/sections/FeatureMockups.tsx.
-export type FeatureId = 'limits' | 'needsYou' | 'memory' | 'awake' | 'cleanup' | 'skills';
+// features.ts: the main features, as text, one per job (limits, accounts, needs you, memory, walk away, cleanup,
+// skills). Features.tsx lays each one out next to its illustration, so adding a feature is one entry here plus one
+// illustration in components/sections/FeatureMockups.tsx. Its id also names it in the site's analytics
+// (`feature_<id>`, listed in docs/PRIVACY.md).
+export type FeatureId = 'limits' | 'accounts' | 'needsYou' | 'memory' | 'awake' | 'cleanup' | 'skills';
 
 export interface Feature {
   id: FeatureId;
@@ -43,7 +45,37 @@ export const features: Feature[] = [
       },
     ],
     mockupLabel:
-      "Keel's Now tab: the Claude Work account card with 5-hour and weekly meters, a pause tick at 90%, Pause at 90% and Budget $5 a chat, and a chart of the last 14 days of weekly limit used, saying 71% of the week used and that at this pace you run out Thursday around 3 pm",
+      "Keel's Now tab: the Claude Work account card with Pause at 90% on, its 5-hour meter at 90% on the pause tick and the weekly meter at 71%, both amber, a chart of the last 14 days saying 71% of the week used and that at this pace you run out Thursday around 3 pm, and the session Retry payments paused near the limit until 2:30 pm",
+  },
+  {
+    id: 'accounts',
+    label: 'Accounts',
+    title: 'Work and personal, kept apart.',
+    body: 'Each account has its own Claude Code and Codex folders, its own sign-in and its own card of limits on the Now tab. Pick one from the pill in the header and, with one switch on, new terminals use it; terminals already open keep theirs. Keel never switches accounts by itself, also not at a limit.',
+    specs: [
+      {
+        term: 'Switch',
+        text: 'From the pill in the header, the menu bar’s right-click menu or Use in Settings. Or open a terminal as any account without switching.',
+      },
+      {
+        term: 'Its own sign-in',
+        text: 'Each account signs in once, in its own folder. Keel asks Claude Code who is signed in and shows it: Signed in, Not signed in or Uses an API key. It never reads, copies or moves a sign-in.',
+      },
+      {
+        term: 'One sign-in twice',
+        text: 'If two accounts turn out to be signed in to the same Claude account, Keel says so and offers Sign in again in the one that should have its own.',
+      },
+      {
+        term: 'Variables that win',
+        text: 'While ANTHROPIC_API_KEY or a similar variable is set, every account uses that one sign-in. Keel names the variable and the file that sets it, never its value, and unsets nothing.',
+      },
+      {
+        term: 'Add an account',
+        text: 'Type a name and Keel makes its two folders, readable only by you. It can copy your commands and instructions over; never sign-ins, history or connected tools.',
+      },
+    ],
+    mockupLabel:
+      "Keel's panel with the account list open under the Work pill: Work, the current account, and Personal, both signed in to Claude and Codex, each with a button to open a terminal as that account. Under it, the Now tab shows one card of 5-hour and weekly limits for each account",
   },
   {
     id: 'needsYou',
@@ -65,7 +97,7 @@ export const features: Feature[] = [
       },
     ],
     mockupLabel:
-      "Keel's Now tab: a permission request with Allow and Deny buttons, then three sessions: one asking a question with a Jump button, one that needs you, and one whose subagent may be stuck for 14 minutes",
+      "A macOS notification from Keel: Claude Code in api wants to run npm run db:migrate, with Deny and Allow. Behind it, Keel's Now tab shows the same request, then three sessions: one asking you a question with a Jump button, one that needs you, and one whose subagent may be stuck for 14 minutes",
   },
   {
     id: 'memory',
@@ -134,7 +166,7 @@ export const features: Feature[] = [
     id: 'skills',
     label: 'Skills',
     title: 'One skill, every agent.',
-    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. The Skills tab lists everything your agents can use, one collapsible section per kind, and one switch makes a skill work everywhere.',
+    body: 'Claude Code and Codex each look in their own folders, so a skill made for one is invisible to the other. The Skills tab lists what Claude Code, Codex, Gemini CLI and Cursor can use, one collapsible section per kind, and one switch shares a skill with Claude Code, Codex and every account.',
     specs: [
       {
         term: 'Seven sections',
@@ -142,7 +174,7 @@ export const features: Feature[] = [
       },
       {
         term: 'Use everywhere',
-        text: 'Adds a link so every agent and every account can use a skill. The original stays where it is.',
+        text: 'Adds a link so Claude Code, Codex and every account can use a skill. The original stays where it is.',
       },
       {
         term: 'Security check',

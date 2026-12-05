@@ -73,3 +73,22 @@ export const analyticsEvents: string[] = [
   'Keel showed an error: the area and a short code. Never the message.',
   'Sent once when you turn stats on, and where you did it.',
 ];
+
+// The website's own counts (lib/analytics.ts), separate from the app's stats above. The privacy page lists them;
+// docs/PRIVACY.md (Website) has the event names and properties. Change them together.
+export const siteAnalyticsFacts =
+  'Each event carries the same facts and no others: the address of the page (without anything after the ? except utm_ campaign tags), the site that sent you here (its domain only) and the campaign tags you arrived with, your screen width, whether the window is phone, tablet or desktop sized, whether the page is light or dark, and the random id for this tab.';
+
+export const siteAnalyticsEvents: string[] = [
+  'A page was opened.',
+  'A download button was pressed: where it is on the page and which file (Keel.dmg).',
+  'Another button or link of the site was pressed, like Sponsor, GitHub or a menu link: its name and where it is.',
+  'A link to another site was followed: that site’s domain only.',
+  'A part of the page came into view (a feature, Privacy, Setup, Download, FAQ): its name, once each time the page is opened.',
+  'A question in the FAQ was opened: a short name for it, never its text.',
+  'How far down the page you scrolled: 25, 50, 75 or 100 percent, once each.',
+  'How far into the story at the top you scrolled: 25, 50, 75 or 100 percent, once each.',
+  'The theme was switched, and to what (Auto, Light or Dark).',
+  'The menu was opened on a phone.',
+  'How long the page was open, in ranges (under 10 seconds, 10 to 30 seconds, 30 seconds to 2 minutes, 2 to 5 minutes, over 5 minutes).',
+];

@@ -16,7 +16,11 @@ const steps: { title: string; text: string }[] = [
 
 export function SetupSection() {
   return (
-    <section id="setup" style={{ maxWidth: '1200px', margin: '0 auto', padding: '104px 24px 0' }}>
+    <section
+      id="setup"
+      data-analytics-section="setup"
+      style={{ maxWidth: '1200px', margin: '0 auto', padding: '104px 24px 0' }}
+    >
       <p className="eyebrow">First run</p>
       <h2
         style={{

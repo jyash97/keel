@@ -1,7 +1,12 @@
 // The privacy page (from the design's Privacy.dc.html).
 import type { Metadata } from 'next';
 import { LegalPage } from '@/components/legal/LegalPage';
-import { analyticsEvents, analyticsFacts } from '@/lib/content/analytics-events';
+import {
+  analyticsEvents,
+  analyticsFacts,
+  siteAnalyticsEvents,
+  siteAnalyticsFacts,
+} from '@/lib/content/analytics-events';
 import { site } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -148,7 +153,7 @@ export default function PrivacyPage() {
             </p>
           </div>
         </section>
-        <section className="row" style={{ borderBottom: '1px solid var(--line)' }}>
+        <section className="row">
           <h2>What Keel writes</h2>
           <div>
             <p>
@@ -197,6 +202,38 @@ export default function PrivacyPage() {
             <p>
               To uninstall: turn off the pause options, turn off Show limits and status for each account, and turn off
               New terminals use the selected account. Then quit Keel, delete the app and the folder above.
+            </p>
+          </div>
+        </section>
+        <section className="row" style={{ borderBottom: '1px solid var(--line)' }}>
+          <h2>This website</h2>
+          <div>
+            <p>
+              This website counts anonymous visits and clicks with PostHog, to see which parts are read and how many
+              people press Download. It sets no cookies and makes no profiles. A random id ties one visit together: it
+              lasts one tab session, stays in that tab and is gone when you close it.
+            </p>
+            <p>
+              With Do Not Track or Global Privacy Control on in your browser, the site sends nothing at all. Like any
+              server, PostHog sees your IP address when the counts arrive; the site asks PostHog not to store it and not
+              to look up your location from it.
+            </p>
+            <p>
+              This is separate from the app: Keel's own usage stats are opt-in and off by default (see Network above).
+              The only thing the site saves in your browser is your Light or Dark choice, if you pick one.
+            </p>
+            <details>
+              <summary>The full list of what the website can send</summary>
+              <p>{siteAnalyticsFacts}</p>
+              <ul>
+                {siteAnalyticsEvents.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </details>
+            <p className="never">
+              <span>Never</span>Cookies, profiles, your location, anything you type, or anything at all with Do Not
+              Track or Global Privacy Control on.
             </p>
           </div>
         </section>

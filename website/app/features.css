@@ -1,0 +1,1675 @@
+/* features.css: the features voyage (components/sections/Features.tsx and friends). lib/voyage.ts writes the
+   state (which feature, which beat); everything that moves is here, as transitions on transform and opacity.
+
+   Contents: 1. tokens  2. the state machinery (<S>, beats(), counters, the pointer)  3. the layout for phones,
+   tablets and Reduce motion  4. the pinned stage on wide screens  5. the rail  6. the shared panel parts
+   (header, tabs, footer, menu bar) per feature  7. the mock UI  8. each feature's own pieces  9. reduced motion.
+
+   Motion: things arrive in 250 ms and leave in 150 ms, on one curve (--fx-ease); numbers and meters take 700 ms.
+   Nothing loops. A step that follows a click waits for the click (`delay` / `leave` in the components); going back
+   up the page (data-dir="up") skips those waits and the clicks. */
+
+/* ---- 1. Tokens ---- */
+.fx {
+  --fx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-night: linear-gradient(180deg, #04060b 0%, #0a1220 70%, #101a2c 100%);
+  --fx-heat: radial-gradient(120% 70% at 50% 108%, rgba(255, 70, 50, 0.3), rgba(255, 70, 50, 0) 62%);
+  /* where the pointer's clicked rows fly to, from the first worktree row (phones: the Trash under the panel) */
+  --fx-tx: 0px;
+  --fx-ty: 380px;
+}
+:root[data-theme='light'] .fx {
+  --fx-night: linear-gradient(180deg, #1a2436 0%, #26324a 70%, #33405a 100%);
+  --fx-heat: radial-gradient(120% 70% at 50% 108%, rgba(214, 60, 40, 0.24), rgba(214, 60, 40, 0) 62%);
+}
+
+/* ---- 2. State machinery ----
+   <S b="r 1 2">: hidden unless the illustration's data-beat is listed (r = no data-beat: at rest). It fades, and
+   moves from --fx-from if it has one. .fx-keep: it stays visible and only moves (a switch's thumb). */
+.fxs {
+  opacity: 0;
+  transform: var(--fx-from, none);
+  transition-property: opacity, transform;
+  transition-duration: var(--fx-to, 150ms);
+  transition-timing-function: var(--fx-eo, var(--fx-ease));
+  transition-delay: var(--fx-xd, 0ms);
+}
+span.fxs {
+  display: inline-block;
+}
+.fxs.fx-keep {
+  opacity: 1;
+}
+[data-ch]:not([data-beat]) .fxs[data-b~='r'],
+[data-beat='0'] .fxs[data-b~='0'],
+[data-beat='1'] .fxs[data-b~='1'],
+[data-beat='2'] .fxs[data-b~='2'],
+[data-beat='3'] .fxs[data-b~='3'] {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--fx-ti, 250ms);
+  transition-timing-function: var(--fx-ease);
+  transition-delay: var(--fx-d, 0ms);
+}
+/* beats([...]): --v is the value at the current beat. */
+.fxv {
+  --v: var(--vr);
+}
+[data-beat='0'] .fxv {
+  --v: var(--v0);
+}
+[data-beat='1'] .fxv {
+  --v: var(--v1);
+}
+[data-beat='2'] .fxv {
+  --v: var(--v2);
+}
+[data-beat='3'] .fxv {
+  --v: var(--v3);
+}
+/* <Count>: a number that counts to --v (a registered integer can be transitioned; without @property it jumps). */
+@property --fx-n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+.fx-n {
+  --fx-n: var(--v, 0);
+  counter-reset: fxn var(--fx-n);
+  transition: --fx-n 700ms var(--fx-ease) var(--fx-d, 0ms);
+  font-variant-numeric: tabular-nums;
+}
+.fx-n::after {
+  content: counter(fxn) attr(data-unit);
+}
+/* <Swap>: alternatives stacked in one cell, so a swap never moves its neighbours. */
+.fx-swap {
+  display: inline-grid;
+}
+.fx-swapb {
+  display: grid;
+}
+.fx-swap > *,
+.fx-swapb > * {
+  grid-area: 1 / 1;
+}
+/* The pointer: its tip sits on the middle of what it clicks, unless a class places it. */
+.fx-cur {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+.fx-cur-in {
+  display: block;
+  transform-origin: 2px 2px;
+}
+.fx-cur svg {
+  display: block;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
+}
+.fx-hit {
+  transform-origin: 50% 50%;
+}
+[data-beat='1'] :is(.fx-cur-in, .fx-hit)[data-press='1'],
+[data-beat='2'] :is(.fx-cur-in, .fx-hit)[data-press='2'],
+[data-beat='3'] :is(.fx-cur-in, .fx-hit)[data-press='3'] {
+  animation: fx-press 320ms var(--fx-ease) var(--fx-pd, 280ms);
+}
+@keyframes fx-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: scale(0.88);
+  }
+}
+/* Going back up: no waiting, no clicking. While the first state is written (data-fx="init"): no motion at all. */
+[data-dir='up'] :is(.fxs, .fx-n, .fx-acard) {
+  transition-delay: 0ms !important;
+}
+[data-dir='up'] :is(.fx-cur-in, .fx-hit),
+[data-fx='init'] * {
+  animation: none !important;
+}
+[data-fx='init'] * {
+  transition: none !important;
+}
+
+/* ---- 3. Layout: phones, tablets, Reduce motion (and the text everywhere) ---- */
+.fx {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 128px 24px 40px;
+}
+.fx-h2 {
+  margin: 0;
+  font-size: 52px;
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  max-width: 760px;
+}
+.fx-intro-p {
+  margin: 20px 0 0;
+  font-size: 18px;
+  color: var(--text2);
+  max-width: 600px;
+}
+.fx-title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.fx-lede {
+  margin: 16px 0 24px;
+  font-size: 16px;
+  color: var(--text2);
+}
+.fx .spec {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-rail,
+.fx-stage {
+  display: none;
+}
+.fx-chapter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px 72px;
+  padding: 80px 0;
+  border-top: 1px solid var(--line);
+}
+.fx-chapter.fx-first {
+  padding-top: 96px;
+  border-top: 0;
+}
+.fx-chapter.fx-rev {
+  flex-direction: row-reverse;
+}
+.fx-copy {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.fx-fig {
+  flex: 1.2 1 460px;
+  min-width: 0;
+}
+/* The scene: a piece of the Mac's desktop (the story's wallpaper) with the panel on it. */
+.fx-scene,
+.fx-stage {
+  position: relative;
+  isolation: isolate;
+  border-radius: 14px;
+  background:
+    radial-gradient(110% 90% at 18% 8%, var(--wpB), transparent 62%),
+    radial-gradient(100% 90% at 88% 92%, var(--wpD), transparent 60%), linear-gradient(160deg, var(--wpA), var(--wpC));
+}
+.fx-scene {
+  display: flex;
+  justify-content: center;
+  padding: 48px 20px;
+  overflow: hidden;
+}
+.fx-fig[data-ch='needsYou'] .fx-scene {
+  padding-top: 150px;
+}
+.fx-fig[data-ch='cleanup'] .fx-scene {
+  padding-bottom: 104px;
+}
+/* Wallpaper moods: night for Walk away, a warm glow while memory is very tight. */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms var(--fx-ease);
+}
+.fx-night {
+  background: var(--fx-night);
+}
+.fx-heat {
+  background: var(--fx-heat);
+}
+[data-ch='awake'] .fx-night {
+  opacity: 0.6;
+}
+[data-ch='awake']:is([data-beat='2'], [data-beat='3'], :not([data-beat])) .fx-night,
+[data-ch='memory']:is([data-beat='2'], :not([data-beat])) .fx-heat {
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .fx .spec li b {
+    flex-basis: 88px;
+  }
+  .fx-scene {
+    padding: 24px 12px;
+  }
+  .fx-fig[data-ch='needsYou'] .fx-scene {
+    padding-top: 160px;
+  }
+  .fx-fig[data-ch='cleanup'] .fx-scene {
+    padding-bottom: 96px;
+  }
+}
+
+/* ---- 4. The pinned stage (wide screens with motion; the same query as lib/voyage.ts) ----
+   A grid: the rail, the text (the intro and one row per feature, each a screen tall) and the stage. The stage and
+   the seven illustrations all sit in the third column across every row, sticky, on top of one another; the one
+   whose text is mid-screen is shown (data-active). */
+@media (min-width: 1024px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  .fx {
+    --fx-vh: 100vh;
+    --fx-row: calc(var(--fx-vh) - 64px);
+    --fx-w: 480px;
+    /* the panel's place and size on the stage */
+    --fx-px: 76px;
+    --fx-py: 42px;
+    --fx-ph: 650px;
+    --fx-h: calc(var(--fx-py) + var(--fx-ph) + 24px);
+    --fx-s: 1;
+    --fx-top: calc(64px + (var(--fx-row) - var(--fx-h) * var(--fx-s)) / 2);
+    --fx-tx: -226px;
+    --fx-ty: 344px;
+    padding-top: 24px;
+    padding-bottom: 64px;
+  }
+  .fx-voyage {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 440px) minmax(0, 1fr);
+    grid-template-rows: repeat(var(--fx-rows), auto);
+    column-gap: 48px;
+  }
+  .fx-chapter {
+    display: contents;
+  }
+  .fx-intro,
+  .fx-copy {
+    grid-column: 2;
+    box-sizing: border-box;
+    min-height: var(--fx-row);
+    padding: 56px 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  /* a feature gets a little more than a screen of scrolling, so its story has room to play */
+  .fx-copy {
+    min-height: calc(var(--fx-row) * 1.2);
+  }
+  .fx-rail {
+    display: block;
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+  .fx-stage,
+  .fx-fig {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    justify-self: end;
+    align-self: start;
+    position: sticky;
+    top: var(--fx-top);
+    width: var(--fx-w);
+    height: var(--fx-h);
+    transform: scale(var(--fx-s));
+    transform-origin: 100% 0;
+  }
+  .fx-stage {
+    display: block;
+    z-index: 1;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .fx-fig {
+    z-index: 2;
+    min-width: 0;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 150ms var(--fx-ease),
+      visibility 0s linear 150ms;
+  }
+  .fx-fig[data-active],
+  .fx-voyage:not([data-fx]) .fx-fig[data-first] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 250ms var(--fx-ease) 90ms,
+      visibility 0s;
+  }
+  .fx-fig .fx-scene,
+  .fx-fig[data-ch] .fx-scene {
+    position: absolute;
+    inset: 0;
+    display: block;
+    padding: 0;
+    background: none;
+    overflow: visible;
+  }
+  .fx-fig .fx-layer {
+    display: none;
+  }
+  .fx-fig .fx-app {
+    position: absolute;
+    left: var(--fx-px);
+    top: var(--fx-py);
+    height: var(--fx-ph);
+    display: flex;
+    flex-direction: column;
+    background: none;
+    box-shadow: none;
+  }
+  .fx-fig .fx-chrome {
+    visibility: hidden;
+  }
+  .fx-fig .fx-chrome-foot {
+    margin-top: auto;
+  }
+  /* the new feature's panel content rises into place as the old one fades */
+  .fx-fig .fx-body {
+    transform: translateY(10px);
+    transition: transform 150ms var(--fx-ease);
+  }
+  .fx-fig[data-active] .fx-body,
+  .fx-voyage:not([data-fx]) .fx-fig[data-first] .fx-body {
+    transform: none;
+    transition: transform 320ms var(--fx-ease) 90ms;
+  }
+  .fx-fig .fx-notif {
+    right: 14px;
+    top: 40px;
+    width: 330px;
+  }
+  .fx-fig .fx-trash {
+    left: 10px;
+    bottom: 30px;
+  }
+  .fx-frame {
+    position: absolute;
+    left: var(--fx-px);
+    top: var(--fx-py);
+    height: var(--fx-ph);
+    display: flex;
+    flex-direction: column;
+  }
+  /* Text that is not being read is dimmed: by the scroll itself where the browser can (a view timeline), else by
+     lib/voyage.ts (data-active). */
+  @supports (animation-timeline: view()) {
+    .fx-intro,
+    .fx-copy {
+      animation: fx-read linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+  }
+  @supports not (animation-timeline: view()) {
+    .fx-voyage[data-fx='stage'] :is(.fx-intro, .fx-copy) {
+      opacity: 0.4;
+      transition: opacity 250ms var(--fx-ease);
+    }
+    .fx-voyage[data-fx='stage'] :is(.fx-intro, .fx-copy)[data-active] {
+      opacity: 1;
+    }
+  }
+}
+@keyframes fx-read {
+  0%,
+  8% {
+    opacity: 0.4;
+  }
+  24%,
+  74% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    opacity: 0.4;
+  }
+}
+@supports (height: 100svh) {
+  .fx {
+    --fx-vh: 100svh;
+  }
+}
+/* Narrower desktops: the rail keeps its waypoints and drops the names (still read out, still links). */
+@media (min-width: 1024px) and (max-width: 1199px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  .fx-voyage {
+    grid-template-columns: 24px minmax(0, 1fr) var(--fx-w);
+    column-gap: 36px;
+  }
+  .fx-way span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Shorter screens: the stage is drawn smaller so it still fits. */
+@media (min-width: 1024px) and (max-height: 820px) and (prefers-reduced-motion: no-preference) {
+  .fx {
+    --fx-s: 0.9;
+  }
+}
+@media (min-width: 1024px) and (max-height: 720px) and (prefers-reduced-motion: no-preference) {
+  .fx {
+    --fx-s: 0.8;
+  }
+}
+
+/* ---- 5. The rail: harbour at the top, one waypoint per feature, the boat at --fx-at ---- */
+.fx-rail-in {
+  --gap: 46px;
+  position: sticky;
+  top: calc(64px + (var(--fx-row, 100vh) - 7 * var(--gap)) / 2);
+  height: calc(7 * var(--gap));
+}
+.fx-course,
+.fx-sailed {
+  position: absolute;
+  left: 7px;
+  top: 0;
+  height: 100%;
+}
+.fx-course {
+  border-left: 1.5px dotted var(--line2);
+}
+.fx-sailed {
+  width: 1.5px;
+  background: var(--text3);
+  transform-origin: 50% 0;
+  transform: scaleY(calc(var(--fx-at, 0) / 7));
+}
+.fx-harbour {
+  position: absolute;
+  left: 2px;
+  top: -1px;
+  width: 13px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text3);
+}
+.fx-rail ol {
+  position: absolute;
+  left: 0;
+  top: calc(var(--gap) - 11px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fx-rail li {
+  height: var(--gap);
+}
+.fx-way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 22px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  opacity: 0.62;
+  white-space: nowrap;
+  transition: opacity 250ms var(--fx-ease);
+}
+.fx-way[data-past] {
+  opacity: 0.78;
+}
+.fx-way[aria-current],
+.fx-way:hover {
+  opacity: 1;
+}
+.fx-buoy {
+  position: relative;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+.fx-buoy::before,
+.fx-buoy::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+.fx-buoy::before {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--text3);
+}
+.fx-buoy::after {
+  background: var(--text);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 150ms var(--fx-ease),
+    transform 150ms var(--fx-ease);
+}
+[data-past] > .fx-buoy::after,
+[aria-current] > .fx-buoy::after {
+  opacity: 1;
+  transform: none;
+  transition-duration: 250ms;
+}
+.fx-boat {
+  position: absolute;
+  left: -4px;
+  top: -11px;
+  display: block;
+  color: var(--text);
+  transform: translateY(calc(var(--fx-at, 0) * var(--gap)));
+  pointer-events: none;
+}
+.fx-boat svg {
+  display: block;
+}
+
+/* ---- 6. The shared panel parts, per feature. They are matched by the nearest data-ch / data-beat: the stage's on
+   wide screens, the illustration's own elsewhere (where :not([data-beat]) is the resting state). ---- */
+.fx-acc-w,
+.fx-acc-p,
+.fx-mem-ok,
+.fx-mem-tight,
+.fx-mem-very,
+.fx-aw-off,
+.fx-aw-on,
+.fx-aw-1,
+.fx-aw-2,
+.fx-mb-c-plain,
+.fx-mb-c-warn,
+.fx-mk-warn,
+.fx-mk-crit,
+.fx-mk-moon,
+.fx-clock > span,
+.fx-tab b {
+  transition: opacity 150ms var(--fx-ease);
+}
+.fx-acc-p,
+.fx-mem-tight,
+.fx-mem-very,
+.fx-aw-on,
+.fx-aw-1,
+.fx-aw-2,
+.fx-mb-c-warn,
+.fx-mk-warn,
+.fx-mk-crit,
+.fx-mk-moon,
+.fx-clock > span,
+.fx-tab b {
+  opacity: 0;
+}
+/* Accounts: Personal is picked (after the list closes). */
+[data-ch='accounts']:is([data-beat='2'], [data-beat='3']) .fx-acc-w {
+  opacity: 0;
+  transition-delay: 320ms;
+}
+[data-ch='accounts']:is([data-beat='2'], [data-beat='3']) .fx-acc-p {
+  opacity: 1;
+  transition-duration: 250ms;
+  transition-delay: 320ms;
+}
+/* Memory: tight, then very tight (also at rest), then fine again. */
+[data-ch='memory']:is([data-beat='1'], [data-beat='2'], :not([data-beat])) .fx-mem-ok {
+  opacity: 0;
+}
+[data-ch='memory'][data-beat='1'] .fx-mem-tight,
+[data-ch='memory']:is([data-beat='2'], :not([data-beat])) .fx-mem-very {
+  opacity: 1;
+  transition-duration: 250ms;
+}
+/* Walk away: Agent Awake on (beat 1, after the click), then lid closed. */
+[data-ch='awake']:is([data-beat='1'], [data-beat='2'], [data-beat='3'], :not([data-beat])) :is(.fx-aw-off) {
+  opacity: 0;
+  transition-delay: 300ms;
+}
+[data-ch='awake']:is([data-beat='1'], [data-beat='2'], [data-beat='3'], :not([data-beat])) .fx-aw-on,
+[data-ch='awake'][data-beat='1'] .fx-aw-1,
+[data-ch='awake']:is([data-beat='2'], [data-beat='3'], :not([data-beat])) .fx-aw-2 {
+  opacity: 1;
+  transition-duration: 250ms;
+  transition-delay: 300ms;
+}
+.fx-aw-switch .m-switch-on {
+  opacity: 0;
+  transition: opacity 150ms var(--fx-ease);
+}
+.fx-aw-switch .m-thumb {
+  transition: transform 150ms var(--fx-ease);
+}
+[data-ch='awake']:is([data-beat='1'], [data-beat='2'], [data-beat='3'], :not([data-beat])) .fx-aw-switch .m-switch-on {
+  opacity: 1;
+  transition: opacity 250ms var(--fx-ease) 300ms;
+}
+[data-ch='awake']:is([data-beat='1'], [data-beat='2'], [data-beat='3'], :not([data-beat])) .fx-aw-switch .m-thumb {
+  transform: translateX(14px);
+  transition: transform 250ms var(--fx-ease) 300ms;
+}
+[data-dir='up'] :is(.fx-acc-w, .fx-acc-p, .fx-aw-off, .fx-aw-on, .fx-aw-1, .fx-aw-2, .m-switch-on, .m-thumb) {
+  transition-delay: 0ms !important;
+}
+/* Tabs: Cleanup and Skills have their own; the pill slides. */
+.fx-tabs {
+  --tab: 0;
+}
+[data-ch='cleanup'] .fx-tabs {
+  --tab: 2;
+}
+[data-ch='skills'] .fx-tabs {
+  --tab: 3;
+}
+.fx-tab[data-t='now'] b,
+[data-ch='cleanup'] .fx-tab[data-t='cleanup'] b,
+[data-ch='skills'] .fx-tab[data-t='skills'] b {
+  opacity: 1;
+  transition-duration: 250ms;
+}
+:is([data-ch='cleanup'], [data-ch='skills']) .fx-tab[data-t='now'] b {
+  opacity: 0;
+  transition-duration: 150ms;
+}
+/* The menu bar (stage only): Claude Code's use through the day, Codex's, a mark when something needs a look. */
+.fx-mb-c {
+  --v: 90;
+}
+.fx-mb-x {
+  --v: 14;
+}
+[data-ch='limits'] .fx-mb-c {
+  --v: 12;
+}
+[data-ch='limits'][data-beat='2'] .fx-mb-c {
+  --v: 86;
+}
+[data-ch='limits'][data-beat='3'] .fx-mb-c {
+  --v: 90;
+}
+[data-ch='accounts'] .fx-mb-c {
+  --v: 41;
+}
+[data-ch='accounts']:is([data-beat='2'], [data-beat='3']) .fx-mb-c {
+  --v: 12;
+}
+[data-ch='accounts']:is([data-beat='2'], [data-beat='3']) .fx-mb-x {
+  --v: 9;
+}
+[data-ch='needsYou'] .fx-mb-c {
+  --v: 52;
+}
+[data-ch='needsYou'] .fx-mb-x {
+  --v: 23;
+}
+[data-ch='memory'] .fx-mb-c {
+  --v: 61;
+}
+[data-ch='memory'] .fx-mb-x {
+  --v: 27;
+}
+[data-ch='awake'] .fx-mb-c {
+  --v: 64;
+}
+[data-ch='awake'] .fx-mb-x {
+  --v: 31;
+}
+[data-ch='cleanup'] .fx-mb-c {
+  --v: 6;
+}
+[data-ch='cleanup'] .fx-mb-x {
+  --v: 2;
+}
+[data-ch='skills'] .fx-mb-c {
+  --v: 9;
+}
+[data-ch='skills'] .fx-mb-x {
+  --v: 3;
+}
+.fx-stage:is(:not([data-ch]), [data-ch='limits'][data-beat='2'], [data-ch='limits'][data-beat='3']) .fx-mb-c-plain {
+  opacity: 0;
+}
+.fx-stage:is(:not([data-ch]), [data-ch='limits'][data-beat='2'], [data-ch='limits'][data-beat='3']) .fx-mb-c-warn,
+.fx-stage:is(
+    :not([data-ch]),
+    [data-ch='limits'][data-beat='2'],
+    [data-ch='limits'][data-beat='3'],
+    [data-ch='needsYou'][data-beat='1'],
+    [data-ch='needsYou'][data-beat='2'],
+    [data-ch='needsYou'][data-beat='3'],
+    [data-ch='memory'][data-beat='1']
+  )
+  .fx-mk-warn,
+.fx-stage[data-ch='memory'][data-beat='2'] .fx-mk-crit,
+.fx-stage[data-ch='awake'][data-beat='2'] .fx-mk-moon {
+  opacity: 1;
+  transition-duration: 250ms;
+}
+/* The clock: the voyage takes a day and a night. */
+.fx-stage:not([data-ch]) .fx-clock [data-t='limits'],
+.fx-stage[data-ch='limits'] .fx-clock [data-t='limits'],
+.fx-stage[data-ch='accounts'] .fx-clock [data-t='accounts'],
+.fx-stage[data-ch='needsYou'] .fx-clock [data-t='needsYou'],
+.fx-stage[data-ch='memory'] .fx-clock [data-t='memory'],
+.fx-stage[data-ch='awake']:is([data-beat='0'], [data-beat='1']) .fx-clock [data-t='awake'],
+.fx-stage[data-ch='awake'][data-beat='2'] .fx-clock [data-t='awake-2'],
+.fx-stage[data-ch='awake'][data-beat='3'] .fx-clock [data-t='awake-3'],
+.fx-stage[data-ch='cleanup'] .fx-clock [data-t='cleanup'],
+.fx-stage[data-ch='skills'] .fx-clock [data-t='skills'] {
+  opacity: 1;
+  transition-duration: 250ms;
+}
+
+/* The panel's own parts */
+.fx-app {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+.fx-hd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 12px 0;
+}
+.fx-hd-name {
+  padding-left: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fx-pill {
+  margin-left: 6px;
+  place-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--a-raise);
+  font-size: 12px;
+  font-weight: 500;
+}
+.fx-pill > *,
+.fx-mem > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fx-pill .m-dot,
+.fx-mem .m-dot,
+.fx-mb-keel .m-dot {
+  width: 7px;
+  height: 7px;
+}
+.fx-mem {
+  justify-items: end;
+  padding: 0 4px 0 9px;
+  font-size: 12px;
+  color: var(--a-text2);
+}
+.fx-tabs {
+  position: relative;
+  display: flex;
+  margin: 12px 16px 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--a-raise);
+  font-size: 12px;
+  font-weight: 500;
+}
+.fx-tabs-pill {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: calc((100% - 4px) / 4);
+  border-radius: 7px;
+  background: var(--a-segOn);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transform: translateX(calc(var(--tab) * 100%));
+  transition: transform 300ms var(--fx-ease);
+}
+.fx-tab {
+  position: relative;
+  flex: 1;
+  padding: 5px 0;
+  text-align: center;
+  color: var(--a-text2);
+}
+.fx-tab b {
+  position: absolute;
+  inset: 0;
+  padding: 5px 0;
+  font-weight: inherit;
+  color: var(--a-text);
+}
+.fx-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 12px;
+  border-top: 1px solid var(--a-line);
+}
+.fx-aw-icon {
+  flex: 0 0 auto;
+}
+.fx-aw-off svg {
+  stroke: var(--a-text3);
+}
+.fx-aw-on svg {
+  stroke: var(--a-good);
+}
+.fx-aw-icon svg {
+  display: block;
+}
+/* The menu bar */
+.fx-mb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 14px 14px 0 0;
+  background: var(--glass);
+  box-shadow: 0 1px 0 var(--line);
+  font:
+    500 12px/1 -apple-system,
+    BlinkMacSystemFont,
+    var(--font-geist),
+    sans-serif;
+  color: var(--text2);
+}
+.fx-mb b {
+  font-weight: 600;
+  color: var(--text);
+}
+.fx-mb svg {
+  display: block;
+  flex: 0 0 auto;
+}
+.fx-mb-keel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+.fx-mb-keel .fx-swap:first-child {
+  margin-right: 2px;
+}
+.fx-mb-c,
+.fx-mb-x {
+  min-width: 3ch;
+  margin-right: 3px;
+}
+.fx-mb-c-warn {
+  color: var(--warn);
+}
+.fx-mb-mark {
+  place-items: center;
+  width: 11px;
+}
+.fx-mk-warn,
+.fx-mk-crit {
+  width: 6px !important;
+  height: 6px !important;
+}
+.fx-clock {
+  justify-items: end;
+  min-width: 36px;
+  color: var(--text);
+}
+
+/* ---- 7. Mock UI ---- */
+.fx-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.fx-grow {
+  flex: 1;
+  min-width: 0;
+}
+.fx-flex {
+  flex: 1;
+}
+.fx-rel {
+  position: relative;
+  display: inline-flex;
+}
+.fx-nowrap {
+  white-space: nowrap;
+}
+.fx-note,
+.fx-small {
+  font-size: 11px;
+}
+.fx-center {
+  text-align: center;
+}
+.fx-gap6 {
+  margin-top: 6px;
+}
+.m-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.m-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.m-h {
+  font-size: 13px;
+  font-weight: 600;
+}
+.m-b {
+  font-weight: 500;
+}
+.m-t2,
+.m-t3 {
+  font-size: 12px;
+  color: var(--a-text2);
+}
+.m-t3 {
+  color: var(--a-text3);
+}
+.m-st {
+  margin-left: 0.3em;
+  font-weight: 400;
+}
+.m-warnText {
+  color: var(--a-warnText);
+}
+.m-critText {
+  color: var(--a-critText);
+}
+.m-goodText {
+  color: var(--a-goodText);
+}
+.m-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: 10px;
+  background: var(--a-raise);
+}
+.m-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.m-sep {
+  border-top: 1px solid var(--a-line);
+}
+.m-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+.m-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--a-raise2);
+  color: var(--a-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.m-btn-p {
+  background: var(--a-primary);
+  color: var(--a-primaryLabel);
+}
+.m-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--a-raise2);
+  color: var(--a-text2);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.m-mono {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.m-right {
+  text-align: right;
+}
+.m-switch {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 36px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--a-switchOff);
+}
+.m-switch-on {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--a-good);
+}
+.m-thumb {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.m-thumb.fx-keep {
+  left: 16px;
+}
+.m-bigbtn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--a-raise2);
+  font-weight: 600;
+}
+.m-bigbtn.m-btn-p {
+  background: var(--a-primary);
+  color: var(--a-primaryLabel);
+}
+.fx-chev {
+  flex: 0 0 auto;
+  color: var(--a-text3);
+}
+.fx-chev-shut {
+  transform: rotate(-90deg);
+}
+
+/* ---- 8. Each feature's pieces ---- */
+/* Limits */
+.fx-acct {
+  gap: 8px;
+  padding: 12px 12px 8px;
+}
+.fx-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--a-text);
+  color: var(--a-bg);
+  font-size: 10px;
+  font-weight: 700;
+}
+.fx-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+.fx-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-pct {
+  width: 38px;
+  justify-items: end;
+  font-weight: 500;
+}
+.fx-win {
+  width: 44px;
+  font-size: 12px;
+  color: var(--a-text2);
+}
+.fx-bar {
+  position: relative;
+  flex: 1;
+  height: 6px;
+}
+.fx-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--a-track);
+}
+.fx-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--a-text2);
+  transform: translateX(calc((var(--v) / var(--max, 100) - 1) * 100%));
+  transition: transform 700ms var(--fx-ease) var(--fx-d, 0ms);
+}
+.fx-fill-warn,
+.fx-fill-crit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--a-warn);
+}
+.fx-fill-crit {
+  background: var(--a-crit);
+}
+.fx-tick {
+  position: absolute;
+  left: 90%;
+  top: -2px;
+  width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--a-text);
+  transform-origin: 50% 100%;
+}
+.fx-reset {
+  font-size: 12px;
+  color: var(--a-text3);
+  white-space: nowrap;
+}
+.fx-menus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 2px;
+}
+.fx-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 12px 12px;
+}
+.fx-usage-line > * {
+  font-size: 12px;
+}
+.fx-chart {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  border-bottom: 1px solid var(--a-line);
+}
+.fx-day {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.fx-bar-day {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+  background: var(--a-text3);
+}
+.fx-today {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--a-text2);
+  transform-origin: 50% 100%;
+  transform: scaleY(calc(var(--v) / var(--max)));
+  transition: transform 700ms var(--fx-ease);
+}
+.fx-bar-none {
+  display: block;
+  width: 100%;
+  height: 1px;
+  background: var(--a-text3);
+  opacity: 0.4;
+}
+.fx-hit5h {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--a-text2);
+}
+.fx-pace {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--a-text2);
+}
+.fx-days {
+  display: flex;
+  gap: 4px;
+  font-size: 11px;
+}
+.fx-days span {
+  flex: 1;
+  text-align: center;
+}
+
+/* Accounts */
+.fx-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fx-acard {
+  box-sizing: border-box;
+  height: 86px;
+  padding: 10px 12px 12px;
+  transform: translateY(calc(var(--v) * 96px));
+  transition: transform 420ms var(--fx-ease) 320ms;
+}
+.fx-acard .fx-meters {
+  padding: 0;
+}
+.fx-acard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.fx-menu {
+  position: absolute;
+  z-index: 4;
+  left: 12px;
+  right: 12px;
+  top: 40px;
+  overflow: hidden;
+  border: 1px solid var(--a-line);
+  border-radius: 10px;
+  background: var(--a-raise);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  transform-origin: 72px 0;
+}
+.fx-menu-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+}
+.fx-menu-hover {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--a-raise2);
+}
+.fx-menu-dot {
+  margin-top: 5px;
+}
+.fx-menu-name {
+  display: flex;
+  align-items: center;
+}
+.fx-menu-note,
+.fx-menu-more {
+  padding: 8px 12px;
+}
+.fx-menu-more {
+  font-size: 13px;
+}
+.fx-at-pill {
+  left: 92px;
+  top: 25px;
+}
+.fx-at-row {
+  left: 46%;
+  top: 56%;
+}
+
+/* Needs you */
+.fx-notif {
+  position: absolute;
+  z-index: 6;
+  right: 10px;
+  top: 12px;
+  width: min(340px, calc(100% - 20px));
+  box-sizing: border-box;
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: var(--a-raise);
+  box-shadow: var(--shadowLg);
+  color: var(--a-text);
+  font:
+    13px/1.35 -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    var(--font-geist),
+    sans-serif;
+}
+.fx-notif-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--a-raise2);
+}
+.fx-notif-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fx-notif-cmd {
+  margin-top: 2px;
+}
+.fx-notif-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.fx-ask-calm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+.fx-ask-in {
+  padding: 12px;
+}
+.fx-cmd {
+  margin-top: 6px;
+}
+.fx-ask-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fx-allowed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-okdot {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--a-good);
+}
+.fx-rowwarn {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--a-warn) 12%, transparent);
+}
+
+/* Memory */
+.fx-membar {
+  position: relative;
+  height: 6px;
+}
+.fx-memrow {
+  padding: 8px 12px 8px 30px;
+}
+.fx-memrow .m-dot {
+  width: 6px;
+  height: 6px;
+}
+.fx-memfoot {
+  padding: 8px 12px 10px 30px;
+}
+.fx-memfoot > * {
+  font-size: 12px;
+}
+
+/* Walk away */
+.fx-lid {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+}
+.fx-laptop {
+  flex: 0 0 auto;
+  display: block;
+  overflow: visible;
+}
+.fx-lidpart {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(var(--v));
+  transition: transform 600ms var(--fx-ease) var(--fx-d, 120ms);
+}
+.fx-moon {
+  position: absolute;
+  left: 82px;
+  top: 8px;
+}
+.fx-moon svg {
+  display: block;
+}
+.fx-lidcheck {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fx-kv {
+  justify-content: space-between;
+}
+.fx-at-awake {
+  left: auto;
+  top: auto;
+  right: 34px;
+  bottom: 22px;
+}
+
+/* Cleanup */
+.fx-big {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fx-big-n {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.fx-big-n .fx-n {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
+}
+.fx-wts {
+  z-index: 2;
+  padding: 4px 0;
+}
+.fx-wt-all {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--a-line);
+}
+.fx-wt {
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--a-raise);
+  --fx-from: translate(var(--fx-tx), calc(var(--fx-ty) - var(--i) * 48px)) scale(0.16);
+  --fx-to: 460ms;
+  --fx-eo: cubic-bezier(0.5, 0, 0.75, 0.15);
+}
+.fx-wts-empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.fx-box {
+  position: relative;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--a-text3);
+}
+.fx-box-on {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--a-text);
+}
+.fx-box-on svg {
+  display: block;
+}
+.fx-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--a-raise2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.fx-seg span {
+  flex: 1;
+  padding: 5px;
+  text-align: center;
+  color: var(--a-text2);
+}
+.fx-seg .fx-seg-on {
+  border-radius: 6px;
+  background: var(--a-segOn);
+  color: var(--a-text);
+}
+.fx-move-off {
+  color: var(--a-text3);
+}
+.fx-move-done {
+  color: var(--a-goodText);
+}
+.fx-trash {
+  position: absolute;
+  z-index: 0;
+  left: calc(50% - 30px);
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 60px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text2);
+}
+.fx-trash-can {
+  position: relative;
+  display: block;
+  --fx-pd: 760ms;
+}
+.fx-trash-can svg {
+  display: block;
+}
+.fx-trash-full {
+  position: absolute;
+  left: 6px;
+  top: -4px;
+  width: 18px;
+  height: 10px;
+}
+.fx-trash-full i {
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 9px;
+  border-radius: 1.5px;
+  background: var(--a-text2);
+  box-shadow: 0 0 0 1px var(--a-raise);
+}
+.fx-trash-full i:first-child {
+  left: 0;
+  transform: rotate(-12deg);
+}
+.fx-trash-full i:last-child {
+  right: 0;
+  transform: rotate(9deg);
+}
+
+/* Skills */
+.fx-skills-h {
+  font-size: 15px;
+  font-weight: 600;
+}
+.fx-sk-sum {
+  padding: 6px 12px 7px;
+}
+.fx-sk-list {
+  position: relative;
+}
+.fx-sources {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  align-content: center;
+  padding: 10px 12px;
+  border-top: 1px solid var(--a-line);
+  background: var(--a-raise);
+  border-radius: 0 0 10px 10px;
+}
+.fx-src-tool {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--a-text2);
+}
+.fx-chip {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--a-raise2);
+  font-size: 11px;
+}
+.fx-sk {
+  gap: 12px;
+}
+.fx-others .m-row {
+  padding: 7px 12px;
+}
+
+/* ---- 9. Reduce motion: no movement at all; every illustration rests finished (no script state is written). ---- */
+@media (prefers-reduced-motion: reduce) {
+  .fx *,
+  .fx *::before,
+  .fx *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

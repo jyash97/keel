@@ -14,6 +14,7 @@ import { WaterSection } from '@/components/sections/WaterSection';
 import { faqItems } from '@/lib/content/faq';
 import { site } from '@/lib/site';
 import './landing.css';
+import './features.css';
 
 export const metadata: Metadata = { alternates: { canonical: '/' } };
 
@@ -29,6 +30,8 @@ const softwareApplication = {
   featureList: [
     'Usage limits for Claude Code and Codex, across accounts, with a daily usage chart',
     'Pause agents near a usage limit or a budget per conversation, and resume with one click',
+    'Know when an account starts using paid usage credits after a limit, and which session uses tokens fast',
+    'Keep separate Claude Code and Codex accounts, like work and personal, each with its own sign-in and limits',
     'See which agent needs you or is asking a question, with a notification and a jump to its terminal',
     'Know when a subagent may be stuck',
     'Allow or deny an agent’s permission prompt from the menu bar (optional)',
@@ -36,8 +39,7 @@ const softwareApplication = {
     'See and stop the dev servers and tools agents leave running',
     'Keep your Mac awake while agents work, even with the lid closed',
     'Remove old git worktrees agents made',
-    'One skill for every agent, with a security check',
-    'Switch between Claude Code and Codex accounts',
+    'One list of skills and tools across Claude Code, Codex, Gemini CLI and Cursor, with a security check',
     'Free and open source (MIT)',
   ],
   downloadUrl: site.downloadUrl,

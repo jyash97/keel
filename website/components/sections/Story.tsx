@@ -26,6 +26,8 @@ export function Story({ v }: { v: SceneVals }) {
       <section
         id="keel-story"
         aria-labelledby="keel-story-title"
+        // story_progress (lib/analytics.ts): how far into the story a visitor scrolled, at 25/50/75/100%.
+        data-analytics-progress
         style={{ position: 'relative', height: v.storyHeight }}
       >
         <div
@@ -420,6 +422,8 @@ export function Story({ v }: { v: SceneVals }) {
                       // The visible text is the two usage numbers (Claude, Codex); the name starts with the action.
                       aria-label={`Open Keel, Claude${v.menuC}, Codex${v.menuX}`}
                       onClick={v.runKeel}
+                      data-analytics="desk_open_keel"
+                      data-analytics-location="story_desk"
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -982,6 +986,8 @@ export function Story({ v }: { v: SceneVals }) {
                       // The tooltip is the visible text: when it shows, the name says the same thing after the action.
                       aria-label={Number(v.trashTip) > 0.05 ? `${v.trashLabel}, ${v.trashText}` : v.trashLabel}
                       onClick={v.emptyTrash}
+                      data-analytics="desk_trash"
+                      data-analytics-location="story_desk"
                       style={{
                         position: 'relative',
                         width: '26px',
@@ -1105,6 +1111,7 @@ export function Story({ v }: { v: SceneVals }) {
                     </p>
                     <div
                       className="hero-ctas"
+                      data-analytics-location="hero"
                       // Faded out while you scroll: keep the buttons out of the tab order and away from clicks.
                       inert={v.heroPointer === 'none'}
                       style={{
@@ -1125,6 +1132,7 @@ export function Story({ v }: { v: SceneVals }) {
                       <a
                         className="btn btn-ghost"
                         href="#features"
+                        data-analytics="see_features"
                         style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
                       >
                         See how it works
@@ -1180,6 +1188,7 @@ export function Story({ v }: { v: SceneVals }) {
                     <div
                       // Faded in only at the end of the story.
                       inert={v.ctaPointer === 'none'}
+                      data-analytics-location="story_end"
                       style={{
                         display: 'flex',
                         flexWrap: 'wrap',
@@ -1199,6 +1208,7 @@ export function Story({ v }: { v: SceneVals }) {
                         className="btn btn-ghost"
                         type="button"
                         onClick={v.replay}
+                        data-analytics="replay"
                         style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
                       >
                         Make a mess again

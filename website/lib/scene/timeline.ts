@@ -90,6 +90,3 @@ export const T = {
   /** Reduced motion: the CTA is on from here. */
   ctaReduced: 0.95,
 } as const;
-
-/** A [start, end] pair on the scroll line. */
-export type Range = readonly [number, number];

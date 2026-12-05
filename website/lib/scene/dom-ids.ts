@@ -45,4 +45,3 @@ export const SEL = {
 
 /** The sections the header marks as you scroll (also the targets of its links); `v.nav_<id>` carries the mark. */
 export const NAV_SECTIONS = ['features', 'privacy', 'download', 'faq'] as const;
-export type NavSection = (typeof NAV_SECTIONS)[number];

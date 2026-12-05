@@ -18,7 +18,7 @@ lib/scene/
 
 ## The one number: `p`
 
-`#keel-story` is a section ten stage-heights tall. Inside it a *stage* (`position: sticky`, one screen high)
+`#keel-story` is a section ten stage-heights tall. Inside it a _stage_ (`position: sticky`, one screen high)
 stays on screen while the page scrolls past. `measure()` (on scroll and resize) turns the scroll position
 into **`p`, from 0 (stage just reached the top) to 1 (stage about to leave)**:
 
@@ -47,8 +47,8 @@ stage's real height back, so CSS and script cannot disagree, and there is no lay
   with `const P = this._P`.
 - **`state.ph`**: what the physics world reports back for the screen (memory, disk, which group is working,
   freed GB...). `renderVals()` uses it instead of the scroll model when the desk is physical.
-- **Two modes, one screen.** *Scroll model*: every number on screen is computed from `p` alone
-  (`model()`, `fallT`, `scatterT`). *Physics*: cards are real bodies and the numbers come from `state.ph`.
+- **Two modes, one screen.** _Scroll model_: every number on screen is computed from `p` alone
+  (`model()`, `fallT`, `scatterT`). _Physics_: cards are real bodies and the numbers come from `state.ph`.
   The scroll model is used for reduced motion, before Matter.js has loaded, and if it fails to load.
   `renderVals()` branches on `physics` for exactly the values that differ.
 
@@ -57,29 +57,29 @@ stage's real height back, so CSS and script cannot disagree, and there is no lay
 Positions on `p`. Pairs are `[start, end]`. All of them live in `lib/scene/timeline.ts` (`T`); the text that
 goes with them is in `story-script.ts`.
 
-| Moment | `p` | Key |
-| --- | --- | --- |
-| Motor starts, sea widens under the boat | 0.002 - 0.012 | `T.boatMotor` |
-| Boat leaves | 0.01 - 0.045 | `T.boatLeaves` |
-| Bow settles, hero wake canvas stops at 0.075 | 0.04 - 0.05 | `T.boatSettles`, `T.wakeOff` |
-| Hero text, buttons and scrim fade out | 0.03 - 0.06 | `T.heroFade` |
-| The day: clock starts at 09:41, memory graph starts | 0.05 | `T.dayStart`, `T.graph` |
-| Cards fall (card `i` starts at `0.07 + i * 0.02`, falls for 0.035) | 0.07 - 0.505 | `T.itemFirst`, `itemStep`, `itemFall` |
-| Chapter bars: day, fire, Keel opens, result (ends at 0.97) | 0.05 / 0.42 / 0.62 / 0.86 | `T.chapters` |
-| Wallpaper heats up | 0.34 - 0.56 | `T.heat` |
-| Alerts slide in (Codex, Claude Code, Storage, Low memory) | 0.36, 0.47, 0.50, 0.535 | `T.alerts` |
-| Force Quit dialog (and `zsh: killed`) | 0.555 - 0.575 | `T.forceQuit` |
-| "Idle 3 h" / "Old" tags appear on the cards | 0.635 - 0.66 | `T.tags` |
-| Keel's panel opens from the menu bar icon | 0.62 - 0.64 | `T.panelOpen` |
-| Alerts and dialog blown away | 0.66 - 0.69 | `T.blast` |
-| Cleanup starts; wallpaper cools | 0.665; 0.66 - 0.72 | `T.cleanStart`, `T.cool` |
-| Cleanup groups (dev servers, left running, worktrees) | 0.665-0.70, 0.69-0.725, 0.72-0.755 | `T.groups` |
-| Worktrees are in the Trash | 0.755 | `T.worktreesTrashed` |
-| Wallpaper turns to water | 0.70 - 0.90 | `T.water` |
-| Test suite runs again, terminal calm | 0.80 | `T.rerun` |
-| Trash emptied (disk bar shrinks, icon hops) | 0.84 - 0.86 / 0.87 | `T.trashEmpty`, `T.trashLift` |
-| Kept cards (agents, apps in use) settle in a row | 0.86 - 0.92 | `T.settle` |
-| Closing call to action fades in | 0.94 - 0.99 | `T.cta` |
+| Moment                                                             | `p`                                | Key                                   |
+| ------------------------------------------------------------------ | ---------------------------------- | ------------------------------------- |
+| Motor starts, sea widens under the boat                            | 0.002 - 0.012                      | `T.boatMotor`                         |
+| Boat leaves                                                        | 0.01 - 0.045                       | `T.boatLeaves`                        |
+| Bow settles, hero wake canvas stops at 0.075                       | 0.04 - 0.05                        | `T.boatSettles`, `T.wakeOff`          |
+| Hero text, buttons and scrim fade out                              | 0.03 - 0.06                        | `T.heroFade`                          |
+| The day: clock starts at 09:41, memory graph starts                | 0.05                               | `T.dayStart`, `T.graph`               |
+| Cards fall (card `i` starts at `0.07 + i * 0.02`, falls for 0.035) | 0.07 - 0.505                       | `T.itemFirst`, `itemStep`, `itemFall` |
+| Chapter bars: day, fire, Keel opens, result (ends at 0.97)         | 0.05 / 0.42 / 0.62 / 0.86          | `T.chapters`                          |
+| Wallpaper heats up                                                 | 0.34 - 0.56                        | `T.heat`                              |
+| Alerts slide in (Codex, Claude Code, Storage, Low memory)          | 0.36, 0.47, 0.50, 0.535            | `T.alerts`                            |
+| Force Quit dialog (and `zsh: killed`)                              | 0.555 - 0.575                      | `T.forceQuit`                         |
+| "Idle 3 h" / "Old" tags appear on the cards                        | 0.635 - 0.66                       | `T.tags`                              |
+| Keel's panel opens from the menu bar icon                          | 0.62 - 0.64                        | `T.panelOpen`                         |
+| Alerts and dialog blown away                                       | 0.66 - 0.69                        | `T.blast`                             |
+| Cleanup starts; wallpaper cools                                    | 0.665; 0.66 - 0.72                 | `T.cleanStart`, `T.cool`              |
+| Cleanup groups (dev servers, left running, worktrees)              | 0.665-0.70, 0.69-0.725, 0.72-0.755 | `T.groups`                            |
+| Worktrees are in the Trash                                         | 0.755                              | `T.worktreesTrashed`                  |
+| Wallpaper turns to water                                           | 0.70 - 0.90                        | `T.water`                             |
+| Test suite runs again, terminal calm                               | 0.80                               | `T.rerun`                             |
+| Trash emptied (disk bar shrinks, icon hops)                        | 0.84 - 0.86 / 0.87                 | `T.trashEmpty`, `T.trashLift`         |
+| Kept cards (agents, apps in use) settle in a row                   | 0.86 - 0.92                        | `T.settle`                            |
+| Closing call to action fades in                                    | 0.94 - 0.99                        | `T.cta`                               |
 
 Terminal lines, captions and notifications have their own times in `story-script.ts` (a terminal line
 appears at `at`, a prompt types itself over the next 0.014).
@@ -87,11 +87,11 @@ appears at `at`, a prompt types itself over the next 0.014).
 ### Moving a moment
 
 1. Change its entry in `T` (`timeline.ts`). Code that uses `T.x` follows; nothing else to touch.
-2. If other things must move with it, they are tied in one of three places: the *script times*
+2. If other things must move with it, they are tied in one of three places: the _script times_
    (`story-script.ts`: a caption's `from`/`to`, a terminal line's `at`, a note's `at`; some are written as
-   `T.something` where they must stay in step, the rest are plain numbers), the *derived values* in
+   `T.something` where they must stay in step, the rest are plain numbers), the _derived values_ in
    `renderVals()` (the clock runs from `T.dayStart` to `T.panelOpen[0]`; `tags` end where `blast` starts), and
-   the *physics reset* point `T.deskReset`.
+   the _physics reset_ point `T.deskReset`.
 3. Check the order still makes sense: alerts before the dialog before the panel before the blast before the
    cleanup groups before the Trash is emptied. Keep `T.cleanStart` equal to `T.groups[0][0]`.
 4. Scroll through it with reduced motion on as well (`renderVals()` has switch points for that mode:
@@ -104,21 +104,21 @@ appears at `at`, a prompt types itself over the next 0.014).
 The scene finds elements by id; the components must keep these. Rename in `dom-ids.ts` and in the component
 together, never in one place.
 
-| id / selector | Where | What the scene does with it |
-| --- | --- | --- |
-| `#keel-story` | Story | the section: `p` is measured from it; observed for on/offscreen (loop and CSS pause) |
-| `#keel-story > div` | Story | the sticky stage: its height is read in `measure()` |
-| `#keel-desk` | Story | the physics world is exactly this box; the mouse is bound to it |
-| `#keel-wallpaper` | Story | `<canvas>`: the WebGL wallpaper (CSS gradient stand-in until the shader starts) |
-| `#keel-icon` | Story | the Keel menu bar icon: cleaned-up cards fly into it |
-| `#keel-trash` | Story | the Trash: worktrees fly into it; dropping a card on it throws it away |
-| `#keel-chip-N` | Story | card `N` (index into `ITEMS`); position and opacity are written by hand in physics mode |
-| `#keel-sea`, `#keel-wake` | Story (hero) | hero canvases: the widened sea (behind the boat), bubbles/foam/spray (in front) |
-| `.hero-boat svg` | Story (hero) | measured to place the stern and propeller of the hero's wake |
-| `#keel-uwsec` | WaterSection | observed; gets `.is-offscreen` (CSS waves pause); its width places the boat |
-| `#keel-uwboat`, `#keel-uwwake` | WaterSection | the closing boat (moved with `transform`, class `running`) and its wake canvas |
-| `#features`, `#privacy`, `#download`, `#faq` | sections | the header marks the one in view (`v.nav_<id>`) |
-| `.site-foot` | SiteFooter | the header stops marking a section once the footer is in view |
+| id / selector                                | Where        | What the scene does with it                                                             |
+| -------------------------------------------- | ------------ | --------------------------------------------------------------------------------------- |
+| `#keel-story`                                | Story        | the section: `p` is measured from it; observed for on/offscreen (loop and CSS pause)    |
+| `#keel-story > div`                          | Story        | the sticky stage: its height is read in `measure()`                                     |
+| `#keel-desk`                                 | Story        | the physics world is exactly this box; the mouse is bound to it                         |
+| `#keel-wallpaper`                            | Story        | `<canvas>`: the WebGL wallpaper (CSS gradient stand-in until the shader starts)         |
+| `#keel-icon`                                 | Story        | the Keel menu bar icon: cleaned-up cards fly into it                                    |
+| `#keel-trash`                                | Story        | the Trash: worktrees fly into it; dropping a card on it throws it away                  |
+| `#keel-chip-N`                               | Story        | card `N` (index into `ITEMS`); position and opacity are written by hand in physics mode |
+| `#keel-sea`, `#keel-wake`                    | Story (hero) | hero canvases: the widened sea (behind the boat), bubbles/foam/spray (in front)         |
+| `.hero-boat svg`                             | Story (hero) | measured to place the stern and propeller of the hero's wake                            |
+| `#keel-uwsec`                                | WaterSection | observed; gets `.is-offscreen` (CSS waves pause); its width places the boat             |
+| `#keel-uwboat`, `#keel-uwwake`               | WaterSection | the closing boat (moved with `transform`, class `running`) and its wake canvas          |
+| `#features`, `#privacy`, `#download`, `#faq` | sections     | the header marks the one in view (`v.nav_<id>`)                                         |
+| `.site-foot`                                 | SiteFooter   | the header stops marking a section once the footer is in view                           |
 
 The CSS also relies on a few: `#features + section` (FeatureGrid), `#privacy`, `#download`, `#faq` and
 `.site-foot` get `content-visibility: auto` in landing.css.
@@ -171,3 +171,12 @@ header button calls `'system'` **"Auto"** (it follows the OS). What the page use
 before first paint and by `applyTheme()` afterwards. All colours are tokens in `app/globals.css` and
 `app/landing.css` keyed on `:root[data-theme='light']`; the scene's own colours (shader palettes, canvas
 foam) read `isDark()`.
+
+## After the story: the features voyage
+
+The features section right after the story is its next leg, but it is not part of the scene: the scene ends with
+the story. `lib/voyage.ts` (one small script, through `components/FeatureVoyage.tsx`) writes which feature and
+which beat of its little story is on screen, and `app/features.css` animates it. On wide screens a slice of the
+same Mac (wallpaper, menu bar, the Keel panel) is pinned beside the scrolling text, the menu bar clock runs through
+a day and a night (the wallpaper darkens for Walk away), and Keel's mark sails down a course of seven waypoints.
+README.md (_The features voyage_) has each feature's story and where to change it.

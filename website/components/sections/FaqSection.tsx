@@ -5,7 +5,13 @@ import { faqItems } from '@/lib/content/faq';
 
 export function FaqSection() {
   return (
-    <section id="faq" className="faq" style={{ borderTop: '1px solid var(--line)' }}>
+    <section
+      id="faq"
+      className="faq"
+      data-analytics-section="faq"
+      data-analytics-location="faq"
+      style={{ borderTop: '1px solid var(--line)' }}
+    >
       <div style={{ maxWidth: '780px', margin: '0 auto', padding: '104px 24px' }}>
         <p className="eyebrow">Questions</p>
         <h2
@@ -21,7 +27,9 @@ export function FaqSection() {
         </h2>
         {faqItems.map((item, i) => (
           <details
-            key={item.q}
+            key={item.id}
+            // faq_opened (lib/analytics.ts) sends this id, never the question's text.
+            data-analytics-faq={item.id}
             style={{
               borderTop: '1px solid var(--line)',
               // Each question has a rule above it; the last one also closes the list with a rule below.

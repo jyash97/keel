@@ -21,6 +21,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
       <header style={{ borderBottom: '1px solid var(--line)' }}>
         <nav
           aria-label="Main"
+          data-analytics-location="legal_header"
           style={{
             maxWidth: 1200,
             margin: '0 auto',
@@ -32,6 +33,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
         >
           <Link
             href="/"
+            data-analytics="home"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -48,6 +50,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
           <span style={{ flex: 1 }} />
           <Link
             href="/"
+            data-analytics="home"
             style={{
               fontSize: 14,
               color: 'var(--text2)',
