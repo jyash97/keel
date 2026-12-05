@@ -48,7 +48,7 @@ export const ITEMS: readonly StoryItem[] = [
 
 /** The status line under each card once Keel has looked at it, by kind. */
 export const ITEM_TAGS: Record<ItemKind, { text: string; color: string }> = {
-  agent: { text: 'Working · protected', color: 'var(--good)' },
+  agent: { text: 'Working · kept safe', color: 'var(--good)' },
   dev: { text: 'Idle 3 h · nobody uses it', color: 'var(--warn)' },
   app: { text: 'In use', color: 'var(--text3)' },
   wt: { text: 'Old · no activity in 18 d', color: 'var(--warn)' },
@@ -57,7 +57,7 @@ export const ITEM_TAGS: Record<ItemKind, { text: string; color: string }> = {
 };
 
 /** Shown on a protected card that was thrown at the Trash (physics desk). */
-export const PROTECTED_TAG = { text: 'Protected · Keel won’t bin it', color: 'var(--good)' };
+export const PROTECTED_TAG = { text: 'In use · Keel keeps it', color: 'var(--good)' };
 
 // ---- The captions over the desk ---------------------------------------------------------------------
 
@@ -69,37 +69,43 @@ export interface Caption {
   aside: string;
 }
 
-/** One caption at a time. The fifth (the fire) has a different aside on the physics desk, see FIRE_ASIDE. */
+/** One caption at a time. The fifth (the fire) has a different aside on the physics desk, see FIRE_ASIDE.
+ *  The first one sits over the hero, so it is only a grey hint: the hero's own headline says what Keel is. */
 export const CAPTIONS: readonly Caption[] = [
-  { from: -1, to: 0.04, text: 'A day on a Mac that runs agents.', aside: 'Scroll to watch it.' },
-  { from: 0.05, to: 0.14, text: '9:41.', aside: 'You ask Claude to fix a bug.' },
-  { from: 0.14, to: 0.28, text: 'Codex starts a dev server.', aside: 'Then another one.' },
-  { from: 0.28, to: T.chapters[1], text: 'Six worktrees. Six installs.', aside: 'Two connected tools.' },
-  { from: T.chapters[1], to: T.panelOpen[0], text: '4:40 pm. Everything is on fire.', aside: '' },
-  { from: T.panelOpen[0], to: 0.7, text: 'Keel opens from the menu bar.', aside: '' },
+  { from: -1, to: 0.04, text: '', aside: 'Scroll to watch a workday with AI agents.' },
+  { from: 0.05, to: 0.14, text: '9:41. Your agents get to work.', aside: 'Claude Code fixes a bug.' },
+  { from: 0.14, to: 0.28, text: 'Codex starts two dev servers.', aside: 'Nobody stops them.' },
+  {
+    from: 0.28,
+    to: T.chapters[1],
+    text: 'Claude copies the project six times.',
+    aside: 'Worktrees, about 9 GB each.',
+  },
+  { from: T.chapters[1], to: T.panelOpen[0], text: 'Then things go wrong.', aside: '' },
+  { from: T.panelOpen[0], to: 0.7, text: 'Keel opens from the menu bar.', aside: 'It finds what nobody uses.' },
   {
     from: 0.7,
     to: T.chapters[3],
-    text: 'One confirm clears what nobody uses.',
-    aside: 'Claude Code and Codex keep working.',
+    text: 'You confirm. Keel clears it.',
+    aside: 'Your agents keep working.',
   },
   {
     from: T.chapters[3],
     to: 1.2,
-    text: '12 GB of memory back.',
-    aside: 'And 52 GB of disk is back, in the Trash until you empty it.',
+    text: '12 GB of memory and 52 GB of disk back.',
+    aside: 'The tests pass.',
   },
 ];
 /** Index of the fire caption in CAPTIONS (its aside depends on the desk). */
 export const FIRE_CAPTION = 4;
 export const FIRE_ASIDE = {
-  scroll: 'Nothing you started is still in use.',
+  scroll: 'Memory and disk run low. You miss an agent’s request.',
   physics: 'Click Keel in the menu bar, or keep scrolling.',
 };
 /** On the physics desk, once Keel runs by hand, the fire caption turns into this. */
 export const FIRE_CAPTION_CLEANING = {
-  text: 'One confirm clears what nobody uses.',
-  aside: 'Claude Code and Codex keep working.',
+  text: 'You confirm. Keel clears it.',
+  aside: 'Your agents keep working.',
 };
 
 // ---- The terminal ------------------------------------------------------------------------------------
@@ -193,4 +199,4 @@ export const ACTIONS: readonly string[] = [
 // ---- The chapters ------------------------------------------------------------------------------------
 
 /** The story's four chapters, as the header over the stage names them. They start at T.chapters[0..3]. */
-export const CHAPTERS = ['The day', 'The crash', 'Keel', 'After'] as const;
+export const CHAPTERS = ['A workday', 'Trouble', 'Keel steps in', 'Back to work'] as const;

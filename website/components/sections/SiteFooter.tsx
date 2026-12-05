@@ -13,7 +13,7 @@ export function SiteFooter() {
               <KeelLogo />
               <span>Keel</span>
             </a>
-            <p>A quiet menu bar app that keeps your Mac calm while Claude Code and Codex work. Free for everyone.</p>
+            <p>A free Mac menu bar app that keeps your AI coding agents running.</p>
             <div className="foot-pills">
               <a className="foot-pill" href={site.repoUrl} target="_blank" rel="noopener" data-analytics="github_star">
                 <GitHubIcon size={14} />

@@ -49,8 +49,7 @@ export function Features() {
             Quiet until it matters.
           </h2>
           <p className="fx-intro-p">
-            Seven jobs, in the order they come up. Keel stays grey while all is well. Colour appears only when it means
-            something, and always with words: green is fine, amber needs a look, red needs action.
+            Keel stays grey in the menu bar while all is well. Amber means take a look. Red means act now.
           </p>
         </div>
         <FeatureRail />

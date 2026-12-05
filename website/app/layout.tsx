@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-const title = 'Keel: keep Claude Code and Codex running';
+const title = 'Keel: keep your AI coding agents running';
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),

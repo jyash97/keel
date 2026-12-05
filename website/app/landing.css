@@ -844,22 +844,136 @@
   }
 }
 @media (max-width: 760px) {
+  .uw-sec {
+    height: 240px !important;
+  }
+}
+
+/* ---- The hero: the first screen. It lies over the desk below its menu bar and over the two cards under the desk
+   (they share one grid column in Story.tsx), so the headline, words, buttons and trust line have room on short
+   screens too: the desk alone is about 300 px high on a 720 px screen and 140 px on a small phone. It is drawn as
+   the desk's wallpaper under the scrim (the stand-in's gradient, under `--hero-scrim` from the scene) and fades
+   with `heroOpacity`, uncovering the desk and the cards as the story starts. It is a size container: the boat
+   takes the height the words leave it (up to its own 176 px) and is left out when that would be too small to
+   read as a boat; the spacing tightens a little on short screens. All CSS, so the server's HTML is the first
+   frame (no shift on hydration). ---- */
+.hero-ov {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+  container: hero / size;
+  min-height: 0;
+  margin-top: 30px; /* the desk's menu bar stays in view above it */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+  background:
+    linear-gradient(var(--hero-scrim), var(--hero-scrim)),
+    radial-gradient(110% 90% at 18% 8%, var(--wpB), transparent 62%),
+    radial-gradient(100% 90% at 88% 92%, var(--wpD), transparent 60%), linear-gradient(160deg, var(--wpA), var(--wpC)),
+    var(--raise2);
+  box-shadow: var(--shadowLg);
+  /* the desk's shadow, but not along the top edge, which meets the menu bar */
+  clip-path: inset(0 -120px -120px);
+}
+.hero-cv {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* The words go in the first half of the hero's fade, so they are gone before the cards show through the panel. */
+.hero-in {
+  opacity: clamp(0, var(--hero-o, 1) * 2 - 1, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  width: 100%;
+  max-width: 620px;
+  height: 100%;
+  text-align: center;
+}
+.hero-in > * {
+  flex: none;
+}
+/* HeroBoat sets its own size inline (300 x 176): here it becomes the part that gives way. */
+.hero-ov .hero-boat {
+  flex: 0 1 min(176px, 56cqw);
+  min-height: 0;
+  width: 100% !important;
+  height: auto !important;
+  margin: 0 0 clamp(4px, 1.5cqh, 10px) !important;
+}
+.hero-ov .hero-boat svg {
+  width: auto !important;
+  height: 100% !important;
+  margin: 0 auto;
+}
+.hero-h1 {
+  margin: 0;
+  font-size: 60px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.hero-p {
+  max-width: 520px;
+  margin: clamp(12px, 3.4cqh, 20px) auto 0;
+  font-size: 18px;
+  color: var(--text2);
+}
+.hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: clamp(18px, 5cqh, 30px);
+}
+.hero-meta {
+  margin: clamp(10px, 3cqh, 18px) 0 0;
+  font-size: 13px;
+  color: var(--text3);
+  text-wrap: balance;
+}
+/* Too little height left for a boat that still reads as one (under about 80 px): leave it out. On a narrow desk
+   column the headline takes three lines, so the boat needs a taller hero there. */
+@container hero (height < 420px) {
+  .hero-ov .hero-boat {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  @container hero (width < 560px) and (height < 560px) {
+    .hero-ov .hero-boat {
+      display: none;
+    }
+  }
+}
+@media (max-width: 760px) {
   .hero-ov {
-    align-items: flex-start !important;
-    padding: 22px 14px 14px !important;
+    padding: 18px 14px;
   }
   .hero-h1 {
-    font-size: 30px !important;
-    line-height: 1.08 !important;
+    font-size: 30px;
+    line-height: 1.08;
   }
   .hero-p {
-    font-size: 14px !important;
-    line-height: 1.45 !important;
-    margin-top: 12px !important;
+    margin-top: 12px;
+    font-size: 14px;
+    line-height: 1.45;
   }
   .hero-ctas {
-    margin-top: 18px !important;
-    gap: 8px !important;
+    margin-top: 18px;
+    gap: 8px;
   }
   .hero-ctas .btn {
     min-height: 42px !important;
@@ -867,13 +981,7 @@
     font-size: 14px;
   }
   .hero-meta {
-    display: none;
-  }
-  .uw-sec {
-    height: 240px !important;
-  }
-  .hero-boat {
-    display: none !important;
+    margin-top: 12px;
   }
 }
 

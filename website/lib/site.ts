@@ -13,7 +13,7 @@ export const site = {
   /** The site's own address (for links in previews and the sitemap). NEXT_PUBLIC_SITE_URL overrides it. */
   url: withScheme(process.env.NEXT_PUBLIC_SITE_URL || 'https://keel.jyash97.com'),
   description:
-    'A quiet macOS menu bar app that keeps Claude Code and Codex running: see how much of your limits is left, pause agents before they run out, and know the moment one needs you. It also clears the memory and disk they leave behind. Free and open source.',
+    'Keel is a free Mac menu bar app for Claude Code and Codex. It warns you before you hit a usage limit, tells you when an agent needs you, and frees the memory and disk space agents leave behind. Open source.',
   repoUrl: `https://github.com/${repo}`,
   /** The release workflow uploads a copy of each disk image as Keel.dmg, so this always downloads the latest. */
   downloadUrl: `https://github.com/${repo}/releases/latest/download/Keel.dmg`,
@@ -23,6 +23,6 @@ export const site = {
     url: '/og.png',
     width: 1200,
     height: 630,
-    alt: 'Keel, a menu bar app for Macs running AI agents',
+    alt: 'Keel, a free Mac menu bar app for AI coding agents',
   },
 } as const;

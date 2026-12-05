@@ -4,7 +4,7 @@
 //
 // Accessibility: the fake desktop is a picture, so it is hidden from screen readers (aria-hidden) except its two
 // real buttons (Open Keel, Trash). The story is told again in words in the visually hidden list at the end.
-import { Fragment } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import { KeelLogo } from '@/components/KeelLogo';
 import { PanelTabs } from '@/components/PanelTabs';
 import { CAPTIONS, FIRE_ASIDE, FIRE_CAPTION, TERM_COLORS } from '@/lib/scene/story-script';
@@ -23,7 +23,7 @@ const terminalColor = (color: string) => (color === TERM_COLORS.system ? '#80848
 export function Story({ v }: { v: SceneVals }) {
   return (
     <>
-      {/* Scroll story: the promise, a day of agents, the alarm, Keel drops in, everything clears */}
+      {/* Scroll story: the promise, a workday with agents, things go wrong, Keel steps in, back to work */}
       <section
         id="keel-story"
         aria-labelledby="keel-story-title"
@@ -163,12 +163,71 @@ export function Story({ v }: { v: SceneVals }) {
                 ))}
               </div>
             </div>
-            <div style={{ flex: '2 1 0', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* The desk and the two cards below it share one grid column, so the hero can lie over both (landing.css,
+                "The hero"): on short screens the desk alone is too low for the hero's headline, words and buttons. */}
+            <div
+              style={{
+                flex: '2 1 0',
+                minWidth: '0',
+                display: 'grid',
+                gridTemplateRows: 'minmax(0, 1fr) auto',
+                gridTemplateColumns: 'minmax(0, 1fr)',
+                rowGap: '12px',
+              }}
+            >
+              <div
+                className="hero-ov"
+                style={
+                  {
+                    '--hero-scrim': v.heroScrim,
+                    '--hero-o': v.heroOpacity,
+                    opacity: v.heroOpacity,
+                    pointerEvents: v.heroPointer,
+                  } as CSSProperties
+                }
+              >
+                <canvas id="keel-sea" aria-hidden="true" className="hero-cv" style={{ zIndex: '-1' }}></canvas>
+                <canvas id="keel-wake" aria-hidden="true" className="hero-cv" style={{ zIndex: '1' }}></canvas>
+                <div className="hero-in">
+                  <HeroBoat v={v} />
+                  <h1 className="hero-h1">Keep your AI coding agents running.</h1>
+                  <p className="hero-p">
+                    Keel is a free Mac menu bar app for Claude Code and Codex. It warns you before you hit a usage
+                    limit, tells you when an agent needs you, and frees up memory and disk.
+                  </p>
+                  <div
+                    className="hero-ctas"
+                    data-analytics-location="hero"
+                    // Faded out while you scroll: keep the buttons out of the tab order and away from clicks.
+                    inert={v.heroPointer === 'none'}
+                  >
+                    <a
+                      className="btn btn-primary"
+                      href={v.downloadHref}
+                      style={{ minHeight: '48px', padding: '0 22px' }}
+                    >
+                      Download for Mac
+                    </a>{' '}
+                    <a
+                      className="btn btn-ghost"
+                      href="#features"
+                      data-analytics="see_features"
+                      style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
+                    >
+                      See how it works
+                    </a>
+                  </div>
+                  <p className="num hero-meta">
+                    Free and open source · Runs on your Mac · Never keeps or sends your chats
+                  </p>
+                </div>
+              </div>
               <div
                 id="keel-desk"
                 className="alarm-anim"
                 style={{
-                  flex: '1 1 auto',
+                  gridRow: '1',
+                  gridColumn: '1',
                   minHeight: '0',
                   position: 'relative',
                   borderRadius: '16px',
@@ -779,7 +838,7 @@ export function Story({ v }: { v: SceneVals }) {
                     pointerEvents: 'none',
                   }}
                 >
-                  Go on, grab one and throw it.
+                  Drag a card to the Trash.
                 </p>
                 <div
                   style={{
@@ -900,111 +959,6 @@ export function Story({ v }: { v: SceneVals }) {
                   </div>
                 </div>
                 <div
-                  className="hero-ov"
-                  style={{
-                    position: 'absolute',
-                    inset: '30px 0 0 0',
-                    zIndex: '10',
-                    isolation: 'isolate',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '24px',
-                    background: v.heroScrim,
-                    opacity: v.heroOpacity,
-                    pointerEvents: v.heroPointer,
-                  }}
-                >
-                  <canvas
-                    id="keel-sea"
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      inset: '0',
-                      width: '100%',
-                      height: '100%',
-                      zIndex: '-1',
-                      pointerEvents: 'none',
-                      display: 'block',
-                    }}
-                  ></canvas>
-                  <canvas
-                    id="keel-wake"
-                    aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      inset: '0',
-                      width: '100%',
-                      height: '100%',
-                      zIndex: '1',
-                      pointerEvents: 'none',
-                      display: 'block',
-                    }}
-                  ></canvas>
-                  <div style={{ textAlign: 'center', maxWidth: '620px' }}>
-                    <HeroBoat v={v} />
-                    <h1
-                      className="hero-h1"
-                      style={{
-                        margin: '0',
-                        fontSize: '60px',
-                        lineHeight: '1.0',
-                        fontWeight: '600',
-                        letterSpacing: '-0.04em',
-                      }}
-                    >
-                      Keep Claude Code and Codex running.
-                    </h1>
-                    <p
-                      className="hero-p"
-                      style={{
-                        margin: '20px auto 0',
-                        maxWidth: '520px',
-                        fontSize: '18px',
-                        color: 'var(--text2)',
-                      }}
-                    >
-                      See how much of your limits is left, pause agents before they run out, and know the moment one
-                      needs you. Keel also clears the memory and disk they leave behind.
-                    </p>
-                    <div
-                      className="hero-ctas"
-                      data-analytics-location="hero"
-                      // Faded out while you scroll: keep the buttons out of the tab order and away from clicks.
-                      inert={v.heroPointer === 'none'}
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                        justifyContent: 'center',
-                        marginTop: '30px',
-                      }}
-                    >
-                      <a
-                        className="btn btn-primary"
-                        href={v.downloadHref}
-                        style={{ minHeight: '48px', padding: '0 22px' }}
-                      >
-                        Download for Mac
-                      </a>{' '}
-                      <a
-                        className="btn btn-ghost"
-                        href="#features"
-                        data-analytics="see_features"
-                        style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
-                      >
-                        See how it works
-                      </a>
-                    </div>
-                    <p
-                      className="num hero-meta"
-                      style={{ margin: '18px 0 0', fontSize: '13px', color: 'var(--text3)' }}
-                    >
-                      Free · open source · native Swift · never keeps your transcripts
-                    </p>
-                  </div>
-                </div>
-                <div
                   style={{
                     position: 'absolute',
                     inset: '30px 0 0 0',
@@ -1031,7 +985,7 @@ export function Story({ v }: { v: SceneVals }) {
                         letterSpacing: '-0.035em',
                       }}
                     >
-                      Your agents never stopped.
+                      Your agents kept working.
                     </h2>
                     <p
                       style={{
@@ -1041,7 +995,7 @@ export function Story({ v }: { v: SceneVals }) {
                         color: 'var(--text2)',
                       }}
                     >
-                      Keel stayed quiet all day, then gave back 12 GB of memory and 52 GB of disk, each after a confirm.
+                      Keel freed 12 GB of memory and 52 GB of disk, and asked you first.
                     </p>
                     <div
                       // Faded in only at the end of the story.
@@ -1069,7 +1023,7 @@ export function Story({ v }: { v: SceneVals }) {
                         data-analytics="replay"
                         style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
                       >
-                        Make a mess again
+                        Watch again
                       </button>
                     </div>
                   </div>
@@ -1078,7 +1032,7 @@ export function Story({ v }: { v: SceneVals }) {
               <div
                 className="num"
                 aria-hidden="true"
-                style={{ flex: '0 0 auto', display: 'flex', flexWrap: 'wrap', gap: '12px' }}
+                style={{ gridRow: '2', gridColumn: '1', display: 'flex', flexWrap: 'wrap', gap: '12px' }}
               >
                 <div
                   style={{
@@ -1230,7 +1184,7 @@ export function Story({ v }: { v: SceneVals }) {
         </div>
         {/* The story in words, for screen readers (the picture above is hidden from them). */}
         <h2 id="keel-story-title" className="sr-only">
-          A day on a Mac that runs AI agents
+          A workday with AI coding agents
         </h2>
         <ol className="sr-only">
           {storyCaptions.map((text) => (

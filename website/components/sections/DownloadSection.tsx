@@ -20,10 +20,10 @@ export function DownloadSection() {
           letterSpacing: '-0.035em',
         }}
       >
-        Free. No trial, no key.
+        Free. No trial, no license key.
       </h2>
       <p style={{ margin: '16px auto 0', color: 'var(--text2)', fontSize: '18px', maxWidth: '520px' }}>
-        Every feature, on every Mac you use. No account, no card, nothing to activate.
+        No account, no card, nothing to activate.
       </p>
       <div
         style={{
@@ -73,9 +73,8 @@ export function DownloadSection() {
           </div>
           <ul className="spec" style={{ margin: '24px 0 0', padding: '0', listStyle: 'none', flex: '1 1 auto' }}>
             <li>Every feature, on all your Macs</li>
-            <li>Free updates, with a note when one is out</li>
-            <li>No account. Usage stats only if you opt in</li>
-            <li>Open source (MIT), built on GitHub</li>
+            <li>Free updates</li>
+            <li>Open source (MIT)</li>
           </ul>
           <a
             className="btn btn-primary"
@@ -100,7 +99,7 @@ export function DownloadSection() {
         >
           <h3 style={{ margin: '0', fontWeight: '600', fontSize: '17px' }}>Star Keel on GitHub</h3>
           <p style={{ margin: '14px 0 0', color: 'var(--text2)', fontSize: '16px', flex: '1 1 auto' }}>
-            Keel is free and open source. If it helps you, star it on GitHub: it helps other people find it.
+            If Keel helps you, a star helps other people find it.
           </p>
           <a
             className="btn btn-ghost"
