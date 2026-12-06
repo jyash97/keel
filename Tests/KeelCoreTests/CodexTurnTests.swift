@@ -481,10 +481,15 @@ final class CodexTurnRulesTests: XCTestCase {
 
 final class CodexRolloutReaderTests: XCTestCase {
     private var root: URL!
+    /// The fake session's start time, fixed once per test: `request()` must name the same session (pid and start)
+    /// on every call. Read from the clock on each call, a second boundary between two reads made a new session,
+    /// which is not offered the file the first one already holds.
+    private var started: UInt64 = 0
 
     override func setUpWithError() throws {
         root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("tend-codex-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        started = UInt64(Date().timeIntervalSince1970) - 600
     }
 
     override func tearDownWithError() throws {
@@ -509,8 +514,7 @@ final class CodexRolloutReaderTests: XCTestCase {
     }
 
     private func request(cwd: String? = "/work/app", pid: Int32 = 2_000_000_001) -> CodexRolloutRequest {
-        CodexRolloutRequest(pid: pid, startSec: UInt64(Date().timeIntervalSince1970) - 600, cwd: cwd,
-                            codexHome: root.path)
+        CodexRolloutRequest(pid: pid, startSec: started, cwd: cwd, codexHome: root.path)
     }
 
     func testFindsTheFileByWorkingDirectoryAndReadsTheEvents() throws {

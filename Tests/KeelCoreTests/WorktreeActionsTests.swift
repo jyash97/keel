@@ -838,9 +838,9 @@ final class DeletingFoldersTests: XCTestCase {
         let report = WorktreeService().scan(roots: [fx.root.path], staleDays: 7, now: Date())
 
         XCTAssertEqual(report.worktrees.map { $0.path }, [live])
-        // The sweep runs on its own queue: give it a moment.
+        // The sweep runs on its own queue: poll for it (up to 20 s on a busy runner).
         var gone = false
-        for _ in 0..<100 where !gone {
+        for _ in 0..<200 where !gone {
             gone = !fx.exists(leftover)
             if !gone { Thread.sleep(forTimeInterval: 0.1) }
         }

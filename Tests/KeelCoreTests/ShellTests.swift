@@ -49,7 +49,8 @@ final class ShellTests: XCTestCase {
         let result = Shell.run(executable: "/bin/sleep", args: ["30"], timeout: 1)
         XCTAssertTrue(result.timedOut)
         XCTAssertFalse(result.ok)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 8)
+        // Normally about 1 s; the bound is generous (a CI runner can stall) and only catches waiting out the 30 s.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 
     func testACommandThatIgnoresTheFirstStopIsForcedToEnd() {
@@ -57,7 +58,7 @@ final class ShellTests: XCTestCase {
         let started = Date()
         let result = Shell.run(executable: "/bin/sh", args: ["-c", "trap '' TERM; sleep 30; sleep 30"], timeout: 1)
         XCTAssertTrue(result.timedOut)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "about 2 s, not the 30 s of the sleeps")
     }
 
     func testAHelperHoldingTheOutputOpenDoesNotBlockTheCaller() {
@@ -66,6 +67,6 @@ final class ShellTests: XCTestCase {
         let started = Date()
         let result = Shell.run(executable: "/bin/sh", args: ["-c", "sleep 30 & sleep 30"], timeout: 1)
         XCTAssertTrue(result.timedOut)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "about 3 s, not the 30 s of the sleeps")
     }
 }

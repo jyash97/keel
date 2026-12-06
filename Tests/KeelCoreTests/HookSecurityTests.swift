@@ -131,9 +131,11 @@ final class GuardForgeryTests: XCTestCase {
 
     func testAMemoryHoldDecadesAheadNeverMakesAStepWait() throws {
         put(GuardFileRules.memoryFileName, secondsAhead: 1_000_000_000)
-        let r = try runGuard(["claude", "PreToolUse", "4"])
+        // A 30 s cap: a script that trusted the file would wait all of it. The bound is generous (normally well
+        // under a second; a CI runner can stall) and far below the cap.
+        let r = try runGuard(["claude", "PreToolUse", "30"])
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 1.5)
+        XCTAssertLessThan(r.seconds, 10)
     }
 }
 

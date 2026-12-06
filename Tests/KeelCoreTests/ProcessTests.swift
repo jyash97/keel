@@ -431,10 +431,20 @@ final class CommandLineRedactionTests: XCTestCase {
         try child.run()
         defer { child.terminate(); child.waitUntilExit() }
         // macOS's /bin/sh is a small launcher that execs the selected shell (same pid, new exec path): let that
-        // happen first, so both reads below see the same process image.
+        // happen first, so both reads below see the same process image. On a busy CI runner the exec can come
+        // late, so the two reads are repeated (for up to 20 s) until they see the same, settled image.
+        let pid = child.processIdentifier
         Thread.sleep(forTimeInterval: 0.5)
-        let bytes = try XCTUnwrap(Libproc.rawArgs(child.processIdentifier))
-        XCTAssertEqual(bytes, argMaxRead(child.processIdentifier))
+        var probed = Libproc.rawArgs(pid)
+        var full = argMaxRead(pid)
+        let deadline = Date().addingTimeInterval(20)
+        while probed == nil || probed != full, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+            probed = Libproc.rawArgs(pid)
+            full = argMaxRead(pid)
+        }
+        let bytes = try XCTUnwrap(probed)
+        XCTAssertEqual(bytes, full)
         XCTAssertGreaterThan(bytes.count, 300_000)
         XCTAssertTrue(ProcArgsParser.parse(bytes: bytes)?.args.contains(long) ?? false)
 

@@ -8,8 +8,9 @@ import XCTest
 @testable import KeelCore
 
 final class GitFixture {
-    /// The temp folder everything lives in. Symlinks are resolved (/var is /private/var on macOS) so the
-    /// paths here are the ones git prints.
+    /// The temp folder everything lives in, as its real path (/var is a link to /private/var on macOS), so the
+    /// paths here are the ones git and the process scan print. `resolvingSymlinksInPath()` is not enough: it
+    /// strips the /private again.
     let root: URL
 
     /// Skips the whole test when git is not installed.
@@ -18,7 +19,14 @@ final class GitFixture {
         let base = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("keel-fixture-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        root = base.resolvingSymlinksInPath()
+        root = URL(fileURLWithPath: GitFixture.realPath(base.path))
+    }
+
+    /// `realpath(3)`: every link resolved, /private kept. The path itself when it cannot be resolved.
+    static func realPath(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     func cleanUp() {
@@ -154,8 +162,10 @@ extension XCTestCase {
             process.terminate()
             process.waitUntilExit()
         }
+        // Polls for up to 20 s: a busy CI runner can be slow to start the process.
         var seen = false
-        for _ in 0..<30 where !seen {
+        let deadline = Date().addingTimeInterval(20)
+        while !seen && Date() < deadline {
             seen = ProcessScanner.userCwds().contains(path)
             if !seen { Thread.sleep(forTimeInterval: 0.1) }
         }

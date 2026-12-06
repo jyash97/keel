@@ -91,7 +91,7 @@ final class AwakeRulesTests: XCTestCase {
     func testSleepNoticeNamesTheWorkingSession() {
         let notice = AwakeRules.sleepInterruptedWork(wasOn: true, workingName: "dunder · Claude Code")
         XCTAssertEqual(notice?.title, "Your Mac slept while dunder · Claude Code was working")
-        XCTAssertEqual(notice?.body, "Closing the lid sleeps a MacBook even with Agent Awake on. To keep agents running with the lid closed, use clamshell mode: power adapter, external display and keyboard or mouse.")
+        XCTAssertEqual(notice?.body, "Closing the lid sleeps a MacBook even with Agent Awake on. To keep agents running with the lid closed, turn on lid-closed mode, or use clamshell mode: power adapter, external display and keyboard or mouse.")
     }
 
     func testNoSleepNoticeWhenAwakeWasOffOrNothingWasWorking() {

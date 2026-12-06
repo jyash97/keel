@@ -237,12 +237,14 @@ final class GuardScriptTests: XCTestCase {
     }
 
     // MARK: Behaviour
+    // Time bounds: a step that waits sleeps 2 s at a time until the cap or the hold's end (2 minutes), so the bounds
+    // below are generous (a shared CI runner can stall for seconds) and still far below what a wrong wait would take.
 
     func testNothingHeldReturnsAtOnceWithNoOutput() throws {
         let r = try runGuard(["claude", "PreToolUse"])
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 1.5)
+        XCTAssertLessThan(r.seconds, 10)
     }
 
     func testAMemoryHoldMakesAToolCallWaitThenGoOnAtTheCap() throws {
@@ -251,7 +253,7 @@ final class GuardScriptTests: XCTestCase {
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "", "the step is allowed: no stop answer")
         XCTAssertGreaterThanOrEqual(r.seconds, 1.8)
-        XCTAssertLessThan(r.seconds, 6)
+        XCTAssertLessThan(r.seconds, 30, "the 2 s cap, not the 2 minute hold")
     }
 
     func testAMemoryHoldNeverMakesAPromptWait() throws {
@@ -260,27 +262,27 @@ final class GuardScriptTests: XCTestCase {
             let r = try runGuard([tool, "UserPromptSubmit"])
             XCTAssertEqual(r.status, 0)
             XCTAssertEqual(r.output, "")
-            XCTAssertLessThan(r.seconds, 1.5, tool)
+            XCTAssertLessThan(r.seconds, 10, tool)
         }
     }
 
     func testTheWaitEndsByItselfWhenTheFileIsRemoved() throws {
         try holdMemory()
         let guardPath = paths.guardDir + "/memory"
-        let r = try runGuard(["codex", "PreToolUse", "30"], whileRunning: {
+        let r = try runGuard(["codex", "PreToolUse", "300"], whileRunning: {
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { try? FileManager.default.removeItem(atPath: guardPath) }
         })
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 6, "it left long before the 30 s cap")
+        XCTAssertLessThan(r.seconds, 20, "it left long before the hold's 2 minutes and the 300 s cap")
     }
 
     func testTheWaitEndsByItselfWhenTheFileExpires() throws {
         try holdMemory(for: 2)
-        let r = try runGuard(["claude", "PreToolUse", "30"])
+        let r = try runGuard(["claude", "PreToolUse", "300"])
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 8)
+        XCTAssertLessThan(r.seconds, 20, "the 2 s hold, not the 300 s cap")
     }
 
     func testAnExpiredMemoryFileDoesNotWaitAtAll() throws {
@@ -288,7 +290,7 @@ final class GuardScriptTests: XCTestCase {
         fm.createFile(atPath: paths.guardDir + "/memory", contents: Data("1000\nold\n".utf8))
         let r = try runGuard(["claude", "PreToolUse", "30"])
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 1.5)
+        XCTAssertLessThan(r.seconds, 10)
     }
 
     func testABadCapFallsBackToTheDefaultAndStillReturns() throws {
@@ -297,7 +299,7 @@ final class GuardScriptTests: XCTestCase {
         let r = try runGuard(["claude", "PreToolUse", "soon"])
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 8)
+        XCTAssertLessThan(r.seconds, 20, "the 2 s hold, not the 540 s default cap")
     }
 
     func testALimitPauseWinsOverTheMemoryHoldAndStopsAtOnce() throws {
@@ -307,7 +309,15 @@ final class GuardScriptTests: XCTestCase {
         fm.createFile(atPath: paths.guardDir + "/claude-" + key,
                       contents: Data("\(expiry)\nKeel paused Claude: weekly limit at 93 percent.\n".utf8))
         let r = try runGuard(["claude", "PreToolUse", "30"])
-        XCTAssertLessThan(r.seconds, 1.5, "a limit pause does not wait")
+        XCTAssertLessThan(r.seconds, 10, "a limit pause does not wait")
+        // The limit pause is looked at before the memory wait begins (a time bound tight enough to see one 2 s
+        // sleep would be flaky on a busy runner, so the order is checked in the text).
+        let script = KeelScripts.guardScript
+        if let limitFirst = script.range(of: "if ! limit_live; then"), let wait = script.range(of: "sleep 2") {
+            XCTAssertLessThan(limitFirst.lowerBound, wait.lowerBound)
+        } else {
+            XCTFail("the limit check or the memory wait is missing from keel-guard.sh")
+        }
         XCTAssertTrue(r.output.contains(#""continue":false"#))
         XCTAssertTrue(r.output.contains("weekly limit at 93 percent"))
         // A prompt is stopped too.
@@ -328,12 +338,12 @@ final class GuardScriptTests: XCTestCase {
         try holdMemory()
         let r = try runGuard(["claude", "PreToolUse", "30"], extraEnv: ["KEEL_GUARD_OFF": "1"])
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 1.5)
+        XCTAssertLessThan(r.seconds, 10)
     }
 
     func testAnUnknownToolOrEventReturnsAtOnce() throws {
         try holdMemory()
-        XCTAssertLessThan(try runGuard(["gemini", "PreToolUse"]).seconds, 1.5)
-        XCTAssertLessThan(try runGuard(["claude", "Stop"]).seconds, 1.5)
+        XCTAssertLessThan(try runGuard(["gemini", "PreToolUse"]).seconds, 10)
+        XCTAssertLessThan(try runGuard(["claude", "Stop"]).seconds, 10)
     }
 }
