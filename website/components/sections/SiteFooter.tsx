@@ -10,7 +10,7 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div className="foot-brand">
             <a className="brand" href="#keel-story" data-analytics="top">
-              <KeelLogo />
+              <KeelLogo tight size={12} />
               <span>Keel</span>
             </a>
             <p>Free and open source, for Claude Code and Codex.</p>
@@ -59,7 +59,13 @@ export function SiteFooter() {
           </nav>
         </div>
         <div className="foot-bottom">
-          <span>© 2026 Keel. Made by one developer in Indore, India.</span>{' '}
+          <span>
+            © 2026 Keel. Made by{' '}
+            <a href={site.authorUrl} rel="author" data-analytics="author" className="foot-author">
+              Yash
+            </a>{' '}
+            in Indore, India.
+          </span>{' '}
           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '8px 20px', alignItems: 'center' }}>
             <span className="foot-status">
               <i></i>macOS 13 or later
