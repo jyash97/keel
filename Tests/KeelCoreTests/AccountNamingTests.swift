@@ -54,7 +54,7 @@ final class AccountNamingTests: XCTestCase {
                     account("done", "Done")]
         let pending = AccountRules.accountsNeedingName(accounts: list, confirmed: ["done"])
         XCTAssertEqual(pending.map { $0.id }, ["default", "work", "zed", "amy"])
-        XCTAssertEqual(AccountRules.accountsNeedingName(accounts: list, confirmed: ["default", "work", "zed", "amy"]).count, 0)
+        XCTAssertEqual(AccountRules.accountsNeedingName(accounts: list, confirmed: ["default", "work", "zed", "amy", "done"]).count, 0)
     }
 
     // MARK: - nameSuggestions and orgName
