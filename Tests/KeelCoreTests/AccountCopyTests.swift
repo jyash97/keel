@@ -139,9 +139,12 @@ final class AccountCopyTests: XCTestCase {
     }
 
     func testOversizeQuestionNamesTheBiggestRow() {
-        let question = AccountCopyPlan.oversizeQuestion(rowBytes: [.skills: 340 * 1024 * 1024, .instructions: 1024])
-        XCTAssertEqual(question, "Skills are " + Fmt.bytes(340 * 1024 * 1024) + "; copy anyway?")
-        let other = AccountCopyPlan.oversizeQuestion(rowBytes: [.skills: 1024, .commandsAndAgents: 300 * 1024 * 1024])
+        // Typed sizes: Swift infers a bare `340 * 1024 * 1024` in a dictionary literal as Int, not UInt64.
+        let mb: UInt64 = 1024 * 1024
+        let kb: UInt64 = 1024
+        let question = AccountCopyPlan.oversizeQuestion(rowBytes: [.skills: 340 * mb, .instructions: kb])
+        XCTAssertEqual(question, "Skills are " + Fmt.bytes(340 * mb) + "; copy anyway?")
+        let other = AccountCopyPlan.oversizeQuestion(rowBytes: [.skills: kb, .commandsAndAgents: 300 * mb])
         XCTAssertTrue(other?.hasPrefix("Slash commands and subagents are ") ?? false)
     }
 
