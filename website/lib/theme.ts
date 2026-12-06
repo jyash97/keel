@@ -56,4 +56,4 @@ export function applyTheme(pref: ThemePref, systemDark?: boolean): ResolvedTheme
 }
 
 /** The same logic as readTheme + applyTheme as one string, for the inline <script> that runs before paint. */
-export const themeInitScript = `(function(){var p=null,d=true;try{p=localStorage.getItem(${JSON.stringify(THEME_KEY)})}catch(e){}try{d=matchMedia(${JSON.stringify(DARK_QUERY)}).matches}catch(e){}var t=p==='dark'||(p!=='light'&&d)?'dark':'light',r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t})();`;
+export const themeInitScript = `(function(){var p=null,d=true;try{p=localStorage.getItem(${JSON.stringify(THEME_KEY)})}catch(e){}try{d=matchMedia(${JSON.stringify(DARK_QUERY)}).matches}catch(e){}var t=p==='dark'||(p!=='light'&&d)?'dark':'light',r=document.documentElement;r.dataset.theme=t;r.style.colorScheme=t;r.setAttribute('data-js','')})();`;

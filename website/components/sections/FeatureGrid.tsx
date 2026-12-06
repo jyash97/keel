@@ -8,6 +8,7 @@
 //
 // The tiles run by theme, a row of four on a wide screen each: limits, accounts and alerts, memory and disk, skills,
 // then setup and the rest. Each entry is real and visible in the app (README Features, docs/USER_GUIDE.md).
+import { Reveal } from '@/components/Reveal';
 import type { ReactNode } from 'react';
 import { Dot, PERSONAL, WORK } from './FeaturePanel';
 import { KeelLogo } from '@/components/KeelLogo';
@@ -577,6 +578,7 @@ export function FeatureGrid() {
           </li>
         ))}
       </ul>
+      <Reveal selector=".ak-tile" />
     </section>
   );
 }

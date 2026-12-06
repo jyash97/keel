@@ -2650,3 +2650,40 @@ span.fxs {
     transform: none;
   }
 }
+
+/* ==== "Also in Keel": reveal (components/Reveal.tsx) ====
+   Tiles fade in and rise 18 px the first time they scroll into view, left to right across a row (70 ms apart).
+   Only with JavaScript (html[data-js], set before paint) and motion allowed; otherwise they just show. The rise
+   uses the `translate` property so it never fights the hover lift, which uses `transform`. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js] .ak-tile {
+    --ak-d: 0ms;
+    opacity: 0;
+    translate: 0 18px;
+    transition:
+      opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--ak-d),
+      translate 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--ak-d),
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html[data-js] .ak-tile[data-in] {
+    opacity: 1;
+    translate: 0 0;
+  }
+  html[data-js] .ak-tile:nth-child(2n) {
+    --ak-d: 70ms;
+  }
+  @media (min-width: 1100px) {
+    html[data-js] .ak-tile:nth-child(4n + 1) {
+      --ak-d: 0ms;
+    }
+    html[data-js] .ak-tile:nth-child(4n + 2) {
+      --ak-d: 70ms;
+    }
+    html[data-js] .ak-tile:nth-child(4n + 3) {
+      --ak-d: 140ms;
+    }
+    html[data-js] .ak-tile:nth-child(4n) {
+      --ak-d: 210ms;
+    }
+  }
+}
