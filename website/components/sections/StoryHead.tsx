@@ -1,7 +1,8 @@
 'use client';
 // StoryHead.tsx: the header over the story's stage. A big chapter number (1 to 4, "/ 4" beside it) that rolls
 // like an odometer when the chapter changes, the chapter's name as an overline, the headline (bold sentence,
-// then the grey one) and one thin progress line with a notch where each chapter starts.
+// then the grey one) and one thin progress line with a notch where each chapter starts. Before chapter 1 only a
+// small grey hint shows ("Scroll to watch a workday"), so the hero's headline is the only big one.
 //
 // Every value comes from the scene (`v.chapter`, `v.caption`, `v.storyFill`, `v.progOpacity`). The swaps are
 // CSS transitions on the clock (landing.css, "The story header"): the number rolls through `--chs`, a
@@ -57,11 +58,19 @@ export function StoryHead({ v }: { v: SceneVals }) {
           ))}
         </div>
         <div className="sh-stack sh-caps">
-          {v.captions.map((c, i) => (
-            <p key={i} className="sh-cap" data-st={at(i, v.caption)}>
-              {c.text} <span className="sh-aside">{c.aside}</span>
-            </p>
-          ))}
+          {v.captions.map((c, i) =>
+            // A caption without a headline (the one over the hero) is only a small hint, so the hero's h1 stays
+            // the one headline on the first screen.
+            c.text ? (
+              <p key={i} className="sh-cap" data-st={at(i, v.caption)}>
+                {c.text} <span className="sh-aside">{c.aside}</span>
+              </p>
+            ) : (
+              <p key={i} className="sh-cap sh-hint" data-st={at(i, v.caption)}>
+                {c.aside}
+              </p>
+            ),
+          )}
         </div>
       </div>
       <div className="sh-line" style={furniture}>

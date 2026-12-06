@@ -44,7 +44,7 @@ export function LegalPage({ children }: { children: ReactNode }) {
               textDecoration: 'none',
             }}
           >
-            <KeelLogo />
+            <KeelLogo tight size={13} style={{ translate: '0 1px' }} />
             Keel
           </Link>
           <span style={{ flex: 1 }} />

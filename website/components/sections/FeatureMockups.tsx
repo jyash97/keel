@@ -49,21 +49,17 @@ function Panel({ children, foot, over }: { children: ReactNode; foot?: boolean; 
   );
 }
 
-const Chevron = ({ open }: { open?: boolean }) => (
-  <svg className={open ? 'fx-chev' : 'fx-chev fx-chev-shut'} width="10" height="10" viewBox="0 0 10 10">
-    <path
-      d="M2 3.5l3 3 3-3"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
-const Check = ({ size = 10, color = 'var(--a-bg)' }: { size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 12 12">
+/** A tick. `className="m-mark"` when it leads a label on its own (app/features.css: the mark and its label). */
+const Check = ({
+  size = 10,
+  color = 'var(--a-bg)',
+  className,
+}: {
+  size?: number;
+  color?: string;
+  className?: string;
+}) => (
+  <svg width={size} height={size} viewBox="0 0 12 12" className={className}>
     <path
       d="M2.5 6.2l2.3 2.3 4.7-5"
       fill="none"
@@ -182,8 +178,6 @@ export function LimitsMockup() {
               <S b="0">Pause off ⌄</S>
               <S b="r 1 2 3">Pause at 90% ⌄</S>
             </Swap>
-            <span className="m-t3">·</span>
-            <span>Budget $5 a chat ⌄</span>
           </div>
         </div>
         <div className="fx-usage">
@@ -252,10 +246,6 @@ export function LimitsMockup() {
               <S b="0 1 2">api · main · 12 m</S>
               <S b="r 3">Paused at 90% · back 2:30 pm</S>
             </Swap>
-          </div>
-          <div className="m-right m-t2">
-            <div>$3.10 of $5</div>
-            <div className="m-t3">62% context</div>
           </div>
         </div>
       </div>
@@ -408,8 +398,8 @@ export function NeedsYouMockup() {
             </div>
           </S>
           <S b="2 3" block className="m-card fx-ask-in" at={[0.72, 0.28]}>
-            <div className="fx-allowed m-b">
-              <span className="fx-okdot">
+            <div className="fx-allowed m-cl m-b">
+              <span className="fx-okdot m-mark">
                 <Check size={9} color="#fff" />
               </span>
               Allowed from the notification
@@ -465,9 +455,6 @@ export function NeedsYouMockup() {
               <div className="m-t2">orbit · feat/login · 2 h 5 m</div>
             </div>
             <Swap>
-              <S b="0" className="m-t2">
-                40% context
-              </S>
               <S b="r 1 2 3" className="m-btn m-btn-p">
                 Jump
               </S>
@@ -498,7 +485,6 @@ export function NeedsYouMockup() {
               </div>
               <div className="m-t2">api · main · 12 m</div>
             </div>
-            <span className="m-t2">21% context</span>
           </div>
           <div className="m-row m-sep">
             <Dot color="var(--a-good)" className="m-lead" />
@@ -513,7 +499,6 @@ export function NeedsYouMockup() {
                 </S>
               </Swap>
             </div>
-            <span className="m-t2">48% context</span>
           </div>
         </div>
       </Panel>
@@ -548,7 +533,7 @@ export function MemoryMockup() {
               <Dot color="var(--a-good)" className="m-lead" />
               <div className="fx-grow">
                 <div className="m-b">Agents are working</div>
-                <div className="m-t2">Keel holds them only if memory runs out.</div>
+                <div className="m-t2">Keel pauses them only if memory gets very tight.</div>
               </div>
             </S>
             <S b="1" block className="m-row">
@@ -618,7 +603,9 @@ export function MemoryMockup() {
           </div>
           <span className="m-btn">Review</span>
         </div>
-        <div className="m-t3 fx-note">Pausing stops agents adding to it; stopping what they left running frees it.</div>
+        <div className="m-t3 fx-note">
+          Pausing keeps agents from adding to it; stopping what they left running frees it.
+        </div>
       </Panel>
     </>
   );
@@ -727,9 +714,10 @@ const worktrees = [
   { name: 'deps/axios-1.20', where: 'api · Untouched for 18 days', size: '9.1 GB' },
 ];
 
-/** A checkbox that ticks at the listed beats; `at` is when, within the beat. */
+/** A checkbox that ticks at the listed beats; `at` is when, within the beat. It leads its label (the next item in
+ * the row): `m-mark` centres it on the label's cap height. */
 const Tick = ({ on, at }: { on: string; at?: Win }) => (
-  <span className="fx-box">
+  <span className="fx-box m-mark">
     <S b={on} className="fx-box-on" from={{ s: 0.6 }} at={at}>
       <Check />
     </S>
@@ -803,8 +791,10 @@ export function CleanupMockup() {
             </Swap>
           </div>
           <S b="2 3" block className="fx-wts-empty m-t2" at={[0.72, 0.28]}>
-            <Check size={12} color="var(--a-goodText)" />
-            Nothing old is left in your code folders.
+            <span className="m-cl">
+              <Check size={12} color="var(--a-goodText)" className="m-mark" />
+              Nothing old is left in your code folders.
+            </span>
           </S>
           {worktrees.map((w, i) => (
             <S
@@ -856,126 +846,13 @@ export function CleanupMockup() {
             <Pointer b="2" press="2" />
           </S>
           <S b="2 3" className="m-bigbtn fx-move-done" at={[0.68, 0.24]}>
-            <Check size={11} color="var(--a-goodText)" /> Moved 6 to the Trash
+            <span className="m-cl">
+              <Check size={11} color="var(--a-goodText)" className="m-mark" />
+              Moved 6 to the Trash
+            </span>
           </S>
         </Swap>
       </Panel>
     </>
-  );
-}
-
-/** Where each skill comes from, before Keel lists them as one (the beat-0 picture of the Skills story). */
-const sources = [
-  { tool: 'Claude Code', count: 12, items: ['write-tests', 'review-pr'] },
-  { tool: 'Codex', count: 7, items: ['write-tests', 'deploy'] },
-  { tool: 'Gemini CLI', count: 3, items: ['write-tests'] },
-  { tool: 'Cursor', count: 1, items: ['lint-rules'] },
-];
-
-/** The skills as one list; `from` is where each one streams in from (its tool in `sources`, a 2 by 2 grid). */
-const skills = [
-  { name: 'write-tests', from: { x: -60, y: 4 }, on: 'r 1 2 3', works: 'Claude Code, Codex, Gemini CLI' },
-  { name: 'review-pr', from: { x: -60, y: -46 }, on: 'r 2 3', works: '' },
-  { name: 'deploy', from: { x: 60, y: -96 }, on: '', works: 'only Codex' },
-];
-
-const others: { title: string; count: number; problem?: boolean }[] = [
-  { title: 'Connected tools (MCP)', count: 6 },
-  { title: 'Commands', count: 14 },
-  { title: 'Sub-agents', count: 3 },
-  { title: 'Hooks', count: 5, problem: true },
-  { title: 'Plugins', count: 2 },
-  { title: 'Instruction files', count: 3 },
-];
-
-/** Skills. Story: four tools, four folders; their skills stream into one list (the count runs up to 23), Use
- * everywhere is switched on for review-pr, and the security check flags a hook that needs a look. */
-export function SkillsMockup() {
-  return (
-    <Panel>
-      <div className="m-head">
-        <span className="fx-skills-h">Skills</span>
-        <span className="m-t2">Rescan</span>
-        <span className="m-t2">Snapshot</span>
-      </div>
-      <div className="m-card">
-        <div className="m-row">
-          <Chevron open />
-          <div className="fx-grow">
-            <div className="m-b">Skills</div>
-            <div className="m-t2 m-1">Folders that teach an agent how to do one job.</div>
-          </div>
-          <span className="m-t2 fxv" style={beats([0, 23, 23, 23, 23], win([0.12, 0.74]))}>
-            <Count />
-          </span>
-        </div>
-        <Swap block className="m-sep fx-sk-sum m-t2">
-          <S b="0" out={[0.5, 0.2]}>
-            Found in 4 places, one for each tool
-          </S>
-          <S b="1" at={[0.7, 0.3]} out={[0.58, 0.16]}>
-            Use everywhere is on for 4 of 23 skills.
-          </S>
-          <S b="r 2 3" at={[0.66, 0.3]}>
-            Use everywhere is on for 5 of 23 skills.
-          </S>
-        </Swap>
-        <div className="fx-sk-list">
-          <S b="0" block className="fx-sources" from={{ y: 10 }} out={[0, 0.42]}>
-            {sources.map((s) => (
-              <div key={s.tool} className="fx-src">
-                <div className="fx-src-tool">
-                  {s.tool} <span className="m-t3">{s.count}</span>
-                </div>
-                {s.items.map((it) => (
-                  <span key={it} className="fx-chip m-mono">
-                    {it}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </S>
-          {skills.map((sk, i) => (
-            <S key={sk.name} b="r 1 2 3" block className="m-row m-sep fx-sk" from={sk.from} at={[0.1 + i * 0.06, 0.44]}>
-              <div className="fx-grow">
-                <div className="m-b m-1">{sk.name}</div>
-                {sk.works ? (
-                  <div className="m-t2 m-1">{`Works in: ${sk.works}`}</div>
-                ) : (
-                  <Swap block className="m-t2">
-                    <S b="1" block className="m-1" out={[0.58, 0.16]}>
-                      Works in: only Claude Code (Work)
-                    </S>
-                    <S b="r 2 3" block className="m-1" at={[0.66, 0.3]}>
-                      Works in: Claude Code (every account), Codex
-                    </S>
-                  </Swap>
-                )}
-              </div>
-              <span className="fx-rel">
-                <Switch on={sk.on || 'none'} at={sk.name === 'review-pr' ? AFTER : undefined} />
-                {sk.name === 'review-pr' ? <Pointer b="2" press="2" /> : null}
-              </span>
-            </S>
-          ))}
-        </div>
-      </div>
-      <div className="m-card fx-others">
-        {others.map((o, i) => (
-          <div key={o.title} className={i > 0 ? 'm-row m-sep' : 'm-row'}>
-            <Chevron />
-            <span className="m-b fx-grow">
-              {o.title}
-              {o.problem ? (
-                <S b="r 3" className="m-tag m-warnText" from={{ s: 0.9 }} at={[0.2, 0.5]}>
-                  Needs a look
-                </S>
-              ) : null}
-            </span>
-            <span className="m-t2">{o.count}</span>
-          </div>
-        ))}
-      </div>
-    </Panel>
   );
 }

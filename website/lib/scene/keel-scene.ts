@@ -1872,7 +1872,10 @@ void main() {
 
     return {
       downloadHref: site.downloadUrl,
-      hdrLine: st.scrolled ? 'var(--line)' : 'transparent',
+      // The header (SiteHeader.tsx, landing.css): its capsule shows once the page has scrolled, and it is as wide
+      // as the story's column while the story is on screen, then as wide as the page's column below it.
+      hdrRaised: st.scrolled ? 'true' : 'false',
+      hdrCol: !st.navAt && q < 1 ? 'story' : 'page',
       // `as const`: React's types want exactly 'true' | 'false' for aria-current and aria-expanded, not any string.
       nav_features: st.navAt === 'features' ? ('true' as const) : ('false' as const),
       nav_privacy: st.navAt === 'privacy' ? ('true' as const) : ('false' as const),

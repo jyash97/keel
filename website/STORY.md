@@ -1,6 +1,6 @@
 # The story: how the scroll animation works
 
-The top of the landing page is one long scroll story ("A day on a Mac that runs agents"): a Mac fills up with
+The top of the landing page is one long scroll story ("A workday with AI coding agents"): a Mac fills up with
 what AI agents leave behind, memory runs out, alarms go off, Keel opens from the menu bar and clears it. This
 file is the map. Read it before changing a number in `lib/scene/`.
 
@@ -176,7 +176,7 @@ The design's best idea: the desk is a real physics world. Matter.js 0.20.0 (MIT)
   fights the loop.
 - **Throwing**: `physRelease` runs when a drag ends. Within 90 px of the Trash: a card that Keel would clean
   (`group >= 0`) is sucked into the Trash; a protected one (agent or app in use, `group -1`) is thrown back
-  and shows "Protected · Keel won't bin it".
+  and shows "In use · Keel keeps it".
 - **Open Keel / scrolling past `T.cleanStart`**: `physStartCleanup()` removes the bodies group by group
   and flies each card into the icon (stopped) or the Trash (moved). `runKeel` is the click handler;
   `emptyTrash` empties the Trash.
@@ -202,5 +202,5 @@ the story. `lib/voyage.ts` (one small script, through `components/FeatureVoyage.
 feature's little story has got, following the scroll, and `app/features.css` draws that state, so the stories are
 scrubbed by the scroll like the story itself (nothing on a timer). On wide screens a slice of the
 same Mac (wallpaper, menu bar, the Keel panel) is pinned beside the scrolling text, the menu bar clock runs through
-a day and a night (the wallpaper darkens for Walk away), and Keel's mark sails down a course of seven waypoints.
+a day and a night (the wallpaper darkens for Stay awake), and Keel's mark sails down a course of one waypoint per feature (six).
 README.md (_The features voyage_) has each feature's story and where to change it.

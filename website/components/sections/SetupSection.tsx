@@ -2,15 +2,15 @@
 const steps: { title: string; text: string }[] = [
   {
     title: 'Pick what you want',
-    text: 'Tick what helps: don’t run out of usage, know when an agent needs me, keep my Mac fast, free up disk space, keep the Mac awake on long runs.',
+    text: 'Tick what helps, like “Don’t run out of usage” or “Free up disk space”.',
   },
   {
     title: 'See every change first',
-    text: 'One list of what will change, with the exact files under Details. Nothing is touched until you press Turn on.',
+    text: 'Keel lists each change. Nothing happens until you press Turn on.',
   },
   {
     title: 'You’re set',
-    text: 'Each goal says it is on, or why not, with Try again. Skip for now changes nothing, and everything stays in Settings.',
+    text: 'Each goal says it is on. Change anything later in Settings.',
   },
 ];
 

@@ -28,44 +28,35 @@ export function PrivacySection() {
               letterSpacing: '-0.03em',
             }}
           >
-            Nothing changes until you see the list.
+            Nothing changes until you say yes.
           </h2>
           <p style={{ margin: '18px 0 0', color: 'var(--text2)', fontSize: '17px' }}>
-            Keel reads what it needs to show you, in memory, and writes as little as it can. No account, and no tracking
-            unless you say so.
+            Keel runs on your Mac, with no account. Anonymous usage stats stay off unless you turn them on.
           </p>
           <a className="btn btn-ghost" href="/privacy/" style={{ marginTop: '28px' }} data-analytics="privacy_page">
-            Everything Keel can touch
+            See what Keel reads and writes
           </a>
         </div>
         <div style={{ flex: '1.2 1 460px', minWidth: '0', display: 'flex', flexWrap: 'wrap', gap: '0 40px' }}>
           <div style={{ flex: '1 1 200px', minWidth: '0' }}>
             <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Asks first</p>
             <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
-              <li>Anything stopped or removed shows you the list first, and waits for your confirm</li>
-              <li>Never git --force or git branch -D</li>
-              <li>
-                Hooks are added with a backup of the file first, and turning off “Show limits and status” takes them out
-                again
-              </li>
+              <li>Shows you the list before it stops or removes anything</li>
+              <li>Backs up a file before it changes it</li>
             </ul>
           </div>
           <div style={{ flex: '1 1 200px', minWidth: '0' }}>
             <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Reads</p>
             <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
-              <li>Process names, memory and folders, in memory only</li>
-              <li>Usage numbers from Claude Code’s status line, and the end of Codex’s session log, in memory</li>
-              <li>Which email each account uses, saved only as a hash</li>
+              <li>Process names, memory use and folders</li>
+              <li>Usage numbers from Claude Code and Codex (for Codex, the end of its session log, in memory)</li>
             </ul>
           </div>
           <div style={{ flex: '1 1 200px', minWidth: '0' }}>
-            <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>
-              Keeps, and never sends
-            </p>
+            <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Never</p>
             <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
-              <li>The daily usage file holds numbers only: dates and percents, on your Mac</li>
-              <li>Never keeps or sends your prompts, code or transcripts, and never reads tokens or the Keychain</li>
-              <li>Usage stats are opt-in, and off until you say yes</li>
+              <li>Keeps or sends your prompts, code or chats</li>
+              <li>Reads your sign-in tokens or the Keychain</li>
             </ul>
           </div>
         </div>

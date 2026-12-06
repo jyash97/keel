@@ -1,192 +1,614 @@
-// FeatureGrid.tsx: everything else Keel does, grouped under the jobs the page is built around. The feature blocks
-// above cover the headline of each, so nothing here repeats them; "Set up once" holds skills, settings and the rest.
-// Add an item to a group and it appears.
+// FeatureGrid.tsx: "Also in Keel": what else Keel does, one small picture and one short line each. The feature
+// blocks above cover the main jobs, so nothing here repeats them.
+//
+// Each picture is a tiny, still piece of the Keel panel (or the Mac's menu bar) on a piece of the wallpaper, drawn
+// with the same colours as the illustrations above (the `--a-*` tokens: graphite and white, colour only where it
+// means something). The pictures are decoration (aria-hidden): the term and the line carry the meaning. No letters
+// stand for real products' logos. The styles are the "Also in Keel" block at the end of app/features.css.
+//
+// The tiles run by theme, a row of four on a wide screen each: limits, accounts and alerts, memory and disk, skills,
+// then setup and the rest. Each entry is real and visible in the app (README Features, docs/USER_GUIDE.md).
+import { Reveal } from '@/components/Reveal';
+import type { ReactNode } from 'react';
+import { Dot, PERSONAL, WORK } from './FeaturePanel';
+import { KeelLogo } from '@/components/KeelLogo';
 
-type Item = { term: string; text: string };
+/** A placeholder line of text, `w` px wide: the parts of a picture that are not the point stay quiet. In the
+ * pictures, `ak-wide` marks a detail that is left out when the tile is narrow (two columns on a phone), and
+ * `ak-narrow` one that shows only then. */
+const Line = ({ w }: { w: number }) => <i className="ak-ln" style={{ width: `${w}px` }} />;
 
-const groups: { name: string; items: Item[] }[] = [
+/** A tick in a circle (the notification check). */
+const Tick = () => (
+  <svg width="8" height="8" viewBox="0 0 12 12">
+    <path
+      pathLength={1}
+      d="M2.5 6.2l2.3 2.3 4.7-5"
+      fill="none"
+      stroke="#fff"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** The menu bar: Keel's item, the 5-hour use of two agents, one of them high (amber); the panel's two meters. */
+function MenuBarArt() {
+  return (
+    <>
+      <div className="ak-mb">
+        <span className="ak-mb-menus">
+          <Line w={22} />
+          <Line w={16} />
+          <Line w={18} />
+        </span>
+        <span className="ak-mb-keel">
+          <span className="ak-mb-warn ak-acc m-dl">
+            <Dot color="var(--a-warn)" />
+            72%
+          </span>
+          <span className="ak-mb-x">
+            <svg width="7" height="7" viewBox="0 0 8 8" aria-hidden="true">
+              <path d="M1 1l6 6M7 1L1 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            14%
+          </span>
+        </span>
+      </div>
+      <div className="ak-drop">
+        <span className="ak-meter">
+          <i className="ak-meter-fill ak-meter-warn" style={{ width: '72%' }} />
+        </span>
+        <span className="ak-meter">
+          <i className="ak-meter-fill" style={{ width: '14%' }} />
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** A session row with the amber note Keel adds when it is using the 5-hour limit fast. */
+function FastArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row m-dl">
+        <Dot color={WORK} />
+        <span className="ak-b ak-grow">fix-auth</span>
+        <span className="ak-t3">42m</span>
+      </div>
+      <div className="ak-note ak-acc">
+        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+          <path
+            pathLength={1}
+            d="M1.5 9l3.2-3.2 2.2 2.2L10.5 4.4M7.6 4.2h3v3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        18% in 15 min
+      </div>
+    </div>
+  );
+}
+
+/** Three agents (letters, not their logos) whose lines meet in one shared skill: one line from each (so each can
+ * be drawn in turn). */
+const wires = ['M0 10 C22 10 18 36 40 36', 'M0 36 H40', 'M0 62 C22 62 18 36 40 36'];
+function SkillsArt() {
+  return (
+    <div className="ak-skills">
+      <span className="ak-agents">
+        <b>C</b>
+        <b>X</b>
+        <b>G</b>
+      </span>
+      <svg className="ak-wires" viewBox="0 0 40 72" preserveAspectRatio="none" aria-hidden="true">
+        {wires.map((d) => (
+          <path key={d} d={d} pathLength={1} vectorEffect="non-scaling-stroke" />
+        ))}
+      </svg>
+      <span className="ak-skill ak-acc m-dl">
+        <Dot color="var(--a-good)" />
+        review-pr
+      </span>
+    </div>
+  );
+}
+
+/** A session's process tree, and the button that stops all four. */
+function StopArt() {
+  return (
+    <div className="ak-card ak-pad ak-stop">
+      <span className="ak-tree">
+        <span className="ak-row m-dl">
+          <Dot color={WORK} />
+          <span className="ak-b">claude</span>
+        </span>
+        <span className="ak-row ak-kid">
+          <span>node</span>
+        </span>
+        <span className="ak-row ak-kid ak-kid2">
+          <span>vite</span>
+        </span>
+      </span>
+      <span className="ak-btn-stop ak-acc">Stop 4</span>
+    </div>
+  );
+}
+
+/** Memory in one bar, split by who uses it (two agents, then the apps), with its legend. */
+const memory = [
+  { share: 30, color: 'var(--a-agents)' },
+  { share: 16, color: 'var(--a-agents)' },
+  { share: 30, color: 'var(--a-text3)' },
+];
+const legend = [
+  { label: 'Agents', color: 'var(--a-agents)' },
+  { label: 'Apps', color: 'var(--a-text3)' },
+];
+function MemoryArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row">
+        <span className="ak-b ak-grow">Memory</span>
+        <span className="ak-t3">27 of 32 GB</span>
+      </div>
+      <span className="ak-stack ak-acc">
+        {memory.map((m, i) => (
+          <i key={i} style={{ width: `${m.share}%`, background: m.color }} />
+        ))}
+      </span>
+      <span className="ak-legend">
+        {legend.map((m) => (
+          <span key={m.label} className="m-dl">
+            <Dot color={m.color} />
+            {m.label}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** Running containers (a plain box, no engine's logo) and what each one uses. */
+const containers = [
+  { name: 'postgres', size: '412 MB' },
+  { name: 'redis', size: '38 MB' },
+];
+function DockerArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row ak-box-head">
+        <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" className="ak-box">
+          <path
+            d="M8 1.5l5.6 3.1v6.8L8 14.5l-5.6-3.1V4.6zM2.6 4.7L8 7.8l5.4-3.1M8 7.8v6.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className="ak-b ak-grow">Containers</span>
+        <span className="ak-t3">2</span>
+      </div>
+      {containers.map((c) => (
+        <div key={c.name} className="ak-row ak-ctr m-dl">
+          <Dot color="var(--a-good)" className="ak-acc" />
+          <span className="ak-grow">{c.name}</span>
+          <span className="ak-t3">{c.size}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A notification from Keel, the check that says it got through, and the button that sends one. */
+function NotifyArt() {
+  return (
+    <div className="ak-notify">
+      <div className="ak-banner">
+        <span className="ak-appicon">
+          <KeelLogo size={14} />
+        </span>
+        <span className="ak-grow ak-banner-text">
+          <span className="ak-b">Keel</span>
+          <Line w={64} />
+        </span>
+        <span className="ak-t3">now</span>
+      </div>
+      <div className="ak-row ak-allowed">
+        <span className="ak-tick ak-acc">
+          <Tick />
+        </span>
+        <span className="ak-good ak-grow">Allowed</span>
+        <span className="ak-pill">Send test</span>
+      </div>
+    </div>
+  );
+}
+
+/** Three of Keel's shortcuts as keycaps. */
+function KeysArt() {
+  return (
+    <div className="ak-keys">
+      <kbd className="ak-key ak-key-on ak-acc">⌘1</kbd>
+      <kbd className="ak-key">⌘,</kbd>
+      <kbd className="ak-key ak-key-wide">esc</kbd>
+    </div>
+  );
+}
+
+/** A page with a folded corner: a file (lockfile, instruction files, settings). `wide`: left out in narrow tiles. */
+const FileGlyph = ({ wide }: { wide?: boolean }) => (
+  <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true" className={wide ? 'ak-glyph ak-wide' : 'ak-glyph'}>
+    <path
+      d="M1.5 1.5h4.2L8.5 4.3v6.2h-7zM5.5 1.6v2.9h2.9"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** A folder (a worktree). */
+const FolderGlyph = () => (
+  <svg width="12" height="11" viewBox="0 0 12 11" aria-hidden="true" className="ak-glyph">
+    <path
+      d="M1 2.4c0-.5.4-.9.9-.9h2.6l1.2 1.3h4.4c.5 0 .9.4.9.9v5.4c0 .5-.4.9-.9.9H1.9c-.5 0-.9-.4-.9-.9z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** A budget for one chat: the session's row and how much of its $5 it has used. */
+function BudgetArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row m-dl">
+        <Dot color={WORK} />
+        <span className="ak-b ak-grow">fix-auth</span>
+        <span className="ak-t3">$3.10 of $5</span>
+      </div>
+      <span className="ak-meter ak-meter-gap ak-acc">
+        <span className="ak-meter-clip">
+          <i className="ak-meter-fill" style={{ width: '62%' }} />
+        </span>
+      </span>
+      <div className="ak-row ak-foot">
+        <span className="ak-tag">Budget $5 a chat</span>
+      </div>
+    </div>
+  );
+}
+
+/** A weekly limit that came back before its time: the meter empty again, and the green line that says so. */
+function ResetArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row">
+        <span className="ak-b ak-grow">Weekly</span>
+        <span className="ak-t3">72% → 0%</span>
+      </div>
+      <span className="ak-meter ak-meter-gap">
+        <i className="ak-meter-fill" style={{ width: '3%' }} />
+        {/* where the meter stood before the reset (72%): out of sight at rest; it drains away as the tile comes in */}
+        <i className="ak-meter-fill ak-meter-was" style={{ width: '72%' }} />
+      </span>
+      <span className="ak-note ak-note-good ak-acc">
+        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+          <path
+            d="M2.2 6.4A3.9 3.9 0 1 0 3.4 3.1M3.4 1v2.3h2.3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        Reset early · 4:40 pm
+      </span>
+    </div>
+  );
+}
+
+/** The menu bar with each account's badge in its colour (W, P), and the list of accounts under it. */
+function AccountColoursArt() {
+  return (
+    <>
+      <div className="ak-mb">
+        <span className="ak-mb-menus">
+          <Line w={22} />
+          <Line w={16} />
+          <Line w={18} />
+        </span>
+        <span className="ak-mb-keel">
+          <span className="ak-mb-acct">
+            <b className="ak-badge ak-badge-w ak-acc">W</b>
+            41%
+          </span>
+          <span className="ak-mb-acct">
+            <b className="ak-badge ak-badge-p">P</b>
+            12%
+          </span>
+        </span>
+      </div>
+      <div className="ak-drop ak-drop-accts">
+        <span className="ak-row m-dl">
+          <Dot color={WORK} />
+          <span className="ak-b ak-grow">Work</span>
+        </span>
+        <span className="ak-row m-dl">
+          <Dot color={PERSONAL} />
+          <span className="ak-grow">Personal</span>
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** Two accounts signed in to the same Claude account: the amber note, and Sign in again on the second one. */
+function SharedSignInArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row ak-head">
+        <span className="ak-tag ak-tag-warn ak-acc">Same sign-in</span>
+      </div>
+      <div className="ak-row m-dl ak-gap">
+        <Dot color={WORK} />
+        <span className="ak-grow">Work</span>
+        <span className="ak-t3">Signed in</span>
+      </div>
+      <div className="ak-row m-dl ak-gap">
+        <Dot color={PERSONAL} />
+        <span className="ak-grow">Personal</span>
+        <span className="ak-t3 ak-narrow">Signed in</span>
+        <span className="ak-pill ak-pill-sm ak-wide">Sign in again</span>
+      </div>
+    </div>
+  );
+}
+
+/** The notification when an agent's turn ends, over its session, now idle. */
+function FinishedArt() {
+  return (
+    <div className="ak-notify">
+      <div className="ak-banner">
+        <span className="ak-appicon ak-acc">
+          <KeelLogo size={14} />
+        </span>
+        <span className="ak-grow ak-banner-text">
+          <span className="ak-b">api</span>
+          <span className="ak-ell ak-body">
+            <span className="ak-wide">Claude Code </span>finished
+          </span>
+        </span>
+        <span className="ak-t3">now</span>
+      </div>
+      <div className="ak-row m-dl ak-allowed">
+        <Dot color={WORK} />
+        <span className="ak-grow">api</span>
+        <span className="ak-t3">Idle</span>
+      </div>
+    </div>
+  );
+}
+
+/** The bottom of the Now tab: two wins, amount first, each with Review. */
+const wins = [
+  { size: '2.4 GB', what: '3 left running' },
+  { size: '4.2 GB', what: '6 old worktrees' },
+];
+function WorthArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row ak-head">
+        <span className="ak-b">Worth a look</span>
+      </div>
+      {wins.map((w, i) => (
+        <div key={w.size} className="ak-row ak-ctr">
+          <span className="ak-b">{w.size}</span>
+          <span className="ak-grow ak-t2">{w.what}</span>
+          <span className={i === 0 ? 'ak-pill ak-pill-sm ak-wide ak-acc' : 'ak-pill ak-pill-sm ak-wide'}>Review</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** An old worktree: its code stays, its installed packages (node_modules) go to the Trash. */
+function NodeModulesArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <span className="ak-row ak-box-head">
+        <FolderGlyph />
+        <span className="ak-b ak-grow">fix-auth</span>
+      </span>
+      <span className="ak-row ak-kid">
+        <span className="ak-grow">src</span>
+        <span className="ak-t3 ak-wide">38 MB</span>
+      </span>
+      <span className="ak-row ak-kid ak-kid-last">
+        <span className="ak-grow ak-b">node_modules</span>
+        <span className="ak-t3 ak-wide">1.2 GB</span>
+        <span className="ak-trash ak-acc">
+          <svg width="10" height="11" viewBox="0 0 10 11" aria-hidden="true">
+            <path
+              d="M1 2.6h8M3.6 2.4V1.4h2.8v1M2 2.8l.5 6.8h5l.5-6.8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** Two skills after the security check: one is fine, one needs a look and says why. */
+function SecurityArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row">
+        <span className="ak-b ak-grow">deploy</span>
+        <span className="ak-tag ak-tag-warn ak-acc">Needs a look</span>
+      </div>
+      <div className="ak-sub">Runs commands with sudo</div>
+      <div className="ak-row ak-ctr ak-ctr-gap">
+        <span className="ak-grow">review-pr</span>
+      </div>
+    </div>
+  );
+}
+
+/** One folder's two instruction files, paired by a bracket that leads to the amber word: they say different things. */
+function InstructionsArt() {
+  return (
+    <div className="ak-card ak-pad ak-split">
+      <span className="ak-files">
+        <span className="ak-row">
+          <FileGlyph wide />
+          <span className="ak-b">CLAUDE.md</span>
+        </span>
+        <span className="ak-row">
+          <FileGlyph wide />
+          <span className="ak-b">AGENTS.md</span>
+        </span>
+      </span>
+      <span className="ak-brace" />
+      <span className="ak-stem" />
+      <span className="ak-tag ak-tag-warn ak-acc">Different</span>
+    </div>
+  );
+}
+
+/** The lockfile: a list of what is installed, what changed since, and Export. */
+function LockfileArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <span className="ak-row ak-box-head">
+        <FileGlyph />
+        <span className="ak-b ak-grow">keel-lock.json</span>
+      </span>
+      <div className="ak-row ak-ctr ak-ctr-gap">
+        <span className="ak-grow ak-t3">
+          2 changed<span className="ak-wide"> · 1 new</span>
+        </span>
+        <span className="ak-pill ak-pill-sm ak-acc">Export…</span>
+      </div>
+    </div>
+  );
+}
+
+/** Setup's second screen: what it will change, before anything is written. */
+function SetupArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-b">Here’s what changes</div>
+      <span className="ak-row ak-ctr ak-ctr-gap">
+        <FileGlyph wide />
+        <span className="ak-grow">settings.json</span>
+        <span className="ak-t3 ak-wide">backup kept</span>
+      </span>
+      <div className="ak-row ak-btns">
+        <span className="ak-pill ak-pill-sm">Back</span>
+        <span className="ak-pill ak-pill-sm ak-primary ak-acc">Turn on</span>
+      </div>
+    </div>
+  );
+}
+
+/** The note Keel shows when a new version is out, with Download. */
+function UpdateArt() {
+  return (
+    <div className="ak-card ak-pad">
+      <div className="ak-row">
+        <span className="ak-appicon ak-appicon-sm">
+          <KeelLogo size={12} />
+        </span>
+        <span className="ak-b ak-grow">Keel 0.11.0 is out</span>
+      </div>
+      <div className="ak-row ak-btns">
+        <Line w={44} />
+        <span className="ak-grow" />
+        <span className="ak-pill ak-pill-sm ak-acc">Download</span>
+      </div>
+    </div>
+  );
+}
+
+/** `v` names the picture's short story (app/features.css, "Also in Keel: stories"). */
+type Item = { term: string; v: string; text: string; art: ReactNode };
+
+const items: Item[] = [
+  // Limits
+  { term: 'Menu bar', v: 'menubar', text: 'See your limits at a glance.', art: <MenuBarArt /> },
+  { term: 'Fast sessions', v: 'fast', text: 'Warns when a session burns your limit fast.', art: <FastArt /> },
+  { term: 'Chat budget', v: 'budget', text: 'Pauses a chat at the budget you set.', art: <BudgetArt /> },
+  { term: 'Early resets', v: 'reset', text: 'Says when a limit resets early.', art: <ResetArt /> },
+  // Accounts and alerts
   {
-    name: 'Limits',
-    items: [
-      {
-        term: 'Menu bar',
-        text: 'Your limits or memory at a glance. Grey while all is well; amber or red with a mark when not, and the words on hover.',
-      },
-      {
-        term: 'Fast sessions',
-        text: 'The session eating most of your 5-hour limit says so on its row: “Using your 5-hour limit fast · 18% in 15 min”. One notification if, at that pace, the limit runs out within the hour.',
-      },
-      {
-        term: 'Separate levels',
-        text: 'Pause the 5-hour and weekly limits at different levels, in Settings › Pause agents.',
-      },
-      { term: 'Early resets', text: 'When limits are reset ahead of schedule, Keel tells you.' },
-    ],
+    term: 'Account colours',
+    v: 'accounts',
+    text: 'Colours each account’s badge in the menu bar.',
+    art: <AccountColoursArt />,
   },
+  { term: 'Shared sign-in', v: 'shared', text: 'Warns when two accounts share one sign-in.', art: <SharedSignInArt /> },
+  { term: 'Finished turns', v: 'finished', text: 'Notifies you when an agent finishes.', art: <FinishedArt /> },
+  { term: 'Notification check', v: 'notify', text: 'Tells you if macOS blocks Keel’s alerts.', art: <NotifyArt /> },
+  // Memory and disk
+  { term: 'Stop a session', v: 'stop', text: 'Stops an agent and everything it started.', art: <StopArt /> },
+  { term: 'Memory by app', v: 'memory', text: 'See which agent or app uses memory.', art: <MemoryArt /> },
+  { term: 'Docker', v: 'docker', text: 'Lists containers from Docker, OrbStack and Colima.', art: <DockerArt /> },
+  { term: 'Worth a look', v: 'worth', text: 'Points to memory and disk you can free.', art: <WorthArt /> },
+  // Skills
+  { term: 'Skills', v: 'skills', text: 'Share one skill with every agent.', art: <SkillsArt /> },
+  { term: 'Security check', v: 'security', text: 'Flags risky commands in skills and hooks.', art: <SecurityArt /> },
   {
-    name: 'Accounts',
-    items: [
-      {
-        term: 'Colour dots',
-        text: 'With two or more accounts, each session on the Now tab carries a dot in its account’s colour.',
-      },
-      {
-        term: 'Found on this Mac',
-        text: 'Claude setups in other folders are listed, ready to add and name. Nothing is moved.',
-      },
-      {
-        term: 'Apps from the Dock',
-        text: 'Optional: VS Code, Cursor and other apps you open after a switch use the selected account too. Apps already open keep theirs until restarted.',
-      },
-    ],
+    term: 'Instruction files',
+    v: 'instructions',
+    text: 'Spots when CLAUDE.md and AGENTS.md differ.',
+    art: <InstructionsArt />,
   },
+  { term: 'Lockfile', v: 'lockfile', text: 'Exports your skills and tools to compare later.', art: <LockfileArt /> },
+  // Disk, setup and the rest
   {
-    name: 'Needs you',
-    items: [
-      {
-        term: 'Notification check',
-        text: 'Settings › Alerts and prompts says whether macOS allows Keel’s notifications, with a button to send a test.',
-      },
-      {
-        term: 'Finished and quiet',
-        text: 'An optional note when an agent finishes its turn. A note when things sit quiet and could free 200 MB or more, at most every 6 hours.',
-      },
-      {
-        term: 'Stop a whole session',
-        text: 'Stops an agent and everything it started, after a confirm. To carry on, run claude --continue or codex resume in the same folder.',
-      },
-    ],
+    term: 'node_modules',
+    v: 'nodemodules',
+    text: 'Trashes installed packages; your code stays.',
+    art: <NodeModulesArt />,
   },
-  {
-    name: 'Memory',
-    items: [
-      {
-        term: 'Memory alerts',
-        text: 'A notification when memory gets tight, with what agents left running and a button to review it. Choose Off, When very tight or When it gets tight.',
-      },
-      {
-        term: 'Protected',
-        text: 'Nothing a live agent uses is offered as a leftover. System processes, terminal multiplexers, supervisors, Docker, databases and the Codex helper while in use are kept safe too.',
-      },
-      {
-        term: 'Who uses memory',
-        text: 'A bar that breaks memory down by agent and app.',
-      },
-      {
-        term: 'Quiet for a while',
-        text: 'Sessions and servers still open but idle for a while, each with how long and a stop button.',
-      },
-      {
-        term: 'Quit apps',
-        text: 'Quits an app the way ⌘Q does, checks it is really gone, and offers Force quit only if it stays open.',
-      },
-      {
-        term: 'Docker',
-        text: 'Containers and what they use in Docker Desktop, OrbStack and Colima. Stop one with a confirm; Keel never starts the engine.',
-      },
-    ],
-  },
-  {
-    name: 'Walk away',
-    items: [
-      {
-        term: 'Clamshell hint',
-        text: 'On power with an external display, the footer says the lid can close, no password needed.',
-      },
-      {
-        term: 'Lid-closed safety',
-        text: 'A watchdog brings sleep back when the run ends, and a small startup file does it after a crash or power loss.',
-      },
-    ],
-  },
-  {
-    name: 'Cleanup',
-    items: [
-      {
-        term: 'Kept safe',
-        text: 'Worktrees with unsaved work sit in a closed “Kept safe” row, each with why, plus Show in Finder and Open in Terminal.',
-      },
-      {
-        term: 'Blocked folders',
-        text: 'If macOS won’t let Keel read a folder such as Desktop, a card says so, with Ask again, Open System Settings or Remove folder.',
-      },
-      {
-        term: 'Git’s loose ends',
-        text: 'Clears git’s entries for worktree folders that are already gone.',
-      },
-    ],
-  },
-  {
-    name: 'Set up once',
-    items: [
-      {
-        term: 'Instruction files',
-        text: 'CLAUDE.md, AGENTS.md and GEMINI.md drift apart. Keel shows which agent reads which, and whether they match.',
-      },
-      {
-        term: 'Two versions',
-        text: 'When two skills share a name but differ, Keel says so and lets you choose which one to use everywhere.',
-      },
-      {
-        term: 'Settings',
-        text: 'Five short sections (Accounts, Alerts and prompts, Pause agents, Mac, Appearance) and a closed Advanced for the rest.',
-      },
-      {
-        term: 'Keyboard',
-        text: '⌘, opens Settings, ⌘1 to ⌘4 switch tabs, Esc steps back, and VoiceOver reads every switch, choice and card.',
-      },
-      {
-        term: 'Light and dark',
-        text: 'Follows your Mac, or pick one in Settings › Appearance.',
-      },
-    ],
-  },
+  { term: 'Setup', v: 'setup', text: 'Shows each change first and keeps a backup.', art: <SetupArt /> },
+  { term: 'Updates', v: 'updates', text: 'Checks for a new version once a day.', art: <UpdateArt /> },
+  { term: 'Keyboard and VoiceOver', v: 'keys', text: 'Works without a mouse.', art: <KeysArt /> },
 ];
 
 export function FeatureGrid() {
   return (
-    <section
-      id="feature-grid"
-      data-analytics-section="more_features"
-      style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 24px 104px' }}
-    >
-      {/* The small label is the section's heading (an h2 with the label's look). */}
-      <h2 style={{ margin: '0 0 8px', fontSize: '28px', fontWeight: '600', letterSpacing: '-0.025em' }}>
-        Everything in Keel
-      </h2>
-      {groups.map((group) => (
-        <div key={group.name} style={{ marginTop: '32px' }}>
-          <h3 className="eyebrow" style={{ margin: '0 0 8px' }}>
-            {group.name}
-          </h3>
-          {/* A grid, not a wrapping flex row, so the last item of an odd group keeps its column's width. */}
-          <dl
-            style={{
-              margin: '0',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(min(420px, 100%), 1fr))',
-              columnGap: '56px',
-            }}
-          >
-            {group.items.map((item) => (
-              <div
-                key={item.term}
-                style={{
-                  minWidth: '0',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '4px 16px',
-                  padding: '20px 0',
-                  borderTop: '1px solid var(--line)',
-                }}
-              >
-                <dt style={{ flex: '0 0 140px', fontWeight: '600' }}>{item.term}</dt>
-                <dd style={{ flex: '1 1 240px', margin: '0', color: 'var(--text2)' }}>{item.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
+    <section id="feature-grid" data-analytics-section="more_features" className="ak">
+      <h2 className="ak-h">Also in Keel</h2>
+      <ul className="ak-grid">
+        {items.map((item) => (
+          <li key={item.term} className="ak-tile">
+            <div className={`ak-art ak-v-${item.v}`} aria-hidden="true">
+              {item.art}
+            </div>
+            <h3 className="ak-term">{item.term}</h3>
+            <p className="ak-text">{item.text}</p>
+          </li>
+        ))}
+      </ul>
+      <Reveal selector=".ak-tile" />
     </section>
   );
 }

@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-const title = 'Keel: keep Claude Code and Codex running';
+const title = 'Keel: a menu bar app for Claude Code and Codex';
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),

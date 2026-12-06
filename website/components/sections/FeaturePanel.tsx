@@ -199,8 +199,8 @@ const tabs = [
   { id: 'skills', label: 'Skills' },
 ] as const;
 
-/** The tab bar. Its pill slides to the feature's tab (`--tab` on the illustration: Cleanup and Skills have their
- * own; the rest are on Now). On the stage it slides when the next feature takes the stage. */
+/** The tab bar. Its pill slides to the feature's tab (`--tab` on the illustration: Cleanup has its own; the rest
+ * are on Now). On the stage it slides when the next feature takes the stage. */
 export function PanelTabBar() {
   return (
     <div className="fx-tabs">
@@ -286,7 +286,6 @@ const clock: { id: string; time: string }[] = [
   { id: 'awake-2', time: '23:41' },
   { id: 'awake-3', time: '00:18' },
   { id: 'cleanup', time: '09:12' },
-  { id: 'skills', time: '09:30' },
 ];
 
 /** The Mac's menu bar over the stage: Keel's item (account dot, Claude Code and Codex use, a mark) and the clock. */
