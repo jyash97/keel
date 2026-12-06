@@ -49,8 +49,17 @@ function Panel({ children, foot, over }: { children: ReactNode; foot?: boolean; 
   );
 }
 
-const Check = ({ size = 10, color = 'var(--a-bg)' }: { size?: number; color?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 12 12">
+/** A tick. `className="m-mark"` when it leads a label on its own (app/features.css: the mark and its label). */
+const Check = ({
+  size = 10,
+  color = 'var(--a-bg)',
+  className,
+}: {
+  size?: number;
+  color?: string;
+  className?: string;
+}) => (
+  <svg width={size} height={size} viewBox="0 0 12 12" className={className}>
     <path
       d="M2.5 6.2l2.3 2.3 4.7-5"
       fill="none"
@@ -389,8 +398,8 @@ export function NeedsYouMockup() {
             </div>
           </S>
           <S b="2 3" block className="m-card fx-ask-in" at={[0.72, 0.28]}>
-            <div className="fx-allowed m-b">
-              <span className="fx-okdot">
+            <div className="fx-allowed m-cl m-b">
+              <span className="fx-okdot m-mark">
                 <Check size={9} color="#fff" />
               </span>
               Allowed from the notification
@@ -705,9 +714,10 @@ const worktrees = [
   { name: 'deps/axios-1.20', where: 'api · Untouched for 18 days', size: '9.1 GB' },
 ];
 
-/** A checkbox that ticks at the listed beats; `at` is when, within the beat. */
+/** A checkbox that ticks at the listed beats; `at` is when, within the beat. It leads its label (the next item in
+ * the row): `m-mark` centres it on the label's cap height. */
 const Tick = ({ on, at }: { on: string; at?: Win }) => (
-  <span className="fx-box">
+  <span className="fx-box m-mark">
     <S b={on} className="fx-box-on" from={{ s: 0.6 }} at={at}>
       <Check />
     </S>
@@ -781,8 +791,10 @@ export function CleanupMockup() {
             </Swap>
           </div>
           <S b="2 3" block className="fx-wts-empty m-t2" at={[0.72, 0.28]}>
-            <Check size={12} color="var(--a-goodText)" />
-            Nothing old is left in your code folders.
+            <span className="m-cl">
+              <Check size={12} color="var(--a-goodText)" className="m-mark" />
+              Nothing old is left in your code folders.
+            </span>
           </S>
           {worktrees.map((w, i) => (
             <S
@@ -834,7 +846,10 @@ export function CleanupMockup() {
             <Pointer b="2" press="2" />
           </S>
           <S b="2 3" className="m-bigbtn fx-move-done" at={[0.68, 0.24]}>
-            <Check size={11} color="var(--a-goodText)" /> Moved 6 to the Trash
+            <span className="m-cl">
+              <Check size={11} color="var(--a-goodText)" className="m-mark" />
+              Moved 6 to the Trash
+            </span>
           </S>
         </Swap>
       </Panel>

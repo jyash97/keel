@@ -1272,6 +1272,34 @@ span.fxs {
 .m-lead > * {
   display: flex;
 }
+/* A checkbox or a tick and its label, the same way: the mark (.m-mark, --mark its size) centred on the label's cap
+   height. The label is the item after the mark, or the text after it in a .m-cl row; the other items in the row
+   keep their own alignment. A box with no text of its own sits with its bottom edge on the baseline, so it moves
+   down by half its size less 0.36em (the mark takes its label's font size), and a negative top margin of the same
+   amount keeps it from making the row any taller than its label. Layout containment keeps a mark that holds a
+   tick (a grid) from taking the tick's baseline as its own. */
+.m-mark {
+  --mark: 16px;
+  contain: layout;
+  flex: 0 0 auto;
+  align-self: baseline;
+  margin-top: calc(0.36em - var(--mark) / 2);
+  translate: 0 calc(var(--mark) / 2 - 0.36em);
+}
+.m-mark + * {
+  align-self: baseline;
+}
+svg.m-mark {
+  display: block;
+}
+.m-cl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+div.m-cl {
+  display: flex;
+}
 .m-btn {
   position: relative;
   flex: 0 0 auto;
@@ -1639,8 +1667,6 @@ span.fxs {
   margin-top: 10px;
 }
 .fx-allowed {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 .fx-okdot {
@@ -1741,6 +1767,8 @@ span.fxs {
   padding: 4px 0;
 }
 .fx-wt-all {
+  /* the same gap as the rows', so every box and every name start on one edge */
+  gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--a-line);
 }
@@ -1749,6 +1777,15 @@ span.fxs {
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--a-raise);
+}
+.fx-wt .fx-box {
+  font-size: 12px; /* the name's (.m-mono), the label it centres on */
+}
+.fx-wts-empty .m-mark {
+  --mark: 12px;
+}
+.fx-move-done .m-mark {
+  --mark: 11px;
 }
 /* Each row leaves for the Trash (one after another, overlapping: their windows, FeatureMockups.tsx): a short slide
    toward it as it fades, inside its own card, so it never passes over or under anything else. */
@@ -1766,6 +1803,7 @@ span.fxs {
 .fx-box {
   position: relative;
   flex: 0 0 auto;
+  font-size: 13px; /* its label's (.m-mark) */
   width: 16px;
   height: 16px;
   border-radius: 5px;
@@ -2165,12 +2203,12 @@ span.fxs {
   height: 72px;
   margin: 0 -1px;
   overflow: visible;
+  opacity: 0.7; /* on the whole drawing, so the three lines read as one where they meet */
 }
 .ak-wires path {
   fill: none;
   stroke: var(--a-text3);
   stroke-width: 1.25;
-  opacity: 0.7;
 }
 .ak-skill {
   --ak-c: var(--a-good);
@@ -2462,8 +2500,15 @@ span.fxs {
   position: relative;
   overflow: visible;
 }
-.ak-card .ak-meter.ak-acc .ak-meter-fill {
+.ak-meter-clip {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  border-radius: inherit;
+}
+/* Early resets: where the meter stood before the reset, out of sight at rest (its story drains it away) */
+.ak-meter-was {
+  translate: -100% 0;
 }
 
 /* Early resets: the green twin of the fast-session note */
@@ -2685,5 +2730,444 @@ span.fxs {
     html[data-js] .ak-tile:nth-child(4n) {
       --ak-d: 210ms;
     }
+  }
+}
+
+/* ==== "Also in Keel": stories ====
+   Each picture tells a short story (about 1 s) once, as its tile settles after the reveal above: what it shows
+   arrives in the order you would read it, lines draw, meters fill, the accent comes last. Every rule here only adds
+   a starting point: the keyframes give a `from` and no `to` and fill backwards, so each part ends exactly as it is
+   drawn at rest (the still picture without JavaScript, with Reduce motion, and once the story is over), and
+   afterwards nothing holds a value that would fight the hover. Moves use the individual `translate` and `scale`
+   properties, so they never fight a part's own `transform` (a dot's lift, a key's hover). Enters use the house
+   curve, lines and meters an ease-in-out; steps follow one another 80–120 ms apart and overlap. `--ak-s` is when a
+   tile's story starts: its reveal delay (--ak-d, by column) plus 250 ms. */
+@keyframes ak-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ak-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes ak-drop {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+@keyframes ak-from-left {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+@keyframes ak-from-right {
+  from {
+    opacity: 0;
+    translate: 18px 0;
+  }
+}
+@keyframes ak-pop {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+/* a meter's fill slides in from the left of its track (which clips it), so its rounded end stays round */
+@keyframes ak-fill {
+  from {
+    translate: -100% 0;
+  }
+}
+/* the reverse, for the meter that drains: from where it stood to its resting place, out of sight */
+@keyframes ak-drain {
+  from {
+    translate: 0 0;
+  }
+}
+@keyframes ak-grow-x {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes ak-grow-y {
+  from {
+    scale: 1 0;
+  }
+}
+/* a line drawn along its path (pathLength="1"); with no dashes at rest it is simply whole */
+@keyframes ak-draw {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+/* The same for the skills' lines, which are stretched to fit the tile and keep their width (non-scaling-stroke):
+   their dashes are measured on screen but scaled by the path's own length, so a line can be up to 2.4 times longer
+   on screen than its pathLength says. Dashes 3 long cover any of them: the line still grows from its start, and is
+   whole a little before the end. */
+@keyframes ak-draw-long {
+  from {
+    stroke-dasharray: 3 3;
+    stroke-dashoffset: 3;
+  }
+  to {
+    stroke-dasharray: 3 3;
+    stroke-dashoffset: 0;
+  }
+}
+/* grey, a touch smaller, then in its colour */
+@keyframes ak-tint {
+  from {
+    filter: grayscale(1);
+    scale: 0.85;
+  }
+}
+@keyframes ak-spin {
+  from {
+    rotate: -200deg;
+  }
+}
+/* a key pressed and let go */
+@keyframes ak-press {
+  45% {
+    transform: translateY(2px) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js] .ak-tile {
+    --ak-s: calc(var(--ak-d) + 250ms);
+    --ak-in: cubic-bezier(0.22, 1, 0.36, 1);
+    --ak-io: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+
+  /* Menu bar: Keel's two figures appear in the menu bar, its panel drops open, the amber meter fills to 72%, then
+     the other to 14%. */
+  html[data-js] .ak-tile[data-in] .ak-v-menubar .ak-mb-warn {
+    animation: ak-pop 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-menubar .ak-mb-x {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 90ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-menubar .ak-drop {
+    animation: ak-drop 500ms var(--ak-in) calc(var(--ak-s) + 200ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-menubar .ak-meter-warn {
+    animation: ak-fill 900ms var(--ak-io) calc(var(--ak-s) + 380ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-menubar .ak-meter:last-child .ak-meter-fill {
+    animation: ak-fill 600ms var(--ak-io) calc(var(--ak-s) + 480ms) backwards;
+  }
+
+  /* Fast sessions: the session's row, then the amber note rises in under it and its arrow draws upward. */
+  html[data-js] .ak-tile[data-in] .ak-v-fast .ak-row {
+    animation: ak-rise 500ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-fast .ak-note {
+    animation: ak-rise 550ms var(--ak-in) calc(var(--ak-s) + 220ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-fast .ak-note path {
+    animation: ak-draw 450ms var(--ak-io) calc(var(--ak-s) + 360ms) backwards;
+  }
+
+  /* Chat budget: the session's row and its $5 budget, then the meter fills to 62%. */
+  html[data-js] .ak-tile[data-in] .ak-v-budget .ak-row:first-child {
+    animation: ak-rise 500ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-budget .ak-tag {
+    animation: ak-rise 500ms var(--ak-in) calc(var(--ak-s) + 100ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-budget .ak-meter-fill {
+    animation: ak-fill 1000ms var(--ak-io) calc(var(--ak-s) + 220ms) backwards;
+  }
+
+  /* Early resets: the weekly meter stands at 72% and drains to nothing, then the green note pops in and its arrow
+     turns back. */
+  html[data-js] .ak-tile[data-in] .ak-v-reset .ak-row {
+    animation: ak-rise 500ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-reset .ak-meter-was {
+    animation: ak-drain 850ms var(--ak-io) calc(var(--ak-s) + 200ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-reset .ak-note-good {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 900ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-reset .ak-note-good svg {
+    animation: ak-spin 600ms var(--ak-in) calc(var(--ak-s) + 960ms) backwards;
+  }
+
+  /* Account colours: the W and P badges take on their accounts' colours, one after the other, then the account
+     list drops open. */
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-badge-w {
+    animation: ak-tint 600ms var(--ak-in) calc(var(--ak-s) + 60ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-badge-p {
+    animation: ak-tint 600ms var(--ak-in) calc(var(--ak-s) + 170ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-drop {
+    animation: ak-drop 500ms var(--ak-in) calc(var(--ak-s) + 280ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-drop .ak-row {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 380ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-drop .ak-row + .ak-row {
+    animation-delay: calc(var(--ak-s) + 470ms);
+  }
+
+  /* Shared sign-in: the two accounts, then the amber "Same sign-in", then Sign in again on the second. */
+  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-gap {
+    animation: ak-rise 500ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-gap + .ak-gap {
+    animation-delay: calc(var(--ak-s) + 90ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-tag {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 300ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-pill {
+    animation: ak-rise 500ms var(--ak-in) calc(var(--ak-s) + 420ms) backwards;
+  }
+
+  /* Finished turns: the session is there, the notification slides in from the edge, as macOS's do, and the session
+     reads Idle. */
+  html[data-js] .ak-tile[data-in] .ak-v-finished .ak-allowed {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-finished .ak-banner {
+    animation: ak-from-right 600ms var(--ak-in) calc(var(--ak-s) + 120ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-finished .ak-allowed .ak-t3 {
+    animation: ak-fade 400ms var(--ak-in) calc(var(--ak-s) + 520ms) backwards;
+  }
+
+  /* Notification check: Keel's notification slides in, the green tick appears and draws, Allowed, then Send test. */
+  html[data-js] .ak-tile[data-in] .ak-v-notify .ak-banner {
+    animation: ak-from-right 600ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-notify .ak-tick {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 260ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-notify .ak-tick path {
+    animation: ak-draw 380ms var(--ak-io) calc(var(--ak-s) + 360ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-notify .ak-good {
+    animation: ak-from-left 450ms var(--ak-in) calc(var(--ak-s) + 340ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-notify .ak-pill {
+    animation: ak-rise 500ms var(--ak-in) calc(var(--ak-s) + 480ms) backwards;
+  }
+
+  /* Stop a session: claude, then the tree draws down to node and on to vite, then Stop 4 pops in. */
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-tree > :first-child {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-kid::before {
+    transform-origin: top;
+    animation: ak-grow-y 280ms var(--ak-io) calc(var(--ak-s) + 140ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-kid > span {
+    animation: ak-from-left 450ms var(--ak-in) calc(var(--ak-s) + 250ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-kid2::before {
+    animation-delay: calc(var(--ak-s) + 340ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-kid2 > span {
+    animation-delay: calc(var(--ak-s) + 450ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-stop .ak-btn-stop {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 620ms) backwards;
+  }
+
+  /* Memory by app: the bar fills left to right, one user after another (in one ease-in-out across the three: the
+     first speeds up, the second runs, the last slows), then the legend. */
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-row {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-stack i {
+    transform-origin: left;
+    animation: ak-grow-x 380ms cubic-bezier(0.45, 0, 1, 1) calc(var(--ak-s) + 120ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-stack i:nth-child(2) {
+    animation-duration: 200ms;
+    animation-timing-function: linear;
+    animation-delay: calc(var(--ak-s) + 500ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-stack i:nth-child(3) {
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0, 0, 0.55, 1);
+    animation-delay: calc(var(--ak-s) + 700ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-legend > * {
+    animation: ak-fade 400ms var(--ak-in) calc(var(--ak-s) + 900ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-memory .ak-legend > * + * {
+    animation-delay: calc(var(--ak-s) + 990ms);
+  }
+
+  /* Docker: the heading, the running containers drop in one by one, and their green dots light up. */
+  html[data-js] .ak-tile[data-in] .ak-v-docker .ak-box-head {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-docker .ak-ctr {
+    animation: ak-drop 450ms var(--ak-in) calc(var(--ak-s) + 110ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-docker .ak-ctr + .ak-ctr {
+    animation-delay: calc(var(--ak-s) + 220ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-docker .ak-ctr .m-dot {
+    animation: ak-pop 400ms var(--ak-in) calc(var(--ak-s) + 320ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-docker .ak-ctr + .ak-ctr .m-dot {
+    animation-delay: calc(var(--ak-s) + 420ms);
+  }
+
+  /* Worth a look: the heading, the two wins, then their Review buttons. */
+  html[data-js] .ak-tile[data-in] .ak-v-worth .ak-head {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-worth .ak-ctr {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 100ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-worth .ak-ctr + .ak-ctr {
+    animation-delay: calc(var(--ak-s) + 200ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-worth .ak-pill {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 380ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-worth .ak-ctr + .ak-ctr .ak-pill {
+    animation-delay: calc(var(--ak-s) + 480ms);
+  }
+
+  /* Skills: C, X and G, a line drawn from each into the one skill, then review-pr. */
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-agents b {
+    animation: ak-pop 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-agents b:nth-child(2) {
+    animation-delay: calc(var(--ak-s) + 90ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-agents b:nth-child(3) {
+    animation-delay: calc(var(--ak-s) + 180ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-wires path {
+    animation: ak-draw-long 600ms var(--ak-io) calc(var(--ak-s) + 240ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-wires path:nth-child(2) {
+    animation-delay: calc(var(--ak-s) + 330ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-wires path:nth-child(3) {
+    animation-delay: calc(var(--ak-s) + 420ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-skills .ak-skill {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 680ms) backwards;
+  }
+
+  /* Security check: the skill and what it does, the next skill, then "Needs a look" pops in on the first. */
+  html[data-js] .ak-tile[data-in] .ak-v-security .ak-row > .ak-b {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-security .ak-sub {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 90ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-security .ak-ctr {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 180ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-security .ak-tag {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 380ms) backwards;
+  }
+
+  /* Instruction files: the two files, the bracket that pairs them, its line out, then the amber "Different". */
+  html[data-js] .ak-tile[data-in] .ak-v-instructions .ak-files > * {
+    animation: ak-from-left 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-instructions .ak-files > * + * {
+    animation-delay: calc(var(--ak-s) + 90ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-instructions .ak-brace {
+    animation: ak-grow-y 300ms var(--ak-io) calc(var(--ak-s) + 260ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-instructions .ak-stem {
+    transform-origin: left;
+    animation: ak-grow-x 300ms var(--ak-io) calc(var(--ak-s) + 460ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-instructions .ak-tag {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 640ms) backwards;
+  }
+
+  /* Lockfile: the file, what changed since, then Export. */
+  html[data-js] .ak-tile[data-in] .ak-v-lockfile .ak-box-head {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-lockfile .ak-ctr .ak-t3 {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 140ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-lockfile .ak-pill {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 340ms) backwards;
+  }
+
+  /* node_modules: the worktree, its tree draws down to src and on to node_modules, then the trash button. */
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-box-head {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-kid::before {
+    transform-origin: top;
+    animation: ak-grow-y 280ms var(--ak-io) calc(var(--ak-s) + 120ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-kid > :not(.ak-trash) {
+    animation: ak-from-left 450ms var(--ak-in) calc(var(--ak-s) + 220ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-kid-last::before {
+    animation-delay: calc(var(--ak-s) + 320ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-kid-last > :not(.ak-trash) {
+    animation-delay: calc(var(--ak-s) + 420ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-nodemodules .ak-trash {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 600ms) backwards;
+  }
+
+  /* Setup: what changes, the file it changes, then Back and Turn on. */
+  html[data-js] .ak-tile[data-in] .ak-v-setup .ak-card > .ak-b {
+    animation: ak-rise 450ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-setup .ak-ctr {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 100ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-setup .ak-pill {
+    animation: ak-rise 450ms var(--ak-in) calc(var(--ak-s) + 260ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-setup .ak-primary {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 360ms) backwards;
+  }
+
+  /* Updates: the note slides down into place, then Download. */
+  html[data-js] .ak-tile[data-in] .ak-v-updates .ak-card {
+    animation: ak-drop 550ms var(--ak-in) var(--ak-s) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-updates .ak-btns .ak-ln {
+    animation: ak-fade 400ms var(--ak-in) calc(var(--ak-s) + 200ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-updates .ak-pill {
+    animation: ak-pop 500ms var(--ak-in) calc(var(--ak-s) + 320ms) backwards;
+  }
+
+  /* Keyboard and VoiceOver: the three keys, then each is pressed in turn: ⌘1, ⌘, and esc. */
+  html[data-js] .ak-tile[data-in] .ak-v-keys .ak-key {
+    animation:
+      ak-rise 450ms var(--ak-in) var(--ak-s) backwards,
+      ak-press 260ms var(--ak-io) calc(var(--ak-s) + 480ms) backwards;
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-keys .ak-key:nth-child(2) {
+    animation-delay: calc(var(--ak-s) + 80ms), calc(var(--ak-s) + 600ms);
+  }
+  html[data-js] .ak-tile[data-in] .ak-v-keys .ak-key:nth-child(3) {
+    animation-delay: calc(var(--ak-s) + 160ms), calc(var(--ak-s) + 720ms);
   }
 }

@@ -22,6 +22,7 @@ const Line = ({ w }: { w: number }) => <i className="ak-ln" style={{ width: `${w
 const Tick = () => (
   <svg width="8" height="8" viewBox="0 0 12 12">
     <path
+      pathLength={1}
       d="M2.5 6.2l2.3 2.3 4.7-5"
       fill="none"
       stroke="#fff"
@@ -79,6 +80,7 @@ function FastArt() {
       <div className="ak-note ak-acc">
         <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
           <path
+            pathLength={1}
             d="M1.5 9l3.2-3.2 2.2 2.2L10.5 4.4M7.6 4.2h3v3"
             fill="none"
             stroke="currentColor"
@@ -93,7 +95,9 @@ function FastArt() {
   );
 }
 
-/** Three agents (letters, not their logos) whose lines meet in one shared skill. */
+/** Three agents (letters, not their logos) whose lines meet in one shared skill: one line from each (so each can
+ * be drawn in turn). */
+const wires = ['M0 10 C22 10 18 36 40 36', 'M0 36 H40', 'M0 62 C22 62 18 36 40 36'];
 function SkillsArt() {
   return (
     <div className="ak-skills">
@@ -103,7 +107,9 @@ function SkillsArt() {
         <b>G</b>
       </span>
       <svg className="ak-wires" viewBox="0 0 40 72" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 10 C22 10 18 36 40 36 M0 36 H40 M0 62 C22 62 18 36 40 36" vectorEffect="non-scaling-stroke" />
+        {wires.map((d) => (
+          <path key={d} d={d} pathLength={1} vectorEffect="non-scaling-stroke" />
+        ))}
       </svg>
       <span className="ak-skill ak-acc m-dl">
         <Dot color="var(--a-good)" />
@@ -122,8 +128,12 @@ function StopArt() {
           <Dot color={WORK} />
           <span className="ak-b">claude</span>
         </span>
-        <span className="ak-row ak-kid">node</span>
-        <span className="ak-row ak-kid ak-kid2">vite</span>
+        <span className="ak-row ak-kid">
+          <span>node</span>
+        </span>
+        <span className="ak-row ak-kid ak-kid2">
+          <span>vite</span>
+        </span>
       </span>
       <span className="ak-btn-stop ak-acc">Stop 4</span>
     </div>
@@ -268,7 +278,9 @@ function BudgetArt() {
         <span className="ak-t3">$3.10 of $5</span>
       </div>
       <span className="ak-meter ak-meter-gap ak-acc">
-        <i className="ak-meter-fill" style={{ width: '62%' }} />
+        <span className="ak-meter-clip">
+          <i className="ak-meter-fill" style={{ width: '62%' }} />
+        </span>
       </span>
       <div className="ak-row ak-foot">
         <span className="ak-tag">Budget $5 a chat</span>
@@ -287,6 +299,8 @@ function ResetArt() {
       </div>
       <span className="ak-meter ak-meter-gap">
         <i className="ak-meter-fill" style={{ width: '3%' }} />
+        {/* where the meter stood before the reset (72%): out of sight at rest; it drains away as the tile comes in */}
+        <i className="ak-meter-fill ak-meter-was" style={{ width: '72%' }} />
       </span>
       <span className="ak-note ak-note-good ak-acc">
         <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
@@ -533,34 +547,50 @@ function UpdateArt() {
   );
 }
 
-type Item = { term: string; text: string; art: ReactNode };
+/** `v` names the picture's short story (app/features.css, "Also in Keel: stories"). */
+type Item = { term: string; v: string; text: string; art: ReactNode };
 
 const items: Item[] = [
   // Limits
-  { term: 'Menu bar', text: 'See your limits at a glance.', art: <MenuBarArt /> },
-  { term: 'Fast sessions', text: 'Warns when a session burns your limit fast.', art: <FastArt /> },
-  { term: 'Chat budget', text: 'Pauses a chat at the budget you set.', art: <BudgetArt /> },
-  { term: 'Early resets', text: 'Says when a limit resets early.', art: <ResetArt /> },
+  { term: 'Menu bar', v: 'menubar', text: 'See your limits at a glance.', art: <MenuBarArt /> },
+  { term: 'Fast sessions', v: 'fast', text: 'Warns when a session burns your limit fast.', art: <FastArt /> },
+  { term: 'Chat budget', v: 'budget', text: 'Pauses a chat at the budget you set.', art: <BudgetArt /> },
+  { term: 'Early resets', v: 'reset', text: 'Says when a limit resets early.', art: <ResetArt /> },
   // Accounts and alerts
-  { term: 'Account colours', text: 'Colours each account’s badge in the menu bar.', art: <AccountColoursArt /> },
-  { term: 'Shared sign-in', text: 'Warns when two accounts share one sign-in.', art: <SharedSignInArt /> },
-  { term: 'Finished turns', text: 'Notifies you when an agent finishes.', art: <FinishedArt /> },
-  { term: 'Notification check', text: 'Tells you if macOS blocks Keel’s alerts.', art: <NotifyArt /> },
+  {
+    term: 'Account colours',
+    v: 'accounts',
+    text: 'Colours each account’s badge in the menu bar.',
+    art: <AccountColoursArt />,
+  },
+  { term: 'Shared sign-in', v: 'shared', text: 'Warns when two accounts share one sign-in.', art: <SharedSignInArt /> },
+  { term: 'Finished turns', v: 'finished', text: 'Notifies you when an agent finishes.', art: <FinishedArt /> },
+  { term: 'Notification check', v: 'notify', text: 'Tells you if macOS blocks Keel’s alerts.', art: <NotifyArt /> },
   // Memory and disk
-  { term: 'Stop a session', text: 'Stops an agent and everything it started.', art: <StopArt /> },
-  { term: 'Memory by app', text: 'See which agent or app uses memory.', art: <MemoryArt /> },
-  { term: 'Docker', text: 'Lists containers from Docker, OrbStack and Colima.', art: <DockerArt /> },
-  { term: 'Worth a look', text: 'Points to memory and disk you can free.', art: <WorthArt /> },
+  { term: 'Stop a session', v: 'stop', text: 'Stops an agent and everything it started.', art: <StopArt /> },
+  { term: 'Memory by app', v: 'memory', text: 'See which agent or app uses memory.', art: <MemoryArt /> },
+  { term: 'Docker', v: 'docker', text: 'Lists containers from Docker, OrbStack and Colima.', art: <DockerArt /> },
+  { term: 'Worth a look', v: 'worth', text: 'Points to memory and disk you can free.', art: <WorthArt /> },
   // Skills
-  { term: 'Skills', text: 'Share one skill with every agent.', art: <SkillsArt /> },
-  { term: 'Security check', text: 'Flags risky commands in skills and hooks.', art: <SecurityArt /> },
-  { term: 'Instruction files', text: 'Spots when CLAUDE.md and AGENTS.md differ.', art: <InstructionsArt /> },
-  { term: 'Lockfile', text: 'Exports your skills and tools to compare later.', art: <LockfileArt /> },
+  { term: 'Skills', v: 'skills', text: 'Share one skill with every agent.', art: <SkillsArt /> },
+  { term: 'Security check', v: 'security', text: 'Flags risky commands in skills and hooks.', art: <SecurityArt /> },
+  {
+    term: 'Instruction files',
+    v: 'instructions',
+    text: 'Spots when CLAUDE.md and AGENTS.md differ.',
+    art: <InstructionsArt />,
+  },
+  { term: 'Lockfile', v: 'lockfile', text: 'Exports your skills and tools to compare later.', art: <LockfileArt /> },
   // Disk, setup and the rest
-  { term: 'node_modules', text: 'Trashes installed packages; your code stays.', art: <NodeModulesArt /> },
-  { term: 'Setup', text: 'Shows each change first and keeps a backup.', art: <SetupArt /> },
-  { term: 'Updates', text: 'Checks for a new version once a day.', art: <UpdateArt /> },
-  { term: 'Keyboard and VoiceOver', text: 'Works without a mouse.', art: <KeysArt /> },
+  {
+    term: 'node_modules',
+    v: 'nodemodules',
+    text: 'Trashes installed packages; your code stays.',
+    art: <NodeModulesArt />,
+  },
+  { term: 'Setup', v: 'setup', text: 'Shows each change first and keeps a backup.', art: <SetupArt /> },
+  { term: 'Updates', v: 'updates', text: 'Checks for a new version once a day.', art: <UpdateArt /> },
+  { term: 'Keyboard and VoiceOver', v: 'keys', text: 'Works without a mouse.', art: <KeysArt /> },
 ];
 
 export function FeatureGrid() {
@@ -570,7 +600,7 @@ export function FeatureGrid() {
       <ul className="ak-grid">
         {items.map((item) => (
           <li key={item.term} className="ak-tile">
-            <div className="ak-art" aria-hidden="true">
+            <div className={`ak-art ak-v-${item.v}`} aria-hidden="true">
               {item.art}
             </div>
             <h3 className="ak-term">{item.term}</h3>
