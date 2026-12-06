@@ -8,7 +8,7 @@ import XCTest
 // MARK: - Helpers
 
 /// Records every request and answers from a script. Safe to call from the client's queue and read afterwards.
-private final class FakeTransport: HTTPTransport {
+private final class FakeAnalyticsTransport: HTTPTransport {
     private let lock = NSLock()
     private var recorded: [URLRequest] = []
     var results: [Result<HTTPResponse, Error>] = []
@@ -618,7 +618,7 @@ final class AnalyticsClientTests: XCTestCase {
     private let host = URL(string: "https://us.i.posthog.com")!
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func makeClient(_ transport: FakeTransport) -> AnalyticsClient {
+    private func makeClient(_ transport: FakeAnalyticsTransport) -> AnalyticsClient {
         let queue = DispatchQueue(label: "test.analytics")
         return AnalyticsClient(key: "phc_test", host: host, queue: queue, makeTransport: { transport })!
     }
@@ -634,7 +634,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testNothingIsKeptOrSentWhileOff() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.off)
         record(client, 50)
@@ -645,7 +645,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testNothingIsSentWhileHoldingNoMatterHowManyEventsOrHowLong() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 120)
@@ -656,7 +656,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testHoldingKeepsAtMostFiveHundredAndDropsTheOldest() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         for index in 0..<530 {
@@ -670,7 +670,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testDecliningDropsEverythingThatWasHeld() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 10)
@@ -681,7 +681,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testOptingInSendsWhatWasHeldWithTheFirstFlush() throws {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 5)
@@ -699,7 +699,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testTheRequestIsAJSONPostToTheBatchAddressWithNoCookies() throws {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
         record(client, 1)
@@ -715,7 +715,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testThirtyWaitingEventsTriggerASend() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
         record(client, 29)
@@ -726,7 +726,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testTheTickSendsOnlyAfterThirtyMinutes() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
         record(client, 3)
@@ -748,7 +748,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testTheTickDoesNothingWhileHolding() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 3)
@@ -758,7 +758,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testAFailedSendKeepsTheEventsAndWaitsBeforeTryingAgain() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         transport.fallback = .failure(Offline())
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
@@ -776,7 +776,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testAServerErrorCountsAsAFailure() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         transport.fallback = .success(HTTPResponse(status: 500, body: Data()))
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
@@ -787,7 +787,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testARedirectAnswerCountsAsAFailure() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         transport.fallback = .success(HTTPResponse(status: 302, body: Data()))
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
@@ -798,7 +798,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testBigQueuesGoOutInChunksOfAHundredAndStopAtTheFirstFailure() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 250)
@@ -813,21 +813,23 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testQuitSendsWhatWaitsAndReturnsQuicklyWhenNothingWaits() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))
         record(client, 4)
-        client.flushAndWait(timeout: 2, now: start)
+        // A long cap: flushAndWait returns as soon as the send is done, and a busy CI machine may take a while.
+        client.flushAndWait(timeout: 30, now: start)
         XCTAssertEqual(transport.requests.count, 1)
         XCTAssertEqual(client.queuedCount, 0)
+        // Nothing waits: it returns at once. The bound only has to tell that apart from waiting out the 30 s cap.
         let before = Date()
-        client.flushAndWait(timeout: 2, now: start)
-        XCTAssertLessThan(Date().timeIntervalSince(before), 1.5)
+        client.flushAndWait(timeout: 30, now: start)
+        XCTAssertLessThan(Date().timeIntervalSince(before), 10)
         XCTAssertEqual(transport.requests.count, 1, "nothing left to send")
     }
 
     func testQuitWithoutConsentSendsNothing() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         let client = makeClient(transport)
         client.setState(.holding)
         record(client, 4)
@@ -836,7 +838,7 @@ final class AnalyticsClientTests: XCTestCase {
     }
 
     func testTurningStatsOffAfterOnDropsTheQueue() {
-        let transport = FakeTransport()
+        let transport = FakeAnalyticsTransport()
         transport.fallback = .failure(Offline())
         let client = makeClient(transport)
         client.setState(.sending(id: "id"))

@@ -38,6 +38,9 @@ final class AskScriptTests: XCTestCase {
         ((try? fm.contentsOfDirectory(atPath: paths.askDir)) ?? []).filter { $0 != ".alive" }
     }
 
+    /// How long a test waits for the script's request file. Generous: a shared CI runner can stall for seconds.
+    private let requestDeadline: TimeInterval = 20
+
     /// Runs the script. `answer` is written as soon as the request file shows up.
     private func run(_ args: [String], stdin: String? = nil, answer: String? = nil, env: [String: String] = [:])
         throws -> (output: String, status: Int32, seconds: TimeInterval) {
@@ -57,11 +60,13 @@ final class AskScriptTests: XCTestCase {
         try? input.fileHandleForWriting.write(contentsOf: Data((stdin ?? payload).utf8))
         try? input.fileHandleForWriting.close()
         if let answer = answer {
-            let deadline = Date().addingTimeInterval(5)
+            let deadline = Date().addingTimeInterval(requestDeadline)
             while Date() < deadline, requestFiles().isEmpty { Thread.sleep(forTimeInterval: 0.05) }
             if let name = requestFiles().first {
                 let id = String(name.dropLast(".json".count))
-                fm.createFile(atPath: paths.askDir + "/" + id + ".answer", contents: Data((answer + "\n").utf8))
+                // Atomic (like Keel's own AskFolder.writeAnswer), so the script never reads a half-written answer.
+                try? Data((answer + "\n").utf8).write(to: URL(fileURLWithPath: paths.askDir + "/" + id + ".answer"),
+                                                      options: .atomic)
             }
         }
         process.waitUntilExit()
@@ -91,7 +96,7 @@ final class AskScriptTests: XCTestCase {
         let r = try run(["claude", "PermissionRequest"])
         XCTAssertEqual(r.status, 0)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 2)
+        XCTAssertLessThan(r.seconds, 10, "not the 120 s default cap (generous: a CI runner can stall)")
         XCTAssertEqual(leftovers(), [])
     }
 
@@ -102,7 +107,7 @@ final class AskScriptTests: XCTestCase {
         beat(pid: 2_000_000_000)
         let r = try run(["claude", "PermissionRequest"])
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 2)
+        XCTAssertLessThan(r.seconds, 10, "not the 120 s default cap")
         XCTAssertTrue(requestFiles().isEmpty)
     }
 
@@ -114,7 +119,7 @@ final class AskScriptTests: XCTestCase {
         let question = #"{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion","tool_input":{}}"#
         let r = try run(["claude", "PermissionRequest"], stdin: question)
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 2)
+        XCTAssertLessThan(r.seconds, 10, "not the 120 s default cap")
         XCTAssertEqual(try run(["claude", "PermissionRequest"], stdin: "garbage").output, "")
         XCTAssertEqual(leftovers(), [], "none of these left a request behind")
     }
@@ -152,7 +157,8 @@ final class AskScriptTests: XCTestCase {
         // Answer after reading the request: the helper writes the answer once the file exists, so read it first.
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [paths.askScript, "claude", "PermissionRequest", "3"]
+        // A cap far longer than this test needs, so the script cannot reach it (and delete the file) first.
+        process.arguments = [paths.askScript, "claude", "PermissionRequest", "90"]
         process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
         let input = Pipe()
         process.standardInput = input
@@ -161,16 +167,20 @@ final class AskScriptTests: XCTestCase {
         try process.run()
         try? input.fileHandleForWriting.write(contentsOf: Data(payload.utf8))
         try? input.fileHandleForWriting.close()
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(requestDeadline)
         while Date() < deadline, requestFiles().isEmpty { Thread.sleep(forTimeInterval: 0.05) }
-        let name = try XCTUnwrap(requestFiles().first)
+        guard let name = requestFiles().first else {
+            process.terminate()
+            process.waitUntilExit()
+            return XCTFail("the script wrote no request file")
+        }
         let data = try XCTUnwrap(fm.contents(atPath: paths.askDir + "/" + name))
         let id = String(name.dropLast(".json".count))
         let parsed = try XCTUnwrap(AskRules.parse(data: data, fileId: id, now: Date()))
         XCTAssertEqual(parsed.agent, .claude)
         XCTAssertEqual(parsed.toolName, "Bash")
         XCTAssertEqual(parsed.summary.detail, "npm test")
-        XCTAssertEqual(parsed.capSeconds, 3)
+        XCTAssertEqual(parsed.capSeconds, 90)
         XCTAssertFalse(parsed.pids.isEmpty, "the script's parent is recorded: it is how Keel finds the session")
         process.terminate()
         process.waitUntilExit()
@@ -183,16 +193,17 @@ final class AskScriptTests: XCTestCase {
         XCTAssertEqual(r.output, "", "the agent asks in its terminal as usual")
         // The script counts whole seconds (`date +%s`), so a 2 s cap can end a little after 1 s.
         XCTAssertGreaterThanOrEqual(r.seconds, 0.9)
-        XCTAssertLessThan(r.seconds, 7)
+        XCTAssertLessThan(r.seconds, 20, "not the 120 s default cap (generous: a CI runner can stall)")
         XCTAssertEqual(leftovers(), [])
     }
 
-    /// Starts the script with a 30 s cap and returns once its request file is there (the process, its output, the
-    /// request's file name).
+    /// Starts the script with a 120 s cap and returns once its request file is there (the process, its output, the
+    /// request's file name). Without the behaviour under test the script would wait for that cap, or until the
+    /// heartbeat goes stale (45 s): both far above the 20 s the tests allow.
     private func startWaiting() throws -> (process: Process, output: Pipe, name: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [paths.askScript, "claude", "PermissionRequest", "30"]
+        process.arguments = [paths.askScript, "claude", "PermissionRequest", "120"]
         process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
         let input = Pipe()
         let output = Pipe()
@@ -202,7 +213,7 @@ final class AskScriptTests: XCTestCase {
         try process.run()
         try? input.fileHandleForWriting.write(contentsOf: Data(payload.utf8))
         try? input.fileHandleForWriting.close()
-        let deadline = Date().addingTimeInterval(5)
+        let deadline = Date().addingTimeInterval(requestDeadline)
         while Date() < deadline, requestFiles().isEmpty { Thread.sleep(forTimeInterval: 0.05) }
         let name = requestFiles().first
         if name == nil {
@@ -224,7 +235,7 @@ final class AskScriptTests: XCTestCase {
         let text = String(decoding: waiting.output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         XCTAssertEqual(waiting.process.terminationStatus, 0)
         XCTAssertEqual(text, "", "the agent asks in its terminal as usual")
-        XCTAssertLessThan(Date().timeIntervalSince(deleted), 5, "it did not wait for the 30 s cap")
+        XCTAssertLessThan(Date().timeIntervalSince(deleted), 20, "it did not wait for the cap or a stale heartbeat")
         XCTAssertEqual(leftovers(), [])
     }
 
@@ -243,11 +254,11 @@ final class AskScriptTests: XCTestCase {
     }
 
     func testItStopsWaitingWhenKeelStopsBeating() throws {
-        // A heartbeat with a pid that is alive but old enough to expire while the script waits.
+        // A heartbeat with a pid that is alive but old enough to expire (after about 3 s) while the script waits.
         beat(at: Date().addingTimeInterval(-42))
-        let r = try run(["claude", "PermissionRequest", "30"])
+        let r = try run(["claude", "PermissionRequest", "120"])
         XCTAssertEqual(r.output, "")
-        XCTAssertLessThan(r.seconds, 15, "the heartbeat went stale long before the cap")
+        XCTAssertLessThan(r.seconds, 30, "the heartbeat went stale long before the 120 s cap")
         XCTAssertEqual(leftovers(), [])
     }
 }

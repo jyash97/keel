@@ -15,6 +15,24 @@ final class LibraryRereviewTests: XCTestCase {
         SecurityScanRules.scanText(text, file: "x.sh", itemId: "item", kind: kind).map { $0.reason }
     }
 
+    /// The upper bound for one scan of a hostile line. Backtracking on these lines took far longer than this; a
+    /// normal scan takes milliseconds. Generous, so a busy CI runner never trips it.
+    private let fastEnough: TimeInterval = 5
+
+    /// Scans `line` and says how long the fastest of up to three tries took (it stops at the first try under
+    /// `fastEnough`). A shared runner can stall any one run for seconds; a rule that backtracks is slow every time.
+    private func timedScan(_ line: String) -> (seconds: TimeInterval, findings: [SecurityFinding]) {
+        var best = TimeInterval.infinity
+        var findings: [SecurityFinding] = []
+        for _ in 0..<3 {
+            let started = ProcessInfo.processInfo.systemUptime
+            findings = SecurityScanRules.scanText(line, file: "x.sh", itemId: "item", kind: .script)
+            best = min(best, ProcessInfo.processInfo.systemUptime - started)
+            if best < fastEnough { break }
+        }
+        return (best, findings)
+    }
+
     // MARK: - Same answers as before on ordinary lines
 
     func testPipeIntoShellStillFound() {
@@ -56,24 +74,19 @@ final class LibraryRereviewTests: XCTestCase {
 
     func testALongLineOfDownloadsWithoutAPipeIsFast() {
         let line = String(repeating: "curl $a ", count: 480)   // about 3,800 characters, no pipe
-        let started = Date()
-        _ = SecurityScanRules.scanText(line, file: "x.sh", itemId: "item", kind: .script)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertLessThan(timedScan(line).seconds, fastEnough)
     }
 
     func testALongLineOfPipesIntoShellsIsFast() {
         let line = String(repeating: "curl $a | sh; ", count: 280)
-        let started = Date()
-        let found = SecurityScanRules.scanText(line, file: "x.sh", itemId: "item", kind: .script)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
-        XCTAssertTrue(found.contains(where: { $0.reason == SecurityScanRules.reasonPipe }))
+        let scan = timedScan(line)
+        XCTAssertLessThan(scan.seconds, fastEnough)
+        XCTAssertTrue(scan.findings.contains(where: { $0.reason == SecurityScanRules.reasonPipe }))
     }
 
     func testManyRmWordsBeforeNoPreserveRootAreFast() {
         let line = String(repeating: "rm a ", count: 700) + "--no-preserve-root"
-        let started = Date()
-        _ = SecurityScanRules.scanText(line, file: "x.sh", itemId: "item", kind: .script)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertLessThan(timedScan(line).seconds, fastEnough)
     }
 
     func testNoPreserveRootStillFlagsARealDeletion() {

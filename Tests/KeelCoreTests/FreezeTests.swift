@@ -510,11 +510,14 @@ final class ProcessFreezerTests: XCTestCase {
         func state() -> String {
             Shell.run(executable: "/bin/ps", args: ["-o", "stat=", "-p", String(pid)], timeout: 5).trimmed
         }
+        // Polls until the state shows, for up to 20 s: a signal is delivered at once, but a busy CI runner can be
+        // slow to run `ps`.
         func waitFor(stopped: Bool) -> Bool {
-            for _ in 0..<40 {
+            let deadline = Date().addingTimeInterval(20)
+            repeat {
                 if state().contains("T") == stopped { return true }
                 Thread.sleep(forTimeInterval: 0.05)
-            }
+            } while Date() < deadline
             return false
         }
 

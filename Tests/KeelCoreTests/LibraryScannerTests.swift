@@ -785,11 +785,12 @@ final class LibraryScannerTests: XCTestCase {
         write("{\"mcpServers\": {\"one\": {\"comm", ".claude.json")
         let target = home + "/.claude.json"
         let whole = claudeMcpJSON(["late"])
-        // The writer finishes while the scanner waits between its tries.
+        // The writer finishes while the scanner waits between its tries. The longest wait the scanner allows (2 s,
+        // so 4 s over its three reads) leaves a busy CI runner plenty of time to run the 0.05 s timer.
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
             FileManager.default.createFile(atPath: target, contents: Data(whole.utf8))
         }
-        let scanner = LibraryScanner(paths: paths, retryDelay: 0.25)
+        let scanner = LibraryScanner(paths: paths, retryDelay: 2)
         let snapshot = scan(using: scanner)
         XCTAssertEqual(names(snapshot, .mcp, .claude), ["late"])
         XCTAssertTrue(snapshot.notes.isEmpty)

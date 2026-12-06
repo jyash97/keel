@@ -135,8 +135,8 @@ final class GuardFilesTests: XCTestCase {
         let files = GuardFiles(paths: paths)
         files.sync([pause(.claudeProfile("/Users/me/.claude")), pause(.conversation(.codex, "t-1"), resetsIn: nil)], now: now)
         XCTAssertEqual(files.currentNames(), ["claude-_sUsers_sme_s.claude", "session-t-1"])
-        XCTAssertEqual(contents("claude-_sUsers_sme_s.claude"), "\(1_800_000_000 + 600)\nTend paused it.\n")
-        XCTAssertEqual(contents("session-t-1"), "\(1_800_000_000 + 600)\nTend paused it.\n")
+        XCTAssertEqual(contents("claude-_sUsers_sme_s.claude"), "\(1_800_000_000 + 600)\nKeel paused it.\n")
+        XCTAssertEqual(contents("session-t-1"), "\(1_800_000_000 + 600)\nKeel paused it.\n")
     }
 
     func testModesAreOwnerOnly() {
@@ -171,7 +171,7 @@ final class GuardFilesTests: XCTestCase {
         let p = pause(.claudeProfile("/c"), resetsIn: nil)
         files.sync([p], now: now)
         files.sync([p], now: now.addingTimeInterval(400))      // 200 s left: renew
-        XCTAssertEqual(contents("claude-_sc"), "\(1_800_000_000 + 400 + 600)\nTend paused it.\n")
+        XCTAssertEqual(contents("claude-_sc"), "\(1_800_000_000 + 400 + 600)\nKeel paused it.\n")
     }
 
     func testAChangedReasonIsRewritten() {

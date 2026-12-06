@@ -670,10 +670,13 @@ final class SubagentFilesTests: XCTestCase {
     private let fm = FileManager.default
     private var home = ""
     private var paths: Paths { Paths(home: home) }
-    private let now = Date()
+    /// Set in setUp: XCTest makes every test's instance before the run starts, so a `Date()` taken at init can be
+    /// minutes old by the time the test runs.
+    private var now = Date()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        now = Date()
         home = NSTemporaryDirectory() + "keel-subagent-" + UUID().uuidString
         try fm.createDirectory(atPath: home, withIntermediateDirectories: true)
         try paths.ensureSupportDirs()
