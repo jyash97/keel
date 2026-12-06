@@ -206,7 +206,9 @@
   --k: calc(var(--id) + (var(--q) - var(--id)) * var(--fx-pres));
   opacity: var(--k);
 }
-span.fxs {
+/* A default only: :where() keeps it at one class's weight, so a part's own display (a grid that centres a tick, a
+   flex button) comes later in this file and wins. */
+:where(span).fxs {
   display: inline-block;
 }
 .fxs[data-b~='0'] {
@@ -1809,7 +1811,9 @@ div.m-cl {
   border-radius: 5px;
   box-shadow: inset 0 0 0 1.5px var(--a-text3);
 }
-.fx-box-on {
+/* .fx-box .fx-box-on, not .fx-box-on: span.fxs (inline-block, above) outranks a single class, and without the grid
+   the tick sits at the top of the box. */
+.fx-box .fx-box-on {
   position: absolute;
   inset: 0;
   display: grid;
