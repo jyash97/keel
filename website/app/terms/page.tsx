@@ -40,7 +40,7 @@ export default function TermsPage() {
         <section className="row">
           <h2>Who we are</h2>
           <div>
-            <p>Keel is made by [YOUR LEGAL NAME], an individual developer in India ("we").</p>
+            <p>Keel is made by Yash Joshi, an individual developer in India ("we").</p>
           </div>
         </section>
         <section className="row">
