@@ -1951,7 +1951,9 @@ span.fxs {
 }
 .ak-card {
   position: relative;
+  isolation: isolate; /* the accent's glow (z-index -1) paints over the card's own background */
   width: min(100%, 200px);
+  min-width: 0;
   border-radius: 9px;
   background: var(--a-raise);
   box-shadow:
@@ -2027,6 +2029,7 @@ span.fxs {
 /* Menu bar */
 .ak-mb {
   position: absolute;
+  isolation: isolate;
   left: 0;
   right: 0;
   top: 0;
@@ -2268,13 +2271,14 @@ span.fxs {
   padding: 3px 0;
   border-top: 1px solid var(--a-line);
 }
-.ak-ctr .ak-acc {
+.ak-ctr .m-dot.ak-acc {
   --ak-c: var(--a-good);
 }
 
 /* Notification check */
 .ak-notify {
   width: min(100%, 200px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -2375,6 +2379,196 @@ span.fxs {
   min-width: 46px;
   font-size: 12px;
 }
+/* Shared bits of the later tiles: a small tag, a smaller pill, a sub-line, a file or folder glyph. */
+.ak-tag {
+  --ak-c: var(--a-text2);
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--a-raise2);
+  color: var(--a-text2);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ak-tag-warn {
+  --ak-c: var(--a-warn);
+  background: color-mix(in srgb, var(--a-warn) 16%, transparent);
+  color: var(--a-warnText);
+}
+.ak-pill-sm {
+  padding: 2px 8px;
+  font-size: 10.5px;
+}
+.ak-primary {
+  --ak-c: var(--a-text2);
+  background: var(--a-primary);
+  box-shadow: none;
+  color: var(--a-primaryLabel);
+  font-weight: 600;
+}
+.ak-t2 {
+  color: var(--a-text2);
+}
+.ak-narrow {
+  display: none;
+}
+.ak-body {
+  margin-top: -2px;
+  color: var(--text2);
+  font-size: 10.5px;
+}
+.ak-ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-sub {
+  margin-top: 2px;
+  color: var(--a-text3);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ak-glyph {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--a-text3);
+}
+.ak-gap {
+  margin-top: 5px;
+}
+.ak-foot {
+  margin-top: 9px;
+}
+.ak-head {
+  margin-bottom: 4px;
+}
+.ak-ctr-gap {
+  margin-top: 7px;
+  padding-top: 6px;
+}
+.ak-btns {
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 9px;
+}
+.ak-meter-gap {
+  margin-top: 8px;
+}
+.ak-card .ak-meter.ak-acc {
+  --ak-c: var(--a-text3);
+  position: relative;
+  overflow: visible;
+}
+.ak-card .ak-meter.ak-acc .ak-meter-fill {
+  overflow: hidden;
+}
+
+/* Early resets: the green twin of the fast-session note */
+.ak-note-good {
+  --ak-c: var(--a-good);
+  background: color-mix(in srgb, var(--a-good) 15%, transparent);
+  color: var(--a-goodText);
+}
+
+/* Account colours: the accounts' badges, filled in each account's colour (lighter on the dark page) */
+.ak {
+  --ak-work: #5b9dff;
+  --ak-pers: #b48cff;
+}
+:root[data-theme='light'] .ak {
+  --ak-work: #2563d0;
+  --ak-pers: #7a4fd6;
+}
+.ak-mb-acct {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ak-badge {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--a-primaryLabel);
+}
+.ak-badge-w {
+  --ak-c: var(--ak-work);
+  background: var(--ak-work);
+}
+.ak-badge-p {
+  background: var(--ak-pers);
+}
+.ak-drop-accts {
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+/* Instruction files: the two files, a bracket that pairs them, and the amber word */
+.ak-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ak-split .ak-tag {
+  margin-left: auto;
+}
+.ak-files {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.ak-brace {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 22px;
+  margin-right: -8px;
+  border: 1px solid var(--a-text3);
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  opacity: 0.7;
+}
+.ak-stem {
+  flex: 1 1 auto;
+  min-width: 8px;
+  height: 1px;
+  background: var(--a-text3);
+  opacity: 0.7;
+}
+
+/* node_modules: the trash button on the packages row */
+.ak-kid-last {
+  margin-top: 2px;
+}
+.ak-trash {
+  --ak-c: var(--a-text2);
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--a-raise2);
+  color: var(--a-text2);
+}
+.ak-trash svg {
+  display: block;
+}
+
+/* Updates: a small Keel icon */
+.ak-appicon-sm {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
 /* Narrow tiles (two columns on a phone): the pictures tighten up so nothing is cut. */
 @container (max-width: 170px) {
   .ak-keys {
@@ -2391,8 +2585,51 @@ span.fxs {
     min-width: 38px;
     font-size: 11px;
   }
-  .ak-banner .ak-t3 {
+  .ak-banner .ak-t3,
+  .ak-wide,
+  .ak-brace,
+  .ak-stem,
+  .ak-note-good svg {
     display: none;
+  }
+  .ak-note-good {
+    padding: 3px 7px;
+    font-size: 10px;
+  }
+  .ak-kid {
+    padding-left: 14px;
+  }
+  .ak-narrow {
+    display: inline;
+  }
+  /* a card's width leaves out its padding, so it already fills the picture; the notification, which has none,
+     takes 4 px of the picture's padding on each side (a container cannot restyle itself) */
+  .ak-notify {
+    flex-shrink: 0;
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+  }
+  .ak-pad {
+    padding: 8px;
+  }
+  .ak-allowed {
+    padding: 0;
+  }
+  .ak-sub {
+    white-space: normal;
+  }
+}
+/* The narrowest two-column phones (360 px): the text in the pictures one step smaller. */
+@container (max-width: 150px) {
+  .ak-card,
+  .ak-notify {
+    font-size: 10px;
+  }
+  .ak-row {
+    gap: 5px;
+  }
+  .ak-tag {
+    padding: 2px 5px;
   }
 }
 @media (hover: hover) {
