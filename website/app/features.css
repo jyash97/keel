@@ -1911,7 +1911,7 @@ div.m-cl {
    A grid of small tiles: a still picture (a piece of the wallpaper with a piece of the Keel panel on it, in the
    panel's own `--a-*` colours), then the term and one line. 4 columns from 1100 px, 2 below, 1 under 360 px. The
    pictures are a fixed height, so every term in a row starts on the same line. Hover (with a pointer that hovers):
-   the tile lifts 2 px and the picture's accent (.ak-acc) glows; transform and opacity only, none with Reduce
+   the tile lifts 2 px, nothing else; none with Reduce
    motion. */
 .ak {
   max-width: 1200px;
@@ -1993,7 +1993,7 @@ div.m-cl {
 }
 .ak-card {
   position: relative;
-  isolation: isolate; /* the accent's glow (z-index -1) paints over the card's own background */
+  isolation: isolate;
   width: min(100%, 200px);
   min-width: 0;
   border-radius: 9px;
@@ -2040,31 +2040,18 @@ div.m-cl {
   background: var(--a-raise3);
 }
 
-/* The accent and its glow: a soft halo in the accent's colour (--ak-c) that fades in on hover. */
+/* The accent part of a picture (.ak-acc, its colour in --ak-c). */
 .ak-acc {
   --ak-c: var(--a-text2);
   position: relative;
 }
-.ak-acc::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  z-index: -1;
-  border-radius: 999px;
-  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--ak-c) 55%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
+/* Hover: the tile only lifts, nothing glows or changes colour. */
 @media (hover: hover) {
   .ak-tile {
     transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .ak-tile:hover {
     transform: translateY(-2px);
-  }
-  .ak-tile:hover .ak-acc::after {
-    opacity: 1;
   }
 }
 
@@ -2681,21 +2668,11 @@ div.m-cl {
     padding: 2px 5px;
   }
 }
-@media (hover: hover) {
-  .ak-key-on {
-    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .ak-tile:hover .ak-key-on {
-    transform: translateY(1px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ak-tile,
-  .ak-key-on {
+  .ak-tile {
     transition: none;
   }
-  .ak-tile:hover,
-  .ak-tile:hover .ak-key-on {
+  .ak-tile:hover {
     transform: none;
   }
 }
@@ -2743,7 +2720,7 @@ div.m-cl {
    a starting point: the keyframes give a `from` and no `to` and fill backwards, so each part ends exactly as it is
    drawn at rest (the still picture without JavaScript, with Reduce motion, and once the story is over), and
    afterwards nothing holds a value that would fight the hover. Moves use the individual `translate` and `scale`
-   properties, so they never fight a part's own `transform` (a dot's lift, a key's hover). Enters use the house
+   properties, so they never fight a part's own `transform` (such as a dot's lift). Enters use the house
    curve, lines and meters an ease-in-out; steps follow one another 80–120 ms apart and overlap. `--ak-s` is when a
    tile's story starts: its reveal delay (--ak-d, by column) plus 250 ms. */
 @keyframes ak-fade {

@@ -119,7 +119,8 @@ final class ClaudeSettingsEditorTests: XCTestCase {
     }
 
     func testAnEventTendDoesNotUseIsNotChecked() {
-        let other: [String: Any] = ["hooks": ["PreToolUse": "whatever"] as [String: Any]]
+        // PreCompact: an event none of Keel's hooks (sessions, subagents, guard, Ask) uses.
+        let other: [String: Any] = ["hooks": ["PreCompact": "whatever"] as [String: Any]]
         XCTAssertNil(ClaudeSettingsEditor.unexpectedShape(other))
     }
 

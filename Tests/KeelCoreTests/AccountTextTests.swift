@@ -132,7 +132,7 @@ final class AccountTextTests: XCTestCase {
         XCTAssertTrue(both.detail[3].hasSuffix("(that setting is on)."))
 
         let neither = AccountText.switchingHelp(terminalsFollow: false, dockFollows: false)
-        XCTAssertTrue(neither.summary.hasPrefix("Pick an account here. Open terminals keep theirs."))
+        XCTAssertTrue(neither.summary.hasPrefix("Pick an account here. Open terminals keep theirs; new ones follow once you turn on"))
         XCTAssertTrue(neither.detail[0].hasSuffix("Until then they use whatever your shell files set."))
         XCTAssertTrue(neither.detail[2].hasPrefix("VS Code and Cursor keep their account:"))
         XCTAssertTrue(neither.detail[3].hasSuffix("(that setting is off)."))
