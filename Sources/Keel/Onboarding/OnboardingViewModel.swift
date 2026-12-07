@@ -1,7 +1,8 @@
 // OnboardingViewModel.swift
 // Layer: Features (view model for the first-launch setup).
 // What the screens show (what Keel found, the five goal rows with their ticks, the folders step's rows, the Default
-// account's name, the plan's bullets and exact files, the result of each goal, the switches of the last screen) and
+// account's name, the backup step's lists and result, the plan's bullets and exact files, the result of each goal, the
+// switches of the last screen) and
 // the intents behind their buttons. The state
 // itself (`onboardingFlow`) lives in AppModel, because the panel's views, and this view model with them, are thrown
 // away whenever the panel closes. The words are KeelCore's (OnboardingModel, OnboardingGoals); views never see AppModel.
@@ -97,7 +98,7 @@ final class OnboardingViewModel: ObservableObject {
     // MARK: - Where the person is
 
     var screen: OnboardingModel.Screen { app.onboardingFlow.screen }
-    /// "2 of 4"; none on the folders review (it is one screen).
+    /// "2 of 4" ("3 of 5" on the backup step after the folders step); none on the folders review (it is one screen).
     var eyebrow: String { isReview ? "" : OnboardingModel.eyebrow(screen, showsFolders: app.onboardingCountsFolders) }
 
     /// The one-time folders review for people upgrading from Keel 1.0.0: the folders step alone, with Done.
@@ -118,6 +119,7 @@ final class OnboardingViewModel: ObservableObject {
         switch screen {
         case .goals: return OnboardingModel.goalsTitle
         case .folders: return foldersTitle
+        case .backup: return OnboardingBackup.title
         case .changes: return OnboardingModel.changesTitle
         case .done: return OnboardingModel.doneTitle
         }
@@ -140,9 +142,10 @@ final class OnboardingViewModel: ObservableObject {
         }
     }
 
-    /// "Set up 3 things", or "Skip setup" with nothing ticked ("Continue" when the folders step comes next).
+    /// "Set up 3 things", or "Continue" with nothing ticked: a step always comes next now (the backup step, or the
+    /// folders step before it), so the button never says "Skip setup" (the header's "Skip for now" does that).
     var primaryTitle: String {
-        OnboardingGoals.primaryTitle(count: app.onboardingPlan().goals.count, foldersNext: app.showsOnboardingFolderStep)
+        OnboardingGoals.primaryTitle(count: app.onboardingPlan().goals.count, foldersNext: true)
     }
 
     /// The Default account's name on screen 1, when ~/.claude exists and is the only Claude folder (with more, the
@@ -269,6 +272,60 @@ final class OnboardingViewModel: ObservableObject {
         if !isReview { app.checkOnboardingFolders() }
     }
     func continueFromFolders() { app.continueOnboardingFromFolders() }
+
+    // MARK: - The backup step
+
+    var backupState: OnboardingBackupState { app.onboardingFlow.backup }
+
+    /// "What's in the backup": one line per Claude folder, ~/.claude.json, one line per Codex folder.
+    var backupInItLines: [String] { app.onboardingBackupLines() }
+    var backupNeverLines: [String] { OnboardingBackup.neverLines }
+
+    /// "Saved in ~/Library/Application Support/Keel/Backups. It stays on this Mac: ..."
+    var backupWhereLine: String {
+        OnboardingBackup.whereLine(backupsPath: BackupRules.displayPath(app.paths.backupsDir, home: app.paths.home))
+    }
+
+    /// "Back up now", "Backing up..." (disabled) or "Continue". A backup started a moment earlier from Settings (before
+    /// "Play introduction") counts as running: the step's own waits for it to finish.
+    var backupPrimaryTitle: String { OnboardingBackup.primaryTitle(shownBackupState) }
+    var backupPrimaryEnabled: Bool { OnboardingBackup.primaryEnabled(shownBackupState) }
+
+    private var shownBackupState: OnboardingBackupState {
+        if app.backupBusy && !backupIsDone { return .running }
+        return backupState
+    }
+
+    /// True once the backup is done: the picture's box closes.
+    var backupIsDone: Bool {
+        if case .done = backupState { return true }
+        return false
+    }
+
+    /// "Backed up: 12 files · 3:40 pm" once it is done.
+    var backupDoneLine: String? {
+        guard case .done(_, let when, let count) = backupState else { return nil }
+        return OnboardingBackup.backedUpLine(fileCount: count, when: when, now: Date())
+    }
+
+    /// "Couldn't back up: <reason>." after a failure (the primary button tries again).
+    var backupFailedLine: String? {
+        guard case .failed(let reason) = backupState else { return nil }
+        return OnboardingBackup.failedLine(reason)
+    }
+
+    /// The primary button: the backup, or on once it is done.
+    func backupPrimary() {
+        if backupIsDone {
+            app.continueOnboardingFromBackup()
+        } else {
+            app.startOnboardingBackup()
+        }
+    }
+
+    /// "Skip" (and Esc): on without a backup.
+    func skipBackup() { app.continueOnboardingFromBackup() }
+    func showBackupInFinder() { app.showOnboardingBackupInFinder() }
 
     // MARK: - Screen 2: what changes
 

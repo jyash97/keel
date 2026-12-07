@@ -3,19 +3,23 @@
 // here keeps state, starts work or moves by itself; the live things are the goal rows (whole row is a button),
 // the primary buttons, Back, Try again, the two switches, the folder choices and the Default account's name.
 //
-//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found (and, with only ~/.claude, its
+//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 4, what Keel found (and, with only ~/.claude, its
 //                                                  name), five goal rows, "Set up N things"
 //   FoldersScreen  "Keel found more Claude folders" only with folders besides ~/.claude: one row per folder (who it
 //                                                  is signed in to, its sessions, Separate account / Part of / Ignore;
 //                                                  ~/.claude's row names its account, "Always kept"), Back / Continue.
 //                  "One login, one account"        the one-time review for upgraders: ~/.claude's name, then "Count
 //                                                  <account> as part of <account>" per account on a shared login, Done
+//   BackupScreen   "Back up your settings first"   always: the picture, "Recommended", what is in the backup and what
+//                                                  never is, where it is kept, Skip / Back up now (then Continue), the
+//                                                  result under the buttons
 //   ChangesScreen  "Here's what changes"           one bullet per change, Details (exact files), Back / Turn on
 //   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star on GitHub, Open Keel
 //
-// Keyboard: Return is the primary button on screens 1 and 3 and on the folders step (it only sets up, moves on or
-// closes, nothing destructive; on screen 2 Return is deliberately NOT "Turn on": that screen is the consent, so it
-// takes a click). Esc is Skip on screen 1 and Back on the folders step and screen 2.
+// Keyboard: Return is the primary button on the first and last screens, the folders step and the backup step (it only
+// sets up, backs up into Keel's own folder, moves on or closes, nothing destructive; on the consent screen Return is
+// deliberately NOT "Turn on": that screen is the consent, so it takes a click). Esc is Skip on screen 1, Back on the
+// folders step and the consent screen, and the step's Skip on the backup step.
 // Colour: neutral, amber for a problem (always with its cause in words) and green for a check.
 import SwiftUI
 import KeelCore
@@ -29,11 +33,14 @@ private enum Intro {
 
 // MARK: - Pieces
 
-/// "1 of 3" (none when empty), the title and (optionally) one sentence.
+/// "1 of 4" (none when empty), the title (with a tag beside it, like "Recommended") and (optionally) one sentence.
 private struct ScreenHeading: View {
     let eyebrow: String
     let title: String
     var subtitle: String? = nil
+    /// A small tag beside the title; below it when the two do not fit on one line. (Not named `tag`: that is a
+    /// SwiftUI modifier.)
+    var titleTag: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,12 +51,20 @@ private struct ScreenHeading: View {
                     .padding(.bottom, 6)
                     .accessibilityLabel(Text("Step \(eyebrow)"))
             }
-            Text(title)
-                .font(Intro.title)
-                .tracking(-0.3)
-                .foregroundStyle(Tk.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            if let word = titleTag {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
+                        titleText.fixedSize()
+                        Pill(text: word).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        titleText
+                        Pill(text: word).fixedSize()
+                    }
+                }
+            } else {
+                titleText
+            }
             if let subtitle = subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(Typo.body)
@@ -60,6 +75,15 @@ private struct ScreenHeading: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(Intro.title)
+            .tracking(-0.3)
+            .foregroundStyle(Tk.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -440,6 +464,125 @@ private struct IntroNameChip: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Use the name \(title)"))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// MARK: - The backup step
+
+/// "Back up your settings first": always, after screen 1 and the folders step, before the consent screen. What is in
+/// the backup and what never is, where it is kept, then Skip / Back up now. The backup runs off the main thread (the
+/// button reads "Backing up..." and is disabled meanwhile); the result shows under the buttons: "Backed up: ..." with
+/// Show in Finder (the button becomes Continue), or the reason in red (the button tries again; Skip still goes on).
+/// Nothing here writes outside Keel's Backups folder, and Skip writes nothing.
+struct BackupScreen: View {
+    @ObservedObject var vm: OnboardingViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IntroScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    BackupTossPicture(isDone: vm.backupIsDone, reduceMotion: vm.reduceMotion)
+                        .padding(.bottom, 12)
+                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingBackup.title,
+                                  subtitle: OnboardingBackup.subtitle, titleTag: OnboardingBackup.tag)
+                    BackupListBox(title: OnboardingBackup.inItTitle, lines: vm.backupInItLines, included: true)
+                        .padding(.top, 16)
+                    BackupListBox(title: OnboardingBackup.neverTitle, lines: vm.backupNeverLines, included: false)
+                        .padding(.top, 10)
+                    Text(vm.backupWhereLine)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                }
+                .padding(.horizontal, Intro.side)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    // Esc is Skip here (on without a backup). Once the backup is done there is nothing to skip.
+                    if !vm.backupIsDone {
+                        Button(action: { vm.skipBackup() }) { Text(OnboardingBackup.skipWord) }
+                            .buttonStyle(KeelButtonStyle(kind: .ghost))
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    Spacer(minLength: 0)
+                    // Return is the primary: the backup writes only into Keel's own Backups folder.
+                    Button(action: { vm.backupPrimary() }) { Text(vm.backupPrimaryTitle) }
+                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!vm.backupPrimaryEnabled)
+                }
+                result
+            }
+            .padding(.horizontal, Intro.side)
+            .padding(.vertical, 16)
+        }
+        .task {
+            await MainActor.run {
+                vm.screenShown(.backup)
+                vm.announce(vm.title(of: .backup))
+            }
+        }
+    }
+
+    /// "Backed up: 12 files · 3:40 pm" with Show in Finder, or "Couldn't back up: <reason>." in red.
+    @ViewBuilder
+    private var result: some View {
+        if let line = vm.backupDoneLine {
+            HStack(spacing: Sp.buttonGap) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Tk.goodFill)
+                    .accessibilityHidden(true)
+                Text(line)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                TextButton(title: OnboardingBackup.showInFinderWord, action: { vm.showBackupInFinder() })
+                    .fixedSize()
+            }
+        } else if let line = vm.backupFailedLine {
+            Text(line)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.critText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// One group of the backup step: its title, then one line per item with a mark (a check for what is in the backup, a
+/// dash for what never is; the words say it too, the mark is not the only sign).
+private struct BackupListBox: View {
+    let title: String
+    let lines: [String]
+    let included: Bool
+
+    var body: some View {
+        SoftBox {
+            Text(title)
+                .font(Typo.label)
+                .foregroundStyle(Tk.text2)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
+                    Image(systemName: included ? "checkmark" : "minus")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(included ? Tk.goodFill : Tk.text3)
+                        .frame(width: 10)
+                        .centeredOnCapHeight(Typo.labelSize)
+                        .accessibilityHidden(true)
+                    Text(line)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
     }
 }
 

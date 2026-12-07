@@ -427,9 +427,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // Esc peels one layer at a time: it never reaches a dialog (the folder picker), it cancels a
         // pending confirm card first, then answers Not now on the Move to Applications card, then undoes the typing
         // in a text field (the field's own Esc, `.onExitCommand`, puts the old text back; focus then leaves the
-        // field), then steps back in the setup (or finishes it on its last screen), then cancels the Add
-        // account card, Library comparison card or Make all skills global card, then closes the account dropdown,
-        // then (when Settings is open) goes back to the tabs, and only then closes the panel.
+        // field), then steps back in the setup (Skip on its backup step; it finishes the setup on its last screen),
+        // then cancels the Add account card, Library comparison card or Make all skills global card, then closes the
+        // account dropdown, then (when Settings is open) goes back to the tabs, and only then closes the panel.
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, event.keyCode == 53, self.popover.isShown else { return event }   // 53 = Esc
             if NSApp.modalWindow != nil { return event }
@@ -453,8 +453,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 return event
             }
             // The setup has its own Esc (ux-6): Skip on the first screen, Back on the folders step and the consent
-            // screen. On the last screen Esc goes on to the screen itself, whose hidden Esc twin of "Open Keel"
-            // finishes the setup. In the one-time folders review Esc does nothing: it is left with its own button.
+            // screen, and the step's own Skip on the backup step (on without a backup, like its Skip button). On the
+            // last screen Esc goes on to the screen itself, whose hidden Esc twin of "Open Keel" finishes the setup.
+            // In the one-time folders review Esc does nothing: it is left with its own button.
             if self.model.showsOnboarding {
                 let flow = self.model.onboardingFlow
                 if !flow.isReview {
@@ -463,6 +464,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                         self.model.completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(.goals))
                     case .folders, .changes:
                         self.model.backOnboardingToGoals()
+                    case .backup:
+                        self.model.continueOnboardingFromBackup()
                     case .done:
                         return event
                     }

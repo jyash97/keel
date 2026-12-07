@@ -5,6 +5,12 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Back up your settings first**: a new, recommended step in the setup, before Keel changes anything. It lists what
+  goes into the backup (each Claude folder Keel will use, `~/.claude.json` without your prompt history, Codex) and what
+  never does (sign-ins, conversations, secret values, shell files), and saves it in Keel's Backups folder on this Mac.
+  **Back up now** shows "Backed up: N files" with Show in Finder (the newest backup when it already holds the same
+  files); **Skip** goes on without it. The setup now counts "1 of 4" ("1 of 5" with the folders step), and with
+  nothing ticked the first button says Continue.
 - **Settings is sorted by subject**: Accounts, Agents, Usage limits, Memory, Mac, Appearance, Backups and a smaller
   Advanced. Each number sits under its switch and shows only while the switch is on; rows that cannot apply on your
   Mac are left out (Codex rows without Codex, battery rows on a desktop Mac, API-key steppers on a plan); an error shows

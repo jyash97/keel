@@ -8,7 +8,9 @@
 //     hook. When it cannot be made, the card "Go on without a backup?" says "Couldn't back up first: <reason>" and
 //     nothing runs until the person says Go on;
 //   - Settings > Backups: "Back up now" and "Show in Finder". There is no Restore button on purpose: restoring is
-//     copying a file back by hand, and the README.txt in each backup says which file goes where.
+//     copying a file back by hand, and the README.txt in each backup says which file goes where;
+//   - the setup's backup step ("Back up your settings first"): the same `backUpNow`, with the folders its list names
+//     and its result shown on the step (AppModel+Onboarding, `startOnboardingBackup`).
 // The file work is BackupService (KeelCore) on a queue of its own; results come back on the main thread.
 import Foundation
 import KeelCore
@@ -182,8 +184,14 @@ extension AppModel {
 
     // MARK: - Settings > Backups
 
-    /// "Back up now": a backup that is kept until you delete it.
-    func backUpNow() {
+    /// "Back up now": a backup that is kept until you delete it. Runs on `backupQueue`, the serial queue the
+    /// first-launch backup was queued on first, so it never runs beside it.
+    /// - folders: nil from Settings > Backups (every folder Keel knows, a new backup each time). The setup's backup
+    ///   step passes the folders its list names: exactly those are saved, and the newest backup is used again when it
+    ///   already holds them unchanged (`BackupService.backUpUnlessHeld`; usually the first-launch one).
+    /// - done: nil from Settings, which says how it went in a toast. The setup's step shows the result on its own
+    ///   screen instead (main thread). Not called when a backup is already running (`backupBusy`).
+    func backUpNow(folders listed: BackupFolders? = nil, done: ((Result<BackupResult, Error>) -> Void)? = nil) {
         guard !AppModel.backupBusyStore else { return }
         setBackupBusy(true)
         let service = backupService
@@ -192,17 +200,25 @@ extension AppModel {
         AppModel.backupQueue.async { [weak self] in
             let outcome: Result<BackupResult, Error>
             do {
-                let folders = service.knownFolders(extraClaudeDirs: claudeDirs, extraCodexDirs: codexDirs)
-                outcome = .success(try service.backUp(reason: .manual, folders: folders))
+                if let listed = listed {
+                    outcome = .success(try service.backUpUnlessHeld(reason: .manual, folders: listed))
+                } else {
+                    let folders = service.knownFolders(extraClaudeDirs: claudeDirs, extraCodexDirs: codexDirs)
+                    outcome = .success(try service.backUp(reason: .manual, folders: folders))
+                }
             } catch {
                 outcome = .failure(error)
             }
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.setBackupBusy(false)
+                if case .success(let result) = outcome { self.noteBackup(result) }
+                if let done = done {
+                    done(outcome)
+                    return
+                }
                 switch outcome {
                 case .success(let result):
-                    self.noteBackup(result)
                     self.showToast(BackupText.done(result))
                 case .failure(let error):
                     self.showToast(BackupText.manualFailed(AppModel.backupFailureReason(error)), isError: true)

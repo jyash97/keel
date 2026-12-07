@@ -22,7 +22,7 @@ public struct OnboardingFlowState: Equatable {
     public var results: [OnboardingGoalResult]
     /// The "Open at login" switch as the person left it; nil = not touched yet.
     public var openAtLogin: Bool?
-    /// True once the folders step was on screen: the eyebrows count it ("of 4") and Back on screen 2 goes to it.
+    /// True once the folders step was on screen: the eyebrows count it ("of 5") and Back on the consent screen goes to it.
     public var foldersShown: Bool
     /// The folders step: what the person picked for each folder (keyed by its path). A folder not in here follows
     /// `OnboardingFolders.defaultChoice`. Applied only when the setup moves on to the last screen.
@@ -42,6 +42,9 @@ public struct OnboardingFlowState: Equatable {
     /// The folders step or the Default name changed Keel's account list (an account added or renamed, a folder
     /// linked), so the last screen does not say "Nothing was changed".
     public var accountsChanged: Bool
+    /// The backup step: not pressed yet, running, done (the backup that holds the settings) or failed (why). Memory
+    /// only; nothing waits for it (Skip goes on, and Keel backs up by itself before its first change to a file).
+    public var backup: OnboardingBackupState
 
     public init(isReplay: Bool = false, isReview: Bool = false) {
         // The review is the folders step alone.
@@ -59,6 +62,7 @@ public struct OnboardingFlowState: Equatable {
         self.shellFolder = nil
         self.foldersSeen = []
         self.accountsChanged = false
+        self.backup = .notStarted
     }
 
     // MARK: - The folders step

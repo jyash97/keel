@@ -1,6 +1,6 @@
 # Flow: migration from Tend and the introduction
 
-The pure rules are in `KeelCore/Migration`, the file work in `LegacyMigration`, and the app side in `AppModel+Migration`. The introduction is the first-launch setup (three screens, goal-based).
+The pure rules are in `KeelCore/Migration`, the file work in `LegacyMigration`, and the app side in `AppModel+Migration`. The introduction is the first-launch setup (four screens, goal-based, with a backup step before the consent screen).
 
 ```
 AppModel.init   LegacyMigration.migrateStorage        (main, before any store loads; quick)

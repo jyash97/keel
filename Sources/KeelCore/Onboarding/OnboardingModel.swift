@@ -1,54 +1,73 @@
 // OnboardingModel.swift
 // Layer: KeelCore / Onboarding / rules (pure: words and small numbers, no drawing, no clock).
-// The first-launch setup is three screens the person moves through at their own pace (nothing advances by
-// itself), and a fourth, the folders step, only when Keel found Claude folders besides ~/.claude:
+// The first-launch setup is four screens the person moves through at their own pace (nothing advances by
+// itself), and a fifth, the folders step, only when Keel found Claude folders besides ~/.claude:
 //
 //   1 goals    "What do you want Keel to do?"  what Keel found, then five goals to tick
 //  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Part of <account>, Ignore)
-//   2 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
-//   3 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
+//   2 backup   "Back up your settings first"  one backup before Keel changes anything (Recommended; Skip goes on)
+//   3 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
+//   4 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
 //
-// This file holds the screen list, the fixed words of the screens and the boat's timing (the boat settles
-// once; the app's other motion is in Sources/Keel/DesignSystem/Motion.swift). The goals, the plan and the
-// result words are in OnboardingGoals.swift; the state of the flow is in OnboardingFlowState.swift. The views are in Sources/Keel/Onboarding/ (read that README).
+// This file holds the screen list and its order, the fixed words of the screens and the boat's timing (the boat
+// settles once; the app's other motion is in Sources/Keel/DesignSystem/Motion.swift). The goals, the plan and the
+// result words are in OnboardingGoals.swift; the backup step's words and list in OnboardingBackup.swift; the state of
+// the flow is in OnboardingFlowState.swift. The views are in Sources/Keel/Onboarding/ (read that README).
 import Foundation
 
 public enum OnboardingModel {
 
     // MARK: - The screens
 
-    /// The raw value is the screen's fixed analytics id minus one: the folders step came later, so it is 3 (analytics
-    /// step 4) and the three screens everyone sees keep 1 to 3. The order on screen is goals, folders, changes, done.
+    /// The raw value is the screen's fixed analytics id minus one: the folders step and the backup step came later,
+    /// so they are 3 and 4 (analytics steps 4 and 5) and the first three screens keep 1 to 3. The order on screen is
+    /// `order(showsFolders:)`: goals, folders, backup, changes, done.
     public enum Screen: Int, CaseIterable, Equatable {
         case goals = 0
         case changes
         case done
         /// Shown only when Keel found Claude folders besides ~/.claude (OnboardingFolders.showsStep).
         case folders
+        /// "Back up your settings first": always, after screen 1 and the folders step, before the consent screen.
+        case backup
     }
 
-    /// The screens every setup has: "of 3", also when the consent screen was skipped (so the last screen reads
-    /// "3 of 3"). The folders step, when shown, makes it "of 4".
-    public static let screenCount = 3
+    /// The screens every setup has: "of 4", also when the consent screen was skipped (so the last screen reads
+    /// "4 of 4"). The folders step, when shown, makes it "of 5".
+    public static let screenCount = 4
 
-    /// Where a screen is in the setup the person sees: goals 1, folders 2, then changes and done.
+    /// The screens in the order the person meets them. The consent screen keeps its place in the count also when it
+    /// is skipped.
+    public static func order(showsFolders: Bool = false) -> [Screen] {
+        showsFolders ? [.goals, .folders, .backup, .changes, .done] : [.goals, .backup, .changes, .done]
+    }
+
+    /// Where a screen is in the setup the person sees: goals 1, folders 2, then backup, changes and done.
     public static func position(_ screen: Screen, showsFolders: Bool = false) -> Int {
-        let extra = showsFolders ? 1 : 0
+        if let index = order(showsFolders: showsFolders).firstIndex(of: screen) { return index + 1 }
+        // The folders step counted without itself (never on screen): its place is still 2.
+        return 2
+    }
+
+    /// "1 of 4", "2 of 4" on the backup step, or "3 of 5" there after the folders step.
+    public static func eyebrow(_ screen: Screen, showsFolders: Bool = false) -> String {
+        "\(position(screen, showsFolders: showsFolders)) of \(order(showsFolders: showsFolders).count)"
+    }
+
+    /// Where Back goes. The consent screen goes back to the choices (the folders step when it was shown, else screen
+    /// 1), past the backup step: that step holds no choice and has no Back of its own (its ways on are Back up now and
+    /// Skip), so landing on it would leave no way back to the goals. The folders step goes back to screen 1.
+    public static func screen(before screen: Screen, foldersShown: Bool) -> Screen {
         switch screen {
-        case .goals: return 1
-        case .folders: return 2
-        case .changes: return 2 + extra
-        case .done: return 3 + extra
+        case .goals, .folders: return .goals
+        case .backup, .changes: return foldersShown ? .folders : .goals
+        case .done: return .done
         }
     }
 
-    /// "1 of 3", or "2 of 4" on the folders step.
-    public static func eyebrow(_ screen: Screen, showsFolders: Bool = false) -> String {
-        "\(position(screen, showsFolders: showsFolders)) of \(screenCount + (showsFolders ? 1 : 0))"
-    }
-
-    /// The analytics number of a screen (`onboarding_step_viewed`, `onboarding_skipped`): 1 to 3, and 4 for the
-    /// folders step. Fixed per screen, so the numbers mean the same with or without the folders step.
+    /// The analytics number of a screen (`onboarding_step_viewed`, `onboarding_skipped`): 1 to 3, 4 for the
+    /// folders step and 5 for the backup step. Fixed per screen, so the numbers mean the same with or without the
+    /// folders step.
     public static func number(_ screen: Screen) -> Int { screen.rawValue + 1 }
 
     // MARK: - Words

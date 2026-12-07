@@ -14,15 +14,16 @@ Written for a senior React/TypeScript developer who is new to Swift.
 | File | What it is |
 |---|---|
 | `OnboardingView.swift` | The header (Keel mark, "Skip for now") and the switch between the screens. |
-| `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `ChangesScreen`, `DoneScreen`, with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
-| `OnboardingViewModel.swift` | What the screens read (found line, goal rows, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
-| `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, **`applyOnboardingGoals(_:)`**, Skip / Open Keel (`completeOnboarding`, `finishOnboarding`), `restartOnboarding()` (Settings > Advanced > "Play introduction") and the migration notice that waits until the setup is done. |
-| `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of screens 1 and 3; the boat settles once. |
+| `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `BackupScreen`, `ChangesScreen`, `DoneScreen`, with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
+| `OnboardingViewModel.swift` | What the screens read (found line, goal rows, the backup step's lists and result, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
+| `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, the backup step (`onboardingBackupFolders`, `startOnboardingBackup`), **`applyOnboardingGoals(_:)`**, Skip / Open Keel (`completeOnboarding`, `finishOnboarding`), `restartOnboarding()` (Settings > Advanced > "Play introduction") and the migration notice that waits until the setup is done. |
+| `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of the first and last screens; the boat settles once. |
+| `OnboardingBackupPicture.swift` | The backup step's small picture (`BackupTossPicture`): two round characters of Keel's own toss paper sheets into a box marked "On this Mac"; the lid closes when the backup is done. Decoration only (hidden from VoiceOver). |
 
-## The folders step (between screens 1 and 2, only when needed)
+## The folders step (between screen 1 and the backup step, only when needed)
 
 When Keel found Claude folders besides ~/.claude that are not accounts yet (`OnboardingFolders.showsStep`), "Set up N things"
-(or "Continue" with nothing ticked) leads to **Keel found more Claude folders** (eyebrows then read "of 4"). One row per folder:
+(or "Continue" with nothing ticked) leads to **Keel found more Claude folders** (eyebrows then read "of 5"). One row per folder:
 ~/.claude first ("Keel found your Claude Code folder: ~/.claude", the "Always kept" tag, name chips, the name field
 (starting with the name from its login, never "Default") and "Keel always keeps this folder: you can rename it, not remove
 it. Keel never moves or deletes anything in it."), then each other folder with its path, who it is signed in to ("Checking..." until `checkOnboardingFolders` is
@@ -34,7 +35,7 @@ Separate account; a name like ~/.claude-backup starts as Ignore (KeelCore `Onboa
 default). **Back** / **Continue**; nothing is written on this screen. The choices and the Default name are applied when the
 setup moves on to the last screen (`applyOnboardingFolderChoices` -> `applyClaudeFolderChoice` in
 Accounts/AppModel+AddAccount.swift): Separate = `addFoundProfile`, Part of = `Config.linkedFolders`, Ignore =
-`Config.ignoredFolders`. Only
+`Config.ignoredFolders`. **Continue** goes on to the backup step. Only
 the rows on screen when Continue was pressed count (`OnboardingFlowState.foldersSeen`): a folder Keel finds later is left
 alone. Only ~/.claude, accounts and seen folders chosen Separate or Part of get "Show limits and status"
 (`onboardingSetUpFolders`), and every screen names them by account, once each (`onboardingFolderName`: a "Part of" folder
@@ -52,29 +53,47 @@ screen: "One login, one account", ~/.claude's name block, one row per such accou
 name is applied and `foldersReviewed` is saved). No eyebrow, no Skip, no Back, and no setup analytics. With nothing to
 review it is marked done at once. The setup itself also marks it done (its folders step asks about every folder).
 
-## The three screens
+## The backup step (always, before the consent screen)
 
-1. **What do you want Keel to do?** (eyebrow "1 of 3") What Keel found in one line ("Found Claude Code (Work, Personal) and Codex ·
+**Back up your settings first** (eyebrow "2 of 4", "3 of 5" after the folders step), tagged **Recommended**, with a small picture
+above it (`OnboardingBackupPicture.swift`). It says what is in the backup and what never is (KeelCore `OnboardingBackup`; the
+list comes from `BackupRules.plan`, so it cannot drift from what is saved) and where it is kept. The folders are
+`onboardingBackupFolders()`: the Claude folders the setup will use (`onboardingSetUpFolders`: ~/.claude, the accounts, the
+folders seen and not ignored on the folders step) and every Codex folder Keel knows, each only when it exists; the list and the
+backup use this one value. **Back up now** calls `backUpNow(folders:done:)` (Settings/BackupsActions.swift): off the main thread
+on the backup queue, the serial queue the first-launch backup runs on, so the two never overlap; a `.manual` backup (kept until
+the person deletes it), or the newest backup when it already holds those folders unchanged
+(`BackupService.backUpUnlessHeld`, usually the first-launch one). The button reads "Backing up…" and is disabled meanwhile;
+then "Backed up: N files · 3:40 pm" with **Show in Finder** (that backup's folder; the setup stays open) and the button reads
+**Continue**; a failure shows "Couldn't back up: <reason>." in red and the button tries again. **Skip** (Esc) goes on without
+one; Keel still backs up by itself before its first change to a file. The state is `onboardingFlow.backup` (memory only); a
+result that comes back after the setup closed is dropped. **Back** on the consent screen skips over this step (it holds no
+choice and has no Back of its own): `OnboardingModel.screen(before:foldersShown:)`.
+
+## The other screens
+
+1. **What do you want Keel to do?** (eyebrow "1 of 4") What Keel found in one line ("Found Claude Code (Work, Personal) and Codex ·
    2 agents running", or "Keel didn't find Claude Code or Codex yet. They'll show up when you start one."), then goal rows. The
    whole row is a button (a `Checkbox`, the title in `Typo.name`, the line in `Typo.caption`). The primary button reads "Set up N
-   things" and follows the ticks; with none it reads "Skip setup".
-2. **Here's what changes** One plain bullet per change, a closed **Details** with the exact files (the lines the confirm cards
+   things" and follows the ticks; with none it reads "Continue" (a step always comes next: the folders step or the backup step).
+2. **Here's what changes** (eyebrow "3 of 4") One plain bullet per change, a closed **Details** with the exact files (the lines the confirm cards
    already build: `AccountText.connectClaudeDetails` per Claude Code folder, `guardInstallDetails()` for the pause check),
    **Back** and **Turn on**. Skipped when no ticked goal edits a file (then "Set up N things" applies at once).
-3. **You're set.** One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage
+3. **You're set.** (eyebrow "4 of 4", also when the consent screen was skipped) One row per goal with its real result, the Codex /hooks note, **Open at login**, **Share anonymous usage
    stats** (build with a key only), a line of tab hints, "Keel is free and needs no sign-up." and **Open Keel**. At the
    bottom, one line ("If Keel helps, a star on GitHub helps other people find it.") and **Star on GitHub** (the
    repository from `KEEL_REPO_URL`, Keel's own by default) open the browser and leave the setup open
    (`openSupportPage(..., closesPanel: false)`, usage stats `support_clicked` with `link` star). Keel asks for nothing else.
 
 Every screen's content is in `IntroScroll` (OnboardingScenes.swift): it scrolls, so nothing is clipped at 380 × 600 (the
-Codex note or a failed row with Try again only make screen 3 taller), and while more content is below the visible part a
+Codex note or a failed row with Try again only make the last screen taller), and while more content is below the visible part a
 28 pt fade into the background sits at the bottom edge; it goes once the end is in view, so the last goal row is never
 covered. Text beside a switch or a button takes the width that is left (no Spacer) and its row is as tall as the words
 need at that width, so a caption such as "Keel starts when you log in, so limits are always in view." is never cut.
 
-Keyboard: Return is the primary button on screens 1 and 3 (not on 2: that screen is the consent, it takes a click). Esc is
-Skip on screen 1 and Back on screen 2. Every row and button has an accessibility label; the goal rows say "Selected" or "Not
+Keyboard: Return is the primary button on the first, backup and last screens and the folders step (not on the consent
+screen: it takes a click). Esc is Skip on screen 1, the step's Skip on the backup step, and Back on the folders step and the
+consent screen (StatusItemController's Esc monitor; on the last screen it finishes the setup). Every row and button has an accessibility label; the goal rows say "Selected" or "Not
 selected"; each screen's title is announced to VoiceOver.
 
 ## The batch intent and the confirm cards
@@ -115,7 +134,8 @@ at launch by an earlier version, are never asked again. `notification_permission
 ## Skip, Open Keel and "Play introduction"
 
 - **Skip for now** (header, every screen but the last) writes nothing, marks the setup seen (`Config.onboardingDone`), leaves the
-  usage-stats consent undecided and sends `onboarding_skipped` (`at_step` 1 to 3). It is not shown on screen 3: the setup is done.
+  usage-stats consent undecided and sends `onboarding_skipped` (`at_step`: `OnboardingModel.number`, 1 to 3, 4 the folders step,
+  5 the backup step). It is not shown on the last screen: the setup is done.
 - **Open Keel** applies Open at login as the switch shows (the existing login item path, with its "Keel is not in your
   Applications folder" note; a failure, or a copy that cannot open at login from where it is, comes back as the first toast)
   and the stats switch as the person left it, then marks the setup seen and sends `onboarding_completed`. Where Open at
@@ -134,16 +154,17 @@ at launch by an earlier version, are never asked again. `notification_permission
 - What Keel found is read live (`profiles`, `discoveredCodexHomes`, `codexLimits`, `sessions`): if the panel opens before the first
   scan, the line and the goal rows fill in a moment later and the ticks follow.
 - The panel's content is the setup, so Settings and the tabs are not reachable (Command-, does nothing) until Skip or Open Keel.
-- The boat settles once on screen 1 (`OnboardingWaterStrip`, a TimelineView that stops itself after 3 seconds): the only motion
-  in Keel that runs for seconds. Moving between screens crossfades with a 4 pt drop (`OnboardingView`, DesignSystem/Motion.swift;
+- The boat settles once on screen 1 (`OnboardingWaterStrip`, a TimelineView that stops itself after 3 seconds). The backup step's
+  picture is the one loop in Keel (owner's request): a 3 s toss loop at 30 frames a second while that step waits, in a
+  TimelineView that stops with the view and pauses once the box has closed; a still picture with Reduce motion. Moving between screens crossfades with a 4 pt drop (`OnboardingView`, DesignSystem/Motion.swift;
   a plain fade with Reduce motion). Recorded in docs/DECISIONS.md.
 
 ## The water and the boat
 
-Along the bottom of screens 1 and 3 sits the website's calm water (`OnboardingWater.swift`): a soft blue glow fading with depth,
+Along the bottom of the first and last screens sits the website's calm water (`OnboardingWater.swift`): a soft blue glow fading with depth,
 four thin still wave lines, and the website's boat (coral hull, cream sails, navy outline, outboard motor) on the surface, its
 hull and keel faintly visible under the water. The strip is 92 pt high. The boat's shapes are the website's SVG paths converted
 one to one into native `Path`s (`KeelBoat.swift`, viewBox 200 × 172, waterline at y = 110), drawn at half size. On screen 1 the
-boat starts a little low and tilted and settles once (`OnboardingModel.boatSettle`); on screen 3 and with Reduce motion it is a
+boat starts a little low and tilted and settles once (`OnboardingModel.boatSettle`); on the last screen and with Reduce motion it is a
 still picture. Its colours are the website's palette for dark and light (`BoatColors`), the one place outside `Tokens.swift` that
 holds colour values.

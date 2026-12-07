@@ -1500,6 +1500,15 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   *(FolderAccessRules.resetArguments, AppModel+FolderAccess)*
 - **Not remembered.** The blocked list is not written to the scan cache, so a fixed permission never shows a stale card.
 
+## Back up first in the setup (owner's request, 2026-12-08)
+
+- **A recommended backup step, not a required one.** The owner asked for a backup at install that the user can see and
+  take any time; a step before the consent screen ("Back up your settings first", Back up now / Skip) shows what is in
+  it and what never is before anything changes, while Skip stays free because Keel already backs up by itself before
+  its first change to any file (a forced step would only add a wait). Its list is built from `BackupRules.plan`, so the
+  words cannot drift from what is saved; its small picture is the owner's one exception to "no loops" in Motion (a 3 s
+  toss loop, only while that step waits, still with Reduce motion). *(OnboardingBackup, BackupScreen, BackupTossPicture)*
+
 ## Unreleased builds (unreleased)
 
 - **The newest main for people who ask for it.** Every push to `main` that passes CI replaces one rolling pre-release,

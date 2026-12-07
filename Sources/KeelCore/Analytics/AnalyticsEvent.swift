@@ -276,7 +276,7 @@ public enum AnalyticsEventName: String, CaseIterable {
         case .notificationShown: return "A notification was shown, and which kind. Never its text."
         case .notificationClicked: return "A notification was clicked, and which kind."
         case .onboardingStarted: return "The first-launch introduction began."
-        case .onboardingStepViewed: return "A setup screen (1 to 4; 4 is the folders step) was shown."
+        case .onboardingStepViewed: return "A setup screen (1 to 5; 4 is the folders step, 5 the backup step) was shown."
         case .onboardingSkipped: return "The setup was skipped, and at which screen."
         case .onboardingCompleted: return "The setup was finished with Open Keel, and whether stats were switched on there."
         case .onboardingGoalsChosen: return "Which setup goals you ticked (limits, needs_you, memory, disk, awake). Nothing else."

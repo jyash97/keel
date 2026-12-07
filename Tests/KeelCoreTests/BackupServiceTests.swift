@@ -211,6 +211,33 @@ final class BackupServiceTests: XCTestCase {
         XCTAssertEqual(service.backupNames().count, 2)
     }
 
+    /// The setup's "Back up now": the newest backup (usually the first-launch one) while it holds every folder as it
+    /// is; a new one once a file changed or a folder it never looked at is asked for.
+    func testTheSetupsBackupUsesTheNewestOneWhileEveryFolderIsUnchanged() throws {
+        write(#"{"model":"opus"}"#, to: claudeDir + "/settings.json")
+        write("model = \"o3\"\n", to: codexDir + "/config.toml")
+        let one = try service.backUp(reason: .firstLaunch, folders: folders, now: Date(timeIntervalSince1970: 1_800_000_000))
+        let two = try service.backUpUnlessHeld(reason: .manual, folders: folders,
+                                               now: Date(timeIntervalSince1970: 1_800_000_100))
+        XCTAssertFalse(one.reused)
+        XCTAssertTrue(two.reused)
+        XCTAssertEqual(two.folder, one.folder)
+        XCTAssertEqual(two.fileCount, one.fileCount)
+
+        write("model = \"o4\"\n", to: codexDir + "/config.toml")
+        let three = try service.backUpUnlessHeld(reason: .manual, folders: folders,
+                                                 now: Date(timeIntervalSince1970: 1_800_000_200))
+        XCTAssertFalse(three.reused, "a Codex file changed")
+
+        let work = home + "/.claude-work"
+        write(#"{"model":"sonnet"}"#, to: work + "/settings.json")
+        let four = try service.backUpUnlessHeld(reason: .manual,
+                                                folders: BackupFolders(claudeDirs: [claudeDir, work], codexDirs: [codexDir]),
+                                                now: Date(timeIntervalSince1970: 1_800_000_300))
+        XCTAssertFalse(four.reused, "the newest backup never looked at ~/.claude-work")
+        XCTAssertEqual(service.backupNames().count, 3)
+    }
+
     // MARK: - Never outside Backups
 
     func testABackupsFolderThatIsALinkIsNeverWrittenThrough() throws {

@@ -1,15 +1,16 @@
 // OnboardingView.swift
 // Layer: UI / Onboarding. The first-launch setup: the content of the normal menu bar panel the first time Keel
-// opens. A header (the Keel mark and "Skip for now") over one of three screens the person moves through at their
+// opens. A header (the Keel mark and "Skip for now") over one of four screens the person moves through at their
 // own pace (nothing advances by itself, there is no timer and no playback), plus the folders step when Keel found
 // Claude folders besides ~/.claude:
 //
 //   1 goals    what Keel found, five goals to tick, "Set up N things"
 //  (2 folders  one row per Claude folder: who it is signed in to, its sessions, Separate account / Same as / Ignore)
-//   2 changes  one consent screen: a plain bullet per change, the exact files under Details, Back / Turn on
-//   3 done     the real result of each goal, Open at login, usage stats, Open Keel
+//   2 backup   "Back up your settings first": what is in the backup and what never is, Back up now / Skip
+//   3 changes  one consent screen: a plain bullet per change, the exact files under Details, Back / Turn on
+//   4 done     the real result of each goal, Open at login, usage stats, Open Keel
 //
-// Screens 1 and 3 end with the website's still water and boat (OnboardingWater); the boat settles once on
+// The first and last screens end with the website's still water and boat (OnboardingWater); the boat settles once on
 // screen 1 and everything is a still picture with Reduce motion. Moving to another screen crossfades with a 4 pt
 // drop (250 ms; a plain fade with Reduce motion), see DesignSystem/Motion.swift. Which screen is shown is
 // `AppModel.onboardingFlow` (it survives the panel closing); this view only draws it. See OnboardingScenes.swift for the screens.
@@ -30,6 +31,7 @@ struct OnboardingView: View {
                 switch vm.screen {
                 case .goals: GoalsScreen(vm: vm).keelTransition(.reveal)
                 case .folders: FoldersScreen(vm: vm).keelTransition(.reveal)
+                case .backup: BackupScreen(vm: vm).keelTransition(.reveal)
                 case .changes: ChangesScreen(vm: vm).keelTransition(.reveal)
                 case .done: DoneScreen(vm: vm).keelTransition(.reveal)
                 }
@@ -63,7 +65,7 @@ struct OnboardingView: View {
     }
 
     /// "Skip for now" writes nothing and marks the setup seen. Esc is Skip on the first screen (on the folders step and
-    /// the consent screen it is Back).
+    /// the consent screen it is Back; on the backup step it is that step's own Skip, which goes on to the next screen).
     @ViewBuilder
     private var skipButton: some View {
         if vm.screen == .goals {

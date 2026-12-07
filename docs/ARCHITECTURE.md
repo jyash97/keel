@@ -66,7 +66,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`SessionLimits`](../Sources/Keel/SessionLimits/README.md) | The tick step, Resume, the switch and its card, installing the guard; the memory pause (`AppModel+MemoryPause`) and frozen commands (`AppModel+Freeze`). | Settings > Pause agents, Now |
 | [`Updates`](../Sources/Keel/Updates/README.md) | The update check tick, view model, footer line. | Settings, footer |
 | [`Analytics`](../Sources/Keel/Analytics/README.md) | `AppModel.track`, consent, view model, the ask card. | Settings > Advanced, Now |
-| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's three screens, its view model, `applyOnboardingGoals`. | first launch |
+| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's screens (the backup step too), its view model, `applyOnboardingGoals`. | first launch |
 | [`DesignSystem`](../Sources/Keel/DesignSystem/README.md) | Tokens (colour, type, spacing, motion), shared components, the Keel mark. | all |
 
 `Tests/KeelCoreTests` (the engine, including real-git tests through `GitFixture`) and `Tests/KeelTests` (the app's pure builders and notification rules) are flat folders with one file per area; the "Tests" section of each feature README names its test classes and the `swift test --filter` command.

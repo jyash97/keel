@@ -194,12 +194,13 @@ final class OnboardingFoldersTests: XCTestCase {
 
     // MARK: - The screens with the folders step
 
-    func testTheFoldersStepIsTwoOfFour() {
-        XCTAssertEqual(OnboardingModel.eyebrow(.goals, showsFolders: true), "1 of 4")
-        XCTAssertEqual(OnboardingModel.eyebrow(.folders, showsFolders: true), "2 of 4")
-        XCTAssertEqual(OnboardingModel.eyebrow(.changes, showsFolders: true), "3 of 4")
-        XCTAssertEqual(OnboardingModel.eyebrow(.done, showsFolders: true), "4 of 4")
-        XCTAssertEqual(OnboardingModel.eyebrow(.done), "3 of 3", "without the step nothing changes")
+    func testTheFoldersStepIsTwoOfFive() {
+        XCTAssertEqual(OnboardingModel.eyebrow(.goals, showsFolders: true), "1 of 5")
+        XCTAssertEqual(OnboardingModel.eyebrow(.folders, showsFolders: true), "2 of 5")
+        XCTAssertEqual(OnboardingModel.eyebrow(.backup, showsFolders: true), "3 of 5")
+        XCTAssertEqual(OnboardingModel.eyebrow(.changes, showsFolders: true), "4 of 5")
+        XCTAssertEqual(OnboardingModel.eyebrow(.done, showsFolders: true), "5 of 5")
+        XCTAssertEqual(OnboardingModel.eyebrow(.done), "4 of 4", "without the step the others count as before")
         XCTAssertEqual(OnboardingModel.number(.folders), 4, "the analytics numbers of the other screens stay 1 to 3")
         XCTAssertEqual(OnboardingModel.number(.changes), 2)
     }

@@ -11,6 +11,11 @@
 // (`applyOnboardingFolderChoices`, through `applyClaudeFolderChoice`), so Skip still writes nothing. An ignored
 // folder gets no "Show limits and status".
 //
+// The backup step ("Back up your settings first", always, after screen 1 and the folders step): "Back up now" runs the
+// same `backUpNow` as Settings > Backups, off the main thread on the backup queue, for the folders its list names
+// (`onboardingBackupFolders`), and the result shows on the step. Skip goes on without one. Neither writes anything
+// outside Keel's Backups folder, and the consent screen comes after it, so the backup is made before any change.
+//
 // The folders review (`onboardingFlow.isReview`): one time, for people upgrading from Keel 1.0.0, which made every
 // Claude folder an account. When two accounts are signed in to one Claude login, the panel shows the folders step
 // alone: ~/.claude's name, and "Count <account> as part of <account>" for each account on a shared login (a confirm
@@ -133,10 +138,11 @@ extension AppModel {
         onboardingFlow = flow
     }
 
-    /// The primary button of screen 1. The ticks are recorded (their ids only), then: nothing ticked goes to the
-    /// last screen; goals that edit a file go to the consent screen; anything else is done at once, because
-    /// pressing "Set up N things" is the confirmation of a change to Keel's own settings.
-    /// With Claude folders to ask about, the folders step comes first (`continueOnboardingFromFolders` goes on).
+    /// The primary button of screen 1. The ticks are recorded (their ids only), then the backup step comes (with
+    /// Claude folders to ask about, the folders step first: `continueOnboardingFromFolders` goes on to it). After the
+    /// backup step (`continueOnboardingPastBackup`): nothing ticked goes to the last screen; goals that edit a file go
+    /// to the consent screen; anything else is done at once, because pressing "Set up N things" is the confirmation of
+    /// a change to Keel's own settings.
     func continueOnboardingFromGoals() {
         let plan = onboardingPlan()
         track(.onboardingGoalsChosen(plan.goals))
@@ -148,20 +154,28 @@ extension AppModel {
             checkOnboardingFolders()
             return
         }
-        continueOnboardingPastFolders()
+        onboardingFlow.screen = .backup
     }
 
-    /// "Continue" on the folders step: on to the consent screen, or straight to the last one (see above). The rows on
-    /// screen now are the ones the person saw (`foldersSeen`); a folder found later is left alone.
+    /// "Continue" on the folders step: on to the backup step. The rows on screen now are the ones the person saw
+    /// (`foldersSeen`); a folder found later is left alone.
     func continueOnboardingFromFolders() {
         onboardingFlow.foldersSeen = Set(onboardingFolders().filter { $0.hasChoice }
             .map { ProfileDiscovery.matchKey($0.dir) })
-        continueOnboardingPastFolders()
+        onboardingFlow.screen = .backup
     }
 
-    /// What screen 1's button did before the folders step existed. The plan is made after the folder choices, so an
-    /// ignored folder is not connected and the consent screen is skipped when nothing is left that edits a file.
-    private func continueOnboardingPastFolders() {
+    /// "Continue" (after the backup) or "Skip" (without one) on the backup step: on to the consent screen, or straight
+    /// to the last one (see `continueOnboardingFromGoals`). Skip does not wait for a backup still running: its result
+    /// lands on the step if the person comes back to it, and Keel backs up by itself before its first change to a file.
+    func continueOnboardingFromBackup() {
+        continueOnboardingPastBackup()
+    }
+
+    /// What screen 1's button did before the folders and backup steps existed. The plan is made after the folder
+    /// choices, so an ignored folder is not connected and the consent screen is skipped when nothing is left that edits
+    /// a file.
+    private func continueOnboardingPastBackup() {
         let plan = onboardingPlan()
         if plan.goals.isEmpty {
             applyOnboardingFolderChoices()
@@ -175,10 +189,12 @@ extension AppModel {
         }
     }
 
-    /// "Back" on the consent screen (to the folders step when it was shown) or on the folders step. Nothing was
-    /// written yet.
+    /// "Back" on the consent screen (to the folders step when it was shown, past the backup step:
+    /// `OnboardingModel.screen(before:foldersShown:)`) or on the folders step. Nothing was written yet (a backup made on
+    /// the way is only in Keel's Backups folder).
     func backOnboardingToGoals() {
-        onboardingFlow.screen = onboardingFlow.screen == .changes && onboardingFlow.foldersShown ? .folders : .goals
+        onboardingFlow.screen = OnboardingModel.screen(before: onboardingFlow.screen,
+                                                       foldersShown: onboardingFlow.foldersShown)
     }
 
     /// "Turn on" on the consent screen: the person has seen every change, so now they are made. The folder choices
@@ -188,6 +204,70 @@ extension AppModel {
         applyOnboardingFolderChoices()
         onboardingFlow.screen = .done
         applyOnboardingGoals(Set(plan.goals))
+    }
+
+    // MARK: - The backup step
+
+    /// The folders the backup step names and saves: the Claude folders the setup will use (`onboardingSetUpFolders`:
+    /// ~/.claude, the accounts, and the folders seen on the folders step and not ignored) and every Codex folder Keel
+    /// knows, each once and only when it exists. The list on the step and the backup are made from this one value,
+    /// so the step never names a folder it does not save. A few `stat`s, cheap enough for a view.
+    func onboardingBackupFolders() -> BackupFolders {
+        let fm = FileManager.default
+        func isFolder(_ dir: String) -> Bool {
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: dir, isDirectory: &isDir) && isDir.boolValue
+        }
+        let setUp = onboardingSetUpFolders()
+        let accountDirs = config.accounts.map { $0.claudeDir }
+        let accountKeys = Set(accountDirs.map { ProfileDiscovery.matchKey($0) })
+        let claude = ([paths.defaultClaudeDir] + profiles.map { $0.dir } + accountDirs).filter { dir in
+            let key = ProfileDiscovery.matchKey(dir)
+            return setUp.contains(key) || accountKeys.contains(key)
+        }
+        let codex = config.accounts.compactMap { $0.codexHome } + discoveredCodexHomes + [paths.codexHome]
+        return BackupFolders(claudeDirs: BackupRules.uniqueFolders(claude).filter(isFolder),
+                             codexDirs: BackupRules.uniqueFolders(codex).filter(isFolder))
+    }
+
+    /// "What's in the backup": a line per Claude folder (its account's name and path), ~/.claude.json, and a line per
+    /// Codex folder (none when Codex is not on this Mac).
+    func onboardingBackupLines() -> [String] {
+        let folders = onboardingBackupFolders()
+        let claude = folders.claudeDirs.map {
+            OnboardingBackupFolder(name: onboardingFolderName($0), path: accountDisplayPath($0))
+        }
+        return OnboardingBackup.inItLines(claude: claude, codexPaths: folders.codexDirs.map { accountDisplayPath($0) })
+    }
+
+    /// "Back up now" on the backup step: the backup of `onboardingBackupFolders`, kept until the person deletes it (the
+    /// newest backup when it already holds those files unchanged). Off the main thread on the backup queue; the step
+    /// says "Backing up..." meanwhile and shows the result. A result that comes back after the setup was closed or
+    /// started again is dropped (the step is not running any more).
+    func startOnboardingBackup() {
+        guard onboardingFlow.backup != .running, !backupBusy else { return }
+        onboardingFlow.backup = .running
+        backUpNow(folders: onboardingBackupFolders()) { [weak self] outcome in
+            guard let self = self, self.showsOnboarding, self.onboardingFlow.backup == .running else { return }
+            // VoiceOver hears the result as it appears under the buttons.
+            switch outcome {
+            case .success(let result):
+                self.onboardingFlow.backup = .done(folder: result.folder, when: result.when, fileCount: result.fileCount)
+                self.platform.announce(OnboardingBackup.backedUpLine(fileCount: result.fileCount, when: result.when,
+                                                                     now: Date()))
+            case .failure(let error):
+                let reason = AppModel.backupFailureReason(error)
+                self.onboardingFlow.backup = .failed(reason: reason)
+                self.platform.announce(OnboardingBackup.failedLine(reason))
+            }
+        }
+    }
+
+    /// "Show in Finder" after the backup: that backup's folder, selected. The setup stays open (the flow is kept), so
+    /// the person can come back to it.
+    func showOnboardingBackupInFinder() {
+        guard case .done(let folder, _, _) = onboardingFlow.backup else { return }
+        platform.revealInFinder(path: folder)
     }
 
     // MARK: - The folders step
@@ -550,7 +630,8 @@ extension AppModel {
     /// Skip or Open Keel: remember it, show the normal panel, then say what migrated (if anything) once.
     /// - statsOn: the "Share anonymous usage stats" switch when Open Keel was pressed; nil for Skip, which leaves
     ///   the consent as it was (undecided stays undecided: the Now tab asks later).
-    /// - skippedAtStep: the screen (1 to 3) Skip was pressed on; nil for Open Keel. Skip writes nothing.
+    /// - skippedAtStep: the screen (`OnboardingModel.number`: 1 to 5) Skip was pressed on; nil for Open Keel. Skip
+    ///   writes nothing.
     func completeOnboarding(statsOn: Bool? = nil, skippedAtStep: Int? = nil) {
         if hasAnalytics {
             // Recorded before the answer is applied: while undecided it is held, so a yes sends it with the
@@ -575,8 +656,8 @@ extension AppModel {
         showMigrationNoticeIfDue()
     }
 
-    /// Settings > Advanced > "Play introduction": the three screens again. Only the screens: nothing is ticked, and
-    /// nothing is applied until the person ticks goals and presses the button themselves.
+    /// Settings > Advanced > "Play introduction": the screens again (the backup step too). Only the screens: nothing is
+    /// ticked, and nothing is applied until the person ticks goals and presses the button themselves.
     func restartOnboarding() {
         analyticsOnboardingStarted = false
         analyticsOnboardingSteps = []

@@ -1,5 +1,5 @@
 // OnboardingModelTests.swift
-// The first-launch setup as pure rules: the three screens and their words, the five goals (offered, ticked
+// The first-launch setup as pure rules: the screens and their words, the five goals (offered, ticked
 // at first by memory size, their counts and labels), what each goal changes (the consent screen), the Codex
 // trust note, the words of each result, the settling boat, and the flow state. No UI here.
 import XCTest
@@ -16,11 +16,13 @@ final class OnboardingModelTests: XCTestCase {
 
     // MARK: - The screens
 
-    func testThreeScreensWithTheEyebrowOneOfThree() {
-        XCTAssertEqual(M.screenCount, 3)
-        XCTAssertEqual(M.eyebrow(.goals), "1 of 3")
-        XCTAssertEqual(M.eyebrow(.changes), "2 of 3")
-        XCTAssertEqual(M.eyebrow(.done), "3 of 3")
+    func testFourScreensWithTheEyebrowOneOfFour() {
+        XCTAssertEqual(M.screenCount, 4)
+        XCTAssertEqual(M.screenCount, M.order().count)
+        XCTAssertEqual(M.eyebrow(.goals), "1 of 4")
+        XCTAssertEqual(M.eyebrow(.backup), "2 of 4")
+        XCTAssertEqual(M.eyebrow(.changes), "3 of 4")
+        XCTAssertEqual(M.eyebrow(.done), "4 of 4")
         XCTAssertEqual(M.number(.goals), 1)
         XCTAssertEqual(M.number(.done), 3)
     }

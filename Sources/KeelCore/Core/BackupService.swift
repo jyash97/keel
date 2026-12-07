@@ -136,6 +136,46 @@ public final class BackupService {
         return try makeBackup(reason: reason, folders: withFolder, now: now)
     }
 
+    /// Makes a backup of `folders` unless the newest one already holds every one of them exactly as it is now (each
+    /// Claude folder's and each Codex folder's single files, compared as the two methods above compare one folder);
+    /// then that one is returned with `reused` true. For the setup's "Back up now": right after the first-launch backup
+    /// it would only repeat it.
+    @discardableResult
+    public func backUpUnlessHeld(reason: BackupReason, folders: BackupFolders, now: Date = Date()) throws -> BackupResult {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        if let newest = newestBackup(), let manifest = self.manifest(inFolder: newest.path) {
+            var checks: [(dir: String, names: Set<String>)] = []
+            for dir in BackupRules.uniqueFolders(folders.claudeDirs) {
+                checks.append((dir: dir, names: BackupRules.claudeFileNames))
+            }
+            for dir in BackupRules.uniqueFolders(folders.codexDirs) {
+                checks.append((dir: dir, names: BackupRules.codexFileNames))
+            }
+            let held = checks.allSatisfy { check in
+                BackupRules.holdsUnchanged(manifest, folder: check.dir, fileNames: check.names,
+                                           current: currentHashes(of: check.dir, fileNames: check.names))
+            }
+            if held {
+                return BackupResult(folder: newest.path, when: manifest.when, fileCount: manifest.files.count,
+                                    skippedCount: manifest.skipped.count, reused: true)
+            }
+        }
+        return try makeBackup(reason: reason, folders: folders, now: now)
+    }
+
+    /// The SHA-256 of each of `fileNames` that is a plain file in `folder` now (keyed by its path).
+    private func currentHashes(of folder: String, fileNames: Set<String>) -> [String: String] {
+        var current: [String: String] = [:]
+        for name in fileNames {
+            let path = ProfileDiscovery.normalize(folder) + "/" + name
+            if case .data(let data) = Self.readRegular(path, maxBytes: BackupRules.fileCapBytes) {
+                current[path] = Self.sha256(data)
+            }
+        }
+        return current
+    }
+
     /// Makes a new backup of everything in `folders` (and ~/.claude.json and the shell files' fingerprints).
     @discardableResult
     public func backUp(reason: BackupReason, folders: BackupFolders, now: Date = Date()) throws -> BackupResult {
