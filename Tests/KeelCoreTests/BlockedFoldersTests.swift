@@ -203,7 +203,9 @@ final class RepoDiscoveryBlockedTests: XCTestCase {
         try XCTSkipIf(getuid() == 0, "root can read a chmod 000 folder")
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("keel-blocked-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        base = temp.resolvingSymlinksInPath()
+        // The real path (/private/var/...), which is what the scan reports. resolvingSymlinksInPath() would give
+        // /var/... back on macOS, and the paths would never match.
+        base = URL(fileURLWithPath: GitFixture.realPath(temp.path))
     }
 
     override func tearDown() {
@@ -234,7 +236,7 @@ final class RepoDiscoveryBlockedTests: XCTestCase {
 
         XCTAssertEqual(result.repos, [repo])
         XCTAssertEqual(result.blocked, [BlockedFolder(path: blockedRoot, root: blockedRoot, kind: .other)])
-        XCTAssertTrue(result.blocked[0].isScanRoot)
+        XCTAssertEqual(result.blocked.first?.isScanRoot, true)
     }
 
     func testAProtectedPlaceUnderAWiderScanFolderIsReported() throws {
@@ -245,7 +247,7 @@ final class RepoDiscoveryBlockedTests: XCTestCase {
         let result = RepoDiscovery.discover(roots: [base.path], home: base.path)
 
         XCTAssertEqual(result.blocked, [BlockedFolder(path: desktop, root: base.path, kind: .desktop)])
-        XCTAssertFalse(result.blocked[0].isScanRoot)
+        XCTAssertEqual(result.blocked.first?.isScanRoot, false)
     }
 
     func testAnUnreadableFolderDeeperDownIsLeftOut() throws {

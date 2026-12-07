@@ -37,7 +37,7 @@ being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests
 
 | | Unreleased build | Release |
 |---|---|---|
-| When | By itself, after every push to `main` that passes CI | When you run **Actions › Prepare release** (or publish a release on GitHub) |
+| When | By itself, after every push to `main` that changes the app (it doesn't wait for CI's tests) | When you run **Actions › Prepare release** (or publish a release on GitHub) |
 | Where | One rolling GitHub pre-release, tag `unreleased`, file `Keel-unreleased.dmg` | Its own GitHub release `vX.Y.Z` with `Keel-X.Y.Z.dmg`, its SHA-256 and `Keel.dmg` |
 | Version | The last release's number with this build's number; nothing in the repository changes | The next number; VERSION, the code's version and CHANGELOG.md are updated in a `Release X.Y.Z` commit |
 | Notes | What is on main but not released: the `[Unreleased]` notes and the commits since the last release | The new version's section of CHANGELOG.md |

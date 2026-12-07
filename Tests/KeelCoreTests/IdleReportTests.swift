@@ -194,6 +194,8 @@ final class QuietCandidateTests: XCTestCase {
 // MARK: - The report rules
 
 final class IdleReportRulesTests: XCTestCase {
+    // Sample pids start at 2: the report leaves out pid 1 (launchd) and 0 on purpose.
+
 
     private func items(sessions: [AgentSession] = [], clocks: [String: Date] = [:], quiet: [QuietProcess] = [],
                        threshold: TimeInterval = hour) -> [IdleItem] {
@@ -207,16 +209,16 @@ final class IdleReportRulesTests: XCTestCase {
     // Threshold and floor
 
     func testProcessesNeedTheWholeThreshold() {
-        XCTAssertEqual(items(quiet: [quietProcess(1, idle: 3_599)]).count, 0)
-        XCTAssertEqual(items(quiet: [quietProcess(1, idle: 3_600)]).count, 1)
-        XCTAssertEqual(items(quiet: [quietProcess(1, idle: 1_800)], threshold: 1_800).count, 1)
-        XCTAssertEqual(items(quiet: [quietProcess(1, idle: 5_000)], threshold: 7_200).count, 0)
+        XCTAssertEqual(items(quiet: [quietProcess(6, idle: 3_599)]).count, 0)
+        XCTAssertEqual(items(quiet: [quietProcess(6, idle: 3_600)]).count, 1)
+        XCTAssertEqual(items(quiet: [quietProcess(6, idle: 1_800)], threshold: 1_800).count, 1)
+        XCTAssertEqual(items(quiet: [quietProcess(6, idle: 5_000)], threshold: 7_200).count, 0)
     }
 
     func testTheMemoryFloorIs200MB() {
         XCTAssertEqual(IdleReportRules.minimumBytes, 200 * mb)
-        XCTAssertEqual(items(quiet: [quietProcess(1, megabytes: 199)]).count, 0)
-        XCTAssertEqual(items(quiet: [quietProcess(1, megabytes: 200)]).count, 1)
+        XCTAssertEqual(items(quiet: [quietProcess(6, megabytes: 199)]).count, 0)
+        XCTAssertEqual(items(quiet: [quietProcess(6, megabytes: 200)]).count, 1)
     }
 
     // Sessions
@@ -286,19 +288,19 @@ final class IdleReportRulesTests: XCTestCase {
             quietProcess(4, "vite", kind: .devServer, megabytes: 300, idle: 4_000),
             quietProcess(3, "gopls", kind: .languageServer, megabytes: 250, idle: 4_000),
             quietProcess(2, "Apple", kind: .script, megabytes: 250, idle: 4_000),
-            quietProcess(1, "banana", kind: .script, megabytes: 250, idle: 4_000)
+            quietProcess(6, "banana", kind: .script, megabytes: 250, idle: 4_000)
         ])
-        XCTAssertEqual(list.map { $0.pid }, [10, 4, 5, 3, 2, 1])
+        XCTAssertEqual(list.map { $0.pid }, [10, 4, 5, 3, 2, 6])
         // The same input in another order gives the same list.
         let reversed = items(sessions: [s], clocks: clock(for: s, secondsAgo: 5_000), quiet: [
-            quietProcess(1, "banana", kind: .script), quietProcess(2, "Apple", kind: .script),
+            quietProcess(6, "banana", kind: .script), quietProcess(2, "Apple", kind: .script),
             quietProcess(3, "gopls", kind: .languageServer), quietProcess(4, "vite"), quietProcess(5, "vite")
         ])
-        XCTAssertEqual(reversed.map { $0.pid }, [10, 4, 5, 3, 2, 1])
+        XCTAssertEqual(reversed.map { $0.pid }, [10, 4, 5, 3, 2, 6])
     }
 
     func testAServersPortIsPartOfItsName() {
-        var q = quietProcess(1, "node", kind: .devServer)
+        var q = quietProcess(6, "node", kind: .devServer)
         q.port = 3000
         XCTAssertEqual(items(quiet: [q]).first?.name, "node :3000")
     }
@@ -357,7 +359,7 @@ final class IdleReportRulesTests: XCTestCase {
     // Summary and words
 
     func testDockerContainersAreOnlyCountedInTheSummary() {
-        let list = items(quiet: [quietProcess(1, megabytes: 500)])
+        let list = items(quiet: [quietProcess(6, megabytes: 500)])
         let containers = [
             DockerContainer(id: "a", name: "db", image: "postgres", memoryBytes: 600 * mb, idleSeconds: 4_000, isIdle: true),
             DockerContainer(id: "b", name: "tiny", image: "x", memoryBytes: 50 * mb, idleSeconds: 4_000, isIdle: true),

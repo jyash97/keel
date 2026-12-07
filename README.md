@@ -112,7 +112,7 @@ links. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_
 
 ## Releasing
 
-Every push to `main` that passes CI rebuilds **Keel-unreleased.dmg** on the rolling
+Every push to `main` that changes the app rebuilds **Keel-unreleased.dmg** (without waiting for CI's tests) on the rolling
 [`unreleased`](https://github.com/jyash97/keel/releases/tag/unreleased) pre-release, with notes listing what is not
 released yet; nobody is told about it. A real release is one click: **Actions > Prepare release** picks the next
 version (auto reads `[minor]`/`[major]` in commit messages), moves the `[Unreleased]` notes in
