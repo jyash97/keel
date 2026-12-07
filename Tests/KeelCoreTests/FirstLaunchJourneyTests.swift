@@ -65,16 +65,17 @@ final class FirstLaunchJourneyTests: XCTestCase {
     }
 
     /// The rows of the folders step, as AppModel.onboardingFolders() builds them: ~/.claude first (always the Default
-    /// account, even before Claude Code made it), then every other folder found.
+    /// account, even before Claude Code made it), then the other accounts, then every other folder found, each once.
     private func journeyFolderRows(profiles: [ClaudeProfile], accounts: [Account]) -> [OnboardingFolder] {
-        let defaultKey = ProfileDiscovery.matchKey(paths.defaultClaudeDir)
-        let accountKeys = Set(accounts.map { ProfileDiscovery.matchKey($0.claudeDir) })
+        var keys: Set<String> = [ProfileDiscovery.matchKey(paths.defaultClaudeDir)]
         var rows = [OnboardingFolder(dir: paths.defaultClaudeDir,
                                      label: accounts.first(where: { $0.isDefault })?.label ?? "Default",
                                      isDefault: true, isAccount: true)]
-        for profile in profiles where ProfileDiscovery.matchKey(profile.dir) != defaultKey {
-            rows.append(OnboardingFolder(dir: profile.dir, label: profile.label, isDefault: false,
-                                         isAccount: accountKeys.contains(ProfileDiscovery.matchKey(profile.dir))))
+        for account in accounts where !account.isDefault && keys.insert(ProfileDiscovery.matchKey(account.claudeDir)).inserted {
+            rows.append(OnboardingFolder(dir: account.claudeDir, label: account.label, isDefault: false, isAccount: true))
+        }
+        for profile in profiles where keys.insert(ProfileDiscovery.matchKey(profile.dir)).inserted {
+            rows.append(OnboardingFolder(dir: profile.dir, label: profile.label, isDefault: false, isAccount: false))
         }
         return rows
     }
@@ -82,7 +83,6 @@ final class FirstLaunchJourneyTests: XCTestCase {
     /// The setup once every row's check came back (AppModel.checkOnboardingFolders, without `claude auth status`).
     private func journeyFlow(rows: [OnboardingFolder], isReplay: Bool = false) -> OnboardingFlowState {
         var flow = OnboardingFlowState(isReplay: isReplay)
-        flow.foldersShown = true
         let reader = AccountIdentityReader(paths: paths)
         for row in rows {
             let identity = reader.identity(forClaudeDir: row.dir, isDefault: row.isDefault, force: true)
@@ -161,7 +161,7 @@ final class FirstLaunchJourneyTests: XCTestCase {
         XCTAssertEqual(next.activeAccount?.id, "default")
         XCTAssertEqual(ClaudeFolderLinks.currentChoice(dir: personal.dir + "/", accounts: next.accounts,
                                                        linked: next.linkedFolders), .partOf)
-        // "Play introduction" later keeps the choice as it is.
+        // "Run setup again" later keeps the choice as it is.
         let replay = journeyFlow(rows: journeyFolderRows(profiles: discoverFolders(next), accounts: next.accounts),
                                  isReplay: true)
         XCTAssertEqual(replay.folderChoice(personal, defaultDir: paths.defaultClaudeDir, linked: true), .partOf)
@@ -338,19 +338,34 @@ final class FirstLaunchJourneyTests: XCTestCase {
         XCTAssertFalse(loaded.accounts.isEmpty)
         XCTAssertEqual(loaded.accounts.map { $0.id }, ["default", "personal"])
         XCTAssertEqual(loaded.activeAccount?.id, "personal")
-        // Both folders are accounts already: the setup's folders step has nothing to ask.
+        // Both folders are accounts already: the folders step still has a row with choices for Personal (an account
+        // can be counted as part of another one, or taken off Keel's list), so it applies.
         let rows = journeyFolderRows(profiles: discoverFolders(loaded), accounts: loaded.accounts)
-        XCTAssertEqual(rows.map { $0.hasChoice }, [false, false])
-        XCTAssertFalse(OnboardingFolders.showsStep(rows))
+        XCTAssertEqual(rows.map { $0.hasChoice }, [false, true])
+        XCTAssertEqual(rows.map { $0.isFound }, [false, false])
+        XCTAssertTrue(OnboardingFolders.showsStep(rows))
+        XCTAssertEqual(OnboardingFolders.stepTitle(for: rows), "Your Claude folders")
         // They are found to share one login (the Now tab shows them as one card; Settings explains).
         let groups = AccountRules.sharedLoginGroups(accounts: loaded.accounts, identities: journeyIdentities(loaded.accounts))
         XCTAssertEqual(groups.map { $0.map { $0.id } }, [["default", "personal"]])
 
-        // One login, one account: the upgrade gets the folders review once, offering "Count Personal as part of Default".
-        XCTAssertFalse(loaded.foldersReviewed)
+        // One login, one account: the update shows the folders step once (1.0.0's file has no list of steps seen), with
+        // Personal's row ticked "Part of Default" and the reason, for the person to confirm.
+        let seen100 = SetupSteps.migratedSeen(onboardingDone: true, foldersReviewed: false)
+        let applying = SetupSteps.applying(facts: SetupStepFacts(hasFoldersToChoose: OnboardingFolders.showsStep(rows)))
+        XCTAssertEqual(SetupSteps.stepsToShow(seen: seen100, applying: applying), [.folders, .backup])
         let merges = AccountRules.partOfSuggestions(groups: groups)
         XCTAssertEqual(merges.map { $0.account.id }, ["personal"])
         XCTAssertEqual(merges.first?.into.id, "default")
+        let accountRows = OnboardingFolders.accountRows(accounts: loaded.accounts, merges: merges, picks: [:])
+        XCTAssertEqual(accountRows.map { $0.account.id }, ["personal"])
+        XCTAssertEqual(accountRows.first?.choice, .partOf)
+        XCTAssertEqual(accountRows.first?.into?.id, "default")
+        XCTAssertEqual(accountRows.first?.reason, "Signed in as the same login as Personal",
+                       "~/.claude's account never shows as Default")
+        let personalAccount = try XCTUnwrap(loaded.accounts.first { $0.id == "personal" })
+        XCTAssertEqual(OnboardingFolders.accountChanges(accountRows),
+                       [OnboardingAccountChange(account: personalAccount, kind: .partOf(intoId: "default"))])
         // Counted as part (what AppModel.removeAccount(_:partOf:) writes): Keel's list only.
         var merged = loaded
         merged.accounts.removeAll { $0.id == "personal" }

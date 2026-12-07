@@ -1,25 +1,34 @@
 // AppModel+Onboarding.swift
 // Layer: Store (extension of AppModel).
-// The first-launch setup's state and intents: whether it is done (Config.onboardingDone), where the person is
-// in it (`onboardingFlow`), what Keel found, the plan the ticked goals make, the ONE batch intent that does
-// the work (`applyOnboardingGoals`), Skip and Open Keel, and "Play introduction" (Settings > Advanced).
+// The setup's state and intents: whether it shows (Config.onboardingDone, and the run in memory), where the person is in
+// it (`onboardingFlow`), which steps it has (`onboardingSteps`), what Keel found, the plan the ticked goals make, the ONE
+// batch intent that does the work (`applyOnboardingGoals`), Skip, Later and Open Keel, and "Run setup again" (Settings >
+// Advanced, and the menu bar icon's right-click menu).
 //
-// The folders step (only when Keel found Claude folders besides ~/.claude): one row per folder with who it is
-// signed in to (checked off the main thread; the row says "Checking..." meanwhile and the step never waits), its
-// running sessions and a choice (Separate account, Part of <~/.claude's account>, Ignore; see KeelCore
-// OnboardingFolders). The choices and ~/.claude's account name are applied when the setup moves on to the last screen
-// (`applyOnboardingFolderChoices`, through `applyClaudeFolderChoice`), so Skip still writes nothing. An ignored
-// folder gets no "Show limits and status".
+// Three kinds of run (KeelCore `SetupRun`, SetupSteps.swift):
+//   first      until the first setup is finished or skipped: every step that applies; the panel opens by itself once
+//   replay     Run setup again: every step that applies, nothing ticked, only what the person confirms is applied
+//   newSteps   after an update: the steps not seen yet that apply (`Config.setupStepsSeen`), started when the person opens
+//              the panel from the menu bar icon (`startNewSetupStepsIfDue`, never popped up), "New in Keel · 1 of 2",
+//              Later in the header (back on the next launch). It ends with "You're set." only when that screen is one of
+//              its steps; otherwise with the small "All set." line.
+// Every run marks each step seen as the person gets past it (`markSetupSteps`), so a later version shows only what
+// is new.
+//
+// The folders step (only when there is a Claude folder or an account besides ~/.claude): one row per folder with who it
+// is signed in to (checked off the main thread; the row says "Checking..." meanwhile and the step never waits), its
+// running sessions and a choice (Separate account, Part of <account>, Ignore; see KeelCore OnboardingFolders). A found
+// folder's choice and ~/.claude's account name are applied when the setup moves on to the last screen
+// (`applyOnboardingFolderChoices`, through `applyClaudeFolderChoice`), so Skip still writes nothing; in a run after an
+// update, on Continue. An ignored folder gets no "Show limits and status". An account's row starts as what it is now
+// (Separate account), or as "Part of <account>" when Keel thinks the two share a login (the reason on the row); a change
+// to an account is applied on Continue behind one confirm card (`confirmOnboardingAccountChanges`: the same
+// `removeAccount` as Settings' Count as part of and Remove; only Keel's list changes).
 //
 // The backup step ("Back up your settings first", always, after screen 1 and the folders step): "Back up now" runs the
 // same `backUpNow` as Settings > Backups, off the main thread on the backup queue, for the folders its list names
 // (`onboardingBackupFolders`), and the result shows on the step. Skip goes on without one. Neither writes anything
 // outside Keel's Backups folder, and the consent screen comes after it, so the backup is made before any change.
-//
-// The folders review (`onboardingFlow.isReview`): one time, for people upgrading from Keel 1.0.0, which made every
-// Claude folder an account. When two accounts are signed in to one Claude login, the panel shows the folders step
-// alone: ~/.claude's name, and "Count <account> as part of <account>" for each account on a shared login (a confirm
-// card each; only Keel's list changes), then Done. `Config.foldersReviewed` remembers it was shown.
 //
 // How the batch maps to the confirm cards that exist elsewhere (the cards are NOT shown here: screen 2 is the
 // one consent for all of them, and pressing "Turn on" there, or "Set up N things" when no goal edits a file,
@@ -56,10 +65,72 @@ private final class OnboardingRun {
 }
 
 extension AppModel {
-    /// True while the setup is the panel's content: the first time (until Skip or Open Keel), or a replay from
-    /// Settings. A replay is kept in memory only (`onboardingFlow.isReplay`), so quitting Keel during one opens the
-    /// normal panel next time, not a first-run setup with its defaults ticked and Open at login on.
-    var showsOnboarding: Bool { !config.onboardingDone || onboardingFlow.isReplay || onboardingFlow.isReview }
+    /// True while the setup is the panel's content: the first time (until Skip or Open Keel), Run setup again, or the
+    /// steps that are new after an update. The last two are kept in memory only (`onboardingFlow.run`), so quitting Keel
+    /// during a replay opens the normal panel next time, not a first-run setup with its defaults ticked and Open at
+    /// login on.
+    var showsOnboarding: Bool { !config.onboardingDone || onboardingFlow.run != .first }
+
+    // MARK: - The steps of this run
+
+    /// What decides whether a step applies on this Mac now (`SetupSteps.applies`).
+    func onboardingStepFacts() -> SetupStepFacts {
+        SetupStepFacts(hasFoldersToChoose: showsOnboardingFolderStep)
+    }
+
+    /// The steps of the run on screen, in order. A run after an update has the steps it started with. The first setup
+    /// and a replay follow what applies while the person is on screen 1 (a Claude folder found a moment after the panel
+    /// opened adds the folders step) and keep the list they had when they left it (`settleOnboardingSteps`).
+    var onboardingSteps: [OnboardingModel.Screen] {
+        let flow = onboardingFlow
+        if flow.isNewSteps || (flow.stepsSettled && flow.screen != .goals) { return flow.steps }
+        let facts = onboardingStepFacts()
+        return OnboardingModel.setupOrder.filter { step in
+            SetupSteps.applies(step, facts: facts) || (flow.stepsSettled && flow.steps.contains(step))
+        }
+    }
+
+    /// "2 of 5", or "New in Keel · 1 of 2" in a run after an update.
+    func onboardingEyebrow(_ screen: OnboardingModel.Screen) -> String {
+        let steps = onboardingSteps
+        return onboardingFlow.isNewSteps ? SetupSteps.newEyebrow(screen, steps: steps)
+                                         : OnboardingModel.eyebrow(screen, steps: steps)
+    }
+
+    /// Adds to `Config.setupStepsSeen` what this way out of a step counts as seen (`SetupSteps.seen(after:)`: each id
+    /// once, ids Keel does not know kept). Written only when the list changes.
+    func markSetupSteps(_ end: SetupStepEnd) {
+        let steps = onboardingSteps
+        let seen = SetupSteps.seen(after: end, steps: steps, seen: config.setupStepsSeen)
+        guard seen != config.setupStepsSeen else { return }
+        updateConfig { $0.setupStepsSeen = SetupSteps.seen(after: end, steps: steps, seen: $0.setupStepsSeen) }
+    }
+
+    /// The steps that are new after an update, when the person opens the panel from the menu bar icon (StatusItemController
+    /// calls this before it builds the panel, so the setup shows in place of the Now tab with no flash). Never while
+    /// another run or a card is up, never while Settings is what the person asked for, never twice in a launch after
+    /// Later, and only once Keel has read the logins (the folders step ticks "Part of" from them). Nothing to show: the
+    /// panel opens as usual.
+    func startNewSetupStepsIfDue() {
+        guard config.onboardingDone, onboardingFlow.run == .first, !setupStepsLater, !showingSettings,
+              accountIdentitiesLoaded, confirm == nil else { return }
+        let steps = SetupSteps.stepsToShow(seen: config.setupStepsSeen,
+                                           applying: SetupSteps.applying(facts: onboardingStepFacts()))
+        guard !steps.isEmpty else { return }
+        analyticsOnboardingSteps = []
+        onboardingStatsOptIn = config.analyticsConsent == true
+        onboardingFlow = OnboardingFlowState(run: .newSteps, steps: steps)
+    }
+
+    /// Settles the steps of the first setup or a replay as the person leaves screen 1 (see `onboardingSteps`).
+    private func settleOnboardingSteps() {
+        guard !onboardingFlow.isNewSteps else { return }
+        let steps = onboardingSteps
+        var flow = onboardingFlow
+        flow.steps = steps
+        flow.stepsSettled = true
+        onboardingFlow = flow
+    }
 
     // MARK: - What Keel found, and the plan
 
@@ -138,72 +209,121 @@ extension AppModel {
         onboardingFlow = flow
     }
 
-    /// The primary button of screen 1. The ticks are recorded (their ids only), then the backup step comes (with
-    /// Claude folders to ask about, the folders step first: `continueOnboardingFromFolders` goes on to it). After the
-    /// backup step (`continueOnboardingPastBackup`): nothing ticked goes to the last screen; goals that edit a file go
-    /// to the consent screen; anything else is done at once, because pressing "Set up N things" is the confirmation of
-    /// a change to Keel's own settings.
+    /// The primary button of screen 1. The ticks are recorded (their ids only), the run's steps are settled, then the
+    /// next step comes: the folders step when there is something to choose for, else the backup step.
     func continueOnboardingFromGoals() {
         let plan = onboardingPlan()
         track(.onboardingGoalsChosen(plan.goals))
-        if showsOnboardingFolderStep {
-            var flow = onboardingFlow
-            flow.screen = .folders
-            flow.foldersShown = true
-            onboardingFlow = flow
-            checkOnboardingFolders()
+        settleOnboardingSteps()
+        goOnboarding(from: .goals)
+    }
+
+    /// "Continue" on the folders step. A change to an account (Part of, Ignore) asks first, on one confirm card
+    /// (`confirmOnboardingAccountChanges`); without one, or once it is confirmed, the setup goes on.
+    func continueOnboardingFromFolders() {
+        let changes = onboardingAccountChanges()
+        if changes.isEmpty {
+            passOnboardingFolders()
+        } else {
+            confirmOnboardingAccountChanges(changes)
+        }
+    }
+
+    /// On from the folders step. The found folders on screen now are the ones the person saw (`foldersSeen`); a folder
+    /// found later is left alone. In a run after an update their choices are applied now (there may be no last screen,
+    /// and Later must not lose what Continue confirmed); otherwise when the setup moves on to the last screen.
+    private func passOnboardingFolders() {
+        onboardingFlow.foldersSeen = Set(onboardingFolders().filter { $0.isFound }
+            .map { ProfileDiscovery.matchKey($0.dir) })
+        if onboardingFlow.isNewSteps { applyOnboardingFolderChoices() }
+        goOnboarding(from: .folders)
+    }
+
+    /// "Continue" (after the backup) or "Skip" (without one) on the backup step. Skip does not wait for a backup still
+    /// running: its result lands on the step if the person comes back to it, and Keel backs up by itself before its
+    /// first change to a file.
+    func continueOnboardingFromBackup() {
+        goOnboarding(from: .backup)
+    }
+
+    /// The step's own Skip (Esc on the backup step): on without it, and it counts as seen.
+    func skipOnboardingStep() {
+        goOnboarding(from: onboardingFlow.screen)
+    }
+
+    /// On from `screen` to the next step of the run. The step (and the consent screen when it is passed over, because no
+    /// ticked goal edits a file) is marked seen. Going to the last screen applies the folder choices and sets up the
+    /// ticked goals (the person saw every change on the consent screen, or nothing edits a file and pressing the button
+    /// was the confirmation). With no step left (a run after an update without "You're set.") the run ends with
+    /// "All set.".
+    private func goOnboarding(from screen: OnboardingModel.Screen) {
+        let plan = onboardingPlan()
+        let steps = onboardingSteps
+        let skipping: Set<OnboardingModel.Screen> = plan.editsFiles ? [] : [.changes]
+        let next = OnboardingModel.next(after: screen, in: steps, skipping: skipping)
+        markSetupSteps(.passed(screen, next: next))
+        guard let target = next else {
+            endOnboardingWithoutLastScreen(plan: plan)
             return
         }
-        onboardingFlow.screen = .backup
-    }
-
-    /// "Continue" on the folders step: on to the backup step. The rows on screen now are the ones the person saw
-    /// (`foldersSeen`); a folder found later is left alone.
-    func continueOnboardingFromFolders() {
-        onboardingFlow.foldersSeen = Set(onboardingFolders().filter { $0.hasChoice }
-            .map { ProfileDiscovery.matchKey($0.dir) })
-        onboardingFlow.screen = .backup
-    }
-
-    /// "Continue" (after the backup) or "Skip" (without one) on the backup step: on to the consent screen, or straight
-    /// to the last one (see `continueOnboardingFromGoals`). Skip does not wait for a backup still running: its result
-    /// lands on the step if the person comes back to it, and Keel backs up by itself before its first change to a file.
-    func continueOnboardingFromBackup() {
-        continueOnboardingPastBackup()
-    }
-
-    /// What screen 1's button did before the folders and backup steps existed. The plan is made after the folder
-    /// choices, so an ignored folder is not connected and the consent screen is skipped when nothing is left that edits
-    /// a file.
-    private func continueOnboardingPastBackup() {
-        let plan = onboardingPlan()
-        if plan.goals.isEmpty {
+        switch target {
+        case .done:
             applyOnboardingFolderChoices()
             onboardingFlow.screen = .done
-        } else if OnboardingModel.skipsChangesScreen(editsFiles: plan.editsFiles) {
-            applyOnboardingFolderChoices()
-            onboardingFlow.screen = .done
-            applyOnboardingGoals(Set(plan.goals))
-        } else {
-            onboardingFlow.screen = .changes
+            if !plan.goals.isEmpty { applyOnboardingGoals(Set(plan.goals)) }
+        case .folders:
+            onboardingFlow.screen = .folders
+            checkOnboardingFolders()
+        default:
+            // Screen 1, the backup step, the consent screen, and any step added later: it only shows.
+            onboardingFlow.screen = target
         }
     }
 
-    /// "Back" on the consent screen (to the folders step when it was shown, past the backup step:
-    /// `OnboardingModel.screen(before:foldersShown:)`) or on the folders step. Nothing was written yet (a backup made on
-    /// the way is only in Keel's Backups folder).
-    func backOnboardingToGoals() {
-        onboardingFlow.screen = OnboardingModel.screen(before: onboardingFlow.screen,
-                                                       foldersShown: onboardingFlow.foldersShown)
+    /// The end of a run that has no "You're set." among its steps (a run after an update with only new steps): what
+    /// was chosen is applied (on Continue already; again is a no-op), the normal panel shows, and one small line says
+    /// the steps are done.
+    private func endOnboardingWithoutLastScreen(plan: OnboardingPlan) {
+        applyOnboardingFolderChoices()
+        if !plan.goals.isEmpty { applyOnboardingGoals(Set(plan.goals)) }
+        let changed = onboardingFlow.accountsChanged
+        closeOnboarding()
+        showToast(SetupSteps.allSetLine(accountsChanged: changed))
+    }
+
+    /// True when the step on screen has a Back (not the first step of its run, and not the last screen).
+    var onboardingCanGoBack: Bool {
+        OnboardingModel.previous(before: onboardingFlow.screen, in: onboardingSteps) != nil
+    }
+
+    /// "Back" on the consent screen (to the folders step when it is in the run, past the backup step:
+    /// `OnboardingModel.previous`) or on the folders step. Nothing was written yet (a backup made on the way is only in
+    /// Keel's Backups folder; an account change confirmed on its card stays, as in Settings).
+    func backOnboarding() {
+        guard let target = OnboardingModel.previous(before: onboardingFlow.screen, in: onboardingSteps) else { return }
+        onboardingFlow.screen = target
     }
 
     /// "Turn on" on the consent screen: the person has seen every change, so now they are made. The folder choices
     /// go first, so the accounts exist when the results name them.
     func turnOnOnboardingChanges() {
-        let plan = onboardingPlan()
-        applyOnboardingFolderChoices()
-        onboardingFlow.screen = .done
-        applyOnboardingGoals(Set(plan.goals))
+        goOnboarding(from: .changes)
+    }
+
+    /// Esc on a step (StatusItemController), as `OnboardingModel.escape` says: leave the setup, Back (or leave when the
+    /// step has no Back), or the step's own Skip. Returns false when the screen itself takes Esc (the last screen).
+    func escapeOnboarding() -> Bool {
+        switch OnboardingModel.escape(onboardingFlow.screen) {
+        case .leave:
+            leaveOnboarding()
+        case .back:
+            if onboardingCanGoBack { backOnboarding() } else { leaveOnboarding() }
+        case .skipStep:
+            skipOnboardingStep()
+        case .screen:
+            return false
+        }
+        return true
     }
 
     // MARK: - The backup step
@@ -272,8 +392,9 @@ extension AppModel {
 
     // MARK: - The folders step
 
-    /// One row per Claude folder: ~/.claude first (always the Default account, even before Claude Code made the
-    /// folder), then every other folder Keel found, with its running Claude Code sessions.
+    /// One row per Claude folder Keel knows: ~/.claude first (always the Default account, even before Claude Code made
+    /// the folder), then every other account in the order of Keel's list, then every other folder Keel found, each once,
+    /// with its running Claude Code sessions.
     func onboardingFolders() -> [OnboardingFolder] {
         let defaultDir = paths.defaultClaudeDir
         let defaultKey = ProfileDiscovery.matchKey(defaultDir)
@@ -282,31 +403,63 @@ extension AppModel {
             let dir = (session.configDir ?? "").isEmpty ? defaultDir : (session.configDir ?? defaultDir)
             running[ProfileDiscovery.matchKey(dir), default: 0] += 1
         }
-        let accountKeys = Set(config.accounts.map { ProfileDiscovery.matchKey($0.claudeDir) })
         var list = [OnboardingFolder(dir: defaultDir, label: onboardingDefaultName, isDefault: true,
                                      isAccount: true, sessions: running[defaultKey] ?? 0)]
+        var keys: Set<String> = [defaultKey]
+        for account in config.accounts where !account.isDefault {
+            let key = ProfileDiscovery.matchKey(account.claudeDir)
+            guard keys.insert(key).inserted else { continue }
+            list.append(OnboardingFolder(dir: account.claudeDir, label: AccountText.displayName(account),
+                                         isDefault: false, isAccount: true, sessions: running[key] ?? 0))
+        }
         for profile in profiles {
             let key = ProfileDiscovery.matchKey(profile.dir)
-            if key == defaultKey { continue }
+            guard keys.insert(key).inserted else { continue }
             list.append(OnboardingFolder(dir: profile.dir, label: profile.label, isDefault: false,
-                                         isAccount: accountKeys.contains(key), sessions: running[key] ?? 0))
+                                         isAccount: false, sessions: running[key] ?? 0))
         }
         return list
     }
 
-    /// True while some folder besides ~/.claude is not an account yet (`OnboardingFolders.showsStep`).
+    /// True while there is a folder or an account besides ~/.claude to choose for (`OnboardingFolders.showsStep`): the
+    /// folders step's rule in `SetupSteps.applies`.
     var showsOnboardingFolderStep: Bool { OnboardingFolders.showsStep(onboardingFolders()) }
 
-    /// The eyebrows count the folders step once it was shown, or while it is still ahead (screen 1).
-    var onboardingCountsFolders: Bool {
-        onboardingFlow.foldersShown || (onboardingFlow.screen == .goals && showsOnboardingFolderStep)
+    /// The rows of the accounts besides ~/.claude's: their choice now, the account "Part of" means and why Keel ticked
+    /// it (`OnboardingFolders.accountRows`, from Keel's guesses of one login, `partOfSuggestions`).
+    func onboardingAccountRows() -> [OnboardingAccountRow] {
+        OnboardingFolders.accountRows(accounts: config.accounts, merges: partOfSuggestions(),
+                                      picks: onboardingFlow.folderChoices)
     }
 
-    /// The choice of one row now: picked by the person, else the default for what Keel knows about its login.
+    /// What Continue would do to the accounts (none while every account stays as it is).
+    func onboardingAccountChanges() -> [OnboardingAccountChange] {
+        OnboardingFolders.accountChanges(onboardingAccountRows())
+    }
+
+    /// The choice of one row now: an account's (what it is now unless the person picked, or "Part of" on a shared
+    /// login), or a found folder's (picked by the person, else the choice made before, else the default for what Keel
+    /// knows about its login).
     func onboardingFolderChoice(_ folder: OnboardingFolder) -> ClaudeFolderChoice {
-        if folder.isAccount { return .separate }
-        let linked = claudeFolderChoice(dir: folder.dir) == .partOf
-        return onboardingFlow.folderChoice(folder, defaultDir: paths.defaultClaudeDir, linked: linked)
+        if folder.isDefault { return .separate }
+        if folder.isAccount {
+            let key = ProfileDiscovery.matchKey(folder.dir)
+            return onboardingAccountRows().first { ProfileDiscovery.matchKey($0.account.claudeDir) == key }?.choice
+                ?? .separate
+        }
+        let current = claudeFolderChoice(dir: folder.dir)
+        // A choice made before (in Settings, or an earlier setup) stays as it is until the person picks another one:
+        // the setup never changes a folder's role by itself.
+        if onboardingFlow.folderChoices[folder.dir] == nil, let made = current, made != .separate { return made }
+        return onboardingFlow.folderChoice(folder, defaultDir: paths.defaultClaudeDir, linked: current == .partOf)
+    }
+
+    /// The account a found folder's "Part of" means: the one it is linked to now, else ~/.claude's (by the name typed
+    /// on the step).
+    func onboardingPartOfName(_ folder: OnboardingFolder) -> String {
+        if case .partOf(let owner) = folderRole(folder.dir), !owner.isDefault { return AccountText.displayName(owner) }
+        let typed = AccountRules.cleanLabel(onboardingDefaultName)
+        return typed.isEmpty ? AccountRules.fallbackDefaultName : typed
     }
 
     func setOnboardingFolderChoice(dir: String, choice: ClaudeFolderChoice) {
@@ -321,15 +474,105 @@ extension AppModel {
     }
 
     /// The folders the setup may set up (as `ProfileDiscovery.matchKey`): ~/.claude, the folders that are accounts,
-    /// and the folders the person saw on the folders step with "Separate account" or "Same as" chosen. Never an
+    /// and the found folders the person saw on the folders step with "Separate account" or "Part of" chosen. Never an
     /// ignored folder, and never one the person did not see: a folder found after the step, or a hand-made copy such
     /// as ~/.claude-backup (it starts as Ignore), never gets Keel's status line and hooks written into it.
     func onboardingSetUpFolders() -> Set<String> {
         let folders = onboardingFolders().filter { folder in
-            if !folder.hasChoice { return true }
+            if !folder.isFound { return true }
             return onboardingFlow.sawFolder(folder.dir) && onboardingFolderChoice(folder) != .ignore
         }
         return Set(folders.map { ProfileDiscovery.matchKey($0.dir) })
+    }
+
+    // MARK: - Account changes on the folders step
+
+    /// The confirm card of the account changes Continue would make. One change uses the words of its own card in
+    /// Settings ("Count Personal as part of Work?", "Remove Old from Keel?"); several share one card with a line each.
+    /// Confirm applies them and goes on; Cancel stays on the step with nothing changed.
+    private func confirmOnboardingAccountChanges(_ changes: [OnboardingAccountChange]) {
+        let merges = partOfSuggestions()
+        func name(_ id: String) -> String {
+            config.accounts.first { $0.id == id }.map { AccountText.displayName($0) } ?? ""
+        }
+        let activeId = config.activeAccount?.id
+        let onConfirm: () -> Void = { [weak self] in
+            guard let self = self, self.showsOnboarding, self.onboardingFlow.screen == .folders else { return }
+            self.applyOnboardingAccountChanges(changes)
+            self.passOnboardingFolders()
+        }
+        let request: ConfirmRequest
+        if changes.count == 1, let change = changes.first {
+            let label = AccountText.displayName(change.account)
+            switch change.kind {
+            case .partOf(let intoId):
+                let into = name(intoId)
+                let shared = merges.contains { $0.account.id == change.account.id && $0.into.id == intoId }
+                request = ConfirmRequest(
+                    title: AccountText.countAsPartOfTitle(label: label, into: into),
+                    message: shared ? AccountText.countAsPartOfMessage(label: label, into: into)
+                                    : OnboardingFolders.accountChangesMessage,
+                    details: AccountText.countAsPartOfDetails(label: label, into: into,
+                                                              claudePath: accountDisplayPath(change.account.claudeDir),
+                                                              switches: activeId == change.account.id),
+                    confirmLabel: AccountText.countAsPartOfConfirm,
+                    onConfirm: onConfirm)
+            case .remove:
+                request = ConfirmRequest(
+                    title: AccountText.removeTitle(label: label),
+                    message: AccountText.removeMessage,
+                    details: ConfirmCard.folded(removeAccountDetails(change.account)),
+                    confirmLabel: AccountText.removeConfirm,
+                    onConfirm: onConfirm)
+            }
+        } else {
+            var details = changes.map { change -> String in
+                let label = AccountText.displayName(change.account)
+                switch change.kind {
+                case .partOf(let intoId): return OnboardingFolders.accountChangeLine(label: label, into: name(intoId))
+                case .remove: return OnboardingFolders.accountChangeLine(label: label, into: nil)
+                }
+            }
+            details.append("Folders, sign-ins and settings are not touched. You can undo each one in Settings > Accounts.")
+            if let change = changes.first(where: { $0.account.id == activeId }) {
+                let label = AccountText.displayName(change.account)
+                let removedIds = Set(changes.map { $0.account.id })
+                let next: String?
+                switch change.kind {
+                case .partOf(let intoId): next = name(intoId)
+                case .remove:
+                    next = AccountRules.active(accounts: config.accounts.filter { !removedIds.contains($0.id) },
+                                               activeId: nil).map { AccountText.displayName($0) }
+                }
+                if let next = next { details.append("\(label) is the selected account, so Keel selects \(next).") }
+            }
+            request = ConfirmRequest(
+                title: OnboardingFolders.accountChangesTitle(count: changes.count),
+                message: OnboardingFolders.accountChangesMessage,
+                details: details,
+                confirmLabel: OnboardingFolders.accountChangesConfirm,
+                onConfirm: onConfirm)
+        }
+        requestConfirm(request)
+    }
+
+    /// Applies the confirmed account changes through Settings' own path (`removeAccount`): "Part of" counts the account
+    /// as part of another, "Ignore" takes it off Keel's list and leaves its folder alone from then on
+    /// (`Config.ignoredFolders`, so it is not asked about again). Only Keel's list changes; no folder is touched.
+    private func applyOnboardingAccountChanges(_ changes: [OnboardingAccountChange]) {
+        let before = config.accounts
+        for change in changes {
+            switch change.kind {
+            case .partOf(let intoId):
+                removeAccount(change.account.id, partOf: intoId)
+            case .remove:
+                removeAccount(change.account.id)
+                if !config.accounts.contains(where: { $0.id == change.account.id }) {
+                    applyClaudeFolderChoice(dir: change.account.claudeDir, choice: .ignore, announce: false)
+                }
+            }
+        }
+        if config.accounts != before { onboardingFlow.accountsChanged = true }
     }
 
     /// Reads who each folder is signed in to, for the folders that were not checked yet in this setup: the email in
@@ -419,8 +662,8 @@ extension AppModel {
         if case .partOf(let owner) = folderRole(dir), owner.isDefault { return onboardingDefaultName }
         // "Part of" picked on the folders step and not applied yet: it is ~/.claude's account already in the words.
         if let folder = onboardingFolders().first(where: { ProfileDiscovery.matchKey($0.dir) == key }),
-           folder.hasChoice, onboardingFolderChoice(folder) == .partOf {
-            return onboardingDefaultName
+           folder.isFound, onboardingFolderChoice(folder) == .partOf {
+            return onboardingPartOfName(folder)
         }
         return folderDisplayName(dir)
     }
@@ -434,17 +677,20 @@ extension AppModel {
             .filter { !AccountRules.labelIsTaken($0, accounts: config.accounts, exceptId: main.id) }
     }
 
-    /// Applies the folders step and the Default account's name (Keel's own list only; no folder is touched). Runs
-    /// once the setup moves on to the last screen: Skip, before that, writes nothing.
-    /// Only the rows the person saw are applied (`foldersSeen`).
+    /// Applies the found folders' choices on the folders step and the Default account's name (Keel's own list only; no
+    /// folder is touched). Runs once the setup moves on to the last screen (Skip, before that, writes nothing), or on
+    /// Continue in a run after an update. Only the rows the person saw are applied (`foldersSeen`).
     func applyOnboardingFolderChoices() {
         let before = (accounts: config.accounts, linked: config.linkedFolders)
         if let typed = onboardingFlow.defaultName, let main = mainAccount {
             let clean = AccountRules.cleanLabel(typed)
             if !clean.isEmpty && clean != main.label { _ = renameAccount(main.id, to: clean) }
         }
-        for folder in onboardingFolders() where folder.hasChoice && onboardingFlow.sawFolder(folder.dir) {
-            applyClaudeFolderChoice(dir: folder.dir, choice: onboardingFolderChoice(folder), announce: false)
+        for folder in onboardingFolders() where folder.isFound && onboardingFlow.sawFolder(folder.dir) {
+            let choice = onboardingFolderChoice(folder)
+            // Already so (a link or an Ignore made before, or applied on Continue): nothing to write.
+            if choice == claudeFolderChoice(dir: folder.dir) { continue }
+            applyClaudeFolderChoice(dir: folder.dir, choice: choice, announce: false)
         }
         if config.accounts != before.accounts || config.linkedFolders != before.linked {
             onboardingFlow.accountsChanged = true
@@ -631,82 +877,67 @@ extension AppModel {
     /// - statsOn: the "Share anonymous usage stats" switch when Open Keel was pressed; nil for Skip, which leaves
     ///   the consent as it was (undecided stays undecided: the Now tab asks later).
     /// - skippedAtStep: the screen (`OnboardingModel.number`: 1 to 5) Skip was pressed on; nil for Open Keel. Skip
-    ///   writes nothing.
+    ///   writes nothing but the list of steps seen: "Skip for now" skips the whole setup, so every step of it counts as
+    ///   seen and none comes back as "New in Keel".
     func completeOnboarding(statsOn: Bool? = nil, skippedAtStep: Int? = nil) {
         if hasAnalytics {
             // Recorded before the answer is applied: while undecided it is held, so a yes sends it with the
-            // opt-in flush right away and a no drops it with everything else.
-            if let step = skippedAtStep {
-                track(.onboardingSkipped(atStep: step))
-            } else {
-                track(.onboardingCompleted(statsOptIn: statsOn == true))
+            // opt-in flush right away and a no drops it with everything else. A run after an update is not the
+            // setup's funnel: it sends only the screens it showed.
+            if !onboardingFlow.isNewSteps {
+                if let step = skippedAtStep {
+                    track(.onboardingSkipped(atStep: step))
+                } else {
+                    track(.onboardingCompleted(statsOptIn: statsOn == true))
+                }
             }
             let decided = AnalyticsRules.consentAfterOnboarding(current: config.analyticsConsent, statsOn: statsOn)
             if let decided = decided, decided != config.analyticsConsent {
                 setAnalyticsConsent(decided, source: .onboarding)
             }
         }
-        updateConfig { c in
-            c.onboardingDone = true
-            // The setup is this version's folders review (its folders step asked about every folder).
-            c.foldersReviewed = true
+        markSetupSteps(skippedAtStep == nil ? .passed(onboardingFlow.screen, next: nil) : .skipSetup)
+        closeOnboarding()
+    }
+
+    /// "Skip for now" (or Esc on screen 1), or "Later" in a run after an update.
+    func leaveOnboarding() {
+        if onboardingFlow.isNewSteps {
+            postponeOnboarding()
+        } else {
+            completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(onboardingFlow.screen))
         }
+    }
+
+    /// "Later" in a run after an update: the normal panel shows and nothing is marked, so the steps still ahead come back
+    /// on the next launch (`setupStepsLater` keeps them away until then). What Continue already confirmed stays.
+    func postponeOnboarding() {
+        markSetupSteps(.later)
+        setupStepsLater = true
         onboardingFlow = OnboardingFlowState()
         showingSettings = false
         showMigrationNoticeIfDue()
     }
 
-    /// Settings > Advanced > "Play introduction": the screens again (the backup step too). Only the screens: nothing is
-    /// ticked, and nothing is applied until the person ticks goals and presses the button themselves.
+    /// The setup is over: the first setup counts as done (`Config.onboardingDone`), the run is dropped and the normal
+    /// panel shows, then what migrated (if anything) is said once.
+    private func closeOnboarding() {
+        if !config.onboardingDone { updateConfig { $0.onboardingDone = true } }
+        onboardingFlow = OnboardingFlowState()
+        showingSettings = false
+        showMigrationNoticeIfDue()
+    }
+
+    /// "Run setup again" (Settings > Advanced, and the menu bar icon's right-click menu): every step that applies, the
+    /// backup step too. Nothing is ticked, and nothing is applied until the person confirms it (ticks goals and presses
+    /// the button, picks a folder's choice, confirms an account's card). Each step it gets past counts as seen.
     func restartOnboarding() {
         analyticsOnboardingStarted = false
         analyticsOnboardingSteps = []
         onboardingStatsOptIn = config.analyticsConsent == true
-        // Memory only: `Config.onboardingDone` stays true (see `showsOnboarding`).
+        // Memory only: `Config.onboardingDone` stays as it is (see `showsOnboarding`).
         onboardingFlow = OnboardingFlowState(isReplay: true)
         showingSettings = false
-    }
-
-    // MARK: - The one-time folders review (upgrades from Keel 1.0.0)
-
-    /// Starts the review once Keel knows which accounts share a login (`accountIdentitiesLoaded`): only after the setup
-    /// was done on an older Keel, never twice (`Config.foldersReviewed`), and never with the panel open (it would replace
-    /// what the person is looking at; it shows on the next open). With nothing to review it is marked done at once.
-    func startFoldersReviewIfDue() {
-        guard config.onboardingDone, !config.foldersReviewed, accountIdentitiesLoaded,
-              !onboardingFlow.isReview, !onboardingFlow.isReplay else { return }
-        let merges = partOfSuggestions()
-        if merges.isEmpty {
-            updateConfig { $0.foldersReviewed = true }
-            return
-        }
-        guard !panelOpen else { return }
-        var flow = OnboardingFlowState(isReview: true)
-        // The rows of the review: the accounts on a shared login now (counting one as part of another keeps its row,
-        // which then says so).
-        flow.foldersSeen = Set(merges.map { ProfileDiscovery.matchKey($0.account.claudeDir) })
-        onboardingFlow = flow
-    }
-
-    /// The review's rows (the folders captured when it started), sorted so a row stays in place when its account is
-    /// counted as part of another. From the config, not the discovered profiles, so the rows are there at launch too.
-    func onboardingReviewFolders() -> [String] {
-        let dirs = config.accounts.map { ProfileDiscovery.normalize($0.claudeDir) }
-            + config.linkedFolders.keys.map { ProfileDiscovery.normalize($0) }
-        var keys = Set<String>()
-        return dirs.filter { onboardingFlow.sawFolder($0) && keys.insert(ProfileDiscovery.matchKey($0)).inserted }.sorted()
-    }
-
-    /// Done on the review (Esc does nothing there, see StatusItemController): ~/.claude's typed name is applied, the review is never shown again, and
-    /// the normal panel shows. Anything not counted as part stays as it is.
-    func finishFoldersReview() {
-        if let typed = onboardingFlow.defaultName, let main = mainAccount {
-            let clean = AccountRules.cleanLabel(typed)
-            if !clean.isEmpty && clean != main.label { _ = renameAccount(main.id, to: clean) }
-        }
-        updateConfig { $0.foldersReviewed = true }
-        onboardingFlow = OnboardingFlowState()
-        showMigrationNoticeIfDue()
     }
 
     /// The quiet notice after a migration from Tend: shown as a toast once the introduction is out of the

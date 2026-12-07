@@ -262,7 +262,7 @@ public enum AccountText {
 
     // MARK: - One login, one account ("Count Personal as part of Default")
 
-    /// The button under the shared-login warning and on the one-time review: "Count Personal as part of Default".
+    /// The button under the shared-login warning in Settings: "Count Personal as part of Default".
     public static func countAsPartOfButton(label: String, into: String) -> String {
         "Count \(label) as part of \(into)"
     }

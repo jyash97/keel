@@ -63,7 +63,7 @@ This is the complete list, one row per event, with the properties it carries bes
 | `notification_shown` | `kind` | A notification was shown, and which kind. Never its text. |
 | `notification_clicked` | `kind` | A notification was clicked, and which kind. |
 | `onboarding_started` | none | The first-launch introduction began. |
-| `onboarding_step_viewed` | `step` | A setup screen (1 to 5; 4 is the folders step, 5 the backup step) was shown. |
+| `onboarding_step_viewed` | `step` | A setup screen (1 to 5; 4 is the folders step, 5 the backup step) was shown, in the setup or as a step new after an update. |
 | `onboarding_skipped` | `at_step` | The setup was skipped, and at which screen. |
 | `onboarding_completed` | `stats_opt_in` | The setup was finished with Open Keel, and whether stats were switched on there. |
 | `onboarding_goals_chosen` | `goals` | Which setup goals you ticked (limits, needs_you, memory, disk, awake). Nothing else. |

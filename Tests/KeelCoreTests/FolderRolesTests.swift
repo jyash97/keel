@@ -1,6 +1,7 @@
 // FolderRolesTests.swift
 // One login, one account: the one rule for "who is this Claude folder" (FolderRoles), the "Count ... as part of ..."
-// offers, ~/.claude named from its login and always in the list, and the two new config.json keys. Pure: values in,
+// offers, ~/.claude named from its login and always in the list, and the config.json keys (`ignoredFolders`, and the old
+// `foldersReviewed` read only to make `setupStepsSeen`). Pure: values in,
 // values out; no disk, no clock.
 import XCTest
 @testable import KeelCore
@@ -152,18 +153,22 @@ final class FolderRolesTests: XCTestCase {
 
     // MARK: - config.json
 
-    func testIgnoredFoldersAndTheReviewMarkDecodeTolerantly() throws {
-        let json = #"{"ignoredFolders":["/Users/y/.claude-old/", 7, "", "/Users/y//.claude-old", "/Users/y/.claude-bak"],"foldersReviewed":true}"#
+    func testIgnoredFoldersAndTheOldReviewMarkDecodeTolerantly() throws {
+        let json = #"{"onboardingDone":true,"ignoredFolders":["/Users/y/.claude-old/", 7, "", "/Users/y//.claude-old", "/Users/y/.claude-bak"],"foldersReviewed":true}"#
         let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
         XCTAssertEqual(config.ignoredFolders, ["/Users/y/.claude-old", "/Users/y/.claude-bak"])
-        XCTAssertTrue(config.foldersReviewed)
-        let old = try JSONDecoder().decode(Config.self, from: Data(#"{"ignoredFolders":"nope","foldersReviewed":"x"}"#.utf8))
+        XCTAssertEqual(config.setupStepsSeen, ["goals", "changes", "done", "folders"],
+                       "the old review closed: the folders step counts as seen")
+        let old = try JSONDecoder().decode(Config.self,
+                                           from: Data(#"{"onboardingDone":true,"ignoredFolders":"nope","foldersReviewed":"x"}"#.utf8))
         XCTAssertEqual(old.ignoredFolders, [])
-        XCTAssertFalse(old.foldersReviewed, "older files get the review once (only when it applies)")
-        // Both are written back.
+        XCTAssertEqual(old.setupStepsSeen, ["goals", "changes", "done"], "a mark Keel cannot read: the folders step is new")
+        // The list is written back; the old mark is not (it is read only to make the list).
         let data = try JSONEncoder().encode(config)
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("foldersReviewed"))
         let again = try JSONDecoder().decode(Config.self, from: data)
         XCTAssertEqual(again.ignoredFolders, config.ignoredFolders)
-        XCTAssertTrue(again.foldersReviewed)
+        XCTAssertEqual(again.setupStepsSeen, config.setupStepsSeen)
     }
 }

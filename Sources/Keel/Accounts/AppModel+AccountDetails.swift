@@ -78,30 +78,35 @@ extension AppModel {
             showToast(AccountText.keepAtLeastOne(label: name))
             return
         }
-        var switchesTo: String? = nil
-        if config.activeAccount?.id == id {
-            let rest = config.accounts.filter { $0.id != id }
-            switchesTo = AccountRules.active(accounts: rest, activeId: nil).map { AccountText.displayName($0) }
-        }
-        let details = AccountText.removeDetails(label: name,
-                                                claudePath: accountDisplayPath(account.claudeDir),
-                                                codexPath: account.codexHome.map { accountDisplayPath($0) },
-                                                switchesTo: switchesTo,
-                                                limitsOn: claudeProfile(for: account).isConnected,
-                                                partsCount: max(claudeFolders(of: account).count - 1, 0))
         requestConfirm(ConfirmRequest(
             title: AccountText.removeTitle(label: name),
             message: AccountText.removeMessage,
-            details: ConfirmCard.folded(details),
+            details: ConfirmCard.folded(removeAccountDetails(account)),
             confirmLabel: AccountText.removeConfirm,
             onConfirm: { [weak self] in self?.removeAccount(id) }))
     }
 
+    /// The lines of the Remove card (Settings, and the setup's folders step when an account is set to Ignore): what
+    /// stays, and the account Keel switches to when it is the active one.
+    func removeAccountDetails(_ account: Account) -> [String] {
+        var switchesTo: String? = nil
+        if config.activeAccount?.id == account.id {
+            let rest = config.accounts.filter { $0.id != account.id }
+            switchesTo = AccountRules.active(accounts: rest, activeId: nil).map { AccountText.displayName($0) }
+        }
+        return AccountText.removeDetails(label: AccountText.displayName(account),
+                                         claudePath: accountDisplayPath(account.claudeDir),
+                                         codexPath: account.codexHome.map { accountDisplayPath($0) },
+                                         switchesTo: switchesTo,
+                                         limitsOn: claudeProfile(for: account).isConnected,
+                                         partsCount: max(claudeFolders(of: account).count - 1, 0))
+    }
+
     // MARK: - One login, one account
 
-    /// "Count Personal as part of Default" (the shared-login warning in Settings, and the one-time review for people
-    /// upgrading from Keel 1.0.0): a confirm card first. Only Keel's list changes: the account leaves the list and its
-    /// folder counts as part of the account that keeps the login (`AccountRules.partOfSuggestions`). Its folder, sign-in
+    /// "Count Personal as part of Default" (the shared-login warning in Settings): a confirm card first. (The setup's
+    /// folders step does the same through `confirmOnboardingAccountChanges`.) Only Keel's list changes: the account
+    /// leaves the list and its folder counts as part of the account that keeps the login (`AccountRules.partOfSuggestions`). Its folder, sign-in
     /// and settings are not touched. ~/.claude's account is never counted as part of another.
     func requestCountAsPartOf(accountId: String) {
         guard let merge = partOfSuggestions().first(where: { $0.account.id == accountId }) else { return }
@@ -118,9 +123,10 @@ extension AppModel {
             onConfirm: { [weak self] in self?.removeAccount(accountId, partOf: merge.into.id) }))
     }
 
-    /// Takes an account out of Keel's list (no folder or sign-in is touched).
+    /// Takes an account out of Keel's list (no folder or sign-in is touched). Only after a confirm card: Settings'
+    /// Remove and "Count ... as part of ...", or the setup's folders step (`confirmOnboardingAccountChanges`).
     /// - partOf: the account its folder now counts as ("Count ... as part of ..."); nil for Remove.
-    private func removeAccount(_ id: String, partOf intoId: String? = nil) {
+    func removeAccount(_ id: String, partOf intoId: String? = nil) {
         guard let account = config.accounts.first(where: { $0.id == id }), config.accounts.count > 1,
               !account.isDefault else { return }
         let into = intoId.flatMap { target in config.accounts.first { $0.id == target && $0.id != id } }
@@ -454,7 +460,7 @@ extension AppModel {
 
     /// The Claude login of every account, read once soon after launch even while the panel stays closed (the
     /// periodic refresh above runs only while it is open; `apply` asks every tick until it is done): ~/.claude's
-    /// account is named from its login, and the shared-login warning and the one-time folders review need it
+    /// account is named from its login, and the shared-login warning and the setup's folders step need it
     /// (`accountIdentitiesLoaded`). No usage number waits for it. Only `.claude.json` (cached by size and date), no
     /// `codex` process. Read with one account too: that account's name comes from its login.
     func loadAccountIdentitiesIfNeeded() {
@@ -521,10 +527,10 @@ extension AppModel {
             accountIdentities = keptIdentities
         }
         accountIdentitiesLoaded = true
-        // ~/.claude's account is named from its login while Keel chose its name; then the one-time folders review, now
-        // that Keel knows which accounts share a login.
+        // ~/.claude's account is named from its login while Keel chose its name. (The setup's folders step reads the
+        // logins too, to tick "Part of" for accounts that seem to share one: it waits for this, see
+        // `startNewSetupStepsIfDue`.)
         nameMainAccountFromLogin()
-        startFoldersReviewIfDue()
         if let hook = hook, hook != shellHookState { shellHookState = hook }
         if let follows = follows, follows != shellHookFollows { shellHookFollows = follows }
         if let folders = codexFolders, folders != discoveredCodexHomes { discoveredCodexHomes = folders }

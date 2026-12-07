@@ -1,12 +1,19 @@
 // OnboardingFolders.swift
 // Layer: KeelCore / Onboarding / rules (pure: no IO, no clock).
-// The folders step of the first-launch setup: when Keel finds Claude folders besides ~/.claude (~/.claude-personal,
-// or a CLAUDE_CONFIG_DIR seen in a running process), it asks how to use each one before the plan screen:
+// The folders step of the setup: when Keel finds Claude folders besides ~/.claude (~/.claude-personal, or a
+// CLAUDE_CONFIG_DIR seen in a running process), or there are accounts besides ~/.claude's, it asks how to use each one
+// before the plan screen:
 //
 //   Separate account   the folder becomes a Keel account with its own name and its own limits
 //   Part of <account>  no account of its own: Keel counts the folder as part of that account (one card, one set of
 //                      limits). One Claude login is one account in Keel.
 //   Ignore             Keel leaves it alone (`Config.ignoredFolders`; it stays listed under Settings > Accounts)
+//
+// An account that is already in Keel's list gets the same three choices, for what it is now: Separate account (it
+// stays as it is, the choice ticked at first), Part of <account> (the "Count X as part of Y" of Settings: ticked at
+// first only when Keel thinks the two share a Claude login, with the reason on the row) and Ignore (it leaves Keel's
+// list, as Settings' Remove). Those two are applied on Continue behind one confirm card (`accountChanges`); the folder is
+// never touched.
 //
 // ~/.claude is always an account (named from its login, "Always kept") and has no choice. Settings > Accounts > Other
 // Claude folders offers the same three choices later (`ClaudeFolderChoice`, `ClaudeFolderLinks`, FolderRoles.swift). A
@@ -71,7 +78,8 @@ public struct OnboardingFolder: Equatable, Identifiable {
     public var label: String
     /// ~/.claude: always the Default account, no choice.
     public var isDefault: Bool
-    /// Already a Keel account (a replay, or added in Settings): no choice here; Settings > Remove undoes it.
+    /// Already a Keel account (added earlier, in Settings or on an older Keel): its choices are about what it is now
+    /// (stays, counted as part of another account, or taken off Keel's list).
     public var isAccount: Bool
     /// Claude Code sessions running in it now.
     public var sessions: Int
@@ -86,8 +94,48 @@ public struct OnboardingFolder: Equatable, Identifiable {
         self.sessions = sessions
     }
 
-    /// The person picks how Keel uses it.
-    public var hasChoice: Bool { !isDefault && !isAccount }
+    /// The person picks how Keel uses it: every row but ~/.claude's.
+    public var hasChoice: Bool { !isDefault }
+
+    /// A folder Keel found that is not an account: its choice adds it, links it or leaves it alone.
+    public var isFound: Bool { !isDefault && !isAccount }
+}
+
+/// One account's row on the folders step (an account besides ~/.claude's): what is chosen, the account "Part of" means,
+/// and why Keel ticked "Part of" at first.
+public struct OnboardingAccountRow: Equatable {
+    public var account: Account
+    public var choice: ClaudeFolderChoice
+    /// The account "Part of" counts it as: the one Keel thinks shares its login, else ~/.claude's. nil only before the
+    /// first launch built the list (then "Part of" is not applied).
+    public var into: Account?
+    /// "Signed in as the same login as Work" when Keel thinks it shares a login with `into` (shown whatever is chosen).
+    public var reason: String?
+
+    public init(account: Account, choice: ClaudeFolderChoice, into: Account?, reason: String?) {
+        self.account = account
+        self.choice = choice
+        self.into = into
+        self.reason = reason
+    }
+}
+
+/// What Continue on the folders step does to an account, after its confirm card.
+public struct OnboardingAccountChange: Equatable {
+    public enum Kind: Equatable {
+        /// Counted as part of the account with this id (Settings' "Count X as part of Y").
+        case partOf(intoId: String)
+        /// Taken off Keel's list (Settings' Remove); its folder is then Ignored.
+        case remove
+    }
+
+    public var account: Account
+    public var kind: Kind
+
+    public init(account: Account, kind: Kind) {
+        self.account = account
+        self.kind = kind
+    }
 }
 
 // MARK: - The rules
@@ -97,20 +145,19 @@ public enum OnboardingFolders {
     // MARK: Words
 
     public static let title = "Keel found more Claude folders"
+    /// The title when every other Claude folder is an account already (no new folder to add).
+    public static let accountsTitle = "Your Claude folders"
     public static let subtitle = "Pick how Keel uses each one. One Claude login is one account. No folder is moved or deleted."
     public static let continueWord = "Continue"
 
-    /// The one-time review for people upgrading from Keel 1.0.0, which made every Claude folder an account: two of
-    /// them are signed in to one Claude login (`AccountRules.partOfSuggestions`).
-    public static let reviewTitle = "One login, one account"
-    public static let reviewSubtitle = "Some of your accounts in Keel use the same Claude login. Keel can count them as one account: one card, one set of limits. Nothing in your folders changes."
-    public static let reviewDoneWord = "Done"
-    /// The row of an account that shares its login with `into`.
-    public static func sameLoginLine(as into: String) -> String { "Same Claude login as \(into)" }
-    /// The row once the person counted it as part of `into` (behind its confirm card).
-    public static func countedLine(into: String) -> String { "Counted as part of \(into). Its folder was not touched." }
-    /// The row of an account the person kept on its own (or that no longer shares a login).
-    public static let keptSeparateLine = "Stays its own account."
+    /// The step's title: "Keel found more Claude folders" while a folder Keel found is not an account yet, else "Your
+    /// Claude folders".
+    public static func stepTitle(for folders: [OnboardingFolder]) -> String {
+        folders.contains { $0.isFound } ? title : accountsTitle
+    }
+
+    /// Why an account's row starts as "Part of <into>": Keel thinks it is signed in to the same login.
+    public static func sameLoginLine(as into: String) -> String { "Signed in as the same login as \(into)" }
 
     /// The Default row (and, when only ~/.claude exists, a small block on screen 1).
     public static func defaultFoundLine(path: String) -> String { "Keel found your Claude Code folder: \(path)" }
@@ -119,8 +166,6 @@ public enum OnboardingFolders {
     /// Why the Default row has no choice: ~/.claude is permanent in Keel, and Keel never moves or deletes what the person
     /// made in it (Remove is not offered for it anywhere). The one sentence every screen uses (`AccountText.alwaysKeptLine`).
     public static let defaultStaysLine = AccountText.alwaysKeptLine
-    /// A folder that is already an account (a replay).
-    public static let alreadyAccountLine = "Already an account in Keel. Remove it in Settings > Accounts."
     /// The row of the folder the person's shell sets CLAUDE_CONFIG_DIR to.
     public static func shellUsesLine(source: String) -> String {
         "Your terminals use this folder today (CLAUDE_CONFIG_DIR in \(source))."
@@ -173,6 +218,15 @@ public enum OnboardingFolders {
         }
     }
 
+    /// The quiet line under an account's segments: what the chosen one does to Keel's list.
+    public static func accountCaption(_ choice: ClaudeFolderChoice, label: String, into: String) -> String {
+        switch choice {
+        case .separate: return "\(label) stays its own account, with its own limits."
+        case .partOf: return "Keel counts \(label) as part of \(into): one account, one set of limits. You confirm it next."
+        case .ignore: return "Keel takes \(label) off its list. No folder or sign-in is deleted. You confirm it next."
+        }
+    }
+
     /// The line under a folder in Settings nobody has chosen for yet (no segment is selected).
     public static let notChosenCaption = "Not chosen yet. Nothing changes until you pick one."
 
@@ -194,8 +248,9 @@ public enum OnboardingFolders {
 
     // MARK: When the step shows
 
-    /// The step shows while some folder has a choice: a Claude folder besides ~/.claude that is not an account yet.
-    /// With only ~/.claude there is nothing to ask (screen 1 names it instead).
+    /// The step shows while some row has a choice: a Claude folder besides ~/.claude, found or already an account.
+    /// With only ~/.claude there is nothing to ask (screen 1 names it instead). This is the step's rule in
+    /// `SetupSteps.applies` (`SetupStepFacts.hasFoldersToChoose`).
     public static func showsStep(_ folders: [OnboardingFolder]) -> Bool {
         folders.contains { $0.hasChoice }
     }
@@ -266,6 +321,85 @@ public enum OnboardingFolders {
         if let same = sameLogin(login, defaultLogin) { return same ? .partOf : .separate }
         if login.email != nil && defaultLogin == .notSignedIn { return .separate }
         return .ignore
+    }
+
+    // MARK: Accounts on the step
+
+    /// The choice an account's row starts with: what it is now (Separate account), or "Part of" when Keel thinks it
+    /// shares a login with another account. A guess only ticks it: nothing changes until the person confirms the card.
+    public static func accountDefaultChoice(sharesLogin: Bool) -> ClaudeFolderChoice {
+        sharesLogin ? .partOf : .separate
+    }
+
+    /// The rows of the accounts besides ~/.claude's, in the order of Keel's list. `merges` are Keel's guesses of one
+    /// login (`AccountRules.partOfSuggestions`); `picks` what the person chose (keyed by the account's folder as listed).
+    /// "Part of" means the account it shares a login with, else ~/.claude's account (`main`).
+    public static func accountRows(accounts: [Account], merges: [AccountMerge],
+                                   picks: [String: ClaudeFolderChoice]) -> [OnboardingAccountRow] {
+        let main = accounts.first { $0.isDefault }
+        return accounts.filter { !$0.isDefault }.map { account -> OnboardingAccountRow in
+            let merge = merges.first { $0.account.id == account.id }
+            let into = merge?.into ?? main
+            var choice = picks[account.claudeDir] ?? accountDefaultChoice(sharesLogin: merge != nil)
+            if choice == .partOf && into == nil { choice = .separate }
+            return OnboardingAccountRow(account: account, choice: choice, into: into,
+                                        reason: merge.map { sameLoginLine(as: AccountText.displayName($0.into)) })
+        }
+    }
+
+    /// What Continue does to the accounts, in this order: first every "Part of" (into the account that keeps the
+    /// login, following a chain such as B part of A part of ~/.claude's account to its end), then every "Ignore" (taken
+    /// off Keel's list). A "Part of" whose account is itself being taken off the list is left out (that account stays as
+    /// it is rather than land somewhere the person did not pick). ~/.claude's account is never changed.
+    public static func accountChanges(_ rows: [OnboardingAccountRow]) -> [OnboardingAccountChange] {
+        var partOf: [String: String] = [:]
+        var removed = Set<String>()
+        for row in rows where !row.account.isDefault {
+            switch row.choice {
+            case .partOf:
+                if let into = row.into, into.id != row.account.id { partOf[row.account.id] = into.id }
+            case .ignore:
+                removed.insert(row.account.id)
+            case .separate:
+                break
+            }
+        }
+        func end(of id: String) -> String {
+            var current = id
+            var steps = 0
+            while let next = partOf[current], steps <= partOf.count {
+                current = next
+                steps += 1
+            }
+            return current
+        }
+        var changes: [OnboardingAccountChange] = []
+        for row in rows {
+            guard let first = partOf[row.account.id] else { continue }
+            let target = end(of: first)
+            if removed.contains(target) || target == row.account.id { continue }
+            changes.append(OnboardingAccountChange(account: row.account, kind: .partOf(intoId: target)))
+        }
+        for row in rows where removed.contains(row.account.id) {
+            changes.append(OnboardingAccountChange(account: row.account, kind: .remove))
+        }
+        return changes
+    }
+
+    // MARK: The card for the account changes
+
+    /// The title of the card that lists several account changes (one change uses its own card's words).
+    public static func accountChangesTitle(count: Int) -> String {
+        "Change \(count) accounts in Keel\u{2019}s list?"
+    }
+
+    public static let accountChangesMessage = "This only changes Keel\u{2019}s list. No folder or sign-in is moved or deleted."
+    public static let accountChangesConfirm = "Change"
+
+    /// One line per change on that card.
+    public static func accountChangeLine(label: String, into: String?) -> String {
+        if let into = into { return "Count \(label) as part of \(into): its sessions and limits show under \(into)." }
+        return "Remove \(label) from Keel\u{2019}s list. Its folder stays."
     }
 }
 

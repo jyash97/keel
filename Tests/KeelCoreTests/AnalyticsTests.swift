@@ -449,7 +449,10 @@ final class AnalyticsEventTests: XCTestCase {
     }
 
     func testStepsAndLevelsAreClampedToSmallNumbers() {
-        XCTAssertEqual(AnalyticsEvent.onboardingStepViewed(step: 99).properties["step"], AnalyticsValue.int(6))
+        XCTAssertEqual(AnalyticsEvent.onboardingStepViewed(step: 99).properties["step"],
+                       AnalyticsValue.int(AnalyticsEvent.highestOnboardingStep))
+        XCTAssertEqual(AnalyticsEvent.highestOnboardingStep, max(6, OnboardingModel.Screen.allCases.count),
+                       "a setup step added later keeps its own number")
         XCTAssertEqual(AnalyticsEvent.onboardingStepViewed(step: -2).properties["step"], AnalyticsValue.int(1))
         XCTAssertEqual(AnalyticsEvent.onboardingSkipped(atStep: 0).properties["at_step"], AnalyticsValue.int(1))
     }

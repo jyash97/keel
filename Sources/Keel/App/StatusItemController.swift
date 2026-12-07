@@ -178,7 +178,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     /// The standard menu bar app menu: Open, Use account (switch) and Open terminal as (two or more accounts only),
-    /// Settings, Quit.
+    /// Settings, Run setup again, Quit.
     /// Attached only while it is shown, so a normal left click still opens the panel.
     private func showContextMenu() {
         // The menu is about to take focus itself, so the panel must not hand it back to another app.
@@ -188,11 +188,16 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         open.target = self
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",")
         settings.target = self
+        // Every step of the setup again, as Settings > Advanced's button does (one name for both).
+        let setup = NSMenuItem(title: SetupSteps.runAgainWord + "\u{2026}", action: #selector(runSetupAgainFromMenu),
+                               keyEquivalent: "")
+        setup.target = self
         let quit = NSMenuItem(title: "Quit Keel", action: #selector(quitFromMenu), keyEquivalent: "q")
         quit.target = self
         menu.addItem(open)
         addAccountItems(to: menu)
         menu.addItem(settings)
+        menu.addItem(setup)
         menu.addItem(.separator())
         menu.addItem(quit)
         statusItem.menu = menu
@@ -246,6 +251,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     @objc private func openSettingsFromMenu() {
         model.showingSettings = true
+        showPopover()
+    }
+
+    /// "Run setup again…": the panel opens on the setup's first step, as a replay (nothing ticked; only what the person
+    /// confirms is applied).
+    @objc private func runSetupAgainFromMenu() {
+        model.restartOnboarding()
         showPopover()
     }
 
@@ -347,6 +359,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     func showPopover(source: AnalyticsPanelSource = .menuBar) {
         guard !popover.isShown, let button = statusItem.button else { return }
+        // Setup steps that are new after an update show in place of the Now tab when the person opens the panel from
+        // the menu bar icon (never popped up by Keel itself). Decided before the panel is built, so there is no flash.
+        if source == .menuBar { model.startNewSetupStepsIfDue() }
         let size = NSSize(width: 380, height: 600)
         let host = NSHostingController(rootView: PanelView(vm: PanelViewModel(app: model)))
         host.view.frame = NSRect(origin: .zero, size: size)
@@ -452,25 +467,13 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                 DispatchQueue.main.async { [weak window] in window?.makeFirstResponder(nil) }
                 return event
             }
-            // The setup has its own Esc (ux-6): Skip on the first screen, Back on the folders step and the consent
-            // screen, and the step's own Skip on the backup step (on without a backup, like its Skip button). On the
-            // last screen Esc goes on to the screen itself, whose hidden Esc twin of "Open Keel" finishes the setup.
-            // In the one-time folders review Esc does nothing: it is left with its own button.
+            // The setup has its own Esc (ux-6; each step's is `OnboardingModel.escape`): Skip on the first screen (Later
+            // in a run after an update), Back on the folders step and the consent screen (Later where the step is the
+            // first of its run), and the step's own Skip on the backup step (on without a backup, like its Skip
+            // button). On the last screen Esc goes on to the screen itself, whose hidden Esc twin of "Open Keel"
+            // finishes the setup.
             if self.model.showsOnboarding {
-                let flow = self.model.onboardingFlow
-                if !flow.isReview {
-                    switch flow.screen {
-                    case .goals:
-                        self.model.completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(.goals))
-                    case .folders, .changes:
-                        self.model.backOnboardingToGoals()
-                    case .backup:
-                        self.model.continueOnboardingFromBackup()
-                    case .done:
-                        return event
-                    }
-                }
-                return nil
+                return self.model.escapeOnboarding() ? nil : event
             }
             if self.model.addAccountDraft != nil {
                 self.model.cancelAddAccount()

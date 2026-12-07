@@ -18,15 +18,95 @@ final class OnboardingFoldersTests: XCTestCase {
 
     // MARK: - When the step shows
 
-    func testTheStepShowsOnlyWhenAFolderBesidesClaudeIsNotAnAccount() {
+    func testTheStepShowsWhenThereIsAFolderOrAnAccountBesidesClaude() {
         let main = OnboardingFolder(dir: defaultDir, label: "Default", isDefault: true, isAccount: true)
         XCTAssertFalse(F.showsStep([main]), "only ~/.claude: nothing to ask")
         let found = OnboardingFolder(dir: personalDir, label: "Personal")
         XCTAssertTrue(F.showsStep([main, found]))
         let added = OnboardingFolder(dir: personalDir, label: "Personal", isAccount: true)
-        XCTAssertFalse(F.showsStep([main, added]), "a folder that is already an account has no choice")
+        XCTAssertTrue(F.showsStep([main, added]), "an account has choices too: stays, part of another, or off the list")
         XCTAssertFalse(main.hasChoice)
         XCTAssertTrue(found.hasChoice)
+        XCTAssertTrue(added.hasChoice)
+        XCTAssertTrue(found.isFound)
+        XCTAssertFalse(added.isFound)
+        XCTAssertFalse(main.isFound)
+        XCTAssertTrue(SetupSteps.applies(.folders, facts: SetupStepFacts(hasFoldersToChoose: F.showsStep([main, added]))))
+        XCTAssertFalse(SetupSteps.applies(.folders, facts: SetupStepFacts(hasFoldersToChoose: F.showsStep([main]))))
+    }
+
+    func testTheTitleSaysFoundOnlyWhileAFolderIsNotAnAccount() {
+        let main = OnboardingFolder(dir: defaultDir, label: "Default", isDefault: true, isAccount: true)
+        let found = OnboardingFolder(dir: personalDir, label: "Personal")
+        let added = OnboardingFolder(dir: personalDir, label: "Personal", isAccount: true)
+        XCTAssertEqual(F.stepTitle(for: [main, found]), "Keel found more Claude folders")
+        XCTAssertEqual(F.stepTitle(for: [main, added]), "Your Claude folders")
+    }
+
+    // MARK: - Accounts on the step
+
+    func testAnAccountsRowStaysWhatItIsUnlessItSharesALogin() {
+        let main = account("default", defaultDir, isDefault: true)
+        let work = account("work", home + "/.claude-work")
+        let personal = account("personal", personalDir)
+        let rows = F.accountRows(accounts: [main, work, personal], merges: [], picks: [:])
+        XCTAssertEqual(rows.map { $0.account.id }, ["work", "personal"], "~/.claude's account has no row of its own here")
+        XCTAssertEqual(rows.map { $0.choice }, [.separate, .separate], "what it is now")
+        XCTAssertEqual(rows.map { $0.into?.id }, ["default", "default"], "Part of means ~/.claude's account")
+        XCTAssertEqual(rows.map { $0.reason }, [nil, nil])
+        XCTAssertEqual(F.accountChanges(rows), [], "nothing changes until the person picks")
+    }
+
+    func testAnAccountOnTheSameLoginStartsAsPartOfWithTheReason() {
+        let main = account("default", defaultDir, isDefault: true)
+        let work = account("work", home + "/.claude-work")
+        let work2 = account("work2", home + "/.claude-work2")
+        // Work and Work 2 seem to share one login (not ~/.claude's): Work 2 is offered as part of Work.
+        let merges = [AccountMerge(account: work2, into: work)]
+        let rows = F.accountRows(accounts: [main, work, work2], merges: merges, picks: [:])
+        let row = rows.last
+        XCTAssertEqual(row?.choice, .partOf)
+        XCTAssertEqual(row?.into?.id, "work")
+        XCTAssertEqual(row?.reason, "Signed in as the same login as Work")
+        XCTAssertEqual(F.choiceTitle(.partOf, defaultLabel: "Work"), "Part of Work")
+        XCTAssertEqual(F.accountChanges(rows), [OnboardingAccountChange(account: work2, kind: .partOf(intoId: "work"))])
+        // The person keeps it separate: nothing changes, the reason still shows.
+        let kept = F.accountRows(accounts: [main, work, work2], merges: merges, picks: [work2.claudeDir: .separate])
+        XCTAssertEqual(kept.last?.choice, .separate)
+        XCTAssertEqual(kept.last?.reason, "Signed in as the same login as Work")
+        XCTAssertEqual(F.accountChanges(kept), [])
+    }
+
+    func testAccountChangesFollowAChainAndDropAPartOfAnAccountLeavingTheList() {
+        let main = account("default", defaultDir, isDefault: true)
+        let work = account("work", home + "/.claude-work")
+        let work2 = account("work2", home + "/.claude-work2")
+        let old = account("old", home + "/.claude-old")
+        let merges = [AccountMerge(account: work2, into: work)]
+        // Work is counted as part of ~/.claude's account, Work 2 part of Work: Work 2 ends up with ~/.claude's account.
+        var rows = F.accountRows(accounts: [main, work, work2, old], merges: merges,
+                                 picks: [work.claudeDir: .partOf, old.claudeDir: .ignore])
+        XCTAssertEqual(F.accountChanges(rows), [
+            OnboardingAccountChange(account: work, kind: .partOf(intoId: "default")),
+            OnboardingAccountChange(account: work2, kind: .partOf(intoId: "default")),
+            OnboardingAccountChange(account: old, kind: .remove)
+        ], "every Part of first, then the accounts that leave the list")
+        // Work leaves the list: Work 2 is not counted as part of an account that is going away.
+        rows = F.accountRows(accounts: [main, work, work2], merges: merges, picks: [work.claudeDir: .ignore])
+        XCTAssertEqual(F.accountChanges(rows), [OnboardingAccountChange(account: work, kind: .remove)])
+    }
+
+    func testTheAccountWords() {
+        XCTAssertEqual(F.accountCaption(.separate, label: "Work", into: "Personal"),
+                       "Work stays its own account, with its own limits.")
+        XCTAssertEqual(F.accountCaption(.partOf, label: "Work", into: "Personal"),
+                       "Keel counts Work as part of Personal: one account, one set of limits. You confirm it next.")
+        XCTAssertEqual(F.accountCaption(.ignore, label: "Work", into: "Personal"),
+                       "Keel takes Work off its list. No folder or sign-in is deleted. You confirm it next.")
+        XCTAssertEqual(F.accountChangesTitle(count: 2), "Change 2 accounts in Keel\u{2019}s list?")
+        XCTAssertEqual(F.accountChangeLine(label: "Work", into: "Personal"),
+                       "Count Work as part of Personal: its sessions and limits show under Personal.")
+        XCTAssertEqual(F.accountChangeLine(label: "Old", into: nil), "Remove Old from Keel\u{2019}s list. Its folder stays.")
     }
 
     // MARK: - Who a folder is signed in to
@@ -180,10 +260,12 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertNil(F.choiceToast(.separate, label: "Personal", defaultLabel: "Default"))
         XCTAssertEqual(F.choiceToast(.partOf, label: "Personal", defaultLabel: "Default"),
                        "Keel now counts Personal as part of Default.")
-        let all = [F.title, F.subtitle, F.defaultStaysLine, F.alreadyAccountLine,
-                   F.defaultFoundLine(path: "~/.claude"), F.reviewTitle, F.reviewSubtitle, F.notChosenCaption,
-                   F.sameLoginLine(as: "Work"), F.countedLine(into: "Work"), F.keptSeparateLine]
+        let all = [F.title, F.accountsTitle, F.subtitle, F.defaultStaysLine,
+                   F.defaultFoundLine(path: "~/.claude"), F.notChosenCaption, F.sameLoginLine(as: "Work"),
+                   F.accountChangesTitle(count: 2), F.accountChangesMessage, F.accountChangesConfirm,
+                   F.accountChangeLine(label: "Old", into: nil), F.accountChangeLine(label: "Old", into: "Work")]
             + ClaudeFolderChoice.allCases.map { F.choiceCaption($0, label: "Personal", defaultLabel: "Default") }
+            + ClaudeFolderChoice.allCases.map { F.accountCaption($0, label: "Personal", into: "Default") }
         for text in all {
             XCTAssertFalse(text.contains("!"), text)
             XCTAssertFalse(text.lowercased().contains("simply"), text)
@@ -225,7 +307,7 @@ final class OnboardingFoldersTests: XCTestCase {
         flow.folderLogins[personalDir] = .signedIn(email: "other@x.com")
         XCTAssertEqual(flow.folderChoice(folder, defaultDir: defaultDir, linked: false), .separate,
                        "a pick stays whatever comes back later")
-        XCTAssertFalse(flow.foldersShown)
+        XCTAssertFalse(flow.stepsSettled, "the first setup settles its steps when the person leaves screen 1")
         XCTAssertNil(flow.defaultName)
     }
 

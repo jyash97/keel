@@ -19,7 +19,7 @@
 //   Appearance   Theme, Menu bar shows, (two or more accounts in AI limits mode) Colour account badges
 //   Backups      last backup, Back up now, Show in Finder (see Settings/BackupsSettingsSection.swift)
 //   Advanced     (closed to start with, and it stays as left) terminals, Dock and Codex folders, update checks (only
-//                with an update address), usage stats, "Play introduction"
+//                with an update address), usage stats, "Run setup again"
 //   then Support Keel, the version with Keel's own memory use, and Quit.
 // Every number sits under its switch and shows only while the switch is on; a row that cannot apply on this Mac is
 // left out; an error is drawn in red right under the control that caused it (SettingsViewModel.error(at:)).
@@ -791,10 +791,11 @@ struct SettingsView: View {
         }
     }
 
+    /// "Run setup again": every step of the setup, as the menu bar icon's "Run setup again…" (one name for both).
     private var introSection: some View {
         RowGroup {
-            SettingRow(title: "Show the introduction again", caption: nil) {
-                Button("Play introduction") { vm.showIntroduction() }
+            SettingRow(title: "Setup", caption: SetupSteps.runAgainCaption) {
+                Button(SetupSteps.runAgainWord) { vm.showIntroduction() }
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
             }
         }

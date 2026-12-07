@@ -64,6 +64,10 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
    is skipped by people whose goals edit no file, so make step 2 an optional step or compare the two paths. Pair with a trend of
    `onboarding_skipped` broken down by `at_step`. *Which screen loses people?* Before the setup redesign (Nov 2026) `step` and
    `at_step` counted a six-step tour (1 to 6): start any funnel on this one at the version that shipped the setup.
+   Since the remembered setup steps (Dec 2026) people who update also see the steps that are new to them ("New in Keel"),
+   which send only `onboarding_step_viewed` (no `onboarding_started`, `onboarding_skipped` or `onboarding_completed`, and
+   nothing for Later): `onboarding_step_viewed [step=5]` without an `onboarding_started` in the same hour is an upgrader
+   seeing the backup step, so keep the funnel above starting at `onboarding_started`.
 2a. **Onboarding goals** (1 hour): `onboarding_goals_chosen` broken down by `goals` (a list: limits, needs_you, memory, disk, awake) shows
    what people ask for (the defaults are limits and needs_you, plus memory on a Mac with 16 GB or less, so the interesting numbers are
    how often a default is unticked and how often disk or awake is ticked). `onboarding_applied` broken down by `results` (`limits:ok`,

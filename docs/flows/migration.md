@@ -17,10 +17,14 @@ tick            migrateNewlySeenProfiles: a Claude folder seen late gets its set
 panelDidOpen    offerToRemoveLegacyApp: confirm card to quit Tend.app and move it to the Trash
 panelDidOpen    onboarding not done?  the panel shows OnboardingView (it opens by itself once)
                   done + notice due?  one toast "Tend is now Keel. Your settings came with it."
+showPopover     (the menu bar icon) done, and steps not in Config.setupStepsSeen apply? -> startNewSetupStepsIfDue:
+                  OnboardingView with only those steps ("New in Keel · 1 of 2", Later); an update from 1.0.0
+                  (no setupStepsSeen) counts goals, changes and done as seen (SetupSteps.migratedSeen)
 OnboardingView  AppModel.onboardingFlow (screen, ticks, results) -> GoalsScreen | ChangesScreen | DoneScreen
                   "Set up N things" -> screen 2 (a goal edits a file) | applyOnboardingGoals (none does) -> screen 3
                   "Turn on" -> applyOnboardingGoals: config, ONE reconcileGuards, connectProfile per folder, the notification
                               question, Agent Awake, the scan -> results per goal (DispatchGroup, back on main)
+                  each step passed -> its id added to Config.setupStepsSeen (Later adds nothing)
                   Skip for now / Open Keel -> Config.onboardingDone = true (updateConfig)
 menu bar        MenuBarGlyphRules.glyph(mode, usageCount): usage badges | the Keel mark | memory blocks
 ```

@@ -42,7 +42,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`Accounts`](../Sources/KeelCore/Accounts/README.md) | Accounts, Add account's copy, the shell hook, sign-in checks (read only: `claude auth status`, `codex login status`, the email in `.claude.json`), settings that make every account use one sign-in (`AccountEnvironmentScan`), the account words (`AccountText`). | pill, Settings > Accounts |
 | [`SessionLimits`](../Sources/KeelCore/SessionLimits/README.md) | Settings, decision rules, guard files, the memory pause rules, resume state, and `CodexHooksFile` / `CodexHooksEditor` (every Keel hook in Codex's `hooks.json`, also the ask and subagent ones). | Settings > Pause agents, Now |
 | [`Migration`](../Sources/KeelCore/Migration/README.md) | Carrying an install made under the old name, Tend, over to Keel. | none |
-| [`Onboarding`](../Sources/KeelCore/Onboarding/README.md) | The first-launch setup's rules: goals, plan, result words, flow state. | first launch |
+| [`Onboarding`](../Sources/KeelCore/Onboarding/README.md) | The setup's rules: goals, plan, result words, flow state, and the steps remembered one by one (`SetupSteps`: which steps a run after an update shows). | first launch, after an update |
 | [`Analytics`](../Sources/KeelCore/Analytics/README.md) | Opt-in anonymous stats: the fixed event list, rules, store, client. | Settings > Advanced |
 | [`Updates`](../Sources/KeelCore/Updates/README.md) | The update notice, `SemanticVersion`, `HTTPTransport` (the only network code, shared with analytics). | Settings, footer |
 
@@ -66,7 +66,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 | [`SessionLimits`](../Sources/Keel/SessionLimits/README.md) | The tick step, Resume, the switch and its card, installing the guard; the memory pause (`AppModel+MemoryPause`) and frozen commands (`AppModel+Freeze`). | Settings > Pause agents, Now |
 | [`Updates`](../Sources/Keel/Updates/README.md) | The update check tick, view model, footer line. | Settings, footer |
 | [`Analytics`](../Sources/Keel/Analytics/README.md) | `AppModel.track`, consent, view model, the ask card. | Settings > Advanced, Now |
-| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's screens (the backup step too), its view model, `applyOnboardingGoals`. | first launch |
+| [`Onboarding`](../Sources/Keel/Onboarding/README.md) | The setup's screens (the backup step too), its view model, `applyOnboardingGoals`, the runs (first, Run setup again, new steps after an update). | first launch, after an update |
 | [`DesignSystem`](../Sources/Keel/DesignSystem/README.md) | Tokens (colour, type, spacing, motion), shared components, the Keel mark. | all |
 
 `Tests/KeelCoreTests` (the engine, including real-git tests through `GitFixture`) and `Tests/KeelTests` (the app's pure builders and notification rules) are flat folders with one file per area; the "Tests" section of each feature README names its test classes and the `swift test --filter` command.

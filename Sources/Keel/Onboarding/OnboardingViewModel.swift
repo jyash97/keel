@@ -58,12 +58,6 @@ struct OnboardingDefaultNameModel: Equatable {
     let staysLine: String
 }
 
-/// A button on a row of the folders review: "Count Personal as part of Default" (`id` is the account's).
-struct OnboardingRowAction: Equatable {
-    let id: String
-    let title: String
-}
-
 /// One row of the folders step.
 struct OnboardingFolderRowModel: Identifiable {
     let id: String
@@ -74,16 +68,13 @@ struct OnboardingFolderRowModel: Identifiable {
     let detail: String
     /// The Default row: its name block instead of choices.
     let defaultName: OnboardingDefaultNameModel?
-    /// Already an account (a replay): one quiet line instead of choices.
-    let fixedNote: String?
-    /// Separate account, Same as <Default>, Ignore; empty for the Default row and accounts.
+    /// Separate account, Part of <account>, Ignore; empty for the Default row.
     let choices: [ChoiceModel]
     /// What the chosen one means.
     let caption: String?
-    /// "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc).", or that it looks like a copy.
+    /// "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc).", that it looks like a copy, or (an
+    /// account) "Signed in as the same login as Work".
     var note: String? = nil
-    /// The folders review: "Count <account> as part of <account>" (a confirm card first).
-    var action: OnboardingRowAction? = nil
 }
 
 final class OnboardingViewModel: ObservableObject {
@@ -98,32 +89,25 @@ final class OnboardingViewModel: ObservableObject {
     // MARK: - Where the person is
 
     var screen: OnboardingModel.Screen { app.onboardingFlow.screen }
-    /// "2 of 4" ("3 of 5" on the backup step after the folders step); none on the folders review (it is one screen).
-    var eyebrow: String { isReview ? "" : OnboardingModel.eyebrow(screen, showsFolders: app.onboardingCountsFolders) }
+    /// "2 of 4" ("3 of 5" on the backup step after the folders step), or "New in Keel · 1 of 2" in a run after an update.
+    var eyebrow: String { app.onboardingEyebrow(screen) }
 
-    /// The one-time folders review for people upgrading from Keel 1.0.0: the folders step alone, with Done.
-    var isReview: Bool { app.onboardingFlow.isReview }
+    /// The steps that are new after an update ("New in Keel"): the header's way out is Later instead of Skip for now.
+    var isNewSteps: Bool { app.onboardingFlow.isNewSteps }
 
-    /// Skip is in the header of the first two screens; on the last one the setup is done, so Open Keel is the way out.
-    /// The review has no Skip: Done leaves everything not counted as one as it is.
-    var showsSkip: Bool { screen != .done && !isReview }
+    /// The header's text button is on every screen but the last one (there, Open Keel is the way out): "Skip for now",
+    /// or "Later" in a run after an update.
+    var showsLeave: Bool { screen != .done }
+    var leaveTitle: String { isNewSteps ? SetupSteps.laterWord : OnboardingModel.skipWord }
+    var leaveHint: String {
+        isNewSteps ? "Shows these steps again the next time Keel starts" : "Closes the setup without changing anything"
+    }
 
     /// Read when a screen appears: Reduce motion shows the boat as a still picture.
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// Has VoiceOver say the title of the screen that just appeared (nothing while VoiceOver is off).
     func announce(_ text: String) { app.platform.announce(text) }
-
-    /// The title of a screen, for VoiceOver.
-    func title(of screen: OnboardingModel.Screen) -> String {
-        switch screen {
-        case .goals: return OnboardingModel.goalsTitle
-        case .folders: return foldersTitle
-        case .backup: return OnboardingBackup.title
-        case .changes: return OnboardingModel.changesTitle
-        case .done: return OnboardingModel.doneTitle
-        }
-    }
 
     // MARK: - Screen 1: goals
 
@@ -177,60 +161,18 @@ final class OnboardingViewModel: ObservableObject {
 
     // MARK: - The folders step
 
-    var foldersTitle: String { isReview ? OnboardingFolders.reviewTitle : OnboardingFolders.title }
-    var foldersSubtitle: String { isReview ? OnboardingFolders.reviewSubtitle : OnboardingFolders.subtitle }
+    var foldersTitle: String { OnboardingFolders.stepTitle(for: app.onboardingFolders()) }
+    var foldersSubtitle: String { OnboardingFolders.subtitle }
 
-    /// The review's rows: ~/.claude's name first, then each account on a shared login with "Count ... as part of ...",
-    /// or what it is now once the person chose.
-    private var reviewRows: [OnboardingFolderRowModel] {
-        let defaultDir = app.paths.defaultClaudeDir
-        var rows = [OnboardingFolderRowModel(id: defaultDir, title: app.onboardingDefaultName,
-                                             path: app.accountDisplayPath(defaultDir), detail: "",
-                                             defaultName: defaultNameModel(exists: true), fixedNote: nil, choices: [],
-                                             caption: nil)]
-        let merges = app.partOfSuggestions()
-        for dir in app.onboardingReviewFolders() {
-            let path = app.accountDisplayPath(dir)
-            switch app.folderRole(dir) {
-            case .account(let account):
-                let name = AccountText.displayName(account)
-                if let merge = merges.first(where: { $0.account.id == account.id }) {
-                    let into = AccountText.displayName(merge.into)
-                    rows.append(OnboardingFolderRowModel(
-                        id: dir, title: name, path: path, detail: OnboardingFolders.sameLoginLine(as: into),
-                        defaultName: nil, fixedNote: nil, choices: [], caption: nil,
-                        action: OnboardingRowAction(id: account.id,
-                                                    title: AccountText.countAsPartOfButton(label: name, into: into))))
-                } else {
-                    rows.append(OnboardingFolderRowModel(id: dir, title: name, path: path, detail: "", defaultName: nil,
-                                                         fixedNote: OnboardingFolders.keptSeparateLine, choices: [],
-                                                         caption: nil))
-                }
-            case .partOf(let owner):
-                rows.append(OnboardingFolderRowModel(
-                    id: dir, title: app.folderDisplayName(dir), path: path, detail: "", defaultName: nil,
-                    fixedNote: OnboardingFolders.countedLine(into: AccountText.displayName(owner)), choices: [],
-                    caption: nil))
-            case .ignored, .unchosen:
-                continue
-            }
-        }
-        return rows
-    }
+    /// Back on the folders step and the consent screen: only when the run has a step before it (in a run after an
+    /// update the folders step can be the first; Esc is Later there).
+    var canGoBack: Bool { app.onboardingCanGoBack }
 
-    /// A row's button on the review: the confirm card of "Count ... as part of ...".
-    func rowAction(_ id: String) { app.requestCountAsPartOf(accountId: id) }
-
-    /// Done on the review.
-    func finishReview() { app.finishFoldersReview() }
-
-    /// One row per Claude folder: ~/.claude first (its name), then the others with their three choices.
+    /// One row per Claude folder: ~/.claude first (its name), then the other accounts and the folders Keel found, each
+    /// with its three choices.
     var folderRows: [OnboardingFolderRowModel] {
-        if isReview { return reviewRows }
         let folders = app.onboardingFolders()
-        // "Part of Work" as soon as the person names ~/.claude's row Work (the name is saved on the way to the end).
-        let typed = AccountRules.cleanLabel(app.onboardingDefaultName)
-        let defaultLabel = typed.isEmpty ? AccountRules.fallbackDefaultName : typed
+        let accountRows = app.onboardingAccountRows()
         let existing = Set(app.profiles.map { ProfileDiscovery.matchKey($0.dir) })
         return folders.map { folder -> OnboardingFolderRowModel in
             let login = app.onboardingFlow.login(for: folder.dir)
@@ -240,24 +182,35 @@ final class OnboardingViewModel: ObservableObject {
                 let exists = existing.contains(ProfileDiscovery.matchKey(folder.dir))
                 return OnboardingFolderRowModel(id: folder.dir, title: app.onboardingDefaultName, path: path,
                                                 detail: detail, defaultName: defaultNameModel(exists: exists),
-                                                fixedNote: nil, choices: [], caption: nil)
-            }
-            if folder.isAccount {
-                return OnboardingFolderRowModel(id: folder.dir, title: folder.label, path: path, detail: detail,
-                                                defaultName: nil, fixedNote: OnboardingFolders.alreadyAccountLine,
                                                 choices: [], caption: nil)
             }
-            let chosen = app.onboardingFolderChoice(folder)
-            let choices = ClaudeFolderChoice.allCases.map { choice in
-                ChoiceModel(id: choice.rawValue,
-                            title: OnboardingFolders.choiceTitle(choice, defaultLabel: defaultLabel),
-                            isSelected: choice == chosen)
+            if folder.isAccount {
+                let key = ProfileDiscovery.matchKey(folder.dir)
+                let row = accountRows.first { ProfileDiscovery.matchKey($0.account.claudeDir) == key }
+                let chosen = row?.choice ?? .separate
+                let into = row?.into.map { AccountText.displayName($0) } ?? app.onboardingDefaultName
+                return OnboardingFolderRowModel(
+                    id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil,
+                    choices: choiceModels(chosen: chosen, partOfLabel: into),
+                    caption: OnboardingFolders.accountCaption(chosen, label: folder.label, into: into),
+                    note: row?.reason)
             }
+            let chosen = app.onboardingFolderChoice(folder)
+            // "Part of Work" as soon as the person names ~/.claude's row Work (the name is saved on the way to the end).
+            let into = app.onboardingPartOfName(folder)
             return OnboardingFolderRowModel(
-                id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil, fixedNote: nil,
-                choices: choices,
-                caption: OnboardingFolders.choiceCaption(chosen, label: folder.label, defaultLabel: defaultLabel),
+                id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil,
+                choices: choiceModels(chosen: chosen, partOfLabel: into),
+                caption: OnboardingFolders.choiceCaption(chosen, label: folder.label, defaultLabel: into),
                 note: OnboardingFolders.rowNote(dir: folder.dir, shell: app.onboardingFlow.shellFolder))
+        }
+    }
+
+    private func choiceModels(chosen: ClaudeFolderChoice, partOfLabel: String) -> [ChoiceModel] {
+        ClaudeFolderChoice.allCases.map { choice in
+            ChoiceModel(id: choice.rawValue,
+                        title: OnboardingFolders.choiceTitle(choice, defaultLabel: partOfLabel),
+                        isSelected: choice == chosen)
         }
     }
 
@@ -266,11 +219,8 @@ final class OnboardingViewModel: ObservableObject {
         app.setOnboardingFolderChoice(dir: dir, choice: choice)
     }
 
-    /// Starts the login check for folders not checked yet (it never blocks the step). Not on the review: its rows are
-    /// accounts whose logins Keel already knows.
-    func checkFolders() {
-        if !isReview { app.checkOnboardingFolders() }
-    }
+    /// Starts the login check for folders not checked yet (it never blocks the step).
+    func checkFolders() { app.checkOnboardingFolders() }
     func continueFromFolders() { app.continueOnboardingFromFolders() }
 
     // MARK: - The backup step
@@ -287,7 +237,7 @@ final class OnboardingViewModel: ObservableObject {
     }
 
     /// "Back up now", "Backing up..." (disabled) or "Continue". A backup started a moment earlier from Settings (before
-    /// "Play introduction") counts as running: the step's own waits for it to finish.
+    /// "Run setup again") counts as running: the step's own waits for it to finish.
     var backupPrimaryTitle: String { OnboardingBackup.primaryTitle(shownBackupState) }
     var backupPrimaryEnabled: Bool { OnboardingBackup.primaryEnabled(shownBackupState) }
 
@@ -323,8 +273,8 @@ final class OnboardingViewModel: ObservableObject {
         }
     }
 
-    /// "Skip" (and Esc): on without a backup.
-    func skipBackup() { app.continueOnboardingFromBackup() }
+    /// "Skip" (and Esc): on without a backup. The step counts as seen.
+    func skipBackup() { app.skipOnboardingStep() }
     func showBackupInFinder() { app.showOnboardingBackupInFinder() }
 
     // MARK: - Screen 2: what changes
@@ -336,7 +286,7 @@ final class OnboardingViewModel: ObservableObject {
     var detailGroups: [OnboardingDetailGroup] { app.onboardingConsentDetails(for: app.onboardingPlan()) }
 
     /// Back on the consent screen (to the folders step when it was shown) and on the folders step (to screen 1).
-    func back() { app.backOnboardingToGoals() }
+    func back() { app.backOnboarding() }
     func turnOn() { app.turnOnOnboardingChanges() }
 
     // MARK: - Screen 3: you're set
@@ -409,28 +359,20 @@ final class OnboardingViewModel: ObservableObject {
         app.finishOnboarding(statsOn: app.hasAnalytics ? app.onboardingStatsOptIn : nil)
     }
 
-    /// "Skip for now": writes nothing, marks the setup seen, leaves the stats consent undecided. (On the review there is
-    /// no Skip; a stray call closes it like Done.)
-    func skip() {
-        if isReview {
-            app.finishFoldersReview()
-            return
-        }
-        app.completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(screen))
-    }
+    /// "Skip for now": writes nothing but the steps seen, marks the setup done, leaves the stats consent undecided.
+    /// "Later" in a run after an update: nothing is marked, the steps come back on the next launch.
+    func leave() { app.leaveOnboarding() }
 
     // MARK: - Usage stats
 
     /// The setup appeared, and a screen is on screen. Each is sent once per showing.
     /// The login check of the folders starts here too, so the answers are usually in before the folders step.
-    /// Not for the review: it is not the setup, so it sends no setup events.
+    /// A run after an update sends only the screens it shows (`onboarding_step_viewed`), not the setup's start.
     func appeared() {
-        if isReview { return }
-        app.analyticsOnboardingAppeared()
+        if !isNewSteps { app.analyticsOnboardingAppeared() }
         app.checkOnboardingFolders()
     }
     func screenShown(_ screen: OnboardingModel.Screen) {
-        if isReview { return }
         app.analyticsOnboardingStep(index: screen.rawValue)
     }
 }

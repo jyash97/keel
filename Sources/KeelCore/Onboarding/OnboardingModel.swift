@@ -1,13 +1,18 @@
 // OnboardingModel.swift
 // Layer: KeelCore / Onboarding / rules (pure: words and small numbers, no drawing, no clock).
 // The first-launch setup is four screens the person moves through at their own pace (nothing advances by
-// itself), and a fifth, the folders step, only when Keel found Claude folders besides ~/.claude:
+// itself), and a fifth, the folders step, only when there is a Claude folder or an account besides ~/.claude:
 //
 //   1 goals    "What do you want Keel to do?"  what Keel found, then five goals to tick
-//  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Part of <account>, Ignore)
+//  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Part of <account>, Ignore;
+//              ("Your Claude folders" when every   for an account: stays separate, counted as part of another, or taken
+//               other folder is an account)        off Keel's list)
 //   2 backup   "Back up your settings first"  one backup before Keel changes anything (Recommended; Skip goes on)
 //   3 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
 //   4 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
+//
+// Each step has a fixed id ("goals", "folders", "backup", "changes", "done") and Keel remembers which ones the person
+// has been through (`Config.setupStepsSeen`, SetupSteps.swift), so an update that adds a step shows only that step.
 //
 // This file holds the screen list and its order, the fixed words of the screens and the boat's timing (the boat
 // settles once; the app's other motion is in Sources/Keel/DesignSystem/Motion.swift). The goals, the plan and the
@@ -19,56 +24,126 @@ public enum OnboardingModel {
 
     // MARK: - The screens
 
-    /// The raw value is the screen's fixed analytics id minus one: the folders step and the backup step came later,
-    /// so they are 3 and 4 (analytics steps 4 and 5) and the first three screens keep 1 to 3. The order on screen is
-    /// `order(showsFolders:)`: goals, folders, backup, changes, done.
+    /// One step of the setup. The raw value is the step's fixed analytics number minus one (`number`): the folders step
+    /// and the backup step came later, so they are 3 and 4 (analytics steps 4 and 5) and the first three keep 0 to 2.
+    /// A new step is added at the END of this list, so its number is the next one and no other number moves.
+    ///
+    /// Adding a step (the whole recipe, also in README.md): this case and its `id` below, its place in `setupOrder`, its
+    /// rule in `SetupSteps.applies`, and its view (a screen in Sources/Keel/Onboarding/OnboardingScenes.swift, its line in
+    /// OnboardingView's switch and its Esc in `escape`). Remembering it (`Config.setupStepsSeen`), showing it once to
+    /// people who update ("New in Keel · 1 of 1"), Later, Run setup again and the analytics number all follow.
     public enum Screen: Int, CaseIterable, Equatable {
         case goals = 0
         case changes
         case done
-        /// Shown only when Keel found Claude folders besides ~/.claude (OnboardingFolders.showsStep).
+        /// Shown only while there is a Claude folder or an account besides ~/.claude to choose for
+        /// (`OnboardingFolders.showsStep`).
         case folders
         /// "Back up your settings first": always, after screen 1 and the folders step, before the consent screen.
         case backup
+
+        /// The step's id in config.json (`Config.setupStepsSeen`). Fixed forever: a saved id must keep meaning this
+        /// step, so an id is never renamed or reused.
+        public var id: String {
+            switch self {
+            case .goals: return "goals"
+            case .changes: return "changes"
+            case .done: return "done"
+            case .folders: return "folders"
+            case .backup: return "backup"
+            }
+        }
+
+        /// The step with this id; nil for an id this version does not know (it is kept in the file as it is).
+        public init?(id: String) {
+            guard let step = Screen.allCases.first(where: { $0.id == id }) else { return nil }
+            self = step
+        }
     }
+
+    /// Every step in the order the person meets them. A step that does not apply (`SetupSteps.applies`) is left out of
+    /// a run; the consent screen keeps its place in the count also when it is skipped.
+    public static let setupOrder: [Screen] = [.goals, .folders, .backup, .changes, .done]
 
     /// The screens every setup has: "of 4", also when the consent screen was skipped (so the last screen reads
     /// "4 of 4"). The folders step, when shown, makes it "of 5".
-    public static let screenCount = 4
+    public static var screenCount: Int { order().count }
 
-    /// The screens in the order the person meets them. The consent screen keeps its place in the count also when it
-    /// is skipped.
+    /// The steps of the full setup in order (the first run and Run setup again), with the folders step only when it is
+    /// shown.
     public static func order(showsFolders: Bool = false) -> [Screen] {
-        showsFolders ? [.goals, .folders, .backup, .changes, .done] : [.goals, .backup, .changes, .done]
+        setupOrder.filter { $0 != .folders || showsFolders }
     }
 
     /// Where a screen is in the setup the person sees: goals 1, folders 2, then backup, changes and done.
     public static func position(_ screen: Screen, showsFolders: Bool = false) -> Int {
-        if let index = order(showsFolders: showsFolders).firstIndex(of: screen) { return index + 1 }
-        // The folders step counted without itself (never on screen): its place is still 2.
-        return 2
+        position(screen, in: order(showsFolders: showsFolders))
+    }
+
+    /// Where a step is in a run's steps, from 1. A step not in them (the folders step counted without itself) takes the
+    /// place it would have: the number of the run's steps before it in `setupOrder`, plus one.
+    public static func position(_ screen: Screen, in steps: [Screen]) -> Int {
+        if let index = steps.firstIndex(of: screen) { return index + 1 }
+        let before = setupOrder.prefix(while: { $0 != screen })
+        return steps.filter { before.contains($0) }.count + 1
     }
 
     /// "1 of 4", "2 of 4" on the backup step, or "3 of 5" there after the folders step.
     public static func eyebrow(_ screen: Screen, showsFolders: Bool = false) -> String {
-        "\(position(screen, showsFolders: showsFolders)) of \(order(showsFolders: showsFolders).count)"
+        eyebrow(screen, steps: order(showsFolders: showsFolders))
+    }
+
+    /// "2 of 5" for a step of a run with these steps.
+    public static func eyebrow(_ screen: Screen, steps: [Screen]) -> String {
+        "\(position(screen, in: steps)) of \(steps.count)"
     }
 
     /// Where Back goes. The consent screen goes back to the choices (the folders step when it was shown, else screen
     /// 1), past the backup step: that step holds no choice and has no Back of its own (its ways on are Back up now and
     /// Skip), so landing on it would leave no way back to the goals. The folders step goes back to screen 1.
     public static func screen(before screen: Screen, foldersShown: Bool) -> Screen {
-        switch screen {
-        case .goals, .folders: return .goals
-        case .backup, .changes: return foldersShown ? .folders : .goals
-        case .done: return .done
-        }
+        previous(before: screen, in: order(showsFolders: foldersShown)) ?? screen
+    }
+
+    /// The step Back goes to in a run with these steps, or nil when there is none (the first step of the run, or the
+    /// last screen, which has no Back). The backup step is passed over (see `screen(before:foldersShown:)`).
+    public static func previous(before screen: Screen, in steps: [Screen]) -> Screen? {
+        guard screen != .done, let index = steps.firstIndex(of: screen) else { return nil }
+        return steps[..<index].last(where: { $0 != .backup })
+    }
+
+    /// The step after `screen` in a run with these steps (passing over the ones in `skipping`), or nil when the run
+    /// ends after it.
+    public static func next(after screen: Screen, in steps: [Screen], skipping: Set<Screen> = []) -> Screen? {
+        guard let index = steps.firstIndex(of: screen) else { return nil }
+        return steps[(index + 1)...].first(where: { !skipping.contains($0) })
     }
 
     /// The analytics number of a screen (`onboarding_step_viewed`, `onboarding_skipped`): 1 to 3, 4 for the
     /// folders step and 5 for the backup step. Fixed per screen, so the numbers mean the same with or without the
-    /// folders step.
+    /// folders step, in the first setup and in a run after an update.
     public static func number(_ screen: Screen) -> Int { screen.rawValue + 1 }
+
+    /// What Esc does on a step. Kept here, next to the steps, so a new step cannot be added without deciding it.
+    public enum Escape: Equatable {
+        /// "Skip for now" (in a run after an update: Later).
+        case leave
+        /// Back, as the step's Back button (or Later when the step is the first of its run).
+        case back
+        /// The step's own Skip (on without it, marked as seen).
+        case skipStep
+        /// Nothing here: the screen's own Esc (the last screen's hidden twin of Open Keel) takes it.
+        case screen
+    }
+
+    public static func escape(_ screen: Screen) -> Escape {
+        switch screen {
+        case .goals: return .leave
+        case .folders, .changes: return .back
+        case .backup: return .skipStep
+        case .done: return .screen
+        }
+    }
 
     // MARK: - Words
 

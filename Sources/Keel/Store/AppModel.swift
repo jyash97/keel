@@ -79,9 +79,9 @@ final class AppModel: ObservableObject {
     var burnAnnounced: [String: Date] = [:]
     /// Account keys seen with a 5-hour or weekly window during this run (with the usage history: "has plan limits").
     var spendKeysWithWindows = Set<String>()
-    /// True once `accountIdentities` has been read at least once (AppModel+AccountDetails). The one-time folders review
-    /// waits for it (its offers come from the logins). Usage, limits and pauses never do: they are keyed by each
-    /// account's own folders, not by its login. Main thread.
+    /// True once `accountIdentities` has been read at least once (AppModel+AccountDetails). The setup steps that are new
+    /// after an update wait for it (the folders step ticks "Part of" from the logins). Usage, limits and pauses never
+    /// do: they are keyed by each account's own folders, not by its login. Main thread.
     var accountIdentitiesLoaded = false
     @Published var profiles: [ClaudeProfile] = []
     /// Claude folders whose limits can't arrive because Keel's status line does not run there, and why (keyed by
@@ -120,6 +120,9 @@ final class AppModel: ObservableObject {
     /// The first-launch setup: which screen, what is ticked, what came back (see Onboarding/AppModel+Onboarding.swift).
     /// Kept here, not in the views, because the panel's views are discarded whenever the panel closes.
     @Published var onboardingFlow = OnboardingFlowState()
+    /// "Later" was pressed on the setup steps that are new after an update: they are not shown again until Keel is
+    /// launched next time (memory only, so a relaunch brings them back; see `startNewSetupStepsIfDue`).
+    var setupStepsLater = false
 
     @Published var awake = AwakeDecision(hold: false, line: AwakeRules.offLine)
     @Published var awakeEnabled = false
@@ -1119,7 +1122,7 @@ final class AppModel: ObservableObject {
         // After `profiles` is set, so the first tick already has the right labels.
         observeLimitResets(r)
         // The accounts' logins, read once soon after launch: ~/.claude's account is named from its login, and the
-        // shared-login warning and the folders review need them. No number waits for them.
+        // shared-login warning and the setup's folders step need them. No number waits for them.
         loadAccountIdentitiesIfNeeded()
         recordUsageHistory(r)   // the daily usage chart (Usage/AppModel+UsageHistory.swift)
         observeSpend(r)         // usage credits and sessions using tokens fast (Usage/AppModel+Spend.swift)

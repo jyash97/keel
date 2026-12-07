@@ -847,7 +847,7 @@ final class SettingsViewModel: ObservableObject {
 
     func close() { app.showingSettings = false }
     func quit() { app.quitApp() }
-    /// "Play introduction": the panel shows the first-launch steps once more.
+    /// "Run setup again": the panel shows every step of the setup once more, as a replay.
     func showIntroduction() { app.restartOnboarding() }
 
     // MARK: - Helpers

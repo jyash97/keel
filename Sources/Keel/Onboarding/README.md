@@ -1,7 +1,9 @@
 # Onboarding (app side)
 
-The **first-launch setup**: the first time the menu bar panel opens (new installs and people upgrading from Tend), its
-content is a short setup the person moves through at their own pace, instead of the tabs. Nothing advances by itself.
+The **setup**: the first time the menu bar panel opens (new installs and people upgrading from Tend), its content is a
+short setup the person moves through at their own pace, instead of the tabs. Nothing advances by itself. Keel remembers
+each step the person got past (`Config.setupStepsSeen`), so after an update only the steps that are new show (see "Runs"
+below), and **Run setup again** shows them all once more.
 The rules, words and tests are in `Sources/KeelCore/Onboarding/` (read that README); this folder is the SwiftUI that draws
 them, the view model, and the work (`AppModel+Onboarding.swift`).
 
@@ -13,17 +15,36 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 | File | What it is |
 |---|---|
-| `OnboardingView.swift` | The header (Keel mark, "Skip for now") and the switch between the screens. |
+| `OnboardingView.swift` | The header (Keel mark, "Skip for now", or "Later" in a run after an update) and the switch between the screens. |
 | `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `BackupScreen`, `ChangesScreen`, `DoneScreen`, with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
 | `OnboardingViewModel.swift` | What the screens read (found line, goal rows, the backup step's lists and result, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
-| `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, the backup step (`onboardingBackupFolders`, `startOnboardingBackup`), **`applyOnboardingGoals(_:)`**, Skip / Open Keel (`completeOnboarding`, `finishOnboarding`), `restartOnboarding()` (Settings > Advanced > "Play introduction") and the migration notice that waits until the setup is done. |
+| `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, the backup step (`onboardingBackupFolders`, `startOnboardingBackup`), **`applyOnboardingGoals(_:)`**, the steps of the run (`onboardingSteps`, `onboardingEyebrow`, `markSetupSteps`, `startNewSetupStepsIfDue`), the folders step's account rows and their confirm card (`confirmOnboardingAccountChanges`), Skip / Later / Open Keel (`completeOnboarding`, `postponeOnboarding`, `finishOnboarding`), Esc (`escapeOnboarding`), `restartOnboarding()` (Run setup again) and the migration notice that waits until the setup is done. |
 | `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of the first and last screens; the boat settles once. |
 | `OnboardingBackupPicture.swift` | The backup step's small picture (`BackupTossPicture`): two round characters of Keel's own toss paper sheets into a box marked "On this Mac"; the lid closes when the backup is done. Decoration only (hidden from VoiceOver). |
 
+## Runs: the first setup, Run setup again, and the steps that are new after an update
+
+| Run | Shown when | Steps | Header |
+|---|---|---|---|
+| First (`SetupRun.first`) | `Config.onboardingDone` is false; `AppDelegate` opens the panel by itself once (`introductionOpened.v1`) | every step that applies: on screen 1 the list follows what applies, and it is settled when the person leaves screen 1 (`settleOnboardingSteps`) | Skip for now |
+| Replay | **Run setup again**: Settings > Advanced (row "Setup") or the menu bar icon's right-click menu ("Run setup again…", under Settings…) -> `restartOnboarding()` | the same; nothing ticked, Open at login as it is | Skip for now |
+| New steps | after an update, the person clicks the menu bar icon (`StatusItemController.showPopover` with source `.menuBar` calls `startNewSetupStepsIfDue()` before it builds the panel): onboarding done, no other run, not opening on Settings, no card up, the logins read (`accountIdentitiesLoaded`), not put off with Later in this launch (`setupStepsLater`), and `SetupSteps.stepsToShow` not empty | only those (fixed when the run starts) | Later |
+
+`showsOnboarding` is `!config.onboardingDone || onboardingFlow.run != .first`. Each step is marked seen as the person gets
+past it (`goOnboarding(from:)` -> `markSetupSteps(.passed(...))`, the consent screen too when it is passed over);
+**Skip for now** marks every step of the run (`.skipSetup`), **Later** none (`postponeOnboarding`: the steps come back on
+the next launch). A run of new steps whose last step is not "You're set." closes after that step and shows the toast
+"All set." (`endOnboardingWithoutLastScreen`; "All set. Keel's account list is updated." after an account change). The
+eyebrow of a run of new steps is "New in Keel · 1 of 2" (`onboardingEyebrow`); its first step has no Back, and Esc there is
+Later. A run of new steps sends only `onboarding_step_viewed` (fixed numbers), never `onboarding_started`, `_skipped` or
+`_completed`.
+
 ## The folders step (between screen 1 and the backup step, only when needed)
 
-When Keel found Claude folders besides ~/.claude that are not accounts yet (`OnboardingFolders.showsStep`), "Set up N things"
-(or "Continue" with nothing ticked) leads to **Keel found more Claude folders** (eyebrows then read "of 5"). One row per folder:
+When there is a Claude folder or an account besides ~/.claude (`OnboardingFolders.showsStep`), "Set up N things" (or
+"Continue" with nothing ticked) leads to **Keel found more Claude folders** ("Your Claude folders" when every other folder is
+an account; eyebrows then read "of 5"). One row per folder (`onboardingFolders()`: ~/.claude, then the other accounts in
+the order of Keel's list, then the folders found):
 ~/.claude first ("Keel found your Claude Code folder: ~/.claude", the "Always kept" tag, name chips, the name field
 (starting with the name from its login, never "Default") and "Keel always keeps this folder: you can rename it, not remove
 it. Keel never moves or deletes anything in it."), then each other folder with its path, who it is signed in to ("Checking..." until `checkOnboardingFolders` is
@@ -32,26 +53,30 @@ Code 2.1.317 or later and no session running in that folder, the rule of Keel's 
 `accountCheckQueue`; the step never waits), its running sessions and **Separate account / Part of <~/.claude's account> / Ignore** with a
 line saying what the chosen one means. A folder the user's own shell sets CLAUDE_CONFIG_DIR to says so and starts as
 Separate account; a name like ~/.claude-backup starts as Ignore (KeelCore `OnboardingFolders.defaultChoice` explains every
-default). **Back** / **Continue**; nothing is written on this screen. The choices and the Default name are applied when the
+default); a choice made before (a link, an Ignore) stays as it is until the person picks another one. **Back** (only
+when the step is not the first of its run) / **Continue**; nothing is written while the person picks.
+
+**Accounts on the step.** Each account besides ~/.claude's has the same three segments for what it is now
+(`onboardingAccountRows` -> KeelCore `OnboardingFolders.accountRows`): Separate account (ticked at first: it stays), Part of
+<account> (ticked at first only when `partOfSuggestions` says it shares a login with that account, with "Signed in as the same
+login as Work" under the title; else it means ~/.claude's account) and Ignore (off Keel's list). **Continue** with a Part of or
+Ignore on an account shows one confirm card (`confirmOnboardingAccountChanges`): one change uses its Settings card's words
+("Count Personal as part of Work?" / "Remove Old from Keel?" with `removeAccountDetails`), several share "Change 2 accounts in
+Keel's list?" with a line each. Confirm applies them through Settings' own `removeAccount` (Ignore also puts the folder in
+`Config.ignoredFolders`) and goes on; Cancel stays on the step with nothing changed. Folders are never touched.
+
+The found folders' choices and the Default name are applied when the
 setup moves on to the last screen (`applyOnboardingFolderChoices` -> `applyClaudeFolderChoice` in
 Accounts/AppModel+AddAccount.swift): Separate = `addFoundProfile`, Part of = `Config.linkedFolders`, Ignore =
-`Config.ignoredFolders`. **Continue** goes on to the backup step. Only
+`Config.ignoredFolders` (a folder whose choice is already so is skipped). In a run of new steps they are applied on
+Continue (the run may have no last screen, and Later must not lose what Continue confirmed). **Continue** goes on to the
+backup step. Only
 the rows on screen when Continue was pressed count (`OnboardingFlowState.foldersSeen`): a folder Keel finds later is left
 alone. Only ~/.claude, accounts and seen folders chosen Separate or Part of get "Show limits and status"
 (`onboardingSetUpFolders`), and every screen names them by account, once each (`onboardingFolderName`: a "Part of" folder
 is its account). The "Part of" segment follows the name typed for ~/.claude's row. When the choices or the name changed the account list and
 no goal was set up, the last screen says "Keel's account list is updated. Nothing else was changed." With only ~/.claude,
 screen 1 shows the same name block under the found line instead.
-
-## The folders review (once, for upgrades from Keel 1.0.0)
-
-`startFoldersReviewIfDue` (AppModel+Onboarding, called when Keel has read the logins) shows the folders step alone
-(`onboardingFlow.isReview`, memory only) when the setup was done on an older Keel (`Config.foldersReviewed` false) and two
-accounts share one Claude login (`AppModel.partOfSuggestions`). Never with the panel open (it shows on the next open). The
-screen: "One login, one account", ~/.claude's name block, one row per such account with **Count <account> as part of
-<account>** (the same confirm card as Settings; only Keel's list changes), then **Done** (`finishFoldersReview`: the typed
-name is applied and `foldersReviewed` is saved). No eyebrow, no Skip, no Back, and no setup analytics. With nothing to
-review it is marked done at once. The setup itself also marks it done (its folders step asks about every folder).
 
 ## The backup step (always, before the consent screen)
 
@@ -93,7 +118,8 @@ need at that width, so a caption such as "Keel starts when you log in, so limits
 
 Keyboard: Return is the primary button on the first, backup and last screens and the folders step (not on the consent
 screen: it takes a click). Esc is Skip on screen 1, the step's Skip on the backup step, and Back on the folders step and the
-consent screen (StatusItemController's Esc monitor; on the last screen it finishes the setup). Every row and button has an accessibility label; the goal rows say "Selected" or "Not
+consent screen (Later where the step is the first of a run of new steps): `OnboardingModel.escape`, applied by
+`AppModel.escapeOnboarding` from StatusItemController's Esc monitor; on the last screen it finishes the setup. Every row and button has an accessibility label; the goal rows say "Selected" or "Not
 selected"; each screen's title is announced to VoiceOver.
 
 ## The batch intent and the confirm cards
@@ -121,7 +147,8 @@ mirrors their config lines and reconciles once for both. Results are worded in K
 in the store, not in the views, because the panel's views and the view model are rebuilt every time the panel opens: the
 macOS notification question can close the panel, and the person finds the setup where they left it. Skip and Open Keel reset
 it. It is not saved: quitting mid-setup starts again at screen 1 (nothing was marked done); quitting during a replay opens the
-normal panel next time (a replay never writes `Config.onboardingDone`).
+normal panel next time (a replay never writes `Config.onboardingDone`); quitting during a run of new steps brings the steps
+not passed yet back after the next launch.
 
 ## Notifications
 
@@ -131,19 +158,22 @@ time Keel has a notification to send on a Mac that was never asked (`Notifier.de
 it is still undecided, then sends the banner if the answer is yes). Macs that already answered, including everyone who was asked
 at launch by an earlier version, are never asked again. `notification_permission_result` is sent only when macOS was really asked.
 
-## Skip, Open Keel and "Play introduction"
+## Skip, Later, Open Keel and "Run setup again"
 
-- **Skip for now** (header, every screen but the last) writes nothing, marks the setup seen (`Config.onboardingDone`), leaves the
-  usage-stats consent undecided and sends `onboarding_skipped` (`at_step`: `OnboardingModel.number`, 1 to 3, 4 the folders step,
-  5 the backup step). It is not shown on the last screen: the setup is done.
+- **Skip for now** (header, every screen but the last) writes nothing but the steps seen (every step of the run, so none
+  comes back as "New in Keel"), marks the setup done (`Config.onboardingDone`), leaves the usage-stats consent undecided and
+  sends `onboarding_skipped` (`at_step`: `OnboardingModel.number`, 1 to 3, 4 the folders step, 5 the backup step). It is not
+  shown on the last screen: the setup is done.
+- **Later** (the header in a run of new steps) marks nothing and shows the tabs; the steps come back on the next launch.
 - **Open Keel** applies Open at login as the switch shows (the existing login item path, with its "Keel is not in your
   Applications folder" note; a failure, or a copy that cannot open at login from where it is, comes back as the first toast)
   and the stats switch as the person left it, then marks the setup seen and sends `onboarding_completed`. Where Open at
   login cannot work at all (the disk image, a copy macOS moved, no Keel.app: `LoginItemText.cannotTurnOn`) the switch is
   off and dimmed, its place note says what to do, and Open Keel leaves the login item as it was
   (`OnboardingViewModel.openAtLoginCanApply`).
-- **Play introduction** (Settings > Advanced) shows the screens again. Nothing is ticked, Open at login shows what it is now, and
-  nothing is applied until the person ticks goals and presses the button. The replay lives in memory only
+- **Run setup again** (Settings > Advanced, and the menu bar icon's right-click menu) shows every step that applies again.
+  Nothing is ticked, Open at login shows what it is now, and nothing is applied until the person ticks goals and presses the
+  button (or picks a folder's choice, or confirms an account's card). The replay lives in memory only
   (`onboardingFlow.isReplay`, read by `showsOnboarding`): `Config.onboardingDone` stays true, so quitting Keel during a replay
   does not bring back a first-run setup with its defaults ticked and Open at login on.
 

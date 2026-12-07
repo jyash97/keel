@@ -108,10 +108,13 @@ public struct Config: Equatable, Codable {
     /// "not chosen yet" (a folder in neither list), so Settings counts only the folders nobody decided on. Folder paths
     /// without a trailing slash. Older files get none: an Ignore chosen before this list existed counts as not chosen.
     public var ignoredFolders: [String]
-    /// True once Keel's account list was reviewed for "one login, one account": the setup was finished or skipped on
-    /// a version that has this key, or the one-time review for people upgrading from Keel 1.0.0 (two accounts on one
-    /// Claude login) was closed. Older files get false, so that review is offered once (only when it applies).
-    public var foldersReviewed: Bool
+    /// The setup steps the person has been through, by their fixed ids ("goals", "folders", "backup", "changes",
+    /// "done"; `OnboardingModel.Screen.id`), so a later version can show only a step that is new (Onboarding/
+    /// SetupSteps.swift). An id is added when the person gets past that step. Ids this version does not know are kept
+    /// as they are. Files without the list get one from `onboardingDone` and the old `foldersReviewed` key
+    /// (`SetupSteps.migratedSeen`): an update from Keel 1.0.0 shows the folders step (when it applies) and the backup
+    /// step only.
+    public var setupStepsSeen: [String]
     /// "Apps opened from the Dock follow the switch": the switch also runs `launchctl setenv`.
     /// Off by default.
     public var appsFollowSwitch: Bool
@@ -149,9 +152,10 @@ public struct Config: Equatable, Codable {
     /// "Check for updates" (v0.8.0): once a day Keel asks one small file whether a newer version exists.
     /// On by default; off means no request at all. Older files have no value and get the default.
     public var checkForUpdates: Bool
-    /// True once the first-launch introduction was finished or skipped (v0.9.0). Older files have no
-    /// value and get false, so people upgrading from Tend see it once too. "Show the introduction
-    /// again" in Settings sets it back to false.
+    /// True once the first setup was finished or skipped (v0.9.0). Older files have no value and get false, so people
+    /// upgrading from Tend see it once too. It decides between the first setup (the panel opens by itself, every step)
+    /// and, once it is true, the steps not seen yet (`setupStepsSeen`). "Run setup again" in Settings and the menu bar
+    /// icon's menu leaves it as it is (the replay lives in memory).
     public var onboardingDone: Bool
     /// "Open at login" as the user last chose it (v0.9.1). Kept apart from what macOS says, so Keel can
     /// put the login item right at launch when the system lost it. Older files get false.
@@ -235,10 +239,10 @@ public struct Config: Equatable, Codable {
                 burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
                 burnTokensPerHour: Int = Config.defaultBurnTokensPerHour,
                 colorAccountBadges: Bool = true, deleteMergedBranches: Bool = false,
-                linkedFolders: [String: String] = [:], ignoredFolders: [String] = [], foldersReviewed: Bool = false) {
+                linkedFolders: [String: String] = [:], ignoredFolders: [String] = [], setupStepsSeen: [String] = []) {
         self.linkedFolders = linkedFolders
         self.ignoredFolders = ignoredFolders
-        self.foldersReviewed = foldersReviewed
+        self.setupStepsSeen = setupStepsSeen
         self.colorAccountBadges = colorAccountBadges
         self.deleteMergedBranches = deleteMergedBranches
         self.notifyCredits = notifyCredits
@@ -306,9 +310,17 @@ public struct Config: Equatable, Codable {
         case colorAccountBadges
         case deleteMergedBranches
         case linkedFolders
-        case ignoredFolders, foldersReviewed
+        case ignoredFolders
+        case setupStepsSeen
         case notices
         case notifyLeak
+    }
+
+    /// Keys Keel reads from older files but no longer writes.
+    private enum LegacyKeys: String, CodingKey {
+        /// The one-time folders review of the builds before the remembered setup steps: true counts as the folders
+        /// step seen (`SetupSteps.migratedSeen`).
+        case foldersReviewed
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -453,8 +465,16 @@ public struct Config: Equatable, Codable {
         notices = (try? c.decodeIfPresent(NoticeSettings.self, forKey: .notices)) ?? NoticeSettings()
         // "Something grows fast": missing or wrong-typed means on, as before the switch existed.
         notifyLeak = (try? c.decodeIfPresent(Bool.self, forKey: .notifyLeak)) ?? true
-        // The one-time folders review: missing or wrong-typed means not reviewed yet.
-        foldersReviewed = (try? c.decodeIfPresent(Bool.self, forKey: .foldersReviewed)) ?? d.foldersReviewed
+        // The setup steps seen: an entry that is not text is dropped on its own, every other one (an id a newer Keel
+        // wrote too) is kept as it is. Missing or wrong-typed (a file from before the list): made from what that file
+        // says was done (`SetupSteps.migratedSeen`).
+        if let rawSeen = try? c.decodeIfPresent([LossyText].self, forKey: .setupStepsSeen) {
+            setupStepsSeen = rawSeen.compactMap { $0.value }
+        } else {
+            let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
+            let reviewed: Bool = (try? legacy?.decodeIfPresent(Bool.self, forKey: .foldersReviewed)) ?? false
+            setupStepsSeen = SetupSteps.migratedSeen(onboardingDone: onboardingDone, foldersReviewed: reviewed)
+        }
     }
 
     /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.

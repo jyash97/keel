@@ -285,9 +285,11 @@ Format: **Decision**: why. *(where it lives)*
   Ignore is stored (`Config.ignoredFolders`) so it is not the same as "not chosen yet". "Show limits and status" on an
   account covers its parts too, behind the same confirm card (each settings.json listed). The "part of" link only
   changes Keel's list: no folder, sign-in or setting is touched. Accounts that Keel 1.0.0 made from two folders of one
-  login get **Count <account> as part of <account>** (Settings' shared-login warning, and a one-time folders review
-  after the upgrade, `Config.foldersReviewed`), each behind a confirm card. No automatic switching anywhere.
-  *(FolderRoles, AppModel+FolderRoles, AppModel+AccountDetails.requestCountAsPartOf, AppModel+Onboarding review)*
+  login get **Count <account> as part of <account>** (Settings' shared-login warning, and the setup's folders step
+  once after the update: "Part of" ticked on that account's row, Continue shows the same card), each behind a confirm
+  card. No automatic switching anywhere. *Changed (2026-12-08):* the separate one-time folders review
+  (`Config.foldersReviewed`) is gone; see "Setup steps are remembered one by one".
+  *(FolderRoles, AppModel+FolderRoles, AppModel+AccountDetails.requestCountAsPartOf, AppModel+Onboarding folders step)*
   Until the person confirms "part of", two accounts are two accounts: see the next bullet.
 - **Data per account only; guesses only warn (owner's request, 2026-12-07).** Every account shows only what ITS OWN
   folders report: its own Claude folder plus the folders the person explicitly counted as part of it
@@ -878,7 +880,7 @@ both READMEs; the decisions are here.
 - **State lives in the store.** The panel's views are rebuilt each time it opens, and the macOS question can close it, so the screen,
   the ticks and the results are `AppModel.onboardingFlow`, not view state. Not saved: quitting mid-setup starts again.
 - **Existing users are not shown it again.** `Config.onboardingDone` (a Bool; absent decodes as false) is unchanged, so no version bump
-  is needed: everyone who finished or skipped the tour has it true. "Play introduction" replays the screens only: nothing is ticked at
+  is needed: everyone who finished or skipped the tour has it true. "Play introduction" (now "Run setup again") replays the screens only: nothing is ticked at
   first, Open at login shows what it is now, and nothing is applied until the person ticks goals and presses the button.
 - **Open at login is on by default on screen 3** and applied by "Open Keel" through the existing login item path (with its
   "not in Applications" note). Usage stats stay off by default and keep their consent rules (Skip leaves it undecided).
@@ -1508,6 +1510,46 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   its first change to any file (a forced step would only add a wait). Its list is built from `BackupRules.plan`, so the
   words cannot drift from what is saved; its small picture is the owner's one exception to "no loops" in Motion (a 3 s
   toss loop, only while that step waits, still with Reduce motion). *(OnboardingBackup, BackupScreen, BackupTossPicture)*
+
+## Setup steps are remembered one by one (owner's request, 2026-12-08)
+
+- **Keel records which setup steps the person has been through** (`Config.setupStepsSeen`: the steps' fixed ids
+  "goals", "folders", "backup", "changes", "done"), so a version that adds a step shows only that step. The owner's
+  words: "if in future we add a new feature for which we want to show an onboarding step, we can just show that step."
+  Adding one is a case with its id, its place in `OnboardingModel.setupOrder`, its rule in `SetupSteps.applies` and its
+  view (recipe in Sources/KeelCore/Onboarding/README.md). Ids are never renamed or reused; ids a newer Keel wrote are
+  kept as they are. *(SetupSteps, OnboardingModel.Screen.id, Config.setupStepsSeen)*
+- **A step counts as seen when the person gets past it**: Continue, the step's own Skip, the setup going on without it
+  (the consent screen when nothing edits a file), Open Keel, or "Skip for now" (the whole setup, so every step of it).
+  **Later** marks nothing: the steps come back on the next launch, never twice in one launch. A step that does not apply
+  (the folders step with only `~/.claude`) stays unseen, so it shows once it applies (a second Claude folder later).
+- **New steps never pop up.** The first setup still opens the panel by itself once. After an update the unseen steps
+  show the next time the person clicks the menu bar icon, in place of the Now tab ("New in Keel · 1 of 2", Later at the
+  top right); never when the panel opens on Settings, from a notification or a link. Keel waits until it has read the
+  logins (the folders step ticks "Part of" from them).
+- **Migration.** A file without the list made by a finished setup counts Keel 1.0.0's steps (goals, changes, done) as
+  seen, and the folders step too when the old one-time folders review was closed (`foldersReviewed`, now read only for
+  this and no longer written). An update from 1.0.0 therefore shows exactly the folders step (when it applies) and the
+  backup step. `Config.onboardingDone` keeps its meaning: the first setup was finished or skipped (first setup vs the
+  steps that are new).
+- **The ending of a run of only new steps.** "You're set." shows only when it is itself unseen (screen 1 always brings
+  the consent screen and "You're set." with it: nothing that edits a file is set up without the consent screen). A run
+  without it closes on its last step and one toast says "All set." ("All set. Keel's account list is updated." after an
+  account change): the smallest ending that still says the steps are done, without a screen of switches that were already
+  answered.
+- **This replaces the separate one-time folders review** (`isReview`, `foldersReviewed`, "One login, one account",
+  Done): one mechanism, not two. Its job is the folders step's: every account besides `~/.claude`'s has a row with
+  Separate account (what it is now, ticked at first) / Part of <account> / Ignore. "Part of" is ticked at first only
+  when Keel thinks the account shares a login with another (`partOfSuggestions`), with the reason shown ("Signed in as
+  the same login as Work"). Part of and Ignore for an account are applied on Continue behind one confirm card with the
+  words of Settings' own cards (Count as part of, Remove), through the same `removeAccount`; Ignore also puts the folder
+  in `ignoredFolders`. A found folder's earlier choice (a link, an Ignore) stays as it is until the person changes it.
+- **Run setup again.** "Play introduction" is renamed **Run setup again** (Settings > Advanced, row "Setup") and is also
+  in the menu bar icon's right-click menu ("Run setup again…", under Settings…): one name for both. It runs every step
+  that applies as a replay (nothing ticked; only what the person confirms is applied) and marks steps seen as it goes.
+- **Usage stats.** No new event and no new value: a run after an update sends `onboarding_step_viewed` with the same
+  fixed screen numbers (1 to 5) for the screens it shows, and not `onboarding_started`, `onboarding_skipped` or
+  `onboarding_completed` (those stay the first setup's funnel and the replay's). Later sends nothing.
 
 ## Unreleased builds (unreleased)
 

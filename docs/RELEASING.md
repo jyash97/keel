@@ -110,7 +110,7 @@ The workflow builds and tests, but it can't use the app. For a minor release, on
 
 - [ ] The DMG opens, Keel drags to Applications and starts (with the Open Anyway step if unsigned)
 - [ ] Upgrade over the previous version: settings, accounts and Open at login survive
-- [ ] The introduction runs on a fresh account (Settings > Advanced > Show the introduction again)
+- [ ] The introduction runs on a fresh account (Settings > Advanced > Run setup again)
 - [ ] Limits appear after Show limits and status is on and Claude replies once
 - [ ] Anything new that reads, writes or sends something is listed in [PRIVACY.md](PRIVACY.md)
 - [ ] macOS 13 still works if anything near the system changed (login item, lid mode, notifications)

@@ -1,19 +1,35 @@
 // OnboardingFlowState.swift
 // Layer: KeelCore / Onboarding / models (pure).
-// Where the person is in the setup (which screen), what they ticked, what is being set up and what came
-// back. A plain value kept by the app (`AppModel.onboardingFlow`, not by the views), because the panel's
-// views are thrown away whenever the panel closes: clicking "Allow" on the macOS notification question can
-// close it, and the person must find the setup where they left it.
+// Where the person is in the setup (which screen, and which kind of run: the first setup, Run setup again, or the steps
+// that are new after an update), what they ticked, what is being set up and what came back. A plain value kept by the
+// app (`AppModel.onboardingFlow`, not by the views), because the panel's views are thrown away whenever the panel
+// closes: clicking "Allow" on the macOS notification question can close it, and the person must find the setup where
+// they left it.
 import Foundation
+
+/// Which kind of setup is running. Memory only: none of it is saved, so quitting Keel during a replay or a run after an
+/// update opens the normal panel next time (a run after an update comes back, because its steps are still not seen).
+public enum SetupRun: Equatable {
+    /// The first setup (`Config.onboardingDone` false): every step that applies; the panel opens by itself once.
+    case first
+    /// "Run setup again" (Settings > Advanced, the menu bar icon's menu): every step that applies, nothing ticked at
+    /// first, and "Open at login" shows what it is now, so replaying never turns anything on by itself.
+    case replay
+    /// After an update: only the steps not seen yet that apply (`SetupSteps.stepsToShow`), shown when the person opens
+    /// the panel, with "New in Keel · 1 of 2" and Later.
+    case newSteps
+}
 
 public struct OnboardingFlowState: Equatable {
     public var screen: OnboardingModel.Screen
-    /// "Play introduction" from Settings: the screens again. Nothing is ticked at first, and "Open at login"
-    /// shows what it is now, so replaying never turns anything on by itself.
-    public var isReplay: Bool
-    /// The one-time folders review for people upgrading from Keel 1.0.0 (`Config.foldersReviewed`): only the folders
-    /// step, with "Count <account> as part of <account>" for accounts on one Claude login, and Done. Memory only.
-    public var isReview: Bool
+    /// The first setup, a replay or the steps that are new after an update.
+    public var run: SetupRun
+    /// The steps of this run in order. The first setup and a replay start with every step and leave out the ones that do
+    /// not apply (`SetupSteps.applies`) while the person is on the first screen; leaving it settles the list
+    /// (`stepsSettled`), so the count does not jump later. A run after an update gets its steps when it starts.
+    public var steps: [OnboardingModel.Screen]
+    /// True once `steps` is the run's final list (see `steps`).
+    public var stepsSettled: Bool
     /// What the person ticked or unticked by hand. A goal not in here follows the default.
     public var choices: [OnboardingGoal: Bool]
     /// The goals being set up right now (their rows say "Setting up...").
@@ -22,10 +38,10 @@ public struct OnboardingFlowState: Equatable {
     public var results: [OnboardingGoalResult]
     /// The "Open at login" switch as the person left it; nil = not touched yet.
     public var openAtLogin: Bool?
-    /// True once the folders step was on screen: the eyebrows count it ("of 5") and Back on the consent screen goes to it.
-    public var foldersShown: Bool
-    /// The folders step: what the person picked for each folder (keyed by its path). A folder not in here follows
-    /// `OnboardingFolders.defaultChoice`. Applied only when the setup moves on to the last screen.
+    /// The folders step: what the person picked for each folder or account (keyed by its path). A row not in here
+    /// follows `OnboardingFolders.defaultChoice` (a found folder) or `OnboardingFolders.accountRows` (an account). A
+    /// found folder's choice is applied when the setup moves on to the last screen (on Continue in a run after an
+    /// update); an account's change is applied on Continue, behind its confirm card.
     public var folderChoices: [String: ClaudeFolderChoice]
     /// Who each folder is signed in to, as the check comes back (keyed by path). Memory only.
     public var folderLogins: [String: OnboardingFolderLogin]
@@ -35,27 +51,34 @@ public struct OnboardingFlowState: Equatable {
     /// The folder the person's shell sets CLAUDE_CONFIG_DIR to, once the shell files were read (nil: none, or not
     /// read yet). That folder starts as "Separate account".
     public var shellFolder: OnboardingShellFolder?
-    /// The folders (as `ProfileDiscovery.matchKey`) that had a row with a choice on the folders step when the person
-    /// pressed Continue. Only these get their choice applied and "Show limits and status": a folder Keel found after
-    /// that was never seen, so nothing is written for it (it waits under Settings > Accounts > Found on this Mac).
+    /// The found folders (as `ProfileDiscovery.matchKey`) that had a row with a choice on the folders step when the
+    /// person pressed Continue. Only these get their choice applied and "Show limits and status": a folder Keel found
+    /// after that was never seen, so nothing is written for it (it waits under Settings > Accounts > Found on this Mac).
     public var foldersSeen: Set<String>
-    /// The folders step or the Default name changed Keel's account list (an account added or renamed, a folder
-    /// linked), so the last screen does not say "Nothing was changed".
+    /// The folders step or the Default name changed Keel's account list (an account added, renamed, counted as part of
+    /// another or taken off the list, a folder linked), so the last screen does not say "Nothing was changed".
     public var accountsChanged: Bool
     /// The backup step: not pressed yet, running, done (the backup that holds the settings) or failed (why). Memory
     /// only; nothing waits for it (Skip goes on, and Keel backs up by itself before its first change to a file).
     public var backup: OnboardingBackupState
 
-    public init(isReplay: Bool = false, isReview: Bool = false) {
-        // The review is the folders step alone.
-        self.screen = isReview ? .folders : .goals
-        self.isReplay = isReplay
-        self.isReview = isReview
+    /// The first setup, or a replay.
+    public init(isReplay: Bool = false) {
+        self.init(run: isReplay ? .replay : .first)
+    }
+
+    /// - steps: the steps of a run after an update (`SetupSteps.stepsToShow`); the first setup and a replay start with
+    ///   every step (`OnboardingModel.setupOrder`) and settle them on the way.
+    public init(run: SetupRun, steps: [OnboardingModel.Screen]? = nil) {
+        let list = steps ?? OnboardingModel.setupOrder
+        self.screen = list.first ?? .goals
+        self.run = run
+        self.steps = list
+        self.stepsSettled = steps != nil
         self.choices = [:]
         self.applying = []
         self.results = []
         self.openAtLogin = nil
-        self.foldersShown = false
         self.folderChoices = [:]
         self.folderLogins = [:]
         self.defaultName = nil
@@ -64,6 +87,12 @@ public struct OnboardingFlowState: Equatable {
         self.accountsChanged = false
         self.backup = .notStarted
     }
+
+    /// "Run setup again": nothing is ticked at first and nothing is added by itself.
+    public var isReplay: Bool { run == .replay }
+
+    /// A run after an update ("New in Keel").
+    public var isNewSteps: Bool { run == .newSteps }
 
     // MARK: - The folders step
 
@@ -92,8 +121,10 @@ public struct OnboardingFlowState: Equatable {
     // MARK: - Screen 1
 
     /// The goals that are ticked: the defaults (none on a replay), changed by what the person did, and only
-    /// among the goals offered.
+    /// among the goals offered. None at all in a run without screen 1 (a run after an update that has only new steps):
+    /// a goal is never set up that the person did not see.
     public func selection(found: OnboardingFound, physicalMemoryBytes: UInt64) -> Set<OnboardingGoal> {
+        guard steps.contains(.goals) else { return [] }
         var picked = isReplay ? Set<OnboardingGoal>()
                               : OnboardingGoals.defaultSelection(found: found, physicalMemoryBytes: physicalMemoryBytes)
         for (goal, on) in choices {
@@ -110,9 +141,10 @@ public struct OnboardingFlowState: Equatable {
 
     // MARK: - Screen 3
 
-    /// The "Open at login" switch: on at first on a new install, what it is now on a replay.
+    /// The "Open at login" switch: on at first in the first setup, what it is now on a replay and in a run after an
+    /// update (neither turns anything on by itself).
     public func openAtLoginOn(current: Bool) -> Bool {
-        openAtLogin ?? (isReplay ? current : true)
+        openAtLogin ?? (run == .first ? true : current)
     }
 
     public func result(for goal: OnboardingGoal) -> OnboardingGoalResult? {

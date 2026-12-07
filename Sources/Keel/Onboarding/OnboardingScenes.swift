@@ -3,13 +3,13 @@
 // here keeps state, starts work or moves by itself; the live things are the goal rows (whole row is a button),
 // the primary buttons, Back, Try again, the two switches, the folder choices and the Default account's name.
 //
-//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 4, what Keel found (and, with only ~/.claude, its
+//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 4 ("New in Keel · 1 of 2" in a run after an update
+//                                                  on every screen), what Keel found (and, with only ~/.claude, its
 //                                                  name), five goal rows, "Set up N things"
-//   FoldersScreen  "Keel found more Claude folders" only with folders besides ~/.claude: one row per folder (who it
-//                                                  is signed in to, its sessions, Separate account / Part of / Ignore;
-//                                                  ~/.claude's row names its account, "Always kept"), Back / Continue.
-//                  "One login, one account"        the one-time review for upgraders: ~/.claude's name, then "Count
-//                                                  <account> as part of <account>" per account on a shared login, Done
+//   FoldersScreen  "Keel found more Claude folders" only with a folder or an account besides ~/.claude: one row per
+//                  ("Your Claude folders")         folder (who it is signed in to, its sessions, Separate account / Part
+//                                                  of / Ignore; an account's row with why "Part of" is ticked;
+//                                                  ~/.claude's row names its account, "Always kept"), Back / Continue
 //   BackupScreen   "Back up your settings first"   always: the picture, "Recommended", what is in the backup and what
 //                                                  never is, where it is kept, Skip / Back up now (then Continue), the
 //                                                  result under the buttons
@@ -19,7 +19,8 @@
 // Keyboard: Return is the primary button on the first and last screens, the folders step and the backup step (it only
 // sets up, backs up into Keel's own folder, moves on or closes, nothing destructive; on the consent screen Return is
 // deliberately NOT "Turn on": that screen is the consent, so it takes a click). Esc is Skip on screen 1, Back on the
-// folders step and the consent screen, and the step's Skip on the backup step.
+// folders step and the consent screen (Later when the step is the first of a run after an update), and the step's Skip
+// on the backup step (OnboardingModel.escape, StatusItemController).
 // Colour: neutral, amber for a problem (always with its cause in words) and green for a check.
 import SwiftUI
 import KeelCore
@@ -211,7 +212,7 @@ struct GoalsScreen: View {
         .task {
             await MainActor.run {
                 vm.screenShown(.goals)
-                vm.announce(vm.title(of: .goals))
+                vm.announce(OnboardingModel.goalsTitle)
             }
         }
     }
@@ -256,9 +257,9 @@ private struct GoalRowView: View {
 
 // MARK: - The folders step
 
-/// Shown only when Keel found Claude folders besides ~/.claude: how to use each one. Nothing is written here; the
-/// choices are applied when the setup moves on to the last screen. On the one-time review the rows are accounts on a
-/// shared login, each with "Count ... as part of ..." (its own confirm card), and the only way on is Done.
+/// Shown only when there is a Claude folder or an account besides ~/.claude: how to use each one. Nothing is written
+/// while the person picks: a found folder's choice is applied when the setup moves on to the last screen (on Continue in
+/// a run after an update), and an account's change on Continue, behind one confirm card.
 struct FoldersScreen: View {
     @ObservedObject var vm: OnboardingViewModel
 
@@ -271,8 +272,7 @@ struct FoldersScreen: View {
                         DividedList(items: vm.folderRows, inset: Sp.rowH) { row in
                             FolderRowView(row: row,
                                           onChoose: { vm.chooseFolder(row.id, choiceId: $0) },
-                                          onName: { vm.setDefaultName($0) },
-                                          onAction: { vm.rowAction($0) })
+                                          onName: { vm.setDefaultName($0) })
                         }
                     }
                     .padding(.top, 16)
@@ -282,20 +282,17 @@ struct FoldersScreen: View {
                 .padding(.bottom, 8)
             }
             HStack {
-                if vm.isReview {
-                    Spacer(minLength: 0)
-                    Button(action: { vm.finishReview() }) { Text(OnboardingFolders.reviewDoneWord) }
-                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
-                        .keyboardShortcut(.defaultAction)
-                } else {
+                // No Back when the step is the first of its run (a run after an update): Esc is Later there.
+                if vm.canGoBack {
                     Button(action: { vm.back() }) { Text(OnboardingModel.backWord) }
                         .buttonStyle(KeelButtonStyle(kind: .ghost))
                         .keyboardShortcut(.cancelAction)
-                    Spacer(minLength: 0)
-                    Button(action: { vm.continueFromFolders() }) { Text(OnboardingFolders.continueWord) }
-                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
-                        .keyboardShortcut(.defaultAction)
                 }
+                Spacer(minLength: 0)
+                // Continue asks first (one confirm card) when an account is set to Part of or Ignore.
+                Button(action: { vm.continueFromFolders() }) { Text(OnboardingFolders.continueWord) }
+                    .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                    .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, Intro.side)
             .padding(.vertical, 16)
@@ -303,7 +300,7 @@ struct FoldersScreen: View {
         .task {
             await MainActor.run {
                 vm.screenShown(.folders)
-                vm.announce(vm.title(of: .folders))
+                vm.announce(vm.foldersTitle)
                 vm.checkFolders()
             }
         }
@@ -316,8 +313,6 @@ private struct FolderRowView: View {
     let row: OnboardingFolderRowModel
     let onChoose: (String) -> Void
     let onName: (String) -> Void
-    /// The review's "Count ... as part of ..." (the action's id).
-    let onAction: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -342,12 +337,6 @@ private struct FolderRowView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let note = row.fixedNote {
-                    Text(note)
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if let note = row.note {
                     Text(note)
                         .font(Typo.caption)
@@ -363,10 +352,6 @@ private struct FolderRowView: View {
                         .font(Typo.caption)
                         .foregroundStyle(Tk.text2)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if let action = row.action {
-                    Button(action.title) { onAction(action.id) }
-                        .buttonStyle(KeelButtonStyle(kind: .secondary))
                 }
             }
         }
@@ -522,7 +507,7 @@ struct BackupScreen: View {
         .task {
             await MainActor.run {
                 vm.screenShown(.backup)
-                vm.announce(vm.title(of: .backup))
+                vm.announce(OnboardingBackup.title)
             }
         }
     }
@@ -636,7 +621,7 @@ struct ChangesScreen: View {
         .task {
             await MainActor.run {
                 vm.screenShown(.changes)
-                vm.announce(vm.title(of: .changes))
+                vm.announce(OnboardingModel.changesTitle)
             }
         }
     }
@@ -711,7 +696,7 @@ struct DoneScreen: View {
         .task {
             await MainActor.run {
                 vm.screenShown(.done)
-                vm.announce(vm.title(of: .done))
+                vm.announce(OnboardingModel.doneTitle)
             }
         }
     }

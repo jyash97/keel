@@ -72,8 +72,8 @@ the main screen: file names, commands and variable names appear only under a nam
 8. **Backups** (`BackupsSettingsSection`): the caption (when the last backup was made, what it holds, how to restore
    by hand) and **Back up now** / **Show in Finder**. No second title under the heading.
 9. **Advanced** (one closed row; open or closed is kept in `PanelUIState`): the Accounts extras (*Terminals and apps*,
-   *Codex folder per account*), *Updates* (only with an update address), *Usage stats* (only with a key) and "Show
-   the introduction again" with **Play introduction**. (Scan folders, "Counts as old after" and the removal mode are
+   *Codex folder per account*), *Updates* (only with an update address), *Usage stats* (only with a key) and "Setup"
+   with **Run setup again** (the same as the menu bar icon's "Run setup again…"). (Scan folders, "Counts as old after" and the removal mode are
    on the Cleanup tab.)
 10. **Support Keel** (**Star Keel on GitHub**; only when the build's repository address is https), then the version,
     Keel's own memory use and **Quit Keel**.
@@ -136,7 +136,7 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 | `AppModel+AppMove.swift` | "Move Keel to Applications?" (decision 7): `offerAppMoveIfDue` (at launch, once per copy), `requestAppMove` (Settings), `acceptAppMove` / `declineAppMove`, the card for each case (offer, replace, a newer Keel there, no write access, failed). The file work is `App/AppMover.swift`; rules and words are KeelCore's `AppMoveRules`. |
 | `SettingsView.swift` | The screen: `titleRow`, `topNotes`, `accountsSection`, `agentsSection` (`needsYouRow`, `answerPromptsExtras`, `quietHoursRows`), `usageSection` (`levelPickers`, `budgetBlock`, `watchBlock`, `pauseDetails`, `burnFallbackSteppers`, `resetRows`), `memorySection`, `macSection` (`placeBlock`, `batteryRows`, `lidRows`), `appearanceSection`, `BackupsSettingsSection`, `advancedSection`, `supportSection`, `footerSection`; `controlError` draws an error under its control, `settingInset` places a picker, hint or error under a row. |
 | `SettingsSection.swift` | The places other screens link to: `accounts`, `agents` (alias `notifications`), `usage` (alias `limits`), `limitsCustom`, `memory`, `mac`, `appearance`, `advanced`, `advancedAccounts`; `openSettings(section:)`. |
-| Advanced and version | The Advanced fold has "Show the introduction again" (`SettingsViewModel.showIntroduction()` -> `AppModel.restartOnboarding()`); `versionText` reads "Keel (dev build)" outside a bundle (`AppModel.isDevBuild`), else "Keel " and `AppModel.appVersion`. |
+| Advanced and version | The Advanced fold has "Setup" with **Run setup again** (`SettingsViewModel.showIntroduction()` -> `AppModel.restartOnboarding()`: every step that applies, as a replay); `versionText` reads "Keel (dev build)" outside a bundle (`AppModel.isDevBuild`), else "Keel " and `AppModel.appVersion`. |
 
 ## Permissions, safety and privacy
 
@@ -244,5 +244,5 @@ of using paid credits". The intents are in `Usage/AppModel+Spend.swift` and `Ses
 | Advanced > Thresholds > Offer to stop after quiet for | Memory > Counts as left running after |
 | Advanced > Thresholds > Counts as stuck after | Agents, under A subagent may be stuck (while on) |
 | Advanced > Thresholds > Fast use without plan limits | Usage limits, under A session uses tokens fast (API-key or cloud accounts) |
-| Advanced > Updates, Usage stats, Play introduction | Advanced (Updates only with an update address) |
+| Advanced > Updates, Usage stats, Run setup again | Advanced (Updates only with an update address) |
 | Support Keel, version, Quit | Unchanged |

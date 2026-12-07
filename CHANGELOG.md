@@ -5,6 +5,17 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **The setup remembers each step.** Keel notes which setup steps you have been through, so an update that adds one
+  shows only that step: the next time you click the Keel icon (never popped up while you work), in place of the Now
+  tab, marked "New in Keel · 1 of 2", with **Later** at the top right (back on the next launch). Updating from 1.0.0
+  shows the folders screen (with a second Claude folder or account) and "Back up your settings first", nothing else;
+  a run without "You're set." ends with a short "All set.".
+- **Run setup again** (was "Play introduction" in Settings > Advanced) is also in the menu bar icon's right-click menu.
+  Every step that applies shows again, nothing ticked, and nothing changes until you confirm it.
+- **The folders screen covers your accounts too.** Each account besides `~/.claude`'s gets Separate account (what it
+  is now) / Part of <account> / Ignore. Part of is ticked when Keel thinks two accounts use one login, with the reason
+  ("Signed in as the same login as Work"); Continue shows the same confirm card as Settings (Count as part of, or
+  Remove for Ignore), and only Keel's list changes. This replaces the separate one-time "One login, one account" review.
 - **Back up your settings first**: a new, recommended step in the setup, before Keel changes anything. It lists what
   goes into the backup (each Claude folder Keel will use, `~/.claude.json` without your prompt history, Codex) and what
   never does (sign-ins, conversations, secret values, shell files), and saves it in Keel's Backups folder on this Mac.
@@ -40,7 +51,7 @@ Keel was called Tend before v0.9.0.
   account stays with the first account.
 - **One Claude login is one account.** A second Claude folder signed in to the same login is now *part of* that
   account everywhere (switcher, menu bar, Now, Memory, Skills, pauses) once you say so, and **Part of** can name any
-  account, not only the first one. If an older Keel made two accounts from one login, Settings and a one-time review after updating offer
+  account, not only the first one. If an older Keel made two accounts from one login, Settings and the setup's folders screen after updating offer
   **Count Personal as part of Default** (a confirm card; only Keel's list changes, no folder or sign-in is touched).
   **Show limits and status** on an account now covers its part-of folders too. **Ignore** is remembered, so the list
   of other Claude folders counts only the ones still to choose, and shows each folder's path.
