@@ -1689,3 +1689,139 @@
     animation: none !important;
   }
 }
+
+/* ==== If macOS warns you (components/sections/FirstOpenSection.tsx) ====
+   Three steps, each a small picture (the "Also in Keel" parts) with a numbered title and one line; one column on a
+   phone, three from 720 px. Then the open-source note with its links. */
+.dl-note a {
+  color: var(--text2);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.dl-note a:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+.fo {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 24px 112px;
+}
+.fo-h {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.fo-sub {
+  max-width: 620px;
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text2);
+  text-wrap: pretty;
+}
+.fo-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 20px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 720px) {
+  .fo-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.fo-step {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fo-step .ak-term {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.fo-num {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  translate: 0 -1px;
+  align-self: center;
+  border-radius: 999px;
+  background: var(--raise2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text2);
+}
+.fo-step .ak-text {
+  padding-left: 28px;
+}
+.fo-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+.fo-older {
+  margin: 24px 0 0;
+  font-size: 14px;
+  color: var(--text3);
+}
+.fo-oss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 40px;
+  margin: 48px 0 0;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.fo-oss > div:first-child {
+  flex: 1 1 380px;
+  max-width: 620px;
+}
+.fo-oss-h {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.fo-oss-text {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text2);
+  text-wrap: pretty;
+}
+.fo-oss-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+.fo-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text2);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.fo-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}

@@ -50,9 +50,14 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     a: 'Not on its own. Nothing stops until you confirm, and Keel never offers to stop anything a working agent uses.',
   },
   {
+    id: 'cannot-verify',
+    q: "macOS says it can't verify Keel. Is it safe?",
+    a: "Keel isn't notarized by Apple yet, so macOS can't check who made it and asks you first. It is not a sign that something is wrong. To open it, try once, then open System Settings › Privacy & Security and click Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You do this once. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
+  },
+  {
     id: 'not-on-app-store',
     q: "Why isn't it on the Mac App Store?",
-    a: "App Store apps can't see or stop other apps' processes, and that is most of what Keel does. The first time you open it, macOS may say it can't verify Keel. Open System Settings › Privacy & Security › Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You do this once.",
+    a: "App Store apps can't see or stop other apps' processes, and that is most of what Keel does, so Keel is downloaded from this site and GitHub instead.",
   },
   {
     id: 'asks-for-password',
