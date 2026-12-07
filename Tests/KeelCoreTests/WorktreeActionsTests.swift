@@ -33,7 +33,7 @@ final class WorktreeActionsTests: XCTestCase {
         let other = fx.addWorktree(repo, name: "wt-other")
         let wt = fx.scanned(path, repo: repo, branch: "wt-merged")
 
-        let outcome = actions.trashWorktrees([wt])
+        let outcome = actions.trashWorktrees([wt], deleteMergedBranches: true)
 
         XCTAssertEqual(outcome.skipped, [])
         XCTAssertEqual(outcome.trashed, 1)
@@ -47,6 +47,22 @@ final class WorktreeActionsTests: XCTestCase {
         XCTAssertTrue(fx.branchExists(repo, "main"))
     }
 
+    func testByDefaultEveryBranchStaysAndOnlyTheFolderGoes() throws {
+        try requireTrash()
+        let repo = try fx.makeRepo()
+        let path = fx.addWorktree(repo, name: "wt-merged")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-merged")
+
+        let outcome = actions.trashWorktrees([wt])   // "Delete merged PR branches" not ticked
+
+        XCTAssertEqual(outcome.skipped, [])
+        XCTAssertEqual(outcome.trashed, 1)
+        XCTAssertEqual(outcome.branchesDeleted, 0)
+        XCTAssertFalse(fx.exists(path), "the folder is in the Trash")
+        XCTAssertFalse(fx.listedPaths(repo).contains(path), "git's record of that folder is gone")
+        XCTAssertTrue(fx.branchExists(repo, "wt-merged"), "the branch stays unless the box is ticked")
+    }
+
     func testTheDefaultBranchSurvivesWhenAWorktreeSitsOnIt() throws {
         try requireTrash()
         let repo = try fx.makeRepo()
@@ -56,7 +72,7 @@ final class WorktreeActionsTests: XCTestCase {
         XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", path, "main"]).ok)
         let wt = fx.scanned(path, repo: repo, branch: "main")   // on `main`, so it counts as merged
 
-        let outcome = actions.trashWorktrees([wt])
+        let outcome = actions.trashWorktrees([wt], deleteMergedBranches: true)
 
         XCTAssertEqual(outcome.skipped, [])
         XCTAssertEqual(outcome.trashed, 1)
@@ -431,7 +447,7 @@ final class WorktreeDeleteNowTests: XCTestCase {
         let other = fx.addWorktree(repo, name: "wt-other")
         let wt = fx.scanned(path, repo: repo, branch: "wt-merged")
 
-        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow, deleteMergedBranches: true)
 
         XCTAssertEqual(outcome.skipped, [])
         XCTAssertEqual(outcome.trashed, 1)
@@ -479,7 +495,7 @@ final class WorktreeDeleteNowTests: XCTestCase {
         XCTAssertTrue(fx.git(repo, ["worktree", "add", "-q", path, "main"]).ok)
         let wt = fx.scanned(path, repo: repo, branch: "main")
 
-        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow, deleteMergedBranches: true)
         actions.finishDeleting(outcome)
 
         XCTAssertEqual(outcome.trashed, 1)
@@ -496,7 +512,7 @@ final class WorktreeDeleteNowTests: XCTestCase {
         XCTAssertTrue(fx.git(repo, ["update-ref", "refs/remotes/origin/wt-unmerged", fx.head(path)]).ok)
         let wt = fx.scanned(path, repo: repo, branch: "wt-unmerged", merged: false)
 
-        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow, deleteMergedBranches: true)
         actions.finishDeleting(outcome)
 
         XCTAssertEqual(outcome.trashed, 1)
@@ -642,13 +658,13 @@ final class WorktreeDeleteNowTests: XCTestCase {
         let path = fx.addWorktree(repo, name: "wt-trash")
         let wt = fx.scanned(path, repo: repo, branch: "wt-trash")
 
-        let outcome = actions.removeWorktrees([wt], mode: .trash)
+        let outcome = actions.removeWorktrees([wt], mode: .trash, deleteMergedBranches: true)
 
         XCTAssertEqual(outcome.trashed, 1)
         XCTAssertEqual(outcome.pendingDeletions, [], "nothing is left to delete: the folder is in the Trash")
         XCTAssertFalse(fx.exists(path))
         XCTAssertFalse(fx.listedPaths(repo).contains(path))
-        XCTAssertFalse(fx.branchExists(repo, "wt-trash"))
+        XCTAssertFalse(fx.branchExists(repo, "wt-trash"), "ticked: the merged branch goes with git branch -d")
         XCTAssertEqual(hiddenSiblings(), [])
     }
 }
@@ -870,6 +886,15 @@ final class WorktreeRemovalSettingTests: XCTestCase {
         XCTAssertEqual(old.worktreeRemoval, .trash)
         XCTAssertFalse(old.worktreeRemovalChosen)
         XCTAssertEqual(try decode("{\"worktreeRemoval\": \"delete\", \"worktreeRemovalChosen\": false}").worktreeRemoval, .trash)
+    }
+
+    func testDeletingMergedBranchesIsOffUnlessTicked() throws {
+        XCTAssertFalse(Config().deleteMergedBranches)
+        XCTAssertFalse(try decode("{}").deleteMergedBranches)
+        XCTAssertFalse(try decode("{\"deleteMergedBranches\": \"yes\"}").deleteMergedBranches)
+        XCTAssertTrue(try decode("{\"deleteMergedBranches\": true}").deleteMergedBranches)
+        let saved = try JSONEncoder().encode(Config(deleteMergedBranches: true))
+        XCTAssertTrue(try JSONDecoder().decode(Config.self, from: saved).deleteMergedBranches)
     }
 
     func testAChosenModeIsKept() throws {

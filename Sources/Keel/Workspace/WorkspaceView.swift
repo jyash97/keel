@@ -316,6 +316,11 @@ struct WorkspaceActionBar: View {
                     SegmentedChoice(choices: vm.removalChoices, style: .inset, fullWidth: true, label: "Old worktrees",
                                     onSelect: { vm.chooseRemoval($0) })
                         .disabled(vm.removalChoiceLocked)
+                    // Off by default: removing an old worktree only removes its folder; every branch stays.
+                    DeleteBranchesRow(isOn: vm.deleteBranchesOn, title: vm.deleteBranchesTitle,
+                                      command: vm.deleteBranchesCommand, help: vm.deleteBranchesHelp,
+                                      onToggle: { vm.toggleDeleteBranches() })
+                        .disabled(vm.removalChoiceLocked)
                     Button(vm.trashButtonLabel) { vm.requestTrash() }
                         .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
                                                      fullWidth: true))
@@ -337,6 +342,40 @@ struct WorkspaceActionBar: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Cleanup actions")
         }
+    }
+}
+
+/// "[ ] Delete merged PR branches   git branch -d" in the action bar. The whole row is the click target.
+private struct DeleteBranchesRow: View {
+    let isOn: Bool
+    let title: String
+    let command: String
+    let help: String
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
+                Checkbox(isOn: isOn)
+                    .centeredOnCapHeight(Typo.bodySize)
+                Text(title)
+                    .font(Typo.body)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(command)
+                    .font(Typo.mono)
+                    .foregroundStyle(Tk.text3)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Text(title))
+        .accessibilityHint(Text(help))
+        .accessibilityValue(Text(isOn ? "Selected" : "Not selected"))
     }
 }
 

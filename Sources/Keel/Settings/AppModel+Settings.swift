@@ -63,6 +63,11 @@ extension AppModel {
         }
     }
 
+    /// The Cleanup tab's "Delete merged PR branches (git branch -d)" tick box (off by default).
+    func setDeleteMergedBranches(_ on: Bool) {
+        updateConfig { $0.deleteMergedBranches = on }
+    }
+
     func setLeakThresholdGB(_ gigabytes: Int) {
         updateConfig { $0.leakThresholdGB = min(max(gigabytes, 1), 8) }
     }

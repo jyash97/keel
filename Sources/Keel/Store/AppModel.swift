@@ -553,7 +553,7 @@ final class AppModel: ObservableObject {
     var rescanWhenActiveAgain = false
     /// Old worktrees the person confirmed while a scan was running: their rows are already off the list, and
     /// the removal starts as soon as that scan ends (see trashWorktrees). Main thread only.
-    var removalAfterScan: (rows: [Worktree], unticked: Set<String>, mode: WorktreeRemovalMode)?
+    var removalAfterScan: (rows: [Worktree], unticked: Set<String>, mode: WorktreeRemovalMode, deleteBranches: Bool)?
     /// A note about the settings file from launch (see init). Shown once as a toast when the panel
     /// opens, then cleared. Main thread only.
     var configNotice: String?

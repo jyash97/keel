@@ -938,6 +938,15 @@ decide what to build next and to see where the first run loses people, not to co
 the lid-closed run end that macOS ends by itself (the watchdog) is not reported, because Keel only learns it
 ended, not why.
 
+## Branches stay unless "Delete merged PR branches" is ticked (unreleased)
+
+- **Removing an old worktree only removes the folder.** The branch is the person's to decide on: a merged PR's
+  branch may still be wanted (to compare, to reopen, or because the remote is the only other copy). The Cleanup
+  tab's tick box **Delete merged PR branches** (`git branch -d`), off by default and remembered
+  (`Config.deleteMergedBranches`), adds the old behaviour back: `git branch -d --` for merged branches only, never
+  the default branch. The choice is captured when the card is confirmed and travels with the removal, like the
+  Trash / Delete for good choice. *(WorktreeActions.removeWorktrees(deleteMergedBranches:), WorkspaceViewModel)*
+
 ## Permanent delete for old worktrees (unreleased)
 
 - **Why.** Cleanup felt stuck: the Trash move, the git records and a full rescan of every scan folder all ran
@@ -1219,7 +1228,11 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
 - **The newest main for people who ask for it.** Every push to `main` that passes CI replaces one rolling pre-release,
   `Keel-unreleased.dmg` under the tag `unreleased`, with the notes that are not released yet. It never changes
   `VERSION`, `CHANGELOG.md` or `version.json`, so installed copies are never told about it.
-  *(.github/workflows/unreleased.yml, RELEASING.md)*
+  *(.github/workflows/unreleased.yml, RELEASING.md)* *Changed (unreleased):* it is now **Keel Canary**
+  (`canary.yml`): built on every push to `main` that changes the app, without waiting for the tests, and each build
+  is its own pre-release and tag, `vX.Y.Z-canary.N` (the next minor after the last release, then the run number), so
+  older ones stay available. The Release workflow skips `-canary.` tags; the old rolling `unreleased` release is
+  removed by the first canary run.
 
 ## Not built yet (decided order)
 

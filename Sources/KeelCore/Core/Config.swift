@@ -56,6 +56,10 @@ public struct Config: Equatable, Codable {
     /// choice from the default: without this key the mode decodes as the Trash, the safer side. A person who did
     /// choose Delete for good picks it once more, and from then on it is kept.
     public var worktreeRemovalChosen: Bool
+    /// The Cleanup tab's "Delete merged PR branches (git branch -d)" tick box. Off by default: removing an old
+    /// worktree only removes its folder (and git's record of it) and every branch stays. When on, a fully merged
+    /// branch of a removed worktree is also deleted with `git branch -d` (never -D, never the default branch).
+    public var deleteMergedBranches: Bool
     public var leakThresholdGB: Int
     public var awakeBatteryFloor: Int
     /// Profile dir -> custom label.
@@ -201,8 +205,9 @@ public struct Config: Equatable, Codable {
                 notifyCredits: Bool = true, notifyTokenBurn: Bool = true, pauseBeforeCredits: Bool = false,
                 burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
                 burnTokensPerHour: Int = Config.defaultBurnTokensPerHour,
-                colorAccountBadges: Bool = true) {
+                colorAccountBadges: Bool = true, deleteMergedBranches: Bool = false) {
         self.colorAccountBadges = colorAccountBadges
+        self.deleteMergedBranches = deleteMergedBranches
         self.notifyCredits = notifyCredits
         self.notifyTokenBurn = notifyTokenBurn
         self.pauseBeforeCredits = pauseBeforeCredits
@@ -266,6 +271,7 @@ public struct Config: Equatable, Codable {
         case notifyStuck, stuckAfterMinutes
         case notifyCredits, notifyTokenBurn, pauseBeforeCredits, burnDollarsPerHour, burnTokensPerHour
         case colorAccountBadges
+        case deleteMergedBranches
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -382,6 +388,8 @@ public struct Config: Equatable, Codable {
         burnTokensPerHour = Config.clampBurnTokens(tokens)
         // Account colours on the menu bar badges: missing or wrong-typed means on (the default).
         colorAccountBadges = (try? c.decodeIfPresent(Bool.self, forKey: .colorAccountBadges)) ?? d.colorAccountBadges
+        // Delete merged branches with old worktrees: missing or wrong-typed means off (branches stay).
+        deleteMergedBranches = (try? c.decodeIfPresent(Bool.self, forKey: .deleteMergedBranches)) ?? d.deleteMergedBranches
     }
 
     /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.

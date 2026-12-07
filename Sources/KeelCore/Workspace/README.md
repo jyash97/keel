@@ -25,9 +25,9 @@ Decisions from `docs/DECISIONS.md` that live here:
 
 - *Old worktrees can be deleted for good, behind the re-checks* (a choice; the Trash is the default, see
   `docs/DECISIONS.md`, "Permanent delete for old worktrees"). With Delete for good chosen the folder is renamed to `.<name>.keel-deleting-<8 hex>` in its own
-  parent (instant), git's record and the merged branch are handled, then `/bin/rm -rf --` runs on that hidden
+  parent (instant), git's record (and, when ticked, the merged branch) are handled, then `/bin/rm -rf --` runs on that hidden
   folder in the background (`DeletingFolders`, behind a path guard). `node_modules` and protected worktrees still
-  use `FileManager.trashItem`, and so do old worktrees with "Move to Trash" (the default) on the Cleanup tab. Branches only with `git branch -d`.
+  use `FileManager.trashItem`, and so do old worktrees with "Move to Trash" (the default) on the Cleanup tab. Branches only when "Delete merged PR branches" is ticked, and only with `git branch -d`.
 - *Git never runs repo-configured programs* (`core.fsmonitor=false`, `core.hooksPath=/dev/null`,
   `log.showSignature=false`, `submodule.recurse=false` from `Shell.safeGitConfig`; `status` always
   with `--ignore-submodules=all`); repos with repo-local filters are not inspected (`GitFilterRules`).
