@@ -111,7 +111,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSAppleEventsUsageDescription</key>
     <string>Keel brings the terminal tab that runs your agent to the front, and opens Terminal with the right Claude profile when you ask.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 Keel contributors. MIT License.</string>
+    <string>Copyright © 2026 Yash Joshi and Keel contributors. GNU GPL v3 or later.</string>
 </dict>
 </plist>
 PLIST

@@ -1,7 +1,7 @@
 # Keel
 
 [![CI](https://github.com/jyash97/keel/actions/workflows/ci.yml/badge.svg)](https://github.com/jyash97/keel/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue.svg)](LICENSE)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black.svg)
 
 A quiet macOS menu bar app that keeps Claude Code and Codex running.
@@ -15,7 +15,7 @@ AppKit) with no third-party dependencies, no web views and no account. Usage sta
 It is built to stay small and nearly idle; [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the targets and how to
 measure them.
 
-Keel is free and open source under the [MIT license](LICENSE).
+Keel is free and open source under the [GNU GPL v3](LICENSE).
 
 ## Features
 
@@ -160,4 +160,10 @@ helps other people find it.
 
 ## License
 
-[MIT](LICENSE)
+Copyright © 2026 Yash Joshi and Keel contributors.
+
+Keel is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. Keel is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+[GNU General Public License](LICENSE) for more details.
