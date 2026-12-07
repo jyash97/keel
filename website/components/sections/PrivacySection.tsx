@@ -55,6 +55,7 @@ export function PrivacySection() {
           <div style={{ flex: '1 1 200px', minWidth: '0' }}>
             <p style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: '600', color: 'var(--text3)' }}>Never</p>
             <ul className="spec" style={{ margin: '0', padding: '0', listStyle: 'none' }}>
+              <li>Uses AI or spends your tokens: it asks no model anything</li>
               <li>Keeps or sends your prompts, code or chats</li>
               <li>Reads your sign-in tokens or the Keychain</li>
             </ul>

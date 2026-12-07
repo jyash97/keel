@@ -19,6 +19,11 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     a: 'Yes. Every feature is free, with no account and no paid version. Keel is open source (GNU GPL v3), and you can build it yourself from the code on GitHub.',
   },
   {
+    id: 'no-ai',
+    q: 'Does Keel use AI or my tokens?',
+    a: 'No. There is no AI in Keel, and it never sends a prompt to Claude, Codex or any other model, so it uses none of your tokens or usage limits. It only reads the numbers Claude Code and Codex already report, on your Mac.',
+  },
+  {
     // Also answers what the old "Does Keel collect data?" question (id `analytics`) did.
     id: 'reads-transcripts',
     q: 'Does Keel read my code or chats? Does it collect data?',
