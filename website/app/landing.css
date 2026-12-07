@@ -1825,3 +1825,21 @@
   color: var(--text);
   text-decoration-color: currentColor;
 }
+
+/* The first step's dialog: centred like macOS 15's, with one full-width Done. */
+.fo-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.fo-dialog .fo-lines {
+  align-items: center;
+  margin-top: 2px;
+}
+.fo-done {
+  align-self: stretch;
+  justify-content: center;
+  margin-top: 4px;
+}

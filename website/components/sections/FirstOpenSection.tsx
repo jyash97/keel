@@ -14,24 +14,19 @@ import { Dot } from './FeaturePanel';
 
 const Line = ({ w }: { w: number }) => <i className="ak-ln" style={{ width: `${w}px` }} />;
 
-/** macOS 15's dialog the first time: the app could not be verified; Done or Move to Trash. */
+/** macOS 15's dialog the first time: "Keel" Not Opened, could not be verified, and one button, Done. */
 function BlockedArt() {
   return (
-    <div className="ak-card ak-pad">
-      <div className="ak-row">
-        <span className="ak-appicon ak-appicon-sm">
-          <KeelLogo size={12} />
-        </span>
-        <span className="ak-b ak-grow">“Keel” Not Opened</span>
-      </div>
+    <div className="ak-card ak-pad fo-dialog">
+      <span className="ak-appicon ak-appicon-sm">
+        <KeelLogo size={12} />
+      </span>
+      <div className="ak-b">“Keel” Not Opened</div>
       <div className="fo-lines">
         <Line w={128} />
         <Line w={92} />
       </div>
-      <div className="ak-row ak-btns">
-        <span className="ak-pill ak-pill-sm">Move to Trash</span>
-        <span className="ak-pill ak-pill-sm ak-primary">Done</span>
-      </div>
+      <span className="ak-pill ak-pill-sm ak-primary fo-done">Done</span>
     </div>
   );
 }
