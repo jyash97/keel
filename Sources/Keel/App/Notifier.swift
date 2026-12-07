@@ -6,9 +6,9 @@
 //
 // Delivery, step by step (docs/flows/needs-you.md, "Delivery"):
 //   notify(id:)  cooldown per id -> a fresh identifier "<id>#e<serial>" (NotificationIds), the interruption level,
-//                relevance and sound from the id (NotificationUrgency)
-//   deliver      reads the settings: never asked -> asks macOS now and adds the banner only after a yes;
-//                off -> logged, not added; otherwise -> add
+//                relevance and sound from the id (NotificationUrgency: Right away or Later, KeelCore NoticeLevels)
+//   deliver      reads the settings (and keeps them as `lastStatus`): never asked -> asks macOS now and adds the
+//                banner only after a yes; off -> logged, not added; otherwise -> add
 //   add          on the main queue: still the latest request of its id (not withdrawn by remove(id:), not followed
 //                by a newer event)? -> UNUserNotificationCenter.add; an error is logged (and a time-sensitive
 //                request is tried once more as active); once in, the earlier banners of the same id are removed,
@@ -18,6 +18,7 @@
 // `log stream --predicate 'subsystem == "app.keel.mac"'`). It names the kind of notification ("needs"), never
 // its text, folder or pid.
 import Foundation
+import KeelCore
 import UserNotifications
 import os
 
@@ -30,11 +31,11 @@ enum NotificationCooldown {
     /// so it replaces that banner, and AppModel applies this gap itself (`lastMemoryPauseNotice`). The memory
     /// alerts have no entry here: `PressureAlertRules` applies their 10 minute cooldown itself.
     static let memoryPause: TimeInterval = 10 * 60
-    /// "Agent Awake paused" (id "awake-paused").
+    /// "Agent Awake turned off" / "Agent Awake is waiting" (id "awake-paused").
     static let awakePaused: TimeInterval = 60 * 60
     /// The lid-closed leftover notice (id "lid-leftover").
     static let lidLeftover: TimeInterval = 60 * 60
-    /// "Lid-closed run didn't hold" after a failed lid check (id "lid-check").
+    /// "Your Mac slept with the lid closed" after a failed lid check (id "lid-check").
     static let lidCheck: TimeInterval = 10 * 60
 }
 
@@ -44,30 +45,27 @@ enum NotificationPermission: Equatable {
     case denied
 }
 
-/// How strongly a notification may interrupt. Pure: decided from the id alone, so it is tested without a
-/// notification centre.
+/// How strongly a notification may interrupt. Pure: decided from the id alone (KeelCore `NoticeLevels`, the two
+/// levels of docs/DECISIONS.md "Calmer notifications"), so it is tested without a notification centre.
 enum NotificationUrgency: Equatable {
-    /// `.timeSensitive`: it may break through a Focus that allows time-sensitive notifications, with the default
-    /// sound and the top relevance. macOS honours it only for an app signed with the time-sensitive entitlement
-    /// (Keel's builds are not, see Resources/Keel.entitlements); otherwise it is delivered as `.active`.
+    /// Right away: `.timeSensitive`, with the default sound and the top relevance. It may break through a Focus that
+    /// allows time-sensitive notifications. macOS honours the level only for an app signed with the time-sensitive
+    /// entitlement (Keel's builds are not, see Resources/Keel.entitlements); otherwise it is delivered as `.active`,
+    /// still with its sound.
     case timeSensitive
-    /// `.active`: a normal banner, held back by Focus; no sound.
+    /// Later: `.active`, a normal banner held back by Focus, with no sound. Most Later notices reach the Notifier as
+    /// one summary (AppModel+NotificationsDelivery.swift); a feature that still calls `notify` directly gets a
+    /// silent banner of its own.
     case active
 
-    /// Ids that start with one of these are time-sensitive: "needs:" (an agent needs you or asks a question),
-    /// "ask:" (a permission request with Allow and Deny), "stuck:" (an agent that looks stuck), "burn:" (a session
-    /// that runs out the 5-hour limit within the hour: only the red level is ever announced), "test:" (the Settings
-    /// test, so it shows what a "needs you" banner would do under the current Focus). "credits:" (work moved to usage
-    /// credits) is a normal banner.
-    static let timeSensitivePrefixes = ["needs:", "ask:", "stuck:", "burn:", "test:"]
-    /// And these exact ids: "Memory is very tight" (and the memory hold's notice that replaces it at that level).
-    static let timeSensitiveIds: Set<String> = ["pressure-critical"]
-
+    /// Right away: "needs:" (an agent needs you or asks a question), "ask:" (a permission request with Allow and
+    /// Deny), "limitpause:" (Keel paused an agent at a limit), "test:" (the Settings test, so it shows what a "needs
+    /// you" banner does under the current Focus), and the ids "pressure-critical" (memory is very tight, and the
+    /// memory hold's notice that replaces it at that level) and "lid-leftover" (sleep is still turned off).
+    /// Everything else (finished, stuck, tokens fast, credits, resets, quiet for a while, grows fast, updates ...)
+    /// is Later.
     static func forId(_ id: String) -> NotificationUrgency {
-        let base = NotificationIds.base(of: id)
-        if timeSensitiveIds.contains(base) { return .timeSensitive }
-        if timeSensitivePrefixes.contains(where: { base.hasPrefix($0) }) { return .timeSensitive }
-        return .active
+        NoticeLevels.level(forId: NotificationIds.base(of: id)) == .rightAway ? .timeSensitive : .active
     }
 
     var interruptionLevel: UNNotificationInterruptionLevel {
@@ -408,6 +406,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private func deliver(_ request: UNNotificationRequest, id: String, completion: ((Outcome) -> Void)?) {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { [weak self] settings in
+            // Every delivery reads the settings anyway: keep `lastStatus` current with it, so the Now tab and the
+            // menu bar can say "Keel couldn't notify you" when a notification is turned off or has no banner
+            // (AppModel.noticeProblem), not only after Settings was opened.
+            let seen = Notifier.status(authorization: settings.authorizationStatus, alertStyle: settings.alertStyle)
+            DispatchQueue.main.async { self?.lastStatus = seen }
             switch settings.authorizationStatus {
             case .notDetermined:
                 DispatchQueue.main.async {

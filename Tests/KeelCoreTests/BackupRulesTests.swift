@@ -105,6 +105,17 @@ final class BackupRulesTests: XCTestCase {
         }
     }
 
+    func testFilesNamedForAKeyAreNeverCopied() {
+        // What a skill's sign-in keeps next to its script: never read into a backup.
+        for name in ["credentials.json", "token.json", "Tokens.json", "access_token", "github-token.txt", "secrets.yaml",
+                     "client_secret.json", "api_key.txt", "OPENAI_APIKEY", "my-api-key", ".token"] {
+            XCTAssertTrue(BackupRules.isLeftOut(name: name), name)
+        }
+        for name in ["tokenizer.py", "tokenize.md", "keybindings.json", "README.md", "run.sh"] {
+            XCTAssertFalse(BackupRules.isLeftOut(name: name), name)
+        }
+    }
+
     func testSafeRelativePaths() {
         XCTAssertTrue(BackupRules.isSafeRelativePath("claude/.claude/settings.json"))
         for path in ["", "/etc/passwd", "a/../b", "./a", "a//b", "a/", ".."] {

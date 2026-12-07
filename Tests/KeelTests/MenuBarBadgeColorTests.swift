@@ -1,6 +1,6 @@
 // MenuBarBadgeColorTests.swift
 // Which menu bar badges take their account's colour (`MenuBarUsage.badgeColorIndex`): only a Claude badge with an
-// account colour, only while two or more Claude badges are shown, only with the Settings switch on. Also the palette
+// account colour, only while there are two or more accounts to tell apart, only with the Settings switch on. Also the palette
 // lookup (`MenuBarIcon.accountColor`) and the setting's default in config.json. Pure: no drawing.
 import XCTest
 import AppKit
@@ -10,27 +10,27 @@ import KeelCore
 final class MenuBarBadgeColorTests: XCTestCase {
 
     func testTwoClaudeBadgesTakeTheirAccountColours() {
-        XCTAssertEqual(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 0, claudeBadgesShown: 2, enabled: true), 0)
-        XCTAssertEqual(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 2, claudeBadgesShown: 2, enabled: true), 2)
+        XCTAssertEqual(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 0, accountsToTellApart: 2, enabled: true), 0)
+        XCTAssertEqual(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 2, accountsToTellApart: 2, enabled: true), 2)
     }
 
     func testOneClaudeAccountStaysInk() {
-        // One Claude badge (alone, or next to Codex): nothing to tell apart, so the menu bar looks as before.
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 1, claudeBadgesShown: 1, enabled: true))
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 1, claudeBadgesShown: 0, enabled: true))
+        // One account: nothing to tell apart, so the menu bar looks as before.
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 1, accountsToTellApart: 1, enabled: true))
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 1, accountsToTellApart: 0, enabled: true))
     }
 
     func testCodexStaysInk() {
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .outlined, colorIndex: 1, claudeBadgesShown: 2, enabled: true))
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .outlined, colorIndex: nil, claudeBadgesShown: 2, enabled: true))
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .outlined, colorIndex: 1, accountsToTellApart: 2, enabled: true))
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .outlined, colorIndex: nil, accountsToTellApart: 2, enabled: true))
     }
 
     func testAClaudeBadgeWithoutAnAccountColourStaysInk() {
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: nil, claudeBadgesShown: 2, enabled: true))
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: nil, accountsToTellApart: 2, enabled: true))
     }
 
     func testTheSettingOffKeepsEveryBadgeInk() {
-        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 0, claudeBadgesShown: 2, enabled: false))
+        XCTAssertNil(MenuBarUsage.badgeColorIndex(style: .filled, colorIndex: 0, accountsToTellApart: 2, enabled: false))
     }
 
     func testTheColourDoesNotChangeTheTone() {

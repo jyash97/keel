@@ -181,16 +181,18 @@ extension AppModel {
             case .creditsStarted(let key, let info):
                 let notice = SpendText.creditsNotice(info, accountLabel: spendAccountLabel(key: key), now: now,
                                                      calendar: .current)
-                platform.notify(id: SpendWords.creditsNotificationId(accountKey: key,
-                                                                    windowStart: spendWindowStart(key, fallback: info.since)),
-                                title: notice.title, body: notice.body, cooldown: 0)
+                // Through `notice(...)`: Later, so it is silent, summed up and held at night (decision 5). `self.`
+                // because the local `notice` hides the method.
+                self.notice(id: SpendWords.creditsNotificationId(accountKey: key,
+                                                                windowStart: spendWindowStart(key, fallback: info.since)),
+                            title: notice.title, body: notice.body)
             case .blocked(let key, let provider, let reason, let resetsAt):
                 let notice = SpendText.blockedNotice(provider: provider, reason: reason, resetsAt: resetsAt,
                                                      accountLabel: spendAccountLabel(key: key), now: now,
                                                      calendar: .current)
-                platform.notify(id: SpendWords.creditsNotificationId(accountKey: key,
-                                                                    windowStart: spendWindowStart(key, fallback: resetsAt ?? now)),
-                                title: notice.title, body: notice.body, cooldown: 0)
+                self.notice(id: SpendWords.creditsNotificationId(accountKey: key,
+                                                                windowStart: spendWindowStart(key, fallback: resetsAt ?? now)),
+                            title: notice.title, body: notice.body)
             }
         }
     }
@@ -207,20 +209,20 @@ extension AppModel {
         for case .runningOutSoon(let flag) in events {
             guard let session = sessions.first(where: { $0.conversationId == flag.sessionKey }) else { continue }
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
-            let label = SessionLabelRules.titleLine(name: sessionDetails[key]?.title, folder: session.folderName)
+            let label = NoticeNames.session(session, title: sessionDetails[key]?.title)
             let notice = BurnText.notice(flag, sessionLabel: label, now: now, calendar: .current)
-            platform.notify(id: SpendWords.burnNotificationId(pid: session.pid, startSec: session.startSec),
-                            title: notice.title, body: notice.body, cooldown: 0)
+            self.notice(id: SpendWords.burnNotificationId(pid: session.pid, startSec: session.startSec),
+                        title: notice.title, body: notice.body)
         }
     }
 
-    /// The account's name for a notification: "Work", or "" when there is only one account to tell apart.
+    /// The account's name for a notification: "Work", or "" when there is nothing to tell apart (the one rule,
+    /// `claudeAccountName(forFolder:)`: no name for the only account's folders).
     func spendAccountLabel(key: String) -> String {
         if key.hasPrefix("codex:") {
             return codexAccountLabel(forFolder: String(key.dropFirst("codex:".count))) ?? ""
         }
-        guard config.accounts.count > 1 || profiles.count > 1 || claudeLimits.count > 1 else { return "" }
-        return claudeAccountLabel(forFolder: String(key.dropFirst("claude:".count)))
+        return claudeAccountName(forFolder: String(key.dropFirst("claude:".count))) ?? ""
     }
 
     // MARK: - What the screens show

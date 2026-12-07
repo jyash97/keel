@@ -32,7 +32,7 @@ and percentages in the menu bar, "Reset early" notes and notifications. In code:
    recordUsageHistory(r)     UsageHistoryRules.record -> usageHistory      (Usage/AppModel+UsageHistory)
                               -> usage-history.json on usageHistoryQueue, at most once a minute, and on quit
    observeSpend(r)           credits and fast token use (credits-and-burn.md)
-   updateMenuBar             AppModel.usageProviders -> MenuBarState.usages (two badges, "+N", tooltip)
+   updateMenuBar             AppModel.usageProviders -> menuBarProviders (the active account's Claude + Codex) -> MenuBarState.usages, tooltip
         |
         v  panel open
    NowViewModel.accounts     usageProviders -> one AccountCardModel per account (AccountMeterModel per window,

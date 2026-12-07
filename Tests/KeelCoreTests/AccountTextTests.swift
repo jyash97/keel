@@ -8,9 +8,20 @@ final class AccountTextTests: XCTestCase {
 
     // MARK: - Plurals
 
-    func testFoundTitleSaysAccountOrAccounts() {
-        XCTAssertEqual(AccountText.foundTitle(count: 1), "Found 1 more Claude account on this Mac")
-        XCTAssertEqual(AccountText.foundTitle(count: 2), "Found 2 more Claude accounts on this Mac")
+    func testFoundTitleSaysFolderOrFolders() {
+        // Folders, not accounts: a "Part of" folder is the same login, not one more account. Only the folders nobody
+        // chose for are counted as asking.
+        XCTAssertEqual(AccountText.foundTitle(undecided: 2, total: 3), "Other Claude folders on this Mac \u{00B7} 2 to choose")
+        XCTAssertEqual(AccountText.foundTitle(undecided: 0, total: 1), "1 other Claude folder")
+        XCTAssertEqual(AccountText.foundTitle(undecided: 0, total: 2), "2 other Claude folders")
+    }
+
+    func testOpenTerminalInAnotherShellSaysWhichShellsWork() {
+        XCTAssertEqual(AccountText.cannotOpenTerminalForShell(signIn: false),
+                       "Keel can open a terminal as an account only for zsh, bash and fish.")
+        XCTAssertEqual(AccountText.cannotOpenTerminalForShell(signIn: true),
+                       "Keel can open a terminal as an account only for zsh, bash and fish."
+                       + " Copy sign-in command in Settings > Accounts works in any terminal.")
     }
 
     func testEditorsKeepAccountAgreesWithTheNumberOfEditors() {
@@ -69,15 +80,74 @@ final class AccountTextTests: XCTestCase {
     }
 
     func testRemoveDetailsListTheCodexFolderAndTheSwitchOnlyWhenTheyApply() {
+        let skills = "Skills Keel linked into it, if any, keep working. Turn off Use everywhere in Skills to remove them."
         XCTAssertEqual(AccountText.removeDetails(label: "Work", claudePath: "~/.claude-work", codexPath: nil, switchesTo: nil),
                        ["Claude Code folder stays: ~/.claude-work",
-                        "Logins are not touched. You can add the folder back later."])
+                        "Logins are not touched. You can add the folder back later.",
+                        skills])
         XCTAssertEqual(AccountText.removeDetails(label: "Work", claudePath: "~/.claude-work", codexPath: "~/.codex-work",
                                                  switchesTo: "Home"),
                        ["Claude Code folder stays: ~/.claude-work",
                         "Codex folder stays: ~/.codex-work",
                         "Logins are not touched. You can add the folder back later.",
+                        skills,
                         "Work is the active account, so Keel switches to Home."])
+    }
+
+    func testRemoveSaysKeelsHooksStayAndWhatHappensToItsParts() {
+        let details = AccountText.removeDetails(label: "Work", claudePath: "~/.claude-work", codexPath: nil,
+                                                switchesTo: nil, limitsOn: true, partsCount: 2)
+        XCTAssertTrue(details.contains("Keel\u{2019}s status line and hooks stay in its settings.json. To take them out, turn off Show limits and status first."))
+        XCTAssertTrue(details.contains("The 2 folders that were part of Work are listed under Other Claude folders again."))
+        let one = AccountText.removeDetails(label: "Work", claudePath: "~/.claude-work", codexPath: nil,
+                                            switchesTo: nil, partsCount: 1)
+        XCTAssertTrue(one.contains("The folder that was part of Work is listed under Other Claude folders again."))
+        XCTAssertFalse(one.contains { $0.contains("status line") })
+    }
+
+    // MARK: - One login, one account
+
+    func testCountAsPartOfWordsNameBothAccountsAndPromiseNothingIsTouched() {
+        XCTAssertEqual(AccountText.countAsPartOfButton(label: "Personal", into: "Acme"), "Count Personal as part of Acme")
+        XCTAssertEqual(AccountText.countAsPartOfTitle(label: "Personal", into: "Acme"), "Count Personal as part of Acme?")
+        let details = AccountText.countAsPartOfDetails(label: "Personal", into: "Acme",
+                                                       claudePath: "~/.claude-personal", switches: true)
+        XCTAssertEqual(details.first, "Personal\u{2019}s folder stays as it is: ~/.claude-personal")
+        XCTAssertTrue(details.contains("Its sign-in, history and settings are not touched."))
+        XCTAssertEqual(details.last, "Personal is the selected account, so Keel selects Acme.")
+        XCTAssertFalse(AccountText.countAsPartOfDetails(label: "P", into: "A", claudePath: "~/x", switches: false)
+            .contains { $0.contains("selected") })
+        XCTAssertEqual(AccountText.countedAsPartOf(label: "Personal", into: "Acme"),
+                       "Keel now counts Personal as part of Acme. Its folder was not touched.")
+    }
+
+    // MARK: - ~/.claude: named from its login, always kept
+
+    func testDisplayNameNeverShowsDefault() {
+        let main = Account(id: "default", label: "Default", colorIndex: 0, claudeDir: "/Users/y/.claude",
+                           codexHome: nil, isDefault: true)
+        XCTAssertEqual(AccountText.displayName(main), "Personal")
+        var named = main
+        named.label = "Acme"
+        XCTAssertEqual(AccountText.displayName(named), "Acme")
+        // Another account the person called "Default" keeps the name they typed.
+        let other = Account(id: "x", label: "Default", colorIndex: 1, claudeDir: "/Users/y/.claude-x",
+                            codexHome: nil, isDefault: false)
+        XCTAssertEqual(AccountText.displayName(other), "Default")
+    }
+
+    func testTheAlwaysKeptSentenceIsTheOneEveryScreenUses() {
+        XCTAssertEqual(AccountText.alwaysKeptTag, "Always kept")
+        XCTAssertTrue(AccountText.defaultFolderNote.hasSuffix(AccountText.alwaysKeptLine))
+        XCTAssertTrue(AccountText.defaultStays(label: "Acme").hasPrefix("Acme is Claude Code\u{2019}s own folder (~/.claude). "))
+        XCTAssertTrue(AccountText.defaultStays(label: "Acme").hasSuffix(AccountText.alwaysKeptLine))
+    }
+
+    func testTheAddCaptionSaysWhatASecondAccountIsFor() {
+        XCTAssertEqual(AccountText.addCaption(currentName: "Acme", email: "me@acme.com"),
+                       "For a second Claude login, like work and personal. You\u{2019}re already signed in here as me@acme.com.")
+        XCTAssertEqual(AccountText.addCaption(currentName: "Personal", email: nil),
+                       "For a second Claude login, like work and personal. Your current login is Personal.")
     }
 
     func testCodexChoiceNamesTheOtherAccountsUsingTheFolder() {

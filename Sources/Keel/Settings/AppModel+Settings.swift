@@ -68,6 +68,11 @@ extension AppModel {
         updateConfig { $0.deleteMergedBranches = on }
     }
 
+    /// "Something grows fast": the notification only. The Memory tab's card and the menu bar mark stay.
+    func setNotifyLeak(_ on: Bool) {
+        updateConfig { $0.notifyLeak = on }
+    }
+
     func setLeakThresholdGB(_ gigabytes: Int) {
         updateConfig { $0.leakThresholdGB = min(max(gigabytes, 1), 8) }
     }
@@ -204,11 +209,18 @@ extension AppModel {
 
     // MARK: - Notification permission and the system status
 
-    /// Asks the system once and stores the answer (main thread). Called at launch, when the panel
-    /// opens and after the switch is used, so Settings only reads the stored value.
+    /// Asks the system once and stores the answer. Called at launch and when the panel opens, so Settings only reads
+    /// the stored value. The login item read is a call into ServiceManagement (a round trip to a system service that
+    /// can be slow), so it runs on the action queue like every other login item call, never on the main thread; the
+    /// queue is serial, so it never overtakes a switch change queued before it.
     func refreshSystemStatus() {
-        let status = platform.loginItemStatus
-        if loginItemStatus != status { loginItemStatus = status }
+        actionQueue.async { [weak self] in
+            guard let self = self else { return }
+            let status = self.platform.loginItemStatus
+            DispatchQueue.main.async {
+                if self.loginItemStatus != status { self.loginItemStatus = status }
+            }
+        }
         refreshNotificationStatus()
     }
 

@@ -13,8 +13,8 @@
 //   - codexConfig (config.toml): a line whose key name looks secret, or any key of an `http_headers` / `headers`
 //     table, gets the placeholder as its value (also inside an inline table); every other line is kept byte for byte. A file Keel cannot follow to the end is left out
 //     rather than guessed at.
-// A file a filter does not change is saved byte for byte. A JSON file that does not parse is left out (Keel cannot
-// check it), with the reason. Shell startup files are never copied at all (BackupRules: a fingerprint only).
+// A file a filter does not change is saved byte for byte; one it changes keeps its layout everywhere else (key order,
+// spacing: UserFileJSON). A JSON file that does not parse is left out (Keel cannot check it), with the reason. Shell startup files are never copied at all (BackupRules: a fingerprint only).
 import Foundation
 
 /// What a filter made of a file.
@@ -74,7 +74,7 @@ public enum BackupFilters {
         var replaced: [String] = []
         let out = redacted(object, path: "", parent: nil, replaced: &replaced)
         if replaced.isEmpty { return BackupFiltered(data: data, note: nil) }
-        guard let dictionary = out as? [String: Any], let saved = jsonData(dictionary) else { return couldNotWrite }
+        guard let dictionary = out as? [String: Any], let saved = jsonData(dictionary, like: data) else { return couldNotWrite }
         return BackupFiltered(data: saved, note: replacedNote(replaced))
     }
 
@@ -162,7 +162,7 @@ public enum BackupFilters {
         }
         let cleaned = redacted(out, path: "", parent: nil, replaced: &replaced)
         if historyCount == 0 && replaced.isEmpty { return BackupFiltered(data: data, note: nil) }
-        guard let dictionary = cleaned as? [String: Any], let saved = jsonData(dictionary) else { return couldNotWrite }
+        guard let dictionary = cleaned as? [String: Any], let saved = jsonData(dictionary, like: data) else { return couldNotWrite }
         var parts: [String] = []
         if historyCount > 0 {
             parts.append("Saved without the prompt history of \(historyCount) \(historyCount == 1 ? "project" : "projects").")
@@ -316,8 +316,11 @@ public enum BackupFilters {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    private static func jsonData(_ object: [String: Any]) -> Data? {
-        try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    /// `object` written in the layout of `original` (its key order, spacing and final newline: UserFileJSON), so a
+    /// filtered copy differs from the file only where a value was replaced or removed.
+    private static func jsonData(_ object: [String: Any], like original: Data) -> Data? {
+        guard JSONSerialization.isValidJSONObject(object) else { return nil }
+        return UserFileJSON.data(for: object, like: original)
     }
 }
 

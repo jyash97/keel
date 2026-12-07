@@ -46,8 +46,32 @@ public enum AwakeRules {
     public static let footerHelpLaptop = footerHelp + " Lid-closed mode (Settings > Mac) keeps agents running with the lid closed."
     /// The label of the lid-closed mode button on the Now tab.
     public static let lidButton = "Lid-closed mode\u{2026}"
-    /// The body of the "Your Mac slept ..." notice (the notification and the card on the Now tab).
+    /// The body of the "Your Mac slept ..." notice (the notification and the card on the Now tab) on a MacBook while
+    /// Agent Awake was holding: then the lid is the likely cause.
     public static let sleepNoticeBody = "Closing the lid sleeps a MacBook even with Agent Awake on. To keep agents running with the lid closed, turn on lid-closed mode, or use clamshell mode: power adapter, external display and keyboard or mouse."
+    /// The body on a Mac without a lid (a Mac mini, an iMac), or when the cause is not known.
+    public static let sleepNoticeBodyNoLid = "Something put your Mac to sleep while an agent was working: the Apple menu, a schedule or another app. Agent Awake only stops the Mac from sleeping on its own."
+
+    /// The body when Agent Awake had already let go (heat, a low battery, its time limit): `reason` is the decision's
+    /// `safetyReason` ("the battery is at 18%").
+    public static func sleepNoticeBodyLetGo(reason: String) -> String {
+        "Agent Awake had stopped keeping it awake because \(reason)."
+    }
+
+    // MARK: - The notification when Agent Awake lets go
+
+    /// The notification for a decision with a `safetyReason` (id "awake-paused"), or nil. After the time limit:
+    /// "Agent Awake turned off" (the switch is off: say how to turn it on); for heat or a low battery: "Agent Awake is
+    /// waiting" (it goes on by itself).
+    public static func letGoNotice(_ decision: AwakeDecision) -> SleepInterruptedNotice? {
+        guard let reason = decision.safetyReason else { return nil }
+        if decision.autoDisable {
+            return SleepInterruptedNotice(title: "Agent Awake turned off",
+                                          body: "Keel stopped keeping your Mac awake: \(reason). Turn it on in the panel footer to keep going.")
+        }
+        return SleepInterruptedNotice(title: "Agent Awake is waiting",
+                                      body: "Keel stopped keeping your Mac awake because \(reason). It goes on by itself when that changes.")
+    }
 
     /// - thermal: 0 nominal, 1 fair, 2 serious, 3 critical (ProcessInfo.ThermalState raw values).
     /// - clamshell: true when `clamshellPossible` says a closed lid is fine; the footer then shows a hint.
@@ -64,15 +88,18 @@ public enum AwakeRules {
         let started = enabledAt ?? now
         let elapsed = now.timeIntervalSince(started)
         let limitHours = max(maxHours, 1)
+        // The words say what really happened (UX review 5 and 6): after the time limit the switch is turned OFF (it does
+        // not come back by itself, so not "paused"); for heat or a low battery it WAITS and goes on by itself.
         if elapsed > TimeInterval(limitHours) * 3600 {
-            return AwakeDecision(hold: false, line: "Agent Awake paused \u{00B7} \(limitHours)-hour limit reached",
-                                 safetyReason: "the \(limitHours)-hour limit was reached", autoDisable: true)
+            return AwakeDecision(hold: false, line: "Agent Awake turned off after \(limitHours) hours",
+                                 safetyReason: "\(limitHours) hours have passed", autoDisable: true)
         }
         if thermal >= 2 {
-            return AwakeDecision(hold: false, line: "Agent Awake paused \u{00B7} Mac is hot", safetyReason: "the Mac is hot")
+            return AwakeDecision(hold: false, line: "Agent Awake is waiting \u{00B7} the Mac is hot",
+                                 safetyReason: "the Mac is hot")
         }
         if !onAC, let percent = batteryPercent, percent <= safeFloor {
-            return AwakeDecision(hold: false, line: "Agent Awake paused \u{00B7} battery at \(percent)%",
+            return AwakeDecision(hold: false, line: "Agent Awake is waiting \u{00B7} the battery is at \(percent)%",
                                  safetyReason: "the battery is at \(percent)%")
         }
         guard let last = lastAgentWork, now.timeIntervalSince(last) <= idleGrace else {
@@ -95,10 +122,19 @@ public enum AwakeRules {
 
     /// The notice to show when the Mac wakes, or nil when there is nothing to say. It is only for a
     /// Mac that slept while Agent Awake was on and a session was working.
-    /// - workingName: a short name for the first working session ("dunder · Claude Code"), or nil
-    ///   when no session was working at the moment the Mac went to sleep.
-    public static func sleepInterruptedWork(wasOn: Bool, workingName: String?) -> SleepInterruptedNotice? {
+    /// - workingName: the first working session as every notification names it ("Claude Code in dunder",
+    ///   `NoticeNames.session`), or nil when no session was working at the moment the Mac went to sleep.
+    /// - hasLid: a MacBook. Only then is the lid named as the likely cause (UX review 5, N11).
+    /// - letGoReason: Agent Awake had already let go when the Mac slept (its decision's `safetyReason`), or nil.
+    public static func sleepInterruptedWork(wasOn: Bool, workingName: String?, hasLid: Bool = true,
+                                            letGoReason: String? = nil) -> SleepInterruptedNotice? {
         guard wasOn, let name = workingName, !name.isEmpty else { return nil }
-        return SleepInterruptedNotice(title: "Your Mac slept while \(name) was working", body: sleepNoticeBody)
+        let body: String
+        if let reason = letGoReason {
+            body = sleepNoticeBodyLetGo(reason: reason)
+        } else {
+            body = hasLid ? sleepNoticeBody : sleepNoticeBodyNoLid
+        }
+        return SleepInterruptedNotice(title: "Your Mac slept while \(name) was working", body: body)
     }
 }

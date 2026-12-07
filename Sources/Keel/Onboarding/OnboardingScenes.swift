@@ -6,8 +6,10 @@
 //   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found (and, with only ~/.claude, its
 //                                                  name), five goal rows, "Set up N things"
 //   FoldersScreen  "Keel found more Claude folders" only with folders besides ~/.claude: one row per folder (who it
-//                                                  is signed in to, its sessions, Separate account / Same as / Ignore;
-//                                                  ~/.claude's row names the Default account), Back / Continue
+//                                                  is signed in to, its sessions, Separate account / Part of / Ignore;
+//                                                  ~/.claude's row names its account, "Always kept"), Back / Continue.
+//                  "One login, one account"        the one-time review for upgraders: ~/.claude's name, then "Count
+//                                                  <account> as part of <account>" per account on a shared login, Done
 //   ChangesScreen  "Here's what changes"           one bullet per change, Details (exact files), Back / Turn on
 //   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star on GitHub, Open Keel
 //
@@ -27,7 +29,7 @@ private enum Intro {
 
 // MARK: - Pieces
 
-/// "1 of 3", the title and (optionally) one sentence.
+/// "1 of 3" (none when empty), the title and (optionally) one sentence.
 private struct ScreenHeading: View {
     let eyebrow: String
     let title: String
@@ -35,11 +37,13 @@ private struct ScreenHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(eyebrow)
-                .font(Typo.monoSmall)
-                .foregroundStyle(Tk.text3)
-                .padding(.bottom, 6)
-                .accessibilityLabel(Text("Step \(eyebrow)"))
+            if !eyebrow.isEmpty {
+                Text(eyebrow)
+                    .font(Typo.monoSmall)
+                    .foregroundStyle(Tk.text3)
+                    .padding(.bottom, 6)
+                    .accessibilityLabel(Text("Step \(eyebrow)"))
+            }
             Text(title)
                 .font(Intro.title)
                 .tracking(-0.3)
@@ -229,7 +233,8 @@ private struct GoalRowView: View {
 // MARK: - The folders step
 
 /// Shown only when Keel found Claude folders besides ~/.claude: how to use each one. Nothing is written here; the
-/// choices are applied when the setup moves on to the last screen.
+/// choices are applied when the setup moves on to the last screen. On the one-time review the rows are accounts on a
+/// shared login, each with "Count ... as part of ..." (its own confirm card), and the only way on is Done.
 struct FoldersScreen: View {
     @ObservedObject var vm: OnboardingViewModel
 
@@ -237,13 +242,13 @@ struct FoldersScreen: View {
         VStack(spacing: 0) {
             IntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingFolders.title,
-                                  subtitle: OnboardingFolders.subtitle)
+                    ScreenHeading(eyebrow: vm.eyebrow, title: vm.foldersTitle, subtitle: vm.foldersSubtitle)
                     RowGroup {
                         DividedList(items: vm.folderRows, inset: Sp.rowH) { row in
                             FolderRowView(row: row,
                                           onChoose: { vm.chooseFolder(row.id, choiceId: $0) },
-                                          onName: { vm.setDefaultName($0) })
+                                          onName: { vm.setDefaultName($0) },
+                                          onAction: { vm.rowAction($0) })
                         }
                     }
                     .padding(.top, 16)
@@ -253,13 +258,20 @@ struct FoldersScreen: View {
                 .padding(.bottom, 8)
             }
             HStack {
-                Button(action: { vm.back() }) { Text(OnboardingModel.backWord) }
-                    .buttonStyle(KeelButtonStyle(kind: .ghost))
-                    .keyboardShortcut(.cancelAction)
-                Spacer(minLength: 0)
-                Button(action: { vm.continueFromFolders() }) { Text(OnboardingFolders.continueWord) }
-                    .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
-                    .keyboardShortcut(.defaultAction)
+                if vm.isReview {
+                    Spacer(minLength: 0)
+                    Button(action: { vm.finishReview() }) { Text(OnboardingFolders.reviewDoneWord) }
+                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button(action: { vm.back() }) { Text(OnboardingModel.backWord) }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .keyboardShortcut(.cancelAction)
+                    Spacer(minLength: 0)
+                    Button(action: { vm.continueFromFolders() }) { Text(OnboardingFolders.continueWord) }
+                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .padding(.horizontal, Intro.side)
             .padding(.vertical, 16)
@@ -280,11 +292,13 @@ private struct FolderRowView: View {
     let row: OnboardingFolderRowModel
     let onChoose: (String) -> Void
     let onName: (String) -> Void
+    /// The review's "Count ... as part of ..." (the action's id).
+    let onAction: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let name = row.defaultName {
-                DefaultNameBlock(model: name, detail: row.detail, onName: onName)
+                DefaultNameBlock(model: name, detail: row.detail.isEmpty ? nil : row.detail, onName: onName)
             } else {
                 VStack(alignment: .leading, spacing: Sp.lineGap) {
                     Text(row.title)
@@ -297,10 +311,12 @@ private struct FolderRowView: View {
                         .foregroundStyle(Tk.text2)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(row.detail)
-                        .font(Typo.caption)
-                        .foregroundStyle(Tk.text3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !row.detail.isEmpty {
+                        Text(row.detail)
+                            .font(Typo.caption)
+                            .foregroundStyle(Tk.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if let note = row.fixedNote {
                     Text(note)
@@ -324,6 +340,10 @@ private struct FolderRowView: View {
                         .foregroundStyle(Tk.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let action = row.action {
+                    Button(action.title) { onAction(action.id) }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
             }
         }
         .padding(.horizontal, Sp.rowH)
@@ -332,7 +352,8 @@ private struct FolderRowView: View {
     }
 }
 
-/// "Keel found your Claude Code folder: ~/.claude", name chips, the name field and why the folder always stays. On
+/// "Keel found your Claude Code folder: ~/.claude" with "Always kept", name chips, the name field and the one sentence
+/// about why the folder always stays. On
 /// the folders step's first row (with its login and sessions line as `detail`) and on screen 1 when ~/.claude is the
 /// only Claude folder. The name is kept in the flow and applied when the setup moves on to the last screen.
 private struct DefaultNameBlock: View {
@@ -347,6 +368,7 @@ private struct DefaultNameBlock: View {
                     .font(Typo.name)
                     .foregroundStyle(Tk.text)
                     .fixedSize(horizontal: false, vertical: true)
+                AlwaysKeptTag()
                 if let detail = detail {
                     Text(detail)
                         .font(Typo.caption)
@@ -532,6 +554,13 @@ struct DoneScreen: View {
             Button(action: { vm.openKeel() }) { Text(OnboardingModel.openKeelWord) }
                 .buttonStyle(KeelButtonStyle(kind: .primary, fullWidth: true))
                 .keyboardShortcut(.defaultAction)
+                // Esc finishes the setup here too (ux-6 #1): a view takes one shortcut, so Esc goes on a hidden twin.
+                .background(
+                    Button("", action: { vm.openKeel() })
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                )
                 .padding(.horizontal, Intro.side)
                 .padding(.vertical, 12)
             OnboardingWaterStrip(settles: false, reduceMotion: true)
@@ -619,13 +648,15 @@ struct DoneScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Open at login (on by default; the existing login item path decides what really happens) and, in a build with a
-    /// PostHog key, "Share anonymous usage stats" (off by default). Both are applied by Open Keel.
+    /// Open at login (on by default; off and disabled where it cannot work, with the place note saying why; the
+    /// existing login item path decides what really happens) and, in a build with a PostHog key, "Share anonymous usage
+    /// stats" (off by default). Both are applied by Open Keel.
     private var switches: some View {
         RowGroup {
             VStack(alignment: .leading, spacing: 6) {
                 switchRow(title: OnboardingModel.openAtLoginTitle, caption: OnboardingModel.openAtLoginCaption,
                           isOn: vm.openAtLoginOn, onChange: { vm.setOpenAtLogin($0) })
+                    .disabled(!vm.openAtLoginCanApply)
                 if let note = vm.openAtLoginNote {
                     Text(note)
                         .font(Typo.caption)

@@ -40,8 +40,10 @@ AppKit.
    (only when the folder is settled, and not while the old Tend app is running, see below):
    - Every Claude Code `settings.json` and Codex `hooks.json` that runs `tend-*.sh` is rewritten to run
      `keel-*.sh` (the editing is `ClaudeIntegration.migrateLegacy` / `CodexHooksFile.migrateLegacy`,
-     with their atomic writes). Foreign entries are untouched. **No new backup is made**: a `.keel-backup`
-     (or the old `.tend-backup`) taken at Connect time is still the original.
+     with their atomic writes). Foreign entries are untouched. Like every edit, each rewrite takes a snapshot in Keel's Backups folder
+     first (`backupBeforeChange`; if it cannot be made, that file is left as it is and the old scripts stay for
+     it). No new `.keel-backup` is made next to the file: the `.keel-backup` (or the old `.tend-backup`) taken at
+     Connect time is still the original.
    - A missing `keel-*.sh` is installed first (the old ones are never turned into forwarders for a script
      that does not exist). The old scripts become three-line forwarders that run the new script and `touch`
      themselves each time they are used; a forwarder is deleted a week after its **last use**
@@ -63,7 +65,7 @@ AppKit.
 - It never edits a shell startup file at launch. The old `# >>> tend ... <<<` block keeps working through
   the link (the script paths still resolve) and is rewritten to the Keel block the next time the user
   presses Connect (`ShellHookRules.upgradeLegacy`), or removed by Disconnect.
-- It never overwrites anything in the new folder, merges two folders, removes the `Tend` link or makes a backup.
+- It never overwrites anything in the new folder, merges two folders or removes the `Tend` link.
 - It never needs to ask: a second run finds nothing to do and costs three file-name checks.
 
 ## The notice

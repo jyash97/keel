@@ -18,12 +18,22 @@ Written for a senior React/TypeScript developer who is new to Swift.
   is all: the lid explanation is the row's tooltip (`AwakeRules.footerHelp`, or `footerHelpLaptop` on a laptop
   with lid-closed mode off, which also says where lid-closed mode is). There is no second line and no
   "Lid-closed mode..." button on the footer (the Now tab's cards still have one).
-- A safety-pause notification ("Agent Awake paused: Keel stopped keeping your Mac awake because the
-  Mac is hot.").
+- A Later notification when Agent Awake lets go (`AwakeRules.letGoNotice`): "Agent Awake turned off" after its
+  time limit (the switch is off: it says how to turn it on), "Agent Awake is waiting" for heat or a low battery
+  (it goes on by itself). The footer says the same ("Agent Awake turned off after 4 hours", "Agent Awake is
+  waiting · the Mac is hot"); the word "paused" is no longer used. The notification is taken back once Agent
+  Awake holds again or is turned back on (`reconcileNotices`).
 - After a sleep that interrupted work: a notification with a Review action and a card at the top of the
-  Now tab, with a Dismiss button.
-- Lid-closed mode (Settings, off by default, hidden on a Mac without a battery): the footer line changes
-  ("Lid can close · starts when an agent works" while it is armed, "Lid-closed mode · waiting for your password",
+  Now tab, with a Dismiss button. It names the session as every notification does ("Your Mac slept while Claude
+  Code in orbit was working") and blames the lid only on a MacBook while Agent Awake was holding (a Mac mini, or
+  Agent Awake that had let go, gets its own sentence).
+- Lid-closed mode (Settings, off by default, hidden on a Mac without a battery): **the macOS password prompt opens
+  only from a click.** When a run could start (agents work, every condition holds), the footer adds "Agents are
+  working. Start lid-closed mode before you close the lid." with a "Start lid-closed mode" button
+  (`lidOfferTitle`, `startLidRunNow`; PanelView passes them to `AwakeFooter`'s `actionTitle` / `onAction`), and one
+  Later notification "Keep running with the lid closed?" per burst of work (id `lid-offer`; again only after agents
+  were idle 10 minutes). A cancelled prompt holds nothing back (the button stays). The footer line changes
+  ("Lid-closed mode is on · start it when an agent works" while it is armed, "Lid-closed mode · waiting for your password",
   "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery", "Restoring normal sleep…")
   with a quiet second line only when it waits for something other than an agent
   ("Lid-closed mode not started (password cancelled)", "Lid-closed mode waits for the last run to end",
@@ -32,6 +42,9 @@ Written for a senior React/TypeScript developer who is new to Swift.
   a card in the panel when a previous run left sleep switched off: firm ("Lid-closed mode didn't end
   normally. Sleep is still off: ...", no "Not now", plus a notification) when Keel remembers an unfinished
   run, soft ("Sleep is turned off on this Mac, and no Keel run is managing it.", with "Not now") otherwise.
+  "Sleep is still turned off" is Right away and is taken back as soon as normal sleep is seen again. A third, soft
+  card (`lidStartupFileShown`, `removeLidStartupFile`, `dismissLidStartupFile`; PanelView draws it) appears when sleep
+  is normal but the startup file of an earlier run is still in /Library/LaunchDaemons (a crash and a restart).
 
 **Why.** The rules are pure and tested in KeelCore; the app side only has to feed them and apply the
 answer. Decisions that live here:

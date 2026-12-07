@@ -132,6 +132,28 @@ extension AppModel {
         return repos
     }
 
+    /// The Claude folders the Skills tab lists, named as on every other screen: a folder the person chose to Ignore is
+    /// left out (Keel leaves it alone, so its old copies never count as "two versions" or as a link target; fresh-5
+    /// bug 3); an account's own folder is called by the account's name; a folder that is part of an account says both
+    /// ("Personal · .claude-max"), so its items stay apart from the account's own.
+    var libraryClaudeProfiles: [ClaudeProfile] {
+        profiles.compactMap { profile -> ClaudeProfile? in
+            var named = profile
+            switch folderRole(profile.dir) {
+            case .ignored:
+                return nil
+            case .account(let account):
+                named.label = AccountText.displayName(account)
+            case .partOf(let account):
+                named.label = AccountText.displayName(account) + " \u{00B7} "
+                    + ProfileDiscovery.defaultLabel(forDir: ProfileDiscovery.normalize(profile.dir), home: paths.home)
+            case .unchosen:
+                break
+            }
+            return named
+        }
+    }
+
     /// What to look at, from state the app already has: the Claude profiles, the Codex homes seen
     /// on running processes, each account's Codex folder, the folders found on disk and the repos the
     /// Workspace tab knows. Nothing new is crawled.
@@ -156,7 +178,7 @@ extension AppModel {
         libraryRepoKey = repos.joined(separator: "\n")
         // What the tab shows now: used if ~/.claude.json cannot be read while Claude Code saves it.
         let previous: LibrarySnapshot? = hasLibrarySnapshot ? librarySnapshot : nil
-        return LibraryScanContext(claudeProfiles: profiles, codexHomes: codexHomes, repoPaths: repos,
+        return LibraryScanContext(claudeProfiles: libraryClaudeProfiles, codexHomes: codexHomes, repoPaths: repos,
                                   previous: previous)
     }
 

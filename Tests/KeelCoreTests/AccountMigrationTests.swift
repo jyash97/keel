@@ -309,11 +309,13 @@ final class AccountMigrationTests: XCTestCase {
 
     func testTheWarningSaysWhatToDo() {
         let text = AccountRules.sharedLoginWarning(labels: ["Work", "Personal"])
-        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account. This usually happens when the browser was already signed in to that account. Sign out of claude.ai in your browser, or use a private window, then press Sign in again. A variable set for every terminal can also cause it (listed below if Keel found one).")
+        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account. If you use these folders with one login on purpose, count them as one account. If not, the browser was probably still signed in to that account: sign out of claude.ai in your browser, or use a private window, then press Sign in again. A variable set for every terminal can also cause it (listed below if Keel found one).")
         // It no longer blames Claude Code for keeping one login for all folders: each folder has its own.
         XCTAssertFalse(text.contains("versions"))
         // The browser decides the account (anthropics/claude-code#87922), so the fix starts there.
-        XCTAssertTrue(text.contains("Sign out of claude.ai in your browser"))
+        XCTAssertTrue(text.contains("sign out of claude.ai in your browser"))
+        // One login, one account: counting them as one comes first.
+        XCTAssertTrue(text.contains("count them as one account"))
         XCTAssertTrue(AccountRules.sharedLoginWarning(labels: ["A", "B", "C"]).hasPrefix("A, B and C are signed in"))
     }
 }

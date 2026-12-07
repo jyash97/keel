@@ -67,6 +67,18 @@ Keel  [account pill]            (dot) Memory is fine   [settings]
   tab's folded "What's using memory" row; `"library:..."` for a Skills section; `"settings:..."` for a Settings
   section, see `SettingsSection`); `pendingScrollTarget` exposes it only while the screen it belongs to is
   showing; `PanelView` scrolls once and calls `didScroll()` to clear it.
+- *A new screen starts at its top* (fresh-7 P1). One `ScrollView` holds every tab and Settings, so it used to keep the
+  old offset (Settings opened part way down). A zero-height mark (`panel-top`) is the first thing in the content, and
+  one `.task(id:)` keyed on the screen and the link target either scrolls to the target or, for a screen other than the
+  last one scrolled, to that mark (one task, so the two cannot race).
+- *Keys on cards* (ux-6 #2). The confirm card moves keyboard focus to its safest button, keeps Tab inside itself
+  (`.focusSection()`) and confirms a destructive action with Command-Delete, never Return. The Add account, Compare and
+  Use everywhere cards (other folders) get `cardKeys`: Tab stays inside, Return presses the main button. While any of
+  them is up the setup behind takes no keys (`modalCardShown`), so Return is the card's. Esc stays with
+  `StatusItemController`.
+- *Move Keel to Applications?* (decision 7) is drawn with `ConfirmCard` ("Not now" instead of Cancel, "Moving…" while
+  it works), never at the same time as the confirm card. The Agent Awake footer carries "Start lid-closed mode" while a
+  lid-closed run could start (`lidOfferTitle`), and the soft "startup file left" card sits beside the leftover card.
 
 **How.**
 

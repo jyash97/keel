@@ -8,7 +8,9 @@ final class KeelBackupPlaceTextTests: XCTestCase {
     func testConnectCardSaysWhereTheBackupGoes() {
         let lines = AccountText.connectClaudeDetails(file: "~/.claude/settings.json")
         XCTAssertTrue(lines.contains(
-            "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder when the file is reached through a link."))
+            "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder (without secret values) when the file is reached through a link. Only Keel's entries change; the rest of the file stays as you wrote it."))
+        // settings.json is kept as written now (UserFileJSON), so the old "alphabetical order" line is gone.
+        XCTAssertFalse(lines.contains { $0.contains("alphabetical") })
         XCTAssertEqual(lines.last, "File: ~/.claude/settings.json")
         XCTAssertEqual(lines.first, "Nothing is sent anywhere.")
     }

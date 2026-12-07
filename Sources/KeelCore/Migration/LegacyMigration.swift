@@ -16,8 +16,10 @@
 //        is deleted a week after its last use. A real old script is never deleted.
 //
 // What it never does: edit a shell startup file (the old marker block keeps working through the link
-// until Disconnect or the next Connect), overwrite anything in the new folder, remove the link, or make a
-// new backup.
+// until Disconnect or the next Connect), overwrite anything in the new folder, or remove the link. Each
+// rewrite of a settings.json / hooks.json goes through the editor's `backupBeforeChange` like every other
+// edit (a snapshot in Keel's Backups folder first; when it cannot be made the file is left as it is and the
+// old scripts stay for it); no new `.keel-backup` is made next to the file.
 //
 // Problems go to the unified log through `os.Logger` with the paths and error text marked private (they name the
 // person's folders); NSLog would have logged them in public.

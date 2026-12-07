@@ -21,6 +21,21 @@ public enum AccountText {
     public static let turnOff = "Turn off"
     public static let copied = "Copied."
 
+    /// The name an account is shown with, everywhere a name is shown (rows, cards, toasts, notifications, the menu
+    /// bar): its name, cleaned. ~/.claude's account is named from its login (`AccountRules.loginRename`); until that has
+    /// happened, or if an older Keel saved "Default", it shows as "Personal": the word "Default" never shows.
+    public static func displayName(_ account: Account) -> String {
+        let clean = AccountRules.cleanLabel(account.label)
+        if account.isDefault && (clean.isEmpty || clean == "Default") { return AccountRules.fallbackDefaultName }
+        return clean.isEmpty ? account.id : clean
+    }
+
+    /// The small tag after ~/.claude's name (Settings row, dropdown row, the setup): it can't be removed.
+    public static let alwaysKeptTag = "Always kept"
+
+    /// The one sentence about ~/.claude, wherever it is explained (Settings, the setup, the toast after a refused Remove).
+    public static let alwaysKeptLine = "Keel always keeps this folder: you can rename it, not remove it. Keel never moves or deletes anything in it."
+
     /// "There is already an account called Work." (rename, Add account, the naming card)
     public static func nameTaken(name: String) -> String {
         "There is already an account called \(name)."
@@ -148,8 +163,13 @@ public enum AccountText {
         "Choose a Codex folder for \(label) first (Settings, Advanced)."
     }
 
-    /// The fallback when the shell error has no text of its own.
-    public static let cannotOpenTerminalForShell = "Keel cannot open a terminal for this shell."
+    /// "Open terminal as" in a shell Keel cannot type the line for (not zsh, bash or fish). A sign-in gets the way out
+    /// that works in any shell. (Not the Connect sentence: nothing is being set up here.)
+    public static func cannotOpenTerminalForShell(signIn: Bool) -> String {
+        let text = "Keel can open a terminal as an account only for zsh, bash and fish."
+        guard signIn else { return text }
+        return text + " Copy sign-in command in Settings > Accounts works in any terminal."
+    }
 
     /// The title of the terminal window: "Work", or "Work · Codex login".
     public static func terminalTitle(label: String, codexLogin: Bool) -> String {
@@ -193,14 +213,14 @@ public enum AccountText {
 
     // MARK: - Remove an account
 
-    /// The Default account is ~/.claude, Claude Code's own folder: Keel always keeps it in its list.
+    /// ~/.claude is Claude Code's own folder: Keel always keeps its account in its list (the toast when Remove is
+    /// asked for anyway).
     public static func defaultStays(label: String) -> String {
-        "\(label) is your main Claude Code folder (~/.claude), so it always stays. You can rename it."
+        "\(label) is Claude Code\u{2019}s own folder (~/.claude). " + alwaysKeptLine
     }
 
-    /// The Default account's open row in Settings, where other accounts have Remove: why there is no Remove.
-    public static let defaultFolderNote =
-        "Claude Code\u{2019}s own folder (~/.claude). It always stays, so Remove isn\u{2019}t offered. Rename it to anything."
+    /// ~/.claude's open row in Settings, where other accounts have Remove: why there is no Remove.
+    public static let defaultFolderNote = "Claude Code\u{2019}s own folder (~/.claude). " + alwaysKeptLine
 
     public static func keepAtLeastOne(label: String) -> String {
         "Keel needs at least one account, so \(label) stays."
@@ -215,17 +235,64 @@ public enum AccountText {
 
     /// The lines under Details of the remove card.
     /// - switchesTo: the account Keel switches to; only when the removed account is the active one.
+    /// - limitsOn: "Show limits and status" is on for its folder: Keel's status line and hooks stay in its settings.json
+    ///   (Remove only edits Keel's list), so the card says so and how to take them out.
+    /// - partsCount: folders that were part of it; they go back to "not chosen" (their link points at nothing).
     public static func removeDetails(label: String, claudePath: String, codexPath: String?,
-                                     switchesTo: String?) -> [String] {
+                                     switchesTo: String?, limitsOn: Bool = false, partsCount: Int = 0) -> [String] {
         var details = ["Claude Code folder stays: \(claudePath)"]
         if let codex = codexPath {
             details.append("Codex folder stays: \(codex)")
         }
         details.append("Logins are not touched. You can add the folder back later.")
+        if limitsOn {
+            details.append("Keel\u{2019}s status line and hooks stay in its settings.json. To take them out, turn off Show limits and status first.")
+        }
+        details.append("Skills Keel linked into it, if any, keep working. Turn off Use everywhere in Skills to remove them.")
+        if partsCount > 0 {
+            details.append(partsCount == 1
+                ? "The folder that was part of \(label) is listed under Other Claude folders again."
+                : "The \(partsCount) folders that were part of \(label) are listed under Other Claude folders again.")
+        }
         if let next = switchesTo {
             details.append("\(label) is the active account, so Keel switches to \(next).")
         }
         return details
+    }
+
+    // MARK: - One login, one account ("Count Personal as part of Default")
+
+    /// The button under the shared-login warning and on the one-time review: "Count Personal as part of Default".
+    public static func countAsPartOfButton(label: String, into: String) -> String {
+        "Count \(label) as part of \(into)"
+    }
+
+    public static func countAsPartOfTitle(label: String, into: String) -> String {
+        "Count \(label) as part of \(into)?"
+    }
+
+    public static func countAsPartOfMessage(label: String, into: String) -> String {
+        "\(label) and \(into) use one Claude login, so Keel shows them as one account: one card, one set of limits. This only changes Keel\u{2019}s list."
+    }
+
+    /// The lines of that card. Folders and sign-ins are never touched; the link can be undone in Settings.
+    /// - switches: the account is the selected one, so Keel selects `into`.
+    public static func countAsPartOfDetails(label: String, into: String, claudePath: String, switches: Bool) -> [String] {
+        var details = [
+            "\(label)\u{2019}s folder stays as it is: \(claudePath)",
+            "Its sign-in, history and settings are not touched.",
+            "Its sessions and limits show under \(into).",
+            "To make it a separate account again: Settings > Accounts > Other Claude folders."
+        ]
+        if switches { details.append("\(label) is the selected account, so Keel selects \(into).") }
+        return details
+    }
+
+    public static let countAsPartOfConfirm = "Count as one"
+
+    /// The toast after it.
+    public static func countedAsPartOf(label: String, into: String) -> String {
+        "Keel now counts \(label) as part of \(into). Its folder was not touched."
     }
 
     /// The toast after a removal; `nowUsing` is the account that became active, when the removed one was.
@@ -378,8 +445,7 @@ public enum AccountText {
             "Nothing is sent anywhere.",
             "Sets the status line to a Keel script. Your current status line, if any, keeps running through it.",
             "Adds Keel hooks for session events. Your existing hooks are kept.",
-            "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder when the file is reached through a link.",
-            "Rewrites the file with its keys in alphabetical order.",
+            "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder (without secret values) when the file is reached through a link. Only Keel's entries change; the rest of the file stays as you wrote it.",
             "File: \(file)"
         ]
     }
@@ -512,10 +578,32 @@ public enum AccountText {
         "Turn on and keep it: \(defaultName) sets CLAUDE_CONFIG_DIR to \(value) exactly as your file does, instead of clearing it, so its sign-in stays the one you use now."
     }
 
-    /// "Found 1 more Claude account on this Mac" / "Found 2 more Claude accounts on this Mac".
-    public static func foundTitle(count: Int) -> String {
-        "Found \(count) more Claude \(count == 1 ? "account" : "accounts") on this Mac"
+    /// The line that opens the list of Claude folders that are not accounts. Folders, not accounts: the list holds
+    /// folders that are part of an account (the same login) or ignored too, so "accounts" would count one login twice.
+    /// Only the folders nobody chose for yet are counted as asking: "Other Claude folders on this Mac · 2 to choose";
+    /// with every folder decided, a quiet "2 other Claude folders".
+    public static func foundTitle(undecided: Int, total: Int) -> String {
+        if undecided > 0 { return "Other Claude folders on this Mac \u{00B7} \(undecided) to choose" }
+        return total == 1 ? "1 other Claude folder" : "\(total) other Claude folders"
     }
+
+    // MARK: - Naming both accounts when the second one is added
+
+    /// The caption under Add account while there is one account: what a second account is for, and that the person's
+    /// login is already here. `email` is ~/.claude's login when Keel knows it.
+    public static func addCaption(currentName: String, email: String?) -> String {
+        let here = email.map { "You\u{2019}re already signed in here as \($0)." } ?? "Your current login is \(currentName)."
+        return "For a second Claude login, like work and personal. " + here
+    }
+
+    /// The field for the current account's name, shown with the new one while there is one account, so the two never
+    /// sit side by side as "Default" and "Work".
+    public static let currentNameLabel = "Your current account"
+    public static let newNameLabel = "New account"
+    public static let newNamePlaceholder = "New account name, for example Client X"
+
+    /// The naming card of a found folder that would become the second account.
+    public static let currentNameOnCard = "And your current account is called"
 
     public static let codexChoiceNone = "None (Codex uses ~/.codex)"
     public static let codexNotPaired = "Not paired"

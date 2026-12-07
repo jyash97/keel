@@ -6,9 +6,10 @@
 //   "Needs you": the session is waiting for the user. One notification per EVENT, not one per
 //     refresh. Claude Code's event is named by the hook event's time; a Codex event is named by the
 //     id of the call that waits for approval. A second prompt later is a new event and notifies again.
-//     A question (Claude's AskUserQuestion, Codex's request_user_input) says so in the title:
-//     "Claude Code in orbit is asking you a question", with the agent's one-line message as the body
-//     when it says something about the question.
+//     "Claude Code in orbit needs you"; a question (Claude's AskUserQuestion, Codex's request_user_input)
+//     says so in the title: "Claude Code in orbit is asking you a question", with the agent's one-line
+//     message as the body when it says something about the question. Sessions are named by
+//     `NoticeNames.session` (KeelCore/Core/NoticeText.swift), as in every other notification.
 //
 //   "Finished" (a setting, off by default): the session is Idle because its turn ended (a Claude Stop
 //     hook, or a Codex task_complete) and that turn has not been announced yet. A turn that began and
@@ -50,12 +51,24 @@ public enum AgentNoticeRules {
         return true
     }
 
-    /// "dunder · Claude Code finished", the title of the notification.
-    public static func finishedTitle(_ session: AgentSession) -> String {
-        "\(session.folderName) · \(session.kind.label) finished"
+    /// "Claude Code in dunder finished", the title of the notification. `name` is the session's name as its Now row
+    /// shows it (its tab title), nil for the folder (`NoticeNames.session`). `account`: the account's name with two or
+    /// more accounts ("Claude Code in dunder finished (Work)"), nil with one (`NoticeNames.withAccount`).
+    public static func finishedTitle(_ session: AgentSession, name: String? = nil, account: String? = nil) -> String {
+        NoticeNames.withAccount("\(NoticeNames.session(session, title: name)) finished", account: account)
     }
 
     public static let finishedBody = "It is waiting for your next message."
+
+    /// True when the session waits on a permission prompt (Claude's "Claude needs your permission to use Bash",
+    /// Codex's "Waiting for approval to run a command"): the only kind of wait "Answer permission prompts in Keel"
+    /// can be asking about. A question, an MCP form ("elicitation") or any other wait is never one of Keel's requests,
+    /// so its banner must never be held back for one (it would then never be sent).
+    public static func isPermissionPrompt(_ session: AgentSession) -> Bool {
+        guard case .needsYou(let text) = session.status, !session.asksQuestion else { return false }
+        let lower = text.lowercased()
+        return lower.contains("permission") || lower.contains("approval") || lower.contains("approve")
+    }
 
     // MARK: - Needs you: the words
 
@@ -64,12 +77,14 @@ public enum AgentNoticeRules {
     /// The longest one-line message Keel shows for a question.
     public static let questionMessageLimit = 160
 
-    /// "orbit needs you", or for a question "Claude Code in orbit is asking you a question".
-    public static func needsYouTitle(_ session: AgentSession) -> String {
-        if session.asksQuestion {
-            return "\(session.kind.label) in \(session.folderName) is asking you a question"
-        }
-        return "\(session.folderName) needs you"
+    /// "Claude Code in orbit needs you", or for a question "Claude Code in orbit is asking you a question". The
+    /// session is named as everywhere else (`NoticeNames.session`): `name` is its tab title when Keel has read one.
+    /// `account`: with two or more accounts the session's account, so the person knows which one to go to ("Claude
+    /// Code in orbit needs you (Work)"); nil with one account (`NoticeNames.withAccount`).
+    public static func needsYouTitle(_ session: AgentSession, name: String? = nil, account: String? = nil) -> String {
+        let who = NoticeNames.session(session, title: name)
+        let line = session.asksQuestion ? "\(who) is asking you a question" : "\(who) needs you"
+        return NoticeNames.withAccount(line, account: account)
     }
 
     /// The body: the status text; for a question the agent's one-line message, or `questionBody` when the

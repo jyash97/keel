@@ -29,8 +29,7 @@ extension AppModel {
         let before = resetTracker.history
         var readings: [LimitReading] = []
         for limits in r.claudeLimits {
-            if let reading = claudeReading(from: limits, accountCount: r.claudeLimits.count,
-                                           loginTag: r.claudeLoginTags[limits.profileDir]) {
+            if let reading = claudeReading(from: limits, loginTag: r.claudeLoginTags[limits.profileDir]) {
                 readings.append(reading)
             }
         }
@@ -74,20 +73,18 @@ extension AppModel {
         let notices = ResetNotice.make(from: events, includeScheduled: config.notifyScheduledReset,
                                        alreadyNoticed: alreadyNoticed)
         for notice in notices {
-            platform.notify(id: notice.id, title: notice.title, body: notice.body, cooldown: 0)
+            // Later (silent, summed up, held at night): `notice(...)`, decision 5.
+            self.notice(id: notice.id, title: notice.title, body: notice.body)
         }
     }
 
     // MARK: - Turning the numbers into readings
 
-    private func claudeReading(from limits: ProfileLimits, accountCount: Int, loginTag: String?) -> LimitReading? {
+    private func claudeReading(from limits: ProfileLimits, loginTag: String?) -> LimitReading? {
         guard limits.fiveHour != nil || limits.weekly != nil else { return nil }
         let key = claudeAccountFolder(limits.profileDir)
-        // The label is only worth saying when there is more than one account to tell apart.
-        var label = ""
-        if config.accounts.count > 1 || profiles.count > 1 || accountCount > 1 {
-            label = claudeAccountLabel(forFolder: key)
-        }
+        // The label is only worth saying when it tells something apart (the one rule, `claudeAccountName`).
+        let label = claudeAccountName(forFolder: key) ?? ""
         return LimitReading(provider: .claude, accountKey: key, accountLabel: label,
                             observedAt: limits.asOf, planType: nil, limitId: nil,
                             fiveHour: limits.fiveHour, fiveMinutes: nil,

@@ -322,7 +322,8 @@ export function AccountsMockup() {
           </div>
         ))}
         <div className="fx-menu-note m-sep m-t3">
-          Pick an account here. New terminals use it; open ones keep theirs.
+          Pick an account here. Open terminals keep theirs; new ones follow once you turn on “New terminals use the
+          selected account”.
         </div>
         <div className="fx-menu-more m-sep m-t2">Manage accounts…</div>
       </S>
@@ -698,7 +699,7 @@ export function AwakeMockup() {
             <span className="m-t2">4 hours</span>
           </div>
           <div className="m-row m-sep fx-kv">
-            <span>Let the Mac sleep below</span>
+            <span>Agent Awake stops below</span>
             <span className="m-t2">25%</span>
           </div>
         </div>

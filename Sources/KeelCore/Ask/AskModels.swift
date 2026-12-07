@@ -57,9 +57,13 @@ public struct AskSummary: Equatable {
     /// True when the text had characters that do not show on screen (control characters, ANSI escapes, zero-width
     /// or text-direction characters ...), now marked in `detail`: Allow is never offered.
     public var hiddenCharacters: Bool
+    /// True when `detail` names only part of what would be allowed: the file of an edit but not the change, the site
+    /// of a web fetch but not the whole address, an MCP tool or another tool but not what it is given. Allow is never
+    /// offered then (`AskRules.canAllowInKeel`): the person answers in the terminal, which shows all of it.
+    public var partial: Bool
 
     public init(kind: AskKind, action: String, detail: String, monospaced: Bool, fitsNotification: Bool,
-                cut: Bool = false, hiddenCharacters: Bool = false) {
+                cut: Bool = false, hiddenCharacters: Bool = false, partial: Bool = false) {
         self.kind = kind
         self.action = action
         self.detail = detail
@@ -67,6 +71,7 @@ public struct AskSummary: Equatable {
         self.fitsNotification = fitsNotification
         self.cut = cut
         self.hiddenCharacters = hiddenCharacters
+        self.partial = partial
     }
 }
 
@@ -79,6 +84,9 @@ public enum AskVisibility: Equatable {
     case cut
     /// It has characters that do not show on screen; Keel shows each as a marker such as "<U+202E>".
     case hidden
+    /// Keel shows only part of the request (`AskSummary.partial`): the file, not the change; the site, not the
+    /// address; the tool, not what it is given.
+    case partial
 }
 
 /// One request file, read.

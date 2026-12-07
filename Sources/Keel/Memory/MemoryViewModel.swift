@@ -148,11 +148,11 @@ final class MemoryViewModel: ObservableObject {
             // First line: the session's name (its terminal tab title) when it has one, else the folder.
             let title = SessionLabelRules.titleLine(name: name, folder: folder)
 
+            // The account, named as on the Now tab and in the menu bar (one rule, `claudeAccountName`): its account's
+            // name with two or more accounts, nothing with one, the folder's own name for a folder no account owns.
             var profile: String?
             if agent.kind == .claudeCode {
-                let dir = agent.configDir ?? app.paths.defaultClaudeDir
-                profile = app.profiles.first { $0.dir == dir }?.label
-                    ?? ProfileDiscovery.defaultLabel(forDir: dir, home: app.paths.home)
+                profile = app.claudeAccountName(forFolder: agent.configDir ?? "")
             }
             // The model comes from the assembled session (the status line); the scan has no status line.
             let model = app.sessions.first { $0.pid == agent.pid && $0.startSec == agent.startSec }?.model
@@ -161,7 +161,7 @@ final class MemoryViewModel: ObservableObject {
                 mcp = MemoryWords.connectedTools(agent.mcpChildren.count)
             }
             let age = Fmt.duration(now.timeIntervalSince(Date(timeIntervalSince1970: TimeInterval(agent.startSec))))
-            // "dunder · Claude Code · Default · Opus 4.1 · iTerm2 · feat/login · 2 h · 3 connected tools": the
+            // "dunder · Claude Code · Work · Opus 4.1 · iTerm2 · feat/login · 2 h · 3 connected tools": the
             // folder only when the first line shows a name instead; missing parts are left out; the least
             // useful part (the tool count, which the open group lists anyway) is last, so a cut loses it first.
             let subtitle = SessionLabelRules.subtitle([name == nil ? nil : folder, agent.kind.label, profile, model,

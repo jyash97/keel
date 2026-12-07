@@ -4,7 +4,7 @@
 // itself), and a fourth, the folders step, only when Keel found Claude folders besides ~/.claude:
 //
 //   1 goals    "What do you want Keel to do?"  what Keel found, then five goals to tick
-//  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Same as Default, Ignore)
+//  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Part of <account>, Ignore)
 //   2 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
 //   3 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
 //
@@ -71,6 +71,15 @@ public enum OnboardingModel {
     public static let doneTitle = "You\u{2019}re set."
     public static let doneSubtitleSomething = "Here is what happened."
     public static let doneSubtitleNothing = "Nothing was changed. You can turn any of it on later in Settings."
+    /// No goal was set up, but the folders step or the Default name changed Keel's account list.
+    public static let doneSubtitleAccountsOnly = "Keel\u{2019}s account list is updated. Nothing else was changed."
+
+    /// The last screen's subtitle: what happened, never "Nothing was changed" after an account was added, linked or
+    /// renamed on the way.
+    public static func doneSubtitle(goalsShown: Bool, accountsChanged: Bool) -> String {
+        if goalsShown { return doneSubtitleSomething }
+        return accountsChanged ? doneSubtitleAccountsOnly : doneSubtitleNothing
+    }
 
     /// While a goal is still being set up (the macOS notification question can take a moment).
     public static let workingWord = "Setting up\u{2026}"

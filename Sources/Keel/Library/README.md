@@ -197,7 +197,13 @@ tab can and cannot show.
   hash, the path and the notes are in its tooltip.
 - **Suggestions.** Up to 8 local, text-only hints. Keel never changes agent files because of one.
 - **Other sections.** Connected tools, Commands, Sub-agents, Hooks and Plugins, closed by default, built like
-  Skill files by tool.
+  Skill files by tool. Keel's own hooks (status line, limits, questions) are not the person's: they are left out of the
+  Hooks rows, its count and the summary line, and one quiet line says how many there are
+  (`LibraryContentBuilder.keelItemsNote`, `LibrarySectionModel.note`).
+- **Which Claude folders.** `AppModel.libraryClaudeProfiles`: every folder Keel knows except one the person chose to
+  Ignore (Keel leaves it alone, so its old copies never make "two versions" or a link target). An account's folder is
+  named by the account (`AccountText.displayName`), a folder that is part of an account by both ("Personal ·
+  .claude-max"), so the groups read like the Now tab.
 - **Instruction files.** Closed by default. One row per place: the global files and each
   extra profile or Codex home, and each repo whose files can be compared (in sync or different). It shows
   the files with their total size and last edit, whether they agree, and which tools read them. The many

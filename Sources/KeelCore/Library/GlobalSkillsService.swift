@@ -313,8 +313,10 @@ public final class GlobalSkillsService {
                                  autoSync: auto, moved: moved, accountCount: present)
     }
 
-    /// Fills `missingIn` of every global entry: the Keel accounts (whose Claude folder exists) where
-    /// `<claudeDir>/skills/<name>` does not lead to the entry's folder.
+    /// Fills `missingIn` of every global entry: the Keel accounts (whose Claude folder exists) where nothing is at
+    /// `<claudeDir>/skills/<name>` yet, so "Link into Claude" can add it. An account that has its own folder or
+    /// link of that name keeps it (Keel never replaces it), so it is not listed: a "Needs a fix" there could
+    /// never be fixed. Its other version shows in the row's Details ("also in Work · Claude (a different version)").
     private func markClaudePresence(_ inventory: SkillInventory, accounts: [SkillAccountRef]) -> SkillInventory {
         var out = inventory
         for index in out.entries.indices where out.entries[index].status == GlobalSkillStatus.global {
@@ -322,7 +324,8 @@ public final class GlobalSkillsService {
             var missing: [String] = []
             for account in accounts where isDirectory(SkillLinkRules.normalize(account.claudeDir)) {
                 let path = SkillLinkRules.claudeLinkPath(claudeDir: account.claudeDir, name: out.entries[index].name)
-                if GlobalSkillsService.realPath(path) != real { missing.append(account.label) }
+                if GlobalSkillsService.realPath(path) == real { continue }
+                if state(of: path) == SkillPathState.missing { missing.append(account.label) }
             }
             out.entries[index].missingIn = missing
         }

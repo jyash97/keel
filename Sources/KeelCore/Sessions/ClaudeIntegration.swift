@@ -2,6 +2,9 @@
 // Layer: KeelCore / Sessions / services (file IO around the pure ClaudeSettingsEditor).
 // Connects / disconnects a Claude Code profile (edits its settings.json, with a backup) and reads
 // the small status and event files that Keel's scripts write. Never reads transcripts.
+// Every write changes Keel's own entries only and keeps the rest of settings.json as the person wrote it, byte for
+// byte (key order, spacing, final newline: UserFileJSON). A result that is the file as it was before Keel (every
+// entry of Keel's taken out again) is written as the exact bytes of the backup made before Connect.
 import Foundation
 import Darwin
 
@@ -163,17 +166,14 @@ public final class ClaudeIntegration {
         // wiped, a folder spelled another way).
         let connected = ClaudeSettingsEditor.isConnected(settings)
         let original = connected ? savedStatusLine(keys: keys, settingsURL: url) : nil
-        let updated = ClaudeSettingsEditor.disconnect(settings: settings, originalStatusLineObject: original)
+        let updated = keepingEmptyHooksIfChanged(
+            ClaudeSettingsEditor.disconnect(settings: settings, originalStatusLineObject: original),
+            from: settings, url: url)
         if !NSDictionary(dictionary: updated).isEqual(to: settings) {
+            // A read-only, locked or hard-linked file: stop before a snapshot is made of it.
+            try UserFileGuard.checkWritable(url.path)
             if !skipBackup { try backUpFirst(profileDir) { .beforeDisconnecting(folder: $0) } }
-            if updated.isEmpty, !backupExists(for: url) {
-                // Keel created this file at Connect (there was nothing to back up) and nothing else
-                // is left in it: remove it instead of leaving an empty "{}" behind.
-                try UserFileGuard.checkUnchanged(url.path, since: stamp)
-                try? fm.removeItem(at: url)
-            } else {
-                try writeSettings(updated, to: url, expecting: stamp)
-            }
+            try writeOrRemove(updated, to: url, profileDir: profileDir, expecting: stamp)
         }
         // Only now is the saved copy done with: the line is back in the file, or the file no longer runs Keel's
         // status line (then the copy is out of date). A failed write above throws first and keeps it.
@@ -204,6 +204,7 @@ public final class ClaudeIntegration {
             updated = SubagentHookEditor.add(doc: updated, binDir: paths.binDir, tool: AskAgent.claude.rawValue)
         }
         if NSDictionary(dictionary: updated).isEqual(to: settings) { return false }
+        try UserFileGuard.checkWritable(url.path)
         try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
         // The entries run this script: it has to be there before they are.
         try SubagentFiles.installScript(paths: paths)
@@ -236,20 +237,24 @@ public final class ClaudeIntegration {
         backupCandidates(for: url).contains { fm.fileExists(atPath: $0) }
     }
 
-    /// Copies settings.json to its `.keel-backup` (owner-only): next to the file, or in Keel's own folder when the
-    /// file is reached through a link (`isReachedThroughLink`). The new copy is made beside the old backup first and
-    /// then swapped in, so the old backup is never deleted before a new one exists. If no backup can be made this
-    /// throws and the caller changes nothing.
+    /// Copies settings.json to its `.keel-backup` (owner-only): next to the file, exactly as it is, or in Keel's own
+    /// folder when the file is reached through a link (`isReachedThroughLink`), with every secret value replaced
+    /// (`BackupFiles.saveLinkCopy`: Keel's folder never holds a raw key). The new copy is made beside the old backup
+    /// first and then swapped in, so the old backup is never deleted before a new one exists. If no backup can be
+    /// made this throws and the caller changes nothing.
     private func saveBackup(of url: URL, profileDir: String) throws {
-        let linked = isReachedThroughLink(profileDir: profileDir)
-        let backup = URL(fileURLWithPath: linked ? linkBackupPath(for: url) : BackupFiles.path(forFile: url.path))
+        if isReachedThroughLink(profileDir: profileDir) {
+            do {
+                try BackupFiles.saveLinkCopy(of: url.path, to: linkBackupPath(for: url))
+            } catch {
+                throw IntegrationError.writeFailed("could not save a backup of settings.json first, so nothing was changed")
+            }
+            return
+        }
+        let backup = URL(fileURLWithPath: BackupFiles.path(forFile: url.path))
         let temp = URL(fileURLWithPath: backup.path + ".tmp")
         try? fm.removeItem(at: temp)
         do {
-            if linked {
-                try fm.createDirectory(atPath: backup.deletingLastPathComponent().path, withIntermediateDirectories: true,
-                                       attributes: [.posixPermissions: 0o700])
-            }
             try fm.copyItem(at: url, to: temp)
             if fm.fileExists(atPath: backup.path) {
                 _ = try fm.replaceItemAt(backup, withItemAt: temp)
@@ -384,61 +389,24 @@ public final class ClaudeIntegration {
     /// - allowWait: "Pause agents when memory is tight" is on: the PreToolUse entry gets the long timeout the
     ///   script's wait needs (an entry from an earlier Keel with the short one is fixed in place).
     public func addGuard(profileDir: String, allowWait: Bool = false) throws {
-        try editing { try addGuardOnce(profileDir: profileDir, allowWait: allowWait) }
-    }
-
-    private func addGuardOnce(profileDir: String, allowWait: Bool) throws {
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: profileDir, isDirectory: &isDir), isDir.boolValue else {
-            throw IntegrationError.profileMissing(profileDir)
+        try editing {
+            try addEntries(profileDir: profileDir,
+                           shapeProblem: { ClaudeSettingsEditor.unexpectedGuardShape($0) },
+                           install: { _ = try self.writeScripts(includeGuard: true) },
+                           change: { ClaudeSettingsEditor.addGuard(settings: $0, binDir: self.paths.binDir,
+                                                                    allowWait: allowWait) })
         }
-        try UserFileGuard.checkNotDanglingLink(profileDir + "/settings.json")
-        let url = settingsURL(profileDir: profileDir)
-        let (settings, stamp) = try load(url)
-        if let reason = ClaudeSettingsEditor.unexpectedGuardShape(settings) {
-            throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
-        }
-        try paths.ensureSupportDirs()
-        try writeScripts(includeGuard: true)
-
-        let updated = ClaudeSettingsEditor.addGuard(settings: settings, binDir: paths.binDir, allowWait: allowWait)
-        if stamp != nil, NSDictionary(dictionary: updated).isEqual(to: settings) { return }
-        try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
-        if stamp != nil, !ClaudeSettingsEditor.isConnected(settings), !backupExists(for: url) {
-            try saveBackup(of: url, profileDir: profileDir)
-        }
-        try writeSettings(updated, to: url, expecting: stamp)
     }
 
     /// Removes the guard hooks again. Everything else in the file stays. No file, or no guard in
     /// it: nothing happens (and no file is created).
     public func removeGuard(profileDir: String) throws {
         guard fm.fileExists(atPath: settingsURL(profileDir: profileDir).path) else { return }
-        try editing { try removeGuardOnce(profileDir: profileDir) }
-    }
-
-    private func removeGuardOnce(profileDir: String) throws {
-        let url = settingsURL(profileDir: profileDir)
-        let loaded: (doc: [String: Any], stamp: FileStamp?)
-        do {
-            loaded = try load(url)
-        } catch {
-            // A file Keel cannot read is only Keel's business if it mentions the guard; otherwise there
-            // is nothing to remove, and an error here would only get in the way of cleaning up the rest.
-            guard case .file(let data, _) = UserFileGuard.read(url.path),
-                  MigrationRules.mentionsGuard(String(decoding: data, as: UTF8.self)) else { return }
-            throw error
-        }
-        let (settings, stamp) = loaded
-        guard stamp != nil else { return }
-        let updated = ClaudeSettingsEditor.removeGuard(settings: settings)
-        if NSDictionary(dictionary: updated).isEqual(to: settings) { return }
-        try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
-        if updated.isEmpty, !backupExists(for: url) {
-            try UserFileGuard.checkUnchanged(url.path, since: stamp)
-            try? fm.removeItem(at: url)     // Keel made this file and nothing else is in it
-        } else {
-            try writeSettings(updated, to: url, expecting: stamp)
+        try editing {
+            // A file Keel cannot read is only Keel's business if it mentions the guard; otherwise there is nothing
+            // to remove, and an error here would only get in the way of cleaning up the rest.
+            try removeEntries(profileDir: profileDir, mentions: { MigrationRules.mentionsGuard($0) },
+                              change: { ClaudeSettingsEditor.removeGuard(settings: $0) })
         }
     }
 
@@ -456,10 +424,36 @@ public final class ClaudeIntegration {
     /// not connected and has no backup yet is backed up first), nothing is written when the entry is already there,
     /// and a file whose `hooks` has a shape Keel does not know is left alone.
     public func addAsk(profileDir: String) throws {
-        try editing { try addAskOnce(profileDir: profileDir) }
+        try editing {
+            try addEntries(profileDir: profileDir,
+                           shapeProblem: { AskHookEditor.unexpectedShape($0) },
+                           install: { try AskFolder.installScript(paths: self.paths) },
+                           change: { AskHookEditor.add(doc: $0, binDir: self.paths.binDir, tool: AskAgent.claude.rawValue) })
+        }
     }
 
-    private func addAskOnce(profileDir: String) throws {
+    /// Removes the `PermissionRequest` entry again. Everything else in the file stays. No file, or no entry in it:
+    /// nothing happens (and no file is created).
+    public func removeAsk(profileDir: String) throws {
+        guard fm.fileExists(atPath: settingsURL(profileDir: profileDir).path) else { return }
+        try editing {
+            // A file Keel cannot read is only Keel's business if it mentions the ask script.
+            try removeEntries(profileDir: profileDir, mentions: { $0.contains("keel-ask") },
+                              change: { AskHookEditor.remove(doc: $0) })
+        }
+    }
+
+    // MARK: - The guard's and the ask entry's edits
+
+    /// Adds entries of Keel's (`change`) to a profile's settings.json, after `install` put their script in place.
+    /// Checks first, so a file Keel will not change gets no snapshot and no `.keel-backup`: the folder is there, the
+    /// file is not a link to nothing, it reads as JSON, its hooks have a shape Keel knows (`shapeProblem`), and, when
+    /// something is to change, it may be written (not read-only, locked or hard-linked). Nothing is written when the
+    /// entries are already there.
+    /// A Connected profile already has its "before Keel" backup; a file that is not connected and has none yet gets
+    /// one first.
+    private func addEntries(profileDir: String, shapeProblem: ([String: Any]) -> String?, install: () throws -> Void,
+                            change: ([String: Any]) -> [String: Any]) throws {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: profileDir, isDirectory: &isDir), isDir.boolValue else {
             throw IntegrationError.profileMissing(profileDir)
@@ -467,14 +461,15 @@ public final class ClaudeIntegration {
         try UserFileGuard.checkNotDanglingLink(profileDir + "/settings.json")
         let url = settingsURL(profileDir: profileDir)
         let (settings, stamp) = try load(url)
-        if let reason = AskHookEditor.unexpectedShape(settings) {
+        if let reason = shapeProblem(settings) {
             throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
         }
         try paths.ensureSupportDirs()
-        try AskFolder.installScript(paths: paths)
+        try install()
 
-        let updated = AskHookEditor.add(doc: settings, binDir: paths.binDir, tool: AskAgent.claude.rawValue)
+        let updated = change(settings)
         if stamp != nil, NSDictionary(dictionary: updated).isEqual(to: settings) { return }
+        try UserFileGuard.checkWritable(url.path)
         try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
         if stamp != nil, !ClaudeSettingsEditor.isConnected(settings), !backupExists(for: url) {
             try saveBackup(of: url, profileDir: profileDir)
@@ -482,32 +477,37 @@ public final class ClaudeIntegration {
         try writeSettings(updated, to: url, expecting: stamp)
     }
 
-    /// Removes the `PermissionRequest` entry again. Everything else in the file stays. No file, or no entry in it:
-    /// nothing happens (and no file is created).
-    public func removeAsk(profileDir: String) throws {
-        guard fm.fileExists(atPath: settingsURL(profileDir: profileDir).path) else { return }
-        try editing { try removeAskOnce(profileDir: profileDir) }
-    }
-
-    private func removeAskOnce(profileDir: String) throws {
+    /// Takes entries of Keel's out (`change`). A file Keel cannot read is left alone unless its text `mentions` the
+    /// entry (then the error goes to the caller). Nothing is written when the entries are not there.
+    private func removeEntries(profileDir: String, mentions: (String) -> Bool,
+                               change: ([String: Any]) -> [String: Any]) throws {
         let url = settingsURL(profileDir: profileDir)
         let loaded: (doc: [String: Any], stamp: FileStamp?)
         do {
             loaded = try load(url)
         } catch {
-            // A file Keel cannot read is only Keel's business if it mentions the ask script.
             guard case .file(let data, _) = UserFileGuard.read(url.path),
-                  String(decoding: data, as: UTF8.self).contains("keel-ask") else { return }
+                  mentions(String(decoding: data, as: UTF8.self)) else { return }
             throw error
         }
         let (settings, stamp) = loaded
         guard stamp != nil else { return }
-        let updated = AskHookEditor.remove(doc: settings)
+        let updated = keepingEmptyHooksIfChanged(change(settings), from: settings, url: url)
         if NSDictionary(dictionary: updated).isEqual(to: settings) { return }
+        try UserFileGuard.checkWritable(url.path)
         try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
-        if updated.isEmpty, !backupExists(for: url) {
+        try writeOrRemove(updated, to: url, profileDir: profileDir, expecting: stamp)
+    }
+
+    /// Writes what is left after Keel took its entries out, or deletes the file when Keel made it (there is no backup
+    /// of it, so nothing was there before Keel) and nothing is left in it, instead of leaving an empty "{}" behind.
+    /// A file reached through a link is never deleted: the link would point at nothing, and the file it leads to may
+    /// be in a dotfiles repository. It is written as `{}` instead.
+    private func writeOrRemove(_ updated: [String: Any], to url: URL, profileDir: String,
+                               expecting stamp: FileStamp?) throws {
+        if updated.isEmpty, !backupExists(for: url), !isReachedThroughLink(profileDir: profileDir) {
             try UserFileGuard.checkUnchanged(url.path, since: stamp)
-            try? fm.removeItem(at: url)     // Keel made this file and nothing else is in it
+            try? fm.removeItem(at: url)
         } else {
             try writeSettings(updated, to: url, expecting: stamp)
         }
@@ -549,6 +549,7 @@ public final class ClaudeIntegration {
         guard ClaudeSettingsEditor.hasLegacyEntries(settings) else { return false }
         let updated = ClaudeSettingsEditor.migrateLegacy(settings: settings, binDir: paths.binDir)
         if NSDictionary(dictionary: updated).isEqual(to: settings) { return false }
+        try UserFileGuard.checkWritable(url.path)
         try backUpFirst(profileDir) { .beforeUpdatingHooks(folder: $0) }
         try paths.ensureSupportDirs()
         // The scripts the new entries point at. The guard script only when a guard entry is among them.
@@ -578,18 +579,22 @@ public final class ClaudeIntegration {
         return (dict, read.stamp)
     }
 
-    /// Writes settings.json. Keys come out in alphabetical order (JSONSerialization keeps no
-    /// order). An atomic write makes a brand-new file, so the old file's permissions are read
-    /// first and put back afterwards (0600 when the file is new). Refused for a read-only, locked or hard-linked
-    /// file (the atomic write would get round each of those without a word), and redone from a fresh read when the
-    /// file is no longer what was read (`stamp`, nil: there was no file).
+    /// Writes settings.json in the person's own layout: what Keel did not change stays byte for byte, keys keep
+    /// their order (UserFileJSON), and a result that is exactly the file as it was before Keel is written as the
+    /// backup's bytes (`exactBackup`), so Connect then Disconnect gives the file back to the byte. An atomic write
+    /// makes a brand-new file, so the old file's permissions are read first and put back afterwards (0600 when the
+    /// file is new). Refused for a read-only, locked or hard-linked file (the atomic write would get round each of
+    /// those without a word), and redone from a fresh read when the file is no longer what was read (`stamp`, nil:
+    /// there was no file).
     private func writeSettings(_ settings: [String: Any], to url: URL, expecting stamp: FileStamp?) throws {
         try UserFileGuard.checkWritable(url.path)
-        try UserFileGuard.checkUnchanged(url.path, since: stamp)
+        let current = try UserFileGuard.dataIfUnchanged(url.path, since: stamp)
+        guard JSONSerialization.isValidJSONObject(settings) else {
+            throw IntegrationError.writeFailed("the new settings are not valid JSON")
+        }
         do {
             let existing = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber
-            let data = try JSONSerialization.data(withJSONObject: settings,
-                                                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            let data = exactBackup(of: settings, for: url) ?? UserFileJSON.data(for: settings, like: current)
             try data.write(to: url, options: .atomic)
             let mode = existing?.intValue ?? 0o600
             try? fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
@@ -598,9 +603,41 @@ public final class ClaudeIntegration {
         }
     }
 
+    /// `updated` (what is left after Keel took its entries out of `settings`) with the empty `hooks` table and lists
+    /// of the file before Keel put back (`ClaudeSettingsEditor.keepingEmptyHooks`), only when Keel took something
+    /// out: an edit that had nothing to remove never adds back an empty table or list the person deleted since.
+    private func keepingEmptyHooksIfChanged(_ updated: [String: Any], from settings: [String: Any],
+                                            url: URL) -> [String: Any] {
+        if NSDictionary(dictionary: updated).isEqual(to: settings) { return updated }
+        return ClaudeSettingsEditor.keepingEmptyHooks(updated, original: beforeKeel(url))
+    }
+
+    /// The file as it was before Keel, from its first backup that reads as a JSON object; nil when there is none.
+    private func beforeKeel(_ url: URL) -> [String: Any]? {
+        for path in backupCandidates(for: url) {
+            guard case .file(let data, _) = UserFileGuard.read(path),
+                  let saved = UserFileJSON.object(in: data) else { continue }
+            return saved
+        }
+        return nil
+    }
+
+    /// The bytes of a backup of this settings.json that holds exactly `settings`: the file as it was before Keel
+    /// (the `.keel-backup` next to it, or the copy in Keel's folder when that one had no secret value to replace).
+    /// nil when no backup does.
+    private func exactBackup(of settings: [String: Any], for url: URL) -> Data? {
+        for path in backupCandidates(for: url) {
+            guard case .file(let data, _) = UserFileGuard.read(path),
+                  let saved = UserFileJSON.object(in: data),
+                  UserFileJSON.same(settings, saved) else { continue }
+            return data
+        }
+        return nil
+    }
+
     /// Rewrites Keel's scripts if they were installed before (the guard script only if it is there), so a
     /// newer Keel version's scripts take effect without the user pressing Connect again. Touches only Keel's own
-    /// bin folder, never Claude's settings.
+    /// folder (its scripts, and the secret values in the copies in `link-backups/`), never Claude's settings.
     ///
     /// Also tidies up: event files are deleted only when they are unreadable or hold fields the
     /// current hook never writes (versions before 0.2.2 saved Claude's whole hook payload, which
@@ -612,6 +649,9 @@ public final class ClaudeIntegration {
     /// tell the user once (`editedStatusLineNotice`); nil almost always.
     @discardableResult
     public func refreshScriptsIfInstalled() -> String? {
+        // Copies an earlier Keel kept of linked settings files in its own folder held their secret values as they
+        // were: those values are replaced now (the copies next to the person's files stay exact).
+        BackupFiles.removeSecretsFromLinkCopies(supportDir: paths.supportDir)
         // "Answer permission prompts in Keel": the ask script follows an update too (and is never created here).
         if fm.fileExists(atPath: paths.askScript) {
             try? paths.ensureSupportDirs()

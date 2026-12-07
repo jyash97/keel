@@ -181,6 +181,24 @@ final class GlobalSkillsTests: XCTestCase {
         XCTAssertTrue(inv.entries.isEmpty)
     }
 
+    func testClaudeCodesOwnFolderIsTheOneALinkPointsAtWhenAnotherFolderHasTheSameSkill() throws {
+        // An old copy of ~/.claude (a folder set to Ignore) holds the same skill. Its label sorts first, but the
+        // link must go to ~/.claude, so edits made there reach every agent and deleting the copy breaks nothing.
+        let own = LibraryItem(kind: .skill, agent: .claude, profile: "Default", name: "pdf", source: "user",
+                              path: "~/.claude/skills/pdf", hash: "sha256:aa", profileKey: ".claude")
+        let copy = LibraryItem(kind: .skill, agent: .claude, profile: "Backup", name: "pdf", source: "user",
+                               path: "~/.claude-backup/skills/pdf", hash: "sha256:aa", profileKey: ".claude-backup")
+        let entry = try XCTUnwrap(inventory([copy, own]).entry(named: "pdf"))
+        XCTAssertEqual(entry.status, GlobalSkillStatus.notGlobal)
+        XCTAssertEqual(entry.primary?.path, "/Users/y/.claude/skills/pdf")
+        XCTAssertEqual(entry.sources.map { $0.label }, ["Default \u{00B7} Claude", "Backup \u{00B7} Claude"])
+        // Two other folders keep the alphabetical order, and a project still comes before any account.
+        let work = LibraryItem(kind: .skill, agent: .claude, profile: "Work", name: "pdf", source: "user",
+                               path: "~/.claude-work/skills/pdf", hash: "sha256:aa", profileKey: ".claude-work")
+        XCTAssertEqual(inventory([work, copy]).entry(named: "pdf")?.primary?.label, "Backup \u{00B7} Claude")
+        XCTAssertEqual(inventory([own, skill("pdf")]).entry(named: "pdf")?.primary?.label, "Project a")
+    }
+
     func testNamesThatDifferOnlyInCaseAreOneName() {
         // Two contents under `Deploy` and `deploy`: one name (APFS), two versions.
         let conflict = inventory([skill("Deploy", repo: "a", hash: "sha256:aa"), skill("deploy", repo: "b", hash: "sha256:bb")])

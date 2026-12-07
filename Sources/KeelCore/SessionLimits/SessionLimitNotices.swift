@@ -29,10 +29,18 @@ public enum SessionLimitNotices {
         return next
     }
 
-    /// "Claude Code paused by Keel". For Codex: "Keel asked Codex to stop", because Codex only obeys a hook
-    /// the user has trusted with /hooks and Keel cannot see that.
-    public static func title(for pause: LimitPause) -> String {
-        if pause.provider == .codex { return "Keel asked Codex to stop" }
+    /// "Claude Code paused by Keel". For Codex: "Keel asked Codex to pause", because Codex only obeys a hook
+    /// the user has trusted with /hooks and Keel cannot see that. With two or more accounts the account is named the
+    /// way every notification names it (`NoticeNames.account`): "Claude · Work paused by Keel", "Keel asked Codex ·
+    /// Work to pause". "Pause", never "stop": Resume lifts it (UX review 5, N6 and N15).
+    public static func title(for pause: LimitPause, accountLabel: String? = nil, accountCount: Int = 1) -> String {
+        if pause.provider == .codex {
+            let who = NoticeNames.account(provider: "Codex", label: accountLabel, accountCount: accountCount)
+            return "Keel asked \(who) to pause"
+        }
+        if accountCount > 1, let label = accountLabel, !label.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "\(NoticeNames.account(provider: "Claude", label: label, accountCount: accountCount)) paused by Keel"
+        }
         return "\(SessionLimitText.toolName(pause.provider)) paused by Keel"
     }
 

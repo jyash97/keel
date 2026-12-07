@@ -454,6 +454,24 @@ final class LeftoverEngineTests: XCTestCase {
         XCTAssertTrue(engine.quiet.isEmpty, "launchd's: not offered anywhere")
     }
 
+    func testWhatALaunchAgentStartedIsNeverALeftover() {
+        // A LaunchAgent runs `zsh -lc "npm run dev"`: the dev server below it listens with no client for hours.
+        var engine = LeftoverEngine()
+        let job = proc(9, 1, "zsh", path: "/bin/zsh", leader: true)
+        let npm = proc(10, 9, "npm", cmd: "npm run dev", leftover: "Dev server")
+        let vite = proc(11, 10, "node", cmd: "node vite", leftover: "Dev server")
+        let listening: [Int32: SocketSnapshot] = [11: SocketSnapshot(listenPort: 5173, established: 0)]
+        XCTAssertTrue(run(&engine, [job, npm, vite], at: 0, sockets: listening).isEmpty)
+        XCTAssertTrue(run(&engine, [job, npm, vite], at: 3 * hour, sockets: listening).isEmpty)
+        XCTAssertTrue(engine.quiet.isEmpty, "launchd's: not offered anywhere")
+        // The same tree below an app (Dock and Finder start apps the same way) is judged as usual.
+        var engine2 = LeftoverEngine()
+        let app = proc(9, 1, "Cursor", path: "/Applications/Cursor.app/Contents/MacOS/Cursor", leader: true)
+        _ = run(&engine2, [app, npm, vite], at: 0, sockets: listening)
+        let later = run(&engine2, [app, npm, vite], at: 3 * hour, sockets: listening)
+        XCTAssertEqual(later.map { $0.pid }, [11])
+    }
+
     func testAnAgentsCommandInItsOwnSessionIsStillALeftoverWhenTheAgentCloses() {
         // An agent may start a command in a session of its own. Once the agent is gone it looks like a
         // launchd job, but Keel saw it under the agent: "Claude Code has closed" wins.

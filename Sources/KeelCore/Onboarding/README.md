@@ -44,16 +44,23 @@ that is already on changes nothing and is reported as already on. A replay ("Pla
 |---|---|
 | `OnboardingModel.swift` | The three screens (`Screen`), the eyebrow, the fixed words, the rule "show the stats switch on the last screen only", the rule "skip screen 2", and `boatSettle(at:)`, the boat's one-time settle (once in `boatSettleSeconds`, then exactly still; the only motion in Keel that runs for seconds). |
 | `OnboardingGoals.swift` | `OnboardingGoal` (id, title, caption), `OnboardingFound` and `OnboardingFacts` (what the app reads), `OnboardingGoals` (offered, default ticks by memory size, the found line, the primary button's count, `plan(goals:facts:)`, `codexTrustNote`, the words of each result), `OnboardingPlan`, `OnboardingChange`, `OnboardingDetailGroup`, `OnboardingGoalResult`. |
-| `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, whether it is a replay, and the folders step (picks, logins, the shell's CLAUDE_CONFIG_DIR folder, the Default name). |
-| `OnboardingFolders.swift` | The folders step: `ClaudeFolderChoice` (Separate account, Same as Default, Ignore), `OnboardingFolderLogin`, `OnboardingFolder`, the rules (`showsStep`, `login`, `defaultChoice`, `looksLikeCopy`, `shellConfigDir`) and words, and `ClaudeFolderLinks` (`Config.linkedFolders`, shared with Settings > Found on this Mac and the Now tab). |
+| `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, whether it is a replay or the one-time folders review (`isReview`: the folders step alone), and the folders step (picks, logins, the shell's CLAUDE_CONFIG_DIR folder, ~/.claude's name, the rows seen when Continue was pressed (on the review: its rows), whether the account list changed). |
+| `OnboardingFolders.swift` | The folders step: `ClaudeFolderChoice` (Separate account, Part of <account> (`partOf`, raw value "same" as before), Ignore), `OnboardingFolderLogin`, `OnboardingFolder`, the rules (`showsStep`, `login`, `mayAskClaude`, `defaultChoice`, `looksLikeCopy`, `shellConfigDir`) and words (also the review's: "One login, one account"), and `ClaudeFolderLinks` (`Config.linkedFolders`, shared with Settings > Other Claude folders and the Now tab; the role of a folder is `FolderRoles` in Accounts). |
 
 ## Rules worth knowing
 
 - **The folders step** shows only while a Claude folder besides ~/.claude is not an account (eyebrows "of 4"). The choice
   ticked at first (`OnboardingFolders.defaultChoice`): the folder the user's shell sets CLAUDE_CONFIG_DIR to -> Separate
-  account; a copy-like name (backup, bak, old, copy, archive, tmp) -> Ignore; the same login as ~/.claude -> Same as Default;
+  account; a copy-like name (backup, bak, old, copy, archive, tmp) -> Ignore; the same login as ~/.claude -> Part of
+  ~/.claude's account (one login is one account);
   a different login -> Separate account; anything Keel cannot tell -> Ignore (nothing is created on a guess). A replay adds
-  nothing by itself. Ignored folders never get "Show limits and status".
+  nothing by itself. Ignored folders never get "Show limits and status". Ignore is stored (`Config.ignoredFolders`), so
+  Settings can tell it from "not chosen yet". ~/.claude's row carries "Always kept" and `AccountText.alwaysKeptLine`.
+- **The folders review (upgrades from Keel 1.0.0).** 1.0.0 made every Claude folder an account, so two folders of one
+  login became two accounts. Once, after the setup was done on an older Keel (`Config.foldersReviewed` false) and Keel
+  has read the logins, the panel shows the folders step alone when accounts share a login: ~/.claude's name and, for
+  each such account, "Count <account> as part of <account>" (its own confirm card), then Done. With nothing to review it
+  is marked done without showing.
 - **Ticks are defaults plus overrides.** `OnboardingFlowState.selection` is the default for this Mac (none on a replay)
   changed by what the person clicked, then cut down to the goals offered. So a Claude folder found a second after the panel
   opened simply appears ticked; a goal the person unticked stays unticked.

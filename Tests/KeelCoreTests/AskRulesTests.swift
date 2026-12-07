@@ -245,4 +245,64 @@ final class AskRulesTests: XCTestCase {
         XCTAssertEqual([AskAnswer.allow, .deny, .terminal].map { $0.rawValue }, ["allow", "deny", "terminal"])
         XCTAssertEqual(AskRules.analyticsAnswer(.deny), .deny)
     }
+
+    // MARK: Allow only for a request Keel shows whole (decision of 2026-12-07)
+
+    private func partialSummary(_ tool: String, _ input: [String: Any] = [:]) -> AskSummary {
+        AskSummariser.summary(toolName: tool, toolInput: input, cwd: "/Users/me/api")
+    }
+
+    func testAnEditAFetchAndAToolAreNeverAllowedFromKeel() {
+        let cases: [(AskSummary, String)] = [
+            (partialSummary("Edit", ["file_path": "/Users/me/api/Package.swift"]), AskText.partialCaptionEdit),
+            (partialSummary("Write", ["file_path": "/Users/me/api/a.txt"]), AskText.partialCaptionEdit),
+            (partialSummary("apply_patch", ["input": "*** Update File: a.swift\n"]), AskText.partialCaptionEdit),
+            (partialSummary("Edit"), AskText.partialCaptionEdit),
+            (partialSummary("WebFetch", ["url": "https://example.com/a?token=x"]), AskText.partialCaptionFetch),
+            (partialSummary("mcp__github__create_issue", ["title": "x"]), AskText.partialCaptionTool),
+            (partialSummary("Glob", ["pattern": "**/*"]), AskText.partialCaptionTool)
+        ]
+        for (summary, caption) in cases {
+            XCTAssertTrue(summary.partial, summary.action)
+            XCTAssertEqual(AskRules.visibility(of: summary), .partial, summary.action)
+            XCTAssertFalse(AskRules.canAllowInKeel(summary: summary), summary.action)
+            XCTAssertFalse(AskRules.mayAllow(summary: summary, fromNotification: false), summary.action)
+            XCTAssertFalse(AskRules.mayAllow(summary: summary, fromNotification: true), summary.action)
+            XCTAssertEqual(AskRules.caption(for: summary), caption, summary.action)
+        }
+        XCTAssertEqual(AskRules.caption(for: .partial, isCommand: false), AskText.partialCaption)
+        // A tool Keel does not know, even with a command: what else it does with its input is not shown.
+        let unknown = partialSummary("SomethingNew", ["command": "make"])
+        XCTAssertEqual(unknown.kind, .run)
+        XCTAssertFalse(AskRules.canAllowInKeel(summary: unknown))
+        XCTAssertEqual(AskRules.caption(for: unknown), AskText.partialCaption)
+    }
+
+    func testACommandAndAWebSearchAreStillAllowed() {
+        for summary in [partialSummary("Bash", ["command": "npm test"]), partialSummary("WebSearch", ["query": "swift json"])] {
+            XCTAssertFalse(summary.partial)
+            XCTAssertEqual(AskRules.visibility(of: summary), .whole)
+            XCTAssertTrue(AskRules.canAllowInKeel(summary: summary))
+            XCTAssertNil(AskRules.caption(for: summary))
+        }
+    }
+
+    func testHiddenCharactersInAnEditSayHiddenFirst() {
+        let summary = partialSummary("Edit", ["file_path": "/Users/me/api/a\u{202E}b.swift"])
+        XCTAssertEqual(AskRules.visibility(of: summary), .hidden)
+        XCTAssertEqual(AskRules.caption(for: summary), AskText.hiddenCaptionRequest)
+    }
+
+    func testTheNotificationOfAnEditHasNoAllowAndSaysWhereToAnswer() {
+        var r = request()
+        r.summary = partialSummary("Edit", ["file_path": "/Users/me/api/Package.swift"])
+        let n = AskRules.notice(for: AskPending(request: r, sessionPid: 4242, folder: "api"))
+        XCTAssertFalse(n.canAllow)
+        XCTAssertEqual(n.title, "Claude Code in api wants to edit Package.swift")
+        XCTAssertEqual(n.body, "Package.swift\n" + AskText.partialCaptionEdit)
+        var noPath = request()
+        noPath.summary = partialSummary("Edit")
+        let blank = AskRules.notice(for: AskPending(request: noPath, sessionPid: 4242, folder: "api"))
+        XCTAssertEqual(blank.body, AskText.partialCaptionEdit, "never 'Review it in Keel to allow it'")
+    }
 }

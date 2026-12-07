@@ -366,9 +366,18 @@ final class QuestionNoticeWordsTests: XCTestCase {
         XCTAssertEqual(AgentNoticeRules.needsYouBody(said), "Claude has a question for you")
     }
 
-    func testAPermissionKeepsTheOldWords() {
+    func testAPermissionNamesTheAgentAndTheSession() {
         let p = session(.needsYou("Claude needs your permission to use Bash"), question: false)
-        XCTAssertEqual(AgentNoticeRules.needsYouTitle(p), "orbit needs you")
+        XCTAssertEqual(AgentNoticeRules.needsYouTitle(p), "Claude Code in orbit needs you")
+        // The session's tab title, when Keel has read one, names it as its Now row does.
+        XCTAssertEqual(AgentNoticeRules.needsYouTitle(p, name: "API refactor"), "Claude Code in API refactor needs you")
+        // With two or more accounts the app passes the session's account, so the person knows which one to go to.
+        XCTAssertEqual(AgentNoticeRules.needsYouTitle(p, name: "API refactor", account: "Work"),
+                       "Claude Code in API refactor needs you (Work)")
+        let q = session(.needsYou(SessionStateResolver.questionFallback), question: true)
+        XCTAssertEqual(AgentNoticeRules.needsYouTitle(q, account: "Personal"),
+                       "Claude Code in orbit is asking you a question (Personal)")
+        XCTAssertEqual(AgentNoticeRules.needsYouTitle(q, account: nil), "Claude Code in orbit is asking you a question")
         XCTAssertEqual(AgentNoticeRules.needsYouBody(p), "Claude needs your permission to use Bash")
     }
 

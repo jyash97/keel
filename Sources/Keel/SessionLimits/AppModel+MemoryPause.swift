@@ -123,16 +123,17 @@ extension AppModel {
         if let last = lastMemoryPauseNotice, now.timeIntervalSince(last) < NotificationCooldown.memoryPause { return false }
         lastMemoryPauseNotice = now
         // Same id as the memory alert for this level, so this replaces "Memory is very tight" instead of
-        // adding a second notification. Cooldown 0: the check above already rate-limits it.
+        // adding a second notification. Cooldown 0: the check above already rate-limits it. Through `notice(...)`
+        // (decision 5): its level follows the id (very tight is Right away) and it is taken back when the hold ends.
         let id = AppModel.pressureNotificationId(critical: status.isCritical)
         let title = MemoryPauseText.notificationTitle
         var body = MemoryPauseText.notificationBody(status)
         let freeable = report.staleLeftoverBytes
         if freeable > 0 {
             body += " Agents left things running that use \(Fmt.bytes(freeable)). Review them in Keel."
-            platform.notifyLeftovers(id: id, title: title, body: body, cooldown: 0)
+            notice(id: id, title: title, body: body, category: .leftovers)
         } else {
-            platform.notify(id: id, title: title, body: body, cooldown: 0)
+            notice(id: id, title: title, body: body)
         }
         return true
     }

@@ -32,7 +32,7 @@ export const faqItems: { id: string; q: string; a: string }[] = [
   {
     id: 'two-accounts',
     q: 'Can I use two Claude accounts, like work and personal?',
-    a: 'Yes. Each account keeps its own sign-in and settings, and you see each one’s limits. Pick an account, and new terminals use it. Keel never switches accounts by itself, not even when a limit is reached.',
+    a: 'Yes. Each Claude login is one account, with its own sign-in, settings and limits. Two folders signed in to the same login count as one account. Once you add a second account, you can pick one from the header, and the menu bar shows the one in use. New terminals use the account you pick once you turn on “New terminals use the selected account”. Keel never switches accounts by itself, not even when a limit is reached.',
   },
   {
     id: 'tracks-credits',
@@ -47,12 +47,12 @@ export const faqItems: { id: string; q: string; a: string }[] = [
   {
     id: 'stops-something-needed',
     q: 'Can it stop something I still need?',
-    a: 'Not on its own. Nothing stops until you confirm, and Keel never offers to stop anything a working agent uses.',
+    a: 'Not on its own. Nothing stops until you confirm a card that lists each process. Keel never suggests stopping anything a working agent still uses. If you choose to stop a whole agent session, the card lists everything it started.',
   },
   {
     id: 'cannot-verify',
     q: "macOS says it can't verify Keel. Is it safe?",
-    a: "Keel isn't notarized by Apple yet, so macOS can't check who made it and asks you first. It is not a sign that something is wrong. To open it, try once, then open System Settings › Privacy & Security and click Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You do this once. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
+    a: "Keel isn't notarized by Apple yet, so macOS can't check who made it and asks you first. It is not a sign that something is wrong. Drag Keel to Applications and open it from there. When macOS stops it, open System Settings › Privacy & Security and click Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You do this once. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
   },
   {
     id: 'not-on-app-store',

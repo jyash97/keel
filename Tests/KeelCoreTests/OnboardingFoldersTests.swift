@@ -1,7 +1,7 @@
 // OnboardingFoldersTests.swift
 // The setup's folders step as pure rules: when it shows, who a folder is signed in to, the choice ticked at first
-// (same login -> Same as Default, different login -> Separate account, anything unknown -> Ignore), the words, the
-// eyebrows with the extra step, the flow state's picks, and the "Same as" links in Config (tolerant decoding).
+// (same login -> Part of, different login -> Separate account, anything unknown -> Ignore), the words, the
+// eyebrows with the extra step, the flow state's picks, and the "Part of" links in Config (tolerant decoding).
 import XCTest
 @testable import KeelCore
 
@@ -64,7 +64,7 @@ final class OnboardingFoldersTests: XCTestCase {
         // The friend's case: ~/.claude and ~/.claude-personal signed in to one Claude login.
         let choice = F.defaultChoice(login: .signedIn(email: "Me@X.com"), defaultLogin: .signedIn(email: "me@x.com"),
                                      linked: false, isReplay: false)
-        XCTAssertEqual(choice, .sameAsDefault)
+        XCTAssertEqual(choice, .partOf)
     }
 
     func testADifferentLoginIsASeparateAccount() {
@@ -92,9 +92,9 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertEqual(F.defaultChoice(login: same, defaultLogin: same, linked: false, isReplay: true), .ignore,
                        "a replay never adds or links anything by itself")
         XCTAssertEqual(F.defaultChoice(login: .unknown, defaultLogin: .unknown, linked: true, isReplay: true),
-                       .sameAsDefault)
+                       .partOf)
         XCTAssertEqual(F.defaultChoice(login: .unknown, defaultLogin: .unknown, linked: true, isReplay: false),
-                       .sameAsDefault)
+                       .partOf)
     }
 
     func testTheFolderTheShellUsesStartsAsASeparateAccount() {
@@ -117,7 +117,7 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertEqual(F.defaultChoice(login: other, defaultLogin: same, linked: false, isReplay: false,
                                        looksLikeCopy: true), .ignore)
         XCTAssertEqual(F.defaultChoice(login: same, defaultLogin: same, linked: true, isReplay: false,
-                                       looksLikeCopy: true), .sameAsDefault, "a link the person made stays")
+                                       looksLikeCopy: true), .partOf, "a link the person made stays")
     }
 
     func testWhichNamesLookLikeACopy() {
@@ -159,7 +159,7 @@ final class OnboardingFoldersTests: XCTestCase {
         flow.folderLogins[defaultDir] = .signedIn(email: "me@x.com")
         flow.folderLogins[personalDir] = .signedIn(email: "me@x.com")
         flow.folderLogins[backup.dir] = .signedIn(email: "me@x.com")
-        XCTAssertEqual(flow.folderChoice(personal, defaultDir: defaultDir, linked: false), .sameAsDefault)
+        XCTAssertEqual(flow.folderChoice(personal, defaultDir: defaultDir, linked: false), .partOf)
         XCTAssertEqual(flow.folderChoice(backup, defaultDir: defaultDir, linked: false), .ignore)
         flow.shellFolder = OnboardingShellFolder(source: "~/.zshrc", dir: personalDir)
         XCTAssertEqual(flow.folderChoice(personal, defaultDir: defaultDir, linked: false), .separate)
@@ -169,15 +169,20 @@ final class OnboardingFoldersTests: XCTestCase {
 
     func testTheChoiceWords() {
         XCTAssertEqual(ClaudeFolderChoice.allCases.map { F.choiceTitle($0, defaultLabel: "Default") },
-                       ["Separate account", "Same as Default", "Ignore"])
-        XCTAssertEqual(F.choiceTitle(.sameAsDefault, defaultLabel: "My main Claude login"), "Same as My main Cla\u{2026}")
+                       ["Separate account", "Part of Default", "Ignore"])
+        XCTAssertEqual(F.choiceTitle(.partOf, defaultLabel: "My main Claude login"), "Part of My main Cla\u{2026}")
         XCTAssertEqual(F.choiceCaption(.ignore, label: "Personal", defaultLabel: "Default"),
                        "Keel leaves Personal alone. You can choose later in Settings > Accounts.")
+        XCTAssertEqual(F.choiceCaption(.ignore, label: "Personal", defaultLabel: "Default", inSettings: true),
+                       "Keel leaves Personal alone.")
+        XCTAssertEqual(F.choiceCaption(.partOf, label: "Personal", defaultLabel: "Work"),
+                       "Keel counts Personal as part of Work: one account, one set of limits.")
         XCTAssertNil(F.choiceToast(.separate, label: "Personal", defaultLabel: "Default"))
-        XCTAssertEqual(F.choiceToast(.sameAsDefault, label: "Personal", defaultLabel: "Default"),
+        XCTAssertEqual(F.choiceToast(.partOf, label: "Personal", defaultLabel: "Default"),
                        "Keel now counts Personal as part of Default.")
         let all = [F.title, F.subtitle, F.defaultStaysLine, F.alreadyAccountLine,
-                   F.defaultFoundLine(path: "~/.claude")]
+                   F.defaultFoundLine(path: "~/.claude"), F.reviewTitle, F.reviewSubtitle, F.notChosenCaption,
+                   F.sameLoginLine(as: "Work"), F.countedLine(into: "Work"), F.keptSeparateLine]
             + ClaudeFolderChoice.allCases.map { F.choiceCaption($0, label: "Personal", defaultLabel: "Default") }
         for text in all {
             XCTAssertFalse(text.contains("!"), text)
@@ -214,7 +219,7 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertEqual(flow.folderChoice(folder, defaultDir: defaultDir, linked: false), .ignore, "nothing on a guess")
         flow.folderLogins[defaultDir] = .signedIn(email: "me@x.com")
         flow.folderLogins[personalDir] = .signedIn(email: "me@x.com")
-        XCTAssertEqual(flow.folderChoice(folder, defaultDir: defaultDir, linked: false), .sameAsDefault)
+        XCTAssertEqual(flow.folderChoice(folder, defaultDir: defaultDir, linked: false), .partOf)
         flow.folderChoices[personalDir] = .separate
         flow.folderLogins[personalDir] = .signedIn(email: "other@x.com")
         XCTAssertEqual(flow.folderChoice(folder, defaultDir: defaultDir, linked: false), .separate,
@@ -223,7 +228,35 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertNil(flow.defaultName)
     }
 
-    // MARK: - "Same as" links
+    func testOnlyTheRowsSeenOnTheStepCount() {
+        var flow = OnboardingFlowState()
+        XCTAssertFalse(flow.sawFolder(personalDir), "nothing was seen before the step")
+        flow.foldersSeen = [ProfileDiscovery.matchKey(personalDir)]
+        XCTAssertTrue(flow.sawFolder(personalDir + "/"), "a trailing slash is the same folder")
+        XCTAssertFalse(flow.sawFolder(home + "/.claude-late"), "a folder found after Continue was never seen")
+        XCTAssertFalse(flow.accountsChanged)
+    }
+
+    // MARK: - Asking Claude Code who is signed in
+
+    func testTheSetupAsksClaudeCodeOnlyWhereItCannotSignAnyoneOut() {
+        XCTAssertTrue(F.mayAskClaude(versionOutput: "2.1.317 (Claude Code)", sessionsRunning: 0))
+        XCTAssertFalse(F.mayAskClaude(versionOutput: "2.1.317 (Claude Code)", sessionsRunning: 1),
+                       "a running session may be refreshing the same sign-in")
+        XCTAssertFalse(F.mayAskClaude(versionOutput: "2.1.316 (Claude Code)", sessionsRunning: 0),
+                       "an older Claude Code could exit before a refresh was saved")
+        XCTAssertFalse(F.mayAskClaude(versionOutput: nil, sessionsRunning: 0), "an unknown version is not asked")
+    }
+
+    func testTheDefaultRowSaysItIsPermanent() {
+        // The one sentence every screen uses for ~/.claude (the owner's words).
+        XCTAssertEqual(F.defaultStaysLine, AccountText.alwaysKeptLine)
+        XCTAssertEqual(F.defaultStaysLine, "Keel always keeps this folder: you can rename it, not remove it."
+                       + " Keel never moves or deletes anything in it.")
+        XCTAssertFalse(F.defaultStaysLine.contains("Default"))
+    }
+
+    // MARK: - "Part of" links
 
     func testTheCurrentChoiceOfAFoundFolder() {
         let accounts = [account("default", defaultDir, isDefault: true), account("work", home + "/.claude-work")]
@@ -231,7 +264,7 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertEqual(ClaudeFolderLinks.currentChoice(dir: home + "/.claude-work/", accounts: accounts, linked: links),
                        .separate)
         XCTAssertEqual(ClaudeFolderLinks.currentChoice(dir: personalDir + "/", accounts: accounts, linked: links),
-                       .sameAsDefault, "a trailing slash is the same folder")
+                       .partOf, "a trailing slash is the same folder")
         XCTAssertEqual(ClaudeFolderLinks.currentChoice(dir: home + "/.claude-old", accounts: accounts, linked: links),
                        .ignore, "a link to a removed account counts as Ignore")
         XCTAssertEqual(ClaudeFolderLinks.currentChoice(dir: home + "/.claude-new", accounts: accounts, linked: links),
@@ -246,7 +279,7 @@ final class OnboardingFoldersTests: XCTestCase {
 
     func testApplyingAChoiceSetsOrRemovesTheLink() {
         var links: [String: String] = [:]
-        links = ClaudeFolderLinks.applying(.sameAsDefault, dir: personalDir + "/", accountId: "default", to: links)
+        links = ClaudeFolderLinks.applying(.partOf, dir: personalDir + "/", accountId: "default", to: links)
         XCTAssertEqual(links, [personalDir: "default"])
         XCTAssertEqual(ClaudeFolderLinks.linkedAccountId(dir: personalDir, linked: links), "default")
         XCTAssertEqual(ClaudeFolderLinks.applying(.ignore, dir: personalDir, accountId: "default", to: links), [:])

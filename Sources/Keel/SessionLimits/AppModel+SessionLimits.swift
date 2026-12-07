@@ -48,7 +48,7 @@ struct SessionLimitInputs {
     var conversations: [ConversationInput] = []
 }
 
-/// One folder in Settings > Session limits and whether the guard is in its hooks.
+/// One folder in Settings > Pause agents and whether the guard is in its hooks.
 struct GuardFolderRow: Equatable, Identifiable {
     enum Tool: Equatable {
         case claude
@@ -90,6 +90,10 @@ extension AppModel {
     func startSessionLimits() {
         let files = guardFiles
         workQueue.async { files.removeAll() }
+        // Every pause is off but the guard is still remembered in some file: taking it out failed earlier (a read-only
+        // file, another copy of Keel holding the edit lock, Keel quit in the middle). Tried again once per launch, so
+        // turning everything off really leaves the files without it. A file without the guard is only read.
+        if !guardWanted && !guardInstalled.isEmpty { removeGuards() }
     }
 
     /// Called from `shutdown()` (quit): no pause may outlive Keel. Waits for the work queue (a tick
@@ -182,10 +186,16 @@ extension AppModel {
             if !workGuarded.contains(PauseTarget.claudeProfile(folder).id) { continue }
             var label = ""
             if severalProfiles {
-                let owner = AccountRules.account(forClaudeDir: folder, accounts: cfg.accounts,
-                                                 defaultClaudeDir: paths.defaultClaudeDir)
+                // The folder's account (its own or "part of", `FolderRoles`: the rule AppModel.owningAccount asks, here
+                // on this queue's config copy), named by the one rule (`NoticeNames.accountName`): no name for a folder
+                // of the only account (its own folder and one that is part of it are one account, decision 2), the
+                // account's name with two or more, the folder's own name for a folder no account owns.
+                let owner = FolderRoles.role(of: folder, accounts: cfg.accounts, linked: cfg.linkedFolders,
+                                             ignored: cfg.ignoredFolders, defaultClaudeDir: paths.defaultClaudeDir).owner
                 let profile = workProfiles.first(where: { ProfileDiscovery.matchKey($0.dir) == folderKey })
-                label = owner?.label ?? profile?.label ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
+                label = NoticeNames.accountName(owner: owner, showsAccountUI: cfg.accounts.count > 1, folderName: {
+                    profile?.label ?? ProfileDiscovery.defaultLabel(forDir: folder, home: paths.home)
+                }) ?? ""
             }
             inputs.limits.append(AccountLimitInput(provider: .claude, folder: folder, label: label,
                                                    fiveHour: limits.fiveHour, weekly: limits.weekly,
@@ -201,7 +211,8 @@ extension AppModel {
                 var label = ""
                 if cfg.accounts.count > 1 {
                     label = AccountRules.account(forCodexHome: folder, accounts: cfg.accounts,
-                                                 defaultCodexHome: paths.defaultCodexDir)?.label ?? ""
+                                                 defaultCodexHome: paths.defaultCodexDir)
+                        .map { AccountText.displayName($0) } ?? ""
                 }
                 inputs.limits.append(AccountLimitInput(provider: .codex, folder: folder, label: label,
                                                        fiveHour: codex.fiveHour, weekly: codex.weekly,
@@ -240,13 +251,27 @@ extension AppModel {
             for pause in fresh {
                 track(.sessionPaused(tool: AnalyticsRules.agent(pause.provider),
                                      reason: AnalyticsRules.pauseReason(pause.kind)))
-                platform.notifyLimitPause(id: SessionLimitNotices.notificationId(for: pause),
-                                          title: SessionLimitNotices.title(for: pause),
-                                          body: SessionLimitNotices.body(for: pause), cooldown: 0)
+                // Right away (an agent stopped), through the one sending path so it is taken back when the pause ends.
+                notice(id: SessionLimitNotices.notificationId(for: pause), title: limitPauseTitle(pause),
+                       body: SessionLimitNotices.body(for: pause), category: .limitPause)
             }
             limitNotified = SessionLimitNotices.marking(limitNotified, pauses: fresh, active: visible, now: now)
             sessionLimitStore.saveNotified(limitNotified)
         }
+    }
+
+    /// "Claude · Work paused by Keel" / "Keel asked Codex to pause": the pause's notification and the menu bar's tooltip
+    /// line. The account is named by the one rule (`claudeAccountName` / `codexAccountLabel`): never with one account,
+    /// always for a folder no account owns.
+    func limitPauseTitle(_ pause: LimitPause) -> String {
+        let name: String?
+        switch pause.target {
+        case .claudeProfile(let dir): name = claudeAccountName(forFolder: dir)
+        case .codexHome(let home): name = codexAccountLabel(forFolder: ProfileDiscovery.normalize(home))
+        case .conversation: name = nil
+        }
+        // `SessionLimitNotices.title` says a name only with `accountCount` > 1; the rule above already decided.
+        return SessionLimitNotices.title(for: pause, accountLabel: name, accountCount: name == nil ? 1 : 2)
     }
 
     /// Keeps the guard in the settings files in step with the accounts while the feature is on. Called from
@@ -284,13 +309,18 @@ extension AppModel {
         guard let shown = limitPauses.first(where: { $0.id == id }) else { return }
         // A copy made for a folder signed in to the same account resumes the pause it came from (one limit), and
         // with it every copy of that pause.
-        let pause = SessionLimitRules.resumeSource(for: shown, in: limitPauses)
+        let all = limitPauses
+        let pause = SessionLimitRules.resumeSource(for: shown, in: all)
         limitPauses.removeAll { $0.id == id || $0.id == pause.id || $0.sharedFrom == pause.target }
         track(.sessionResumed(tool: AnalyticsRules.agent(pause.provider)))
         let now = Date()
         workQueue.async { [weak self] in
             guard let self = self, !self.workShuttingDown else { return }
-            self.workResumes = self.workResumes.resuming(pause, now: now)
+            // Another folder of the same login that is over the line on its own is the same limit: it is resumed too
+            // (the groups are work-queue state, so the decision is made here; the next apply redraws the card).
+            for source in SessionLimitRules.resumeSources(for: shown, in: all, groups: self.workSharedClaudeGroups) {
+                self.workResumes = self.workResumes.resuming(source, now: now)
+            }
             self.sessionLimitStore.saveResumes(self.workResumes)
             let pauses = self.decideAndSyncPauses(self.workLimitInputs, config: self.workConfig, now: now)
             DispatchQueue.main.async { [weak self] in
@@ -302,7 +332,7 @@ extension AppModel {
 
     // MARK: - Settings: the switch and the choices
 
-    /// Settings > Limits: Off, At 90% or Custom. Turning it on asks first (the confirm card has every file
+    /// Settings > Pause agents > Near a limit: Off, At 90% or Custom. Turning it on asks first (the confirm card has every file
     /// under "Details"); turning it off takes the guard out again at once.
     /// - applyingPreset: "At 90%" was chosen while the feature was off: once the card is accepted, the 5-hour
     ///   and weekly triggers are 90 and the budgets are off. Cancel leaves every value as it was.
@@ -338,7 +368,7 @@ extension AppModel {
         let folders = codexGuardFolders()
         var details: [String] = ["Installs the guard script: \(accountDisplayPath(paths.guardScript))"]
         for profile in connected {
-            details.append("Claude Code, \(profile.label): adds two hooks to \(accountDisplayPath(profile.dir))/settings.json. Your other hooks stay.")
+            details.append("Claude Code, \(folderDisplayName(profile.dir)): adds two hooks to \(accountDisplayPath(profile.dir))/settings.json. Your other hooks stay.")
         }
         for folder in folders {
             if folderExists(folder) {
@@ -346,7 +376,9 @@ extension AppModel {
             }
         }
         details.append("Backups are kept next to each file as .keel-backup, or in Keel's folder when the file is reached through a link.")
-        let unconnected = profiles.filter { !$0.isConnected }.map { $0.label }
+        // A folder the person chose to Ignore is not listed: Keel leaves it alone on purpose.
+        let unconnected = profiles.filter { !$0.isConnected && folderRole($0.dir) != .ignored }
+            .map { folderDisplayName($0.dir) }
         if !unconnected.isEmpty {
             details.append("Not watched until you turn on Show limits and status for: \(unconnected.joined(separator: ", ")).")
         }
@@ -666,8 +698,8 @@ extension AppModel {
     }
 
     /// Reads which profiles and folders have the guard (a few small files), for the list in Settings.
-    /// Called when the panel opens and after every change. Does nothing while neither the limits switch nor
-    /// the memory pause is on.
+    /// Called when the panel opens and after every change. Does nothing while no pause that needs the guard is on
+    /// (`guardWanted`: near a limit, when memory is tight, before credits).
     func refreshGuardStatus() {
         guard guardWanted else {
             if !guardFolders.isEmpty { guardFolders = [] }
@@ -677,14 +709,17 @@ extension AppModel {
         let known = profiles
         let folders = codexGuardFolders()
         let accounts = config.accounts
+        let linked = config.linkedFolders
+        let ignored = config.ignoredFolders
         let defaultClaude = paths.defaultClaudeDir
         let defaultCodex = paths.defaultCodexDir
         actionQueue.async { [weak self] in
             guard let self = self else { return }
             var rows: [GuardFolderRow] = []
             for profile in known {
-                let name = AccountRules.account(forClaudeDir: profile.dir, accounts: accounts,
-                                                defaultClaudeDir: defaultClaude)?.label ?? profile.label
+                let name = FolderRoles.role(of: profile.dir, accounts: accounts, linked: linked, ignored: ignored,
+                                            defaultClaudeDir: defaultClaude).owner
+                    .map { AccountText.displayName($0) } ?? profile.label
                 var state = GuardFolderRow.State.needsConnect
                 if profile.isConnected { state = self.claude.hasGuard(profileDir: profile.dir) ? .on : .off }
                 rows.append(GuardFolderRow(tool: .claude, name: "Claude Code \u{00B7} \(name)", path: profile.dir, state: state))
@@ -693,7 +728,7 @@ extension AppModel {
                 var name = "Codex"
                 if accounts.count > 1,
                    let owner = AccountRules.account(forCodexHome: folder, accounts: accounts, defaultCodexHome: defaultCodex) {
-                    name += " \u{00B7} \(owner.label)"
+                    name += " \u{00B7} \(AccountText.displayName(owner))"
                 }
                 var state = GuardFolderRow.State.missing
                 if self.folderExists(folder) { state = self.codexHooks.hasGuard(codexHome: folder) ? .on : .off }

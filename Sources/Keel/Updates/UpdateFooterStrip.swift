@@ -1,7 +1,7 @@
 // UpdateFooterStrip.swift
 // Layer: UI / Updates. The "Update available" line in the panel footer: an icon, the words, and one text
-// button (Details, which opens Settings). Same look as the strip with Keel's own memory use: 16 pt edge,
-// 18 pt icon column, 12 pt gap. Shown only while a newer version is known. Nothing animates.
+// button (Details, which opens Settings): 16 pt edge, 18 pt icon column, 12 pt gap, like the Agent Awake row above
+// it. Shown only while a newer version is known. Nothing animates.
 import SwiftUI
 
 struct UpdateFooterStrip: View {

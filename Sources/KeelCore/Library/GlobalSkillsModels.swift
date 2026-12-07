@@ -221,7 +221,8 @@ public struct GlobalSkillEntry: Equatable, Identifiable {
     /// The critical reasons of the GLOBAL entry (status `.global` only): the linked source's, else the
     /// scan of the SKILL.md in ~/.agents/skills. Empty for every other status.
     public var criticalReasons: [String]
-    /// Labels of the Keel accounts whose Claude folder lacks a working link to this entry. The service
+    /// Labels of the Keel accounts whose Claude folder has nothing of this name yet (so "Link into Claude" can add
+    /// it). An account with its own folder or link of the name is not listed: Keel never replaces it. The service
     /// fills it; the pure inventory leaves it empty.
     public var missingIn: [String]
 

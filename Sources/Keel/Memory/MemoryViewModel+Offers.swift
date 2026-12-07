@@ -1,7 +1,7 @@
 // MemoryViewModel+Offers.swift
 // Layer: Features. Two small things the Memory tab shows around its lists:
 //  - the quiet one-line offer at the top, "Protect your Mac: pause agents when memory is tight · Turn on", only while
-//    that setting is Off (it opens Settings at the Pause agents section; it is not drawn once the setting is on), and
+//    that setting is Off (it opens Settings at its Memory section; it is not drawn once the setting is on), and
 //  - the short notes under the Docker list: one sentence, with the rest behind a closed "Details".
 import Foundation
 import KeelCore
@@ -21,8 +21,8 @@ extension MemoryViewModel {
                                buttonLabel: AccountText.turnOn)
     }
 
-    /// "Turn on": Settings, scrolled to the Pause agents section where the choice is.
-    func openPauseSettings() { app.openSettings(section: .limits) }
+    /// "Turn on": Settings, scrolled to Memory, where "Pause agents when memory is" is (Settings by subject).
+    func openPauseSettings() { app.openSettings(section: .memory) }
 
     /// The one sentence under the Docker list.
     var dockerNote: String { "Keel only reads your local Docker. Stopping a container never removes it." }

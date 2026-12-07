@@ -1,34 +1,34 @@
 // SettingsView.swift
-// Layer: UI / Settings. Settings is six short sections, then one folded "Advanced":
-//   top        "Keel X is out" with Download, only when an update exists (Updates/UpdatesSettingsSection.swift)
-//   Accounts   one row per account that opens in place, the Add form, one switch for new terminals
-//              (see Accounts/AccountsSettingsSection.swift)
-//   Alerts and prompts   the notification status (on / off / banners off / not asked, with Open System Settings or
-//              Allow; while all is well the same row carries "Send test"), "An agent finishes", "Something stays quiet
-//              for a while", "A subagent may be stuck", "Tell me when an account starts using credits", "Tell me when a
-//              session uses tokens fast", "Answer permission prompts in Keel" and the memory alert choice
-//   Pause agents   two rows: "Near a limit" (Off / At 90% / Custom; the custom levels and budgets are under a
-//              "Custom levels and budgets" disclosure) and "When memory is tight" (Off / When very tight / As soon
-//              as it gets tight, and the freeze switch while it is on), then the switch "Pause agents instead of using
-//              credits". Folder details and scope notes are under
-//              one "Details" disclosure; a hint that needs an action ("Turn on") stays visible.
-//   Mac        Open at login, "Let the Mac sleep below" (the Agent Awake battery floor), lid-closed mode
-//   Appearance Theme and what the menu bar shows (with two or more accounts in AI limits mode, also "Colour account
-//              badges in the menu bar")
-//   Backups    last backup, Back up now, Show in Finder (see Settings/BackupsSettingsSection.swift)
-//   Advanced   (closed to start with, and it stays as left) the two usage-limit reset notices and recent resets,
-//              terminal and Dock details, Codex folders, Thresholds (the fast-growth alert, "Offer to stop after quiet
-//              for", "Counts as stuck after", "Fast use without plan limits"),
-//              update checks, usage stats (see Analytics/AnalyticsSettingsSection.swift), "Play introduction".
-//              (The scan folders, "Counts as old after" and the removal mode are on the Cleanup tab.)
-//   then Support Keel (Star Keel on GitHub; only when the build has a repository address), the version,
-//   Keel's own memory use and Quit.
+// Layer: UI / Settings. Settings by subject (owner's decision 6), then one folded "Advanced":
+//   top          only things to act on: a problem no click caused (with Dismiss), the Tend migration note, "Keel X is
+//                out" with Download, "Notifications are off for Keel" with its fix, and the one Codex step
+//   Accounts     one row per account that opens in place, the Add form, the switch for new terminals (with two
+//                accounts) (see Accounts/AccountsSettingsSection.swift)
+//   Agents       "An agent needs you" (always, with Send test and an honest line), "An agent finishes", "A subagent may
+//                be stuck" (with "Counts as stuck after", always shown), "Answer permission prompts in Keel"; then the
+//                notifications that can wait: "Other notifications" and "Quiet hours" (with From and Until while on)
+//   Usage limits "Pause agents at" Don't pause | At 90% | Different (the 5-hour and weekly pickers right under it for
+//                Different), "Budget per session" while pausing, "At 100%, pause instead of using paid credits", what
+//                is watched; then "Tell me when": paid credits, tokens fast (with "Fast use without plan limits" for an
+//                API-key or cloud account), a usage limit resets early (with "Scheduled resets too" and the recent resets)
+//   Memory       "Tell me when memory is" and "Pause agents when memory is" (the same three words; "Also freeze running
+//                commands" while pausing); then "Something left running holds memory", "Counts as left running after"
+//                and "Something grows fast" (with "Counts as fast growth at" while on)
+//   Mac          Open at login (off and unusable where it cannot work, with "Move to Applications"), and on a MacBook
+//                the Agent Awake battery floor and lid-closed mode
+//   Appearance   Theme, Menu bar shows, (two or more accounts in AI limits mode) Colour account badges
+//   Backups      last backup, Back up now, Show in Finder (see Settings/BackupsSettingsSection.swift)
+//   Advanced     (closed to start with, and it stays as left) terminals, Dock and Codex folders, update checks (only
+//                with an update address), usage stats, "Play introduction"
+//   then Support Keel, the version with Keel's own memory use, and Quit.
+// Every number sits under its switch and shows only while the switch is on; a row that cannot apply on this Mac is
+// left out; an error is drawn in red right under the control that caused it (SettingsViewModel.error(at:)).
 // Each section carries `.id(SettingsSection.x.scrollId)`: other screens open Settings at one of them with
 // `AppModel.openSettings(section:)` (Settings/SettingsSection.swift), and the panel scrolls there once.
 // Pure rendering from SettingsViewModel and AccountsViewModel. Plain words on the main screen: file names,
-// commands and variable names appear only under a "Details" disclosure or inside Advanced. Headings over
-// raised row groups, quiet captions, no hairlines unless two rows need telling apart.
+// commands and variable names appear only under a named disclosure or inside Advanced.
 import SwiftUI
+import KeelCore
 
 struct SettingsView: View {
     @ObservedObject var vm: SettingsViewModel
@@ -39,16 +39,15 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Sp.section) {
             titleRow
-            if let error = vm.errorText { errorNote(error) }
-            if let note = vm.migrationNote { quietNote(note) }
-            // The update line stays at the top: it is where the "Keel is out" notification leads.
-            UpdateBanner(vm: updates)
-            AccountsSettingsSection(vm: accounts)
+            topNotes
+            accountsSection
                 .id(SettingsSection.accounts.scrollId)
-            notificationsSection
-                .id(SettingsSection.notifications.scrollId)
-            limitsSection
-                .id(SettingsSection.limits.scrollId)
+            agentsSection
+                .id(SettingsSection.agents.scrollId)
+            usageSection
+                .id(SettingsSection.usage.scrollId)
+            memorySection
+                .id(SettingsSection.memory.scrollId)
             macSection
                 .id(SettingsSection.mac.scrollId)
             // Grouped only to stay within the ten children a ViewBuilder block takes.
@@ -61,9 +60,13 @@ struct SettingsView: View {
                 footerSection
             }
         }
+        // Read again each time Settings shows: the person may have changed notifications in System Settings meanwhile.
+        .onAppear { vm.settingsAppeared() }
+        // An error that belonged to a control is not kept for next time.
+        .onDisappear { vm.settingsDisappeared() }
     }
 
-    // MARK: - Title and notes
+    // MARK: - Title and the top
 
     private var titleRow: some View {
         HStack(spacing: Sp.rowH) {
@@ -77,18 +80,34 @@ struct SettingsView: View {
         }
     }
 
-    private func errorNote(_ text: String) -> some View {
-        Text(text)
-            .font(Typo.meta)
-            .foregroundStyle(Tk.critText)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(Sp.rowH)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.critSoft))
+    /// Only what asks for an action. Each draws nothing while there is nothing to say.
+    @ViewBuilder
+    private var topNotes: some View {
+        if let error = vm.topErrorText { topError(error) }
+        if let note = vm.migrationNote { quietNote(note) }
+        // The update line stays at the top: it is where the "Keel is out" notification leads.
+        UpdateBanner(vm: updates)
+        if let title = vm.notificationBannerTitle { notificationBanner(title) }
+        if let hint = vm.codexTrustHint { quietNote(hint) }
     }
 
-    /// A neutral note (not an error): what the Tend -> Keel folder migration did or could not do.
+    /// A problem no click in Settings caused (Keel could not read its settings file at launch), with Dismiss.
+    private func topError(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
+            Text(text)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.critText)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            TextButton(title: "Dismiss", action: { vm.dismissTopError() })
+        }
+        .padding(Sp.rowH)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.critSoft))
+    }
+
+    /// A neutral note (not an error): what the Tend -> Keel folder migration did, or the one Codex step.
     private func quietNote(_ text: String) -> some View {
         Text(text)
             .noteStyle(Tk.text2)
@@ -97,211 +116,56 @@ struct SettingsView: View {
             .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.raise))
     }
 
+    /// "Notifications are off for Keel" (or not asked yet) with Open System Settings / Allow. Not drawn while all is well.
+    private func notificationBanner(_ title: String) -> some View {
+        RowGroup {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: Sp.lineGap) {
+                    Text(title)
+                        .font(Typo.name)
+                        .foregroundStyle(Tk.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let caption = vm.notificationBannerCaption {
+                        Text(caption).noteStyle()
+                    }
+                }
+                Spacer(minLength: 8)
+                if let action = vm.notificationBannerActionTitle {
+                    Button(action) { vm.notificationBannerAction() }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Sp.rowH)
+        }
+    }
+
+    // MARK: - Shared pieces
+
+    /// The red line under the control that caused it.
+    private func controlError(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.meta)
+            .foregroundStyle(Tk.critText)
+            .lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func footnote(_ text: String) -> some View {
         Text(text)
             .noteStyle()
             .padding(.top, Sp.heading)
     }
 
-    /// "Send test": one banner the way "an agent needs you" does (on the status row, or on its own row).
-    private var testButton: some View {
-        Button("Send test") { vm.sendTestNotification() }
-            .buttonStyle(KeelButtonStyle(kind: .secondary))
-            .disabled(vm.testNotificationBusy)
-            .accessibilityLabel(vm.testNotificationTitle)
-    }
-
-    // MARK: - Alerts and prompts
-
-    /// What macOS says about Keel's notifications (with "Open System Settings" or "Allow" when something is to be
-    /// done), "Send a test notification" with its result, three switches and the memory alert choice. "An agent
-    /// needs me" always notifies (there is no switch for it in the config), so a quiet line says so. (The two
-    /// usage-limit reset switches are in Advanced.)
-    private var notificationsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Alerts and prompts")
-            RowGroup {
-                // Grouped only to stay within the ten children a ViewBuilder block takes.
-                Group {
-                    if let title = vm.notificationStatusTitle {
-                        SettingRow(title: title, caption: vm.notificationRowCaption) {
-                            if let action = vm.notificationStatusActionTitle {
-                                Button(action) { vm.notificationStatusAction() }
-                                    .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            } else {
-                                testButton
-                            }
-                        }
-                        Hairline(inset: Sp.rowH)
-                    }
-                    // Its own row only while the status is unknown or asks for a fix (then the fix is that row's button).
-                    if !vm.statusRowOffersTest {
-                        SettingRow(title: vm.testNotificationTitle, caption: vm.testNotificationCaption) {
-                            testButton
-                        }
-                        Hairline(inset: Sp.rowH)
-                    }
-                }
-                SettingRow(title: "An agent finishes",
-                           caption: "When Claude Code or Codex ends a turn and waits for you.") {
-                    Switch(isOn: vm.notifyFinishedOn, label: "An agent finishes", onChange: { vm.setNotifyFinished($0) })
-                }
-                Hairline(inset: Sp.rowH)
-                SettingRow(title: "Something stays quiet for a while",
-                           caption: "When quiet processes or idle agent sessions hold a lot of memory.") {
-                    Switch(isOn: vm.notifyIdleOn, label: "Something stays quiet for a while", onChange: { vm.setNotifyIdle($0) })
-                }
-                Hairline(inset: Sp.rowH)
-                // Grouped only to stay within the ten children a ViewBuilder block takes.
-                // (How long a subagent must be silent before it counts as stuck is under Advanced > Thresholds.)
-                // The two usage switches (credits, tokens fast) share it: the block stays at nine children.
-                Group {
-                    SettingRow(title: vm.notifyStuckTitle, caption: vm.notifyStuckCaption) {
-                        Switch(isOn: vm.notifyStuckOn, label: vm.notifyStuckTitle, onChange: { vm.setNotifyStuck($0) })
-                    }
-                    Hairline(inset: Sp.rowH)
-                    SettingRow(title: vm.notifyCreditsTitle, caption: vm.notifyCreditsCaption) {
-                        Switch(isOn: vm.notifyCreditsOn, label: vm.notifyCreditsTitle, onChange: { vm.setNotifyCredits($0) })
-                    }
-                    Hairline(inset: Sp.rowH)
-                    SettingRow(title: vm.notifyBurnTitle, caption: vm.notifyBurnCaption) {
-                        Switch(isOn: vm.notifyBurnOn, label: vm.notifyBurnTitle, onChange: { vm.setNotifyBurn($0) })
-                    }
-                    Hairline(inset: Sp.rowH)
-                }
-                SettingRow(title: vm.answerPromptsTitle, caption: vm.answerPromptsCaption) {
-                    Switch(isOn: vm.answerPromptsOn, label: vm.answerPromptsTitle, onChange: { vm.setAnswerPrompts($0) })
-                        .disabled(vm.answerPromptsBusy)
-                }
-                Hairline(inset: Sp.rowH)
-                SettingBlock(title: "Memory alert", caption: "Tell me when memory gets tight.") {
-                    SegmentedChoice(choices: vm.warnChoices, style: .inset, fullWidth: true, label: "Memory alert",
-                                    onSelect: { vm.chooseWarn($0) })
-                }
-            }
-            ForEach(vm.answerPromptsHints) { hint in
-                hintRow(hint)
-                    .padding(.top, Sp.heading)
-            }
-            if vm.answerPromptsOn {
-                DetailsDisclosure {
-                    Text(vm.answerPromptsDetail)
-                        .noteStyle()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.top, 2)
-            }
-            footnote(vm.alwaysNotifiesNote)
-        }
-        // Read again each time Settings shows: the person may have changed it in System Settings meanwhile.
-        .onAppear { vm.settingsAppeared() }
-    }
-
-    // MARK: - Pause agents
-
-    /// Two rows. "Near a limit": Off, At 90% or Custom (turning it on asks first: a one-sentence card with the
-    /// files under "Details"); Custom adds the 5-hour and weekly pickers and the two budgets under "Custom levels
-    /// and budgets". "When memory is tight": Off / When very tight / As soon as it gets tight, with the freeze
-    /// switch under it while it is on. Hints that ask the person to do something stay visible; the folder list,
-    /// the scope and the limits of the pause are under one "Details".
-    private var limitsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Pause agents")
-            RowGroup {
-                SettingBlock(title: vm.nearLimitTitle, caption: vm.sessionLimitsCaption) {
-                    SegmentedChoice(choices: vm.limitsModeChoices, style: .inset, fullWidth: true,
-                                    label: vm.nearLimitTitle, onSelect: { vm.chooseLimitsMode($0) })
-                        .disabled(vm.sessionLimitsBusy)
-                }
-                if vm.showsCustomLimits {
-                    DetailsDisclosure(title: "Custom levels and budgets") {
-                        customLimits
-                    }
-                    .padding(.horizontal, Sp.rowH)
-                    .padding(.bottom, Sp.rowH - 4)
-                }
-                Hairline(inset: Sp.rowH)
-                SettingBlock(title: vm.memoryPauseTitle, caption: vm.memoryPauseCaption) {
-                    SegmentedChoice(choices: vm.memoryPauseChoices, style: .inset, fullWidth: true,
-                                    label: vm.memoryPauseTitle, onSelect: { vm.chooseMemoryPause($0) })
-                        .disabled(vm.sessionLimitsBusy)
-                }
-                if vm.freezeCommandsVisible {
-                    Hairline(inset: Sp.rowH)
-                    SettingRow(title: vm.freezeCommandsTitle, caption: vm.freezeCommandsCaption) {
-                        Switch(isOn: vm.freezeCommandsOn, label: vm.freezeCommandsTitle, onChange: { vm.setFreezeCommands($0) })
-                    }
-                }
-                Hairline(inset: Sp.rowH)
-                SettingRow(title: vm.pauseBeforeCreditsTitle, caption: vm.pauseBeforeCreditsCaption) {
-                    Switch(isOn: vm.pauseBeforeCreditsOn, label: vm.pauseBeforeCreditsTitle,
-                           onChange: { vm.setPauseBeforeCredits($0) })
-                        .disabled(vm.sessionLimitsBusy)
-                }
-            }
-            ForEach(vm.pauseHints) { hint in
-                hintRow(hint)
-                    .padding(.top, Sp.heading)
-            }
-            footnote(vm.sessionLimitsFootnote)
-            DetailsDisclosure {
-                pauseDetails
-            }
-            .padding(.top, 2)
-        }
-    }
-
-    /// The 5-hour and weekly pickers and the two budgets (Custom only).
-    private var customLimits: some View {
-        // 16 pt between the four choices (each a title, a caption and a control, 8 pt inside): twice the inner gap.
-        VStack(alignment: .leading, spacing: 16) {
-            Text(vm.customLimitsNote)
-                .noteStyle()
-            compactChoice(title: "5-hour limit", caption: "Pause when your 5-hour usage reaches this.",
-                          choices: vm.fiveHourChoices, onSelect: { vm.chooseFiveHourLimit($0) })
-            compactChoice(title: "Weekly limit", caption: "Pause when your weekly usage reaches this.",
-                          choices: vm.weeklyChoices, onSelect: { vm.chooseWeeklyLimit($0) })
-            compactChoice(title: "Claude Code, per conversation",
-                          caption: "Pause one conversation when its estimated cost reaches this.",
-                          choices: vm.claudeBudgetChoices, onSelect: { vm.chooseClaudeBudget($0) })
-            compactChoice(title: "Codex, per conversation",
-                          caption: "Pause one conversation when it has used this many tokens.",
-                          choices: vm.codexBudgetChoices, onSelect: { vm.chooseCodexBudget($0) })
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// A title, caption and segmented choice without the row padding (it sits inside a disclosure that has its own).
-    private func compactChoice(title: String, caption: String, choices: [ChoiceModel],
-                               onSelect: @escaping (String) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Typo.body)
-                    .foregroundStyle(Tk.text)
-                Text(caption)
-                    .noteStyle()
-            }
-            SegmentedChoice(choices: choices, style: .inset, fullWidth: true, label: title, onSelect: onSelect)
-        }
-    }
-
-    /// Everything technical about both pauses: what is watched and where (the folders), what a memory pause holds,
-    /// what it cannot do and what freezing means.
-    private var pauseDetails: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if vm.showsLimitsStatus {
-                Text(vm.limitsStatusLine)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                guardDetails
-            }
-            ForEach(Array(vm.memoryPauseDetails.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .noteStyle()
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// A quiet heading for the second group of a section ("Tell me when").
+    private func subHeading(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.label)
+            .foregroundStyle(Tk.text2)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, Sp.section - 4)
+            .padding(.bottom, Sp.heading)
     }
 
     /// A quiet hint with, when it names Show limits and status, a "Turn on" text button (the confirm card of the
@@ -318,8 +182,269 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Every Claude Code profile and Codex folder, its folder and what the guard is doing there.
-    private var guardDetails: some View {
+    /// A title, caption and segmented choice without the row padding (for the pickers under a choice).
+    private func compactChoice(title: String, caption: String?, choices: [ChoiceModel],
+                               onSelect: @escaping (String) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Sp.lineGap) {
+                Text(title)
+                    .font(Typo.body)
+                    .foregroundStyle(Tk.text)
+                if let caption = caption {
+                    Text(caption).noteStyle()
+                }
+            }
+            SegmentedChoice(choices: choices, style: .inset, fullWidth: true, label: title, onSelect: onSelect)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Accounts
+
+    /// Settings > Accounts (the Accounts folder draws it). A click anywhere in it marks it as the place for an error
+    /// that follows (its actions go through AccountsViewModel, not through this screen's view model).
+    private var accountsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AccountsSettingsSection(vm: accounts)
+                .simultaneousGesture(TapGesture().onEnded { vm.noteUsed(.accounts) })
+            if let error = vm.error(at: .accounts) {
+                controlError(error)
+                    .padding(.top, Sp.heading)
+            }
+        }
+    }
+
+    // MARK: - Agents
+
+    private var agentsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: SettingsSection.agents.title)
+            RowGroup {
+                needsYouRow
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: "An agent finishes",
+                           caption: "When Claude Code or Codex ends a turn and waits for you.") {
+                    Switch(isOn: vm.notifyFinishedOn, label: "An agent finishes", onChange: { vm.setNotifyFinished($0) })
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.notifyStuckTitle, caption: vm.notifyStuckCaption) {
+                    Switch(isOn: vm.notifyStuckOn, label: vm.notifyStuckTitle, onChange: { vm.setNotifyStuck($0) })
+                }
+                // Always shown, like "Counts as left running after": the Now tab's stuck line uses it too, with the
+                // notification on or off.
+                compactChoice(title: vm.stuckThresholdTitle, caption: vm.stuckThresholdCaption,
+                              choices: vm.stuckChoices, onSelect: { vm.chooseStuck($0) })
+                    .settingInset()
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.answerPromptsTitle, caption: vm.answerPromptsCaption) {
+                    Switch(isOn: vm.answerPromptsOn, label: vm.answerPromptsTitle, onChange: { vm.setAnswerPrompts($0) })
+                        .disabled(vm.answerPromptsBusy)
+                }
+                answerPromptsExtras
+            }
+            subHeading("Notifications that can wait")
+            RowGroup {
+                SettingRow(title: vm.laterTitle, caption: vm.laterCaption) {
+                    Switch(isOn: vm.laterOn, label: vm.laterTitle, onChange: { vm.setLater($0) })
+                }
+                // Quiet hours only hold the notifications that can wait: with those off there is nothing to hold.
+                if vm.laterOn {
+                    Hairline(inset: Sp.rowH)
+                    quietHoursRows
+                }
+            }
+        }
+    }
+
+    /// "An agent needs you": no switch (it always notifies, right away with a sound), the test next to it, and the
+    /// honest line under it, with "Turn on" when an account is not watched.
+    private var needsYouRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingRow(title: vm.needsYouTitle, caption: vm.needsYouCaption) {
+                Button("Send test") { vm.sendTestNotification() }
+                    .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    .disabled(vm.testNotificationBusy)
+                    .accessibilityLabel(vm.testNotificationTitle)
+            }
+            if let dir = vm.needsYouTurnOnDir {
+                HStack(spacing: 0) {
+                    TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimitsAndStatus(dir: dir) })
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Sp.rowH)
+                .padding(.bottom, Sp.rowH - 4)
+            }
+        }
+    }
+
+    /// Under "Answer permission prompts in Keel": its error, "Turn on" when no agent can be reached, and what it does.
+    @ViewBuilder
+    private var answerPromptsExtras: some View {
+        if let error = vm.error(at: .answerPrompts) {
+            controlError(error).settingInset()
+        }
+        ForEach(vm.answerPromptsHints) { hint in
+            hintRow(hint).settingInset()
+        }
+        if vm.answerPromptsOn {
+            DetailsDisclosure(title: "About permission prompts") {
+                Text(vm.answerPromptsDetail)
+                    .noteStyle()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .settingInset()
+        }
+    }
+
+    /// Quiet hours: the switch with the line that says what it holds, then From and Until while it is on.
+    @ViewBuilder
+    private var quietHoursRows: some View {
+        SettingRow(title: vm.quietTitle,
+                   caption: vm.quietOn ? vm.quietLine : "Notifications that can wait come at any hour.") {
+            Switch(isOn: vm.quietOn, label: vm.quietTitle, onChange: { vm.setQuiet($0) })
+        }
+        if vm.quietOn {
+            Hairline(inset: Sp.rowH)
+            SettingRow(title: SettingsText.quietFromLabel, caption: nil) {
+                StepperControl(label: "Quiet hours from", valueText: vm.quietFromText,
+                               canDecrease: true, canIncrease: true,
+                               onDecrease: { vm.stepQuietFrom(-1) }, onIncrease: { vm.stepQuietFrom(1) })
+            }
+            Hairline(inset: Sp.rowH)
+            SettingRow(title: SettingsText.quietUntilLabel, caption: nil) {
+                StepperControl(label: "Quiet hours until", valueText: vm.quietUntilText,
+                               canDecrease: true, canIncrease: true,
+                               onDecrease: { vm.stepQuietUntil(-1) }, onIncrease: { vm.stepQuietUntil(1) })
+            }
+        }
+        if let held = vm.heldLine {
+            Text(held)
+                .noteStyle(Tk.text2)
+                .settingInset()
+        }
+    }
+
+    // MARK: - Usage limits
+
+    private var usageSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: SettingsSection.usage.title)
+            RowGroup {
+                SettingBlock(title: vm.pauseAtTitle, caption: vm.pauseCaption) {
+                    SegmentedChoice(choices: vm.limitsModeChoices, style: .inset, fullWidth: true,
+                                    label: vm.pauseAtTitle, onSelect: { vm.chooseLimitsMode($0) })
+                        .disabled(vm.sessionLimitsBusy)
+                }
+                if vm.showsLevelPickers {
+                    levelPickers.settingInset()
+                }
+                if let error = vm.error(at: .pauseAt) {
+                    controlError(error).settingInset()
+                }
+                if vm.showsBudgets {
+                    Hairline(inset: Sp.rowH)
+                    budgetBlock
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.creditsTitle, caption: vm.creditsCaption) {
+                    Switch(isOn: vm.pauseBeforeCreditsOn, label: vm.creditsTitle,
+                           onChange: { vm.setPauseBeforeCredits($0) })
+                        .disabled(vm.sessionLimitsBusy)
+                }
+                if let error = vm.error(at: .credits) {
+                    controlError(error).settingInset()
+                }
+                if vm.showsLimitsStatus {
+                    Hairline(inset: Sp.rowH)
+                    watchBlock
+                }
+            }
+            if vm.showsLimitsStatus {
+                DetailsDisclosure(title: "How pausing works") {
+                    pauseDetails
+                }
+                .padding(.top, 2)
+            }
+            subHeading("Tell me when")
+            RowGroup {
+                SettingRow(title: vm.notifyCreditsTitle, caption: vm.notifyCreditsCaption) {
+                    Switch(isOn: vm.notifyCreditsOn, label: vm.notifyCreditsTitle, onChange: { vm.setNotifyCredits($0) })
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.notifyBurnTitle, caption: vm.notifyBurnCaption) {
+                    Switch(isOn: vm.notifyBurnOn, label: vm.notifyBurnTitle, onChange: { vm.setNotifyBurn($0) })
+                }
+                if vm.showsBurnFallback {
+                    SettingBlock(title: vm.burnFallbackTitle, caption: vm.burnFallbackCaption) {
+                        burnFallbackSteppers
+                    }
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: "A usage limit resets early",
+                           caption: "When Codex or Claude usage falls back before its window was due.") {
+                    Switch(isOn: vm.notifyLimitResetOn, label: "A usage limit resets early",
+                           onChange: { vm.setNotifyLimitReset($0) })
+                }
+                if vm.notifyLimitResetOn {
+                    resetRows
+                }
+            }
+            if vm.notifyLimitResetOn {
+                footnote(vm.resetFootnote)
+            }
+        }
+    }
+
+    /// The 5-hour and weekly pickers (Different only), right under the choice.
+    private var levelPickers: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            compactChoice(title: "5-hour limit", caption: "Pause when your 5-hour usage reaches this.",
+                          choices: vm.fiveHourChoices, onSelect: { vm.chooseFiveHourLimit($0) })
+            compactChoice(title: "Weekly limit", caption: "Pause when your weekly usage reaches this.",
+                          choices: vm.weeklyChoices, onSelect: { vm.chooseWeeklyLimit($0) })
+        }
+        .disabled(vm.sessionLimitsBusy)
+    }
+
+    /// "Budget per session": Claude Code always, Codex only when Codex is on this Mac.
+    private var budgetBlock: some View {
+        SettingBlock(title: vm.budgetTitle, caption: vm.budgetCaption) {
+            VStack(alignment: .leading, spacing: 10) {
+                if vm.showsCodexBudget {
+                    Text("Claude Code")
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                }
+                SegmentedChoice(choices: vm.claudeBudgetChoices, style: .inset, fullWidth: true,
+                                label: "Claude Code budget per session", onSelect: { vm.chooseClaudeBudget($0) })
+                if vm.showsCodexBudget {
+                    Text("Codex")
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                    SegmentedChoice(choices: vm.codexBudgetChoices, style: .inset, fullWidth: true,
+                                    label: "Codex budget per session", onSelect: { vm.chooseCodexBudget($0) })
+                }
+            }
+            .disabled(vm.sessionLimitsBusy)
+        }
+    }
+
+    /// What is watched, in plain words, and "Turn on" for an account that is not.
+    private var watchBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(vm.watchLine)
+                .noteStyle(Tk.text2)
+            ForEach(vm.limitsHints) { hint in
+                hintRow(hint)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Sp.rowH)
+    }
+
+    /// Everything technical about the pause: each folder and what the check does there, how to skip it once, and
+    /// what happens without Keel.
+    private var pauseDetails: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(vm.guardRows) { row in
                 VStack(alignment: .leading, spacing: 1) {
@@ -339,84 +464,232 @@ struct SettingsView: View {
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text3)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(vm.sessionLimitsFootnote)
+                .noteStyle()
             Text(vm.sessionLimitsDetail)
                 .noteStyle()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// "Claude Code [- $15 an hour +]" and "Codex [- 1M tokens an hour +]".
+    private var burnFallbackSteppers: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text("Claude Code")
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                Spacer(minLength: 8)
+                StepperControl(label: "Claude Code, fast above", valueText: vm.burnDollarsText,
+                               canDecrease: vm.canDecreaseBurnDollars, canIncrease: vm.canIncreaseBurnDollars,
+                               onDecrease: { vm.stepBurnDollars(-1) },
+                               onIncrease: { vm.stepBurnDollars(1) })
+            }
+            if vm.showsCodexBurnFallback {
+                HStack(spacing: 12) {
+                    Text("Codex")
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                    Spacer(minLength: 8)
+                    StepperControl(label: "Codex, fast above", valueText: vm.burnTokensText,
+                                   canDecrease: vm.canDecreaseBurnTokens, canIncrease: vm.canIncreaseBurnTokens,
+                                   onDecrease: { vm.stepBurnTokens(-1) },
+                                   onIncrease: { vm.stepBurnTokens(1) })
+                }
+            }
+        }
+    }
+
+    /// While "A usage limit resets early" is on: "Scheduled resets too" and the last resets Keel noticed.
+    @ViewBuilder
+    private var resetRows: some View {
+        Hairline(inset: Sp.rowH)
+        SettingRow(title: "Scheduled resets too", caption: "A reset at the time the window was due.") {
+            Switch(isOn: vm.notifyScheduledResetOn, label: "Scheduled resets too",
+                   onChange: { vm.setNotifyScheduledReset($0) })
+        }
+        if !vm.recentResetRows.isEmpty {
+            Hairline(inset: Sp.rowH)
+            recentResetsBlock
+        }
+    }
+
+    /// "Recent resets" with a Clear button, then up to five lines.
+    private var recentResetsBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Sp.rowH) {
+                Text("Recent resets")
+                    .font(Typo.body)
+                    .foregroundStyle(Tk.text)
+                Spacer(minLength: 8)
+                Button("Clear") { vm.clearResets() }
+                    .buttonStyle(KeelButtonStyle(kind: .ghost))
+            }
+            ForEach(vm.recentResetRows) { row in
+                Text(row.text)
+                    .noteStyle(Tk.text2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Sp.rowH)
+    }
+
+    // MARK: - Memory
+
+    private var memorySection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: SettingsSection.memory.title)
+            RowGroup {
+                SettingBlock(title: vm.warnTitle, caption: nil) {
+                    SegmentedChoice(choices: vm.warnChoices, style: .inset, fullWidth: true, label: vm.warnTitle,
+                                    onSelect: { vm.chooseWarn($0) })
+                }
+                Hairline(inset: Sp.rowH)
+                SettingBlock(title: vm.memoryPauseTitle, caption: vm.memoryPauseCaption) {
+                    SegmentedChoice(choices: vm.memoryPauseChoices, style: .inset, fullWidth: true,
+                                    label: vm.memoryPauseTitle, onSelect: { vm.chooseMemoryPause($0) })
+                        .disabled(vm.sessionLimitsBusy)
+                }
+                if let error = vm.error(at: .memoryPause) {
+                    controlError(error).settingInset()
+                }
+                ForEach(vm.memoryPauseHints) { hint in
+                    hintRow(hint).settingInset()
+                }
+                if vm.freezeCommandsVisible {
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: vm.freezeCommandsTitle, caption: vm.freezeCommandsCaption) {
+                        Switch(isOn: vm.freezeCommandsOn, label: vm.freezeCommandsTitle,
+                               onChange: { vm.setFreezeCommands($0) })
+                    }
+                    if let error = vm.error(at: .freeze) {
+                        controlError(error).settingInset()
+                    }
+                }
+            }
+            if vm.freezeCommandsVisible {
+                DetailsDisclosure(title: "How a memory pause works") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(vm.memoryPauseDetails.enumerated()), id: \.offset) { _, line in
+                            Text(line).noteStyle()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 2)
+            }
+            subHeading("Also tell me when")
+            RowGroup {
+                SettingRow(title: vm.notifyIdleTitle, caption: vm.notifyIdleCaption) {
+                    Switch(isOn: vm.notifyIdleOn, label: vm.notifyIdleTitle, onChange: { vm.setNotifyIdle($0) })
+                }
+                // Always shown: the Memory tab's offer to stop uses it too, not only this notification.
+                compactChoice(title: vm.idleTitle, caption: vm.idleCaption, choices: vm.idleChoices,
+                              onSelect: { vm.chooseIdle($0) })
+                    .settingInset()
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.leakTitle, caption: vm.leakAlertCaption) {
+                    Switch(isOn: vm.notifyLeakOn, label: vm.leakTitle, onChange: { vm.setNotifyLeak($0) })
+                }
+                // The number sits under its switch and shows only while it is on (owner's decision 6).
+                if vm.notifyLeakOn {
+                    HStack(spacing: 12) {
+                        Text(vm.leakThresholdTitle)
+                            .font(Typo.body)
+                            .foregroundStyle(Tk.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        StepperControl(label: vm.leakThresholdTitle, valueText: vm.leakThresholdText,
+                                       canDecrease: vm.canDecreaseLeakThreshold,
+                                       canIncrease: vm.canIncreaseLeakThreshold,
+                                       onDecrease: { vm.stepLeakThreshold(-1) },
+                                       onIncrease: { vm.stepLeakThreshold(1) })
+                    }
+                    .settingInset()
+                }
+            }
+        }
+    }
+
     // MARK: - Mac
 
-    /// Open at login (with the notes that matter: a failure under the switch, approval, "Move Keel to Applications"),
-    /// the Agent Awake battery floor and lid-closed mode.
+    /// Open at login (its problem, approval and file right under it; off and unusable where it cannot work, with
+    /// "Move to Applications"), then on a MacBook the Agent Awake battery floor and lid-closed mode.
     private var macSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Mac")
+            SectionHeader(title: SettingsSection.mac.title)
             RowGroup {
                 SettingRow(title: "Open at login", caption: vm.loginItemCaption) {
                     Switch(isOn: vm.loginItemOn, label: "Open at login", onChange: { vm.setLoginItem($0) })
+                        .disabled(!vm.loginItemCanApply)
                 }
-                // Why the switch did not change, right where it was used (the top of Settings is out of sight here).
                 if let problem = vm.loginItemProblem {
-                    Text(problem)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.critText)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Sp.rowH)
-                        .padding(.bottom, Sp.rowH)
-                }
-                if let detail = vm.loginItemDetail {
-                    DetailsDisclosure {
-                        Text(detail)
-                            .noteStyle()
-                    }
-                    .padding(.horizontal, Sp.rowH)
-                    .padding(.bottom, Sp.rowH)
+                    controlError(problem).settingInset()
                 }
                 if vm.loginItemNeedsApproval {
-                    Hairline(inset: Sp.rowH)
-                    SettingBlock(title: vm.loginItemApprovalLine, caption: nil) {
+                    HStack(spacing: 0) {
                         Button("Open Login Items") { vm.openLoginItemsSettings() }
                             .buttonStyle(KeelButtonStyle(kind: .secondary))
+                        Spacer(minLength: 0)
                     }
+                    .settingInset()
+                }
+                if let detail = vm.loginItemDetail {
+                    DetailsDisclosure(title: "Login item file") {
+                        Text(detail).noteStyle()
+                    }
+                    .settingInset()
                 }
                 if let note = vm.loginItemPlaceNote {
                     Hairline(inset: Sp.rowH)
-                    SettingBlock(title: vm.loginItemPlaceTitle, caption: note) {
-                        HStack(spacing: 8) {
-                            Button("Show in Finder") { vm.showAppInFinder() }
-                                .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            Button("Open Applications") { vm.openApplicationsFolder() }
-                                .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            Spacer(minLength: 0)
-                        }
-                    }
+                    placeBlock(note)
                 }
-                Hairline(inset: Sp.rowH)
-                SettingRow(title: "Let the Mac sleep below",
-                           caption: "Agent Awake lets your Mac sleep at or below this battery level. A lid-closed run keeps the level it started with.") {
-                    StepperControl(label: "Let the Mac sleep below", valueText: vm.batteryFloorText,
-                                   canDecrease: vm.canDecreaseBatteryFloor, canIncrease: vm.canIncreaseBatteryFloor,
-                                   onDecrease: { vm.stepBatteryFloor(-1) },
-                                   onIncrease: { vm.stepBatteryFloor(1) })
+                if vm.hasBattery {
+                    batteryRows
                 }
-                if vm.showsLidMode { lidRows }
             }
-            if vm.showsLidMode {
-                footnote("Closing the lid puts a MacBook to sleep unless lid-closed mode is running, or it has power, an external display and a keyboard or mouse attached.")
-                DetailsDisclosure {
-                    Text(vm.lidUndoByHand)
-                        .noteStyle()
+            if vm.hasBattery && vm.lidModeOn {
+                footnote(vm.lidFootnote)
+                DetailsDisclosure(title: "Undo lid-closed mode by hand") {
+                    Text(vm.lidUndoByHand).noteStyle()
                 }
                 .padding(.top, 2)
             }
         }
     }
 
-    /// Lid-closed mode: off by default. Turning it on the first time shows a warning card; Keel then
-    /// asks for the admin password when a run starts, and a watchdog always turns normal sleep back on.
+    /// "Move Keel to Applications": why, with "Move to Applications" (the same card as at launch) and "Show in Finder".
+    private func placeBlock(_ note: String) -> some View {
+        SettingBlock(title: vm.loginItemPlaceTitle, caption: note) {
+            HStack(spacing: 8) {
+                if vm.showsMoveButton {
+                    Button(vm.moveButtonTitle) { vm.moveToApplications() }
+                        .buttonStyle(KeelButtonStyle(kind: .primary))
+                }
+                if vm.showsShowInFinder {
+                    Button("Show in Finder") { vm.showAppInFinder() }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// The battery floor and lid-closed mode (MacBooks only).
+    @ViewBuilder
+    private var batteryRows: some View {
+        Hairline(inset: Sp.rowH)
+        SettingRow(title: "Agent Awake stops below",
+                   caption: "Agent Awake lets your Mac sleep at or below this battery level. A lid-closed run keeps the level it started with.") {
+            StepperControl(label: "Agent Awake stops below", valueText: vm.batteryFloorText,
+                           canDecrease: vm.canDecreaseBatteryFloor, canIncrease: vm.canIncreaseBatteryFloor,
+                           onDecrease: { vm.stepBatteryFloor(-1) },
+                           onIncrease: { vm.stepBatteryFloor(1) })
+        }
+        lidRows
+    }
+
+    /// Lid-closed mode: off by default. Turning it on the first time shows a warning card; Keel then offers to start
+    /// it (the password prompt opens only from that click), and a watchdog always turns normal sleep back on.
     /// The longest run and the state line show while it is on; the restore button while a run is active.
     @ViewBuilder
     private var lidRows: some View {
@@ -469,15 +742,15 @@ struct SettingsView: View {
     /// accounts in AI limits mode, a switch for the account colours on the menu bar badges.
     private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Appearance")
+            SectionHeader(title: SettingsSection.appearance.title)
             RowGroup {
-                SettingBlock(title: "Theme", caption: "Applies right away. The menu bar icon always follows the menu bar.") {
-                    SegmentedChoice(choices: vm.appearanceChoices, style: .inset, fullWidth: true,
+                SettingBlock(title: "Theme", caption: vm.themeCaption) {
+                    SegmentedChoice(choices: vm.appearanceChoices, style: .inset, fullWidth: true, label: "Theme",
                                     onSelect: { vm.chooseAppearance($0) })
                 }
                 Hairline(inset: Sp.rowH)
-                SettingBlock(title: "Menu bar shows", caption: "Memory draws three blocks that fill as memory is used.") {
-                    SegmentedChoice(choices: vm.menuBarChoices, style: .inset, fullWidth: true,
+                SettingBlock(title: "Menu bar shows", caption: vm.menuBarCaption) {
+                    SegmentedChoice(choices: vm.menuBarChoices, style: .inset, fullWidth: true, label: "Menu bar shows",
                                     onSelect: { vm.chooseMenuBar($0) })
                 }
                 if vm.colorAccountBadgesVisible {
@@ -493,8 +766,8 @@ struct SettingsView: View {
 
     // MARK: - Advanced
 
-    /// One disclosure at the bottom, closed to start with. Everything that most people never need lives
-    /// inside: no setting is gone, it is only folded.
+    /// One disclosure at the bottom, closed to start with: the technical parts only (terminals and apps, Codex
+    /// folders, update checks, usage stats, the introduction).
     private var advancedSection: some View {
         VStack(alignment: .leading, spacing: Sp.section) {
             RowGroup {
@@ -502,127 +775,20 @@ struct SettingsView: View {
             }
             .id(SettingsSection.advanced.scrollId)
             if vm.advancedOpen {
-                resetsSection
-                AccountsAdvancedSection(vm: accounts)
-                    .id(SettingsSection.advancedAccounts.scrollId)
-                memorySection
+                VStack(alignment: .leading, spacing: 0) {
+                    AccountsAdvancedSection(vm: accounts)
+                        .simultaneousGesture(TapGesture().onEnded { vm.noteUsed(.advancedAccounts) })
+                    if let error = vm.error(at: .advancedAccounts) {
+                        controlError(error)
+                            .padding(.top, Sp.heading)
+                    }
+                }
+                .id(SettingsSection.advancedAccounts.scrollId)
                 UpdateCheckSection(vm: updates)
                 AnalyticsSettingsSection(vm: analytics)
                 introSection
             }
         }
-    }
-
-    /// When Keel speaks up: the fast-growth alert, how long something must stay quiet before Keel offers to stop it,
-    /// and how long a silent subagent counts as stuck. (The memory alert level is under Alerts and prompts; the
-    /// old-worktree age and the removal mode are on the Cleanup tab.)
-    private var memorySection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Thresholds")
-            RowGroup {
-                SettingRow(title: "Fast-growth alert", caption: vm.leakAlertCaption) {
-                    StepperControl(label: "Fast-growth alert", valueText: vm.leakThresholdText,
-                                   canDecrease: vm.canDecreaseLeakThreshold, canIncrease: vm.canIncreaseLeakThreshold,
-                                   onDecrease: { vm.stepLeakThreshold(-1) },
-                                   onIncrease: { vm.stepLeakThreshold(1) })
-                }
-                Hairline(inset: Sp.rowH)
-                SettingBlock(title: "Offer to stop after quiet for",
-                             caption: "How long something an agent left running stays quiet before Keel offers to stop it.") {
-                    SegmentedChoice(choices: vm.idleChoices, style: .inset, fullWidth: true,
-                                    label: "Offer to stop after quiet for", onSelect: { vm.chooseIdle($0) })
-                }
-                Hairline(inset: Sp.rowH)
-                SettingBlock(title: vm.stuckThresholdTitle, caption: vm.stuckThresholdCaption) {
-                    SegmentedChoice(choices: vm.stuckChoices, style: .inset, fullWidth: true,
-                                    label: vm.stuckThresholdTitle, onSelect: { vm.chooseStuck($0) })
-                }
-                Hairline(inset: Sp.rowH)
-                SettingBlock(title: vm.burnFallbackTitle, caption: vm.burnFallbackCaption) {
-                    burnFallbackSteppers
-                }
-            }
-        }
-    }
-
-    /// "Claude Code [- $15 an hour +]" and "Codex [- 1M tokens an hour +]": the "using tokens fast" line for accounts
-    /// without plan limits (an API key, Bedrock).
-    private var burnFallbackSteppers: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text("Claude Code")
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                Spacer(minLength: 8)
-                StepperControl(label: "Claude Code, fast above", valueText: vm.burnDollarsText,
-                               canDecrease: vm.canDecreaseBurnDollars, canIncrease: vm.canIncreaseBurnDollars,
-                               onDecrease: { vm.stepBurnDollars(-1) },
-                               onIncrease: { vm.stepBurnDollars(1) })
-            }
-            HStack(spacing: 12) {
-                Text("Codex")
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                Spacer(minLength: 8)
-                StepperControl(label: "Codex, fast above", valueText: vm.burnTokensText,
-                               canDecrease: vm.canDecreaseBurnTokens, canIncrease: vm.canIncreaseBurnTokens,
-                               onDecrease: { vm.stepBurnTokens(-1) },
-                               onIncrease: { vm.stepBurnTokens(1) })
-            }
-        }
-    }
-
-    /// The two reset notices and the last five usage-limit resets Keel noticed, with Clear. Detection runs
-    /// whatever the switches say; they only decide what is announced.
-    private var resetsSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Usage limit resets")
-            RowGroup {
-                SettingRow(title: "Usage limits reset early",
-                           caption: "When Codex or Claude usage falls back before its window was due.") {
-                    Switch(isOn: vm.notifyLimitResetOn, label: "Usage limits reset early", onChange: { vm.setNotifyLimitReset($0) })
-                }
-                if vm.notifyLimitResetOn {
-                    Hairline(inset: Sp.rowH)
-                    SettingRow(title: "Scheduled resets too",
-                               caption: "A reset at the time the window was due.") {
-                        Switch(isOn: vm.notifyScheduledResetOn, label: "Scheduled resets too", onChange: { vm.setNotifyScheduledReset($0) })
-                    }
-                }
-                Hairline(inset: Sp.rowH)
-                recentResetsBlock
-            }
-            footnote(vm.resetFootnote)
-        }
-    }
-
-    /// "Recent resets" with a Clear button, then up to five lines (or one quiet line when there are none).
-    private var recentResetsBlock: some View {
-        let rows = vm.recentResetRows
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: Sp.rowH) {
-                Text("Recent resets")
-                    .font(Typo.body)
-                    .foregroundStyle(Tk.text)
-                Spacer(minLength: 8)
-                if !rows.isEmpty {
-                    Button("Clear") { vm.clearResets() }
-                        .buttonStyle(KeelButtonStyle(kind: .ghost))
-                }
-            }
-            if rows.isEmpty {
-                Text("None noticed yet")
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text3)
-            } else {
-                ForEach(rows) { row in
-                    Text(row.text)
-                        .noteStyle(Tk.text2)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Sp.rowH)
     }
 
     private var introSection: some View {
@@ -666,7 +832,7 @@ struct SettingsView: View {
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text3)
                         .lineLimit(1)
-                    // Keel's own memory and disk use (it used to be a strip under every tab).
+                    // Keel's own memory and disk use.
                     Text(vm.selfUsageLine)
                         .font(Typo.caption)
                         .foregroundStyle(Tk.text3)
@@ -680,5 +846,14 @@ struct SettingsView: View {
             }
             .padding(Sp.rowH)
         }
+    }
+}
+
+private extension View {
+    /// Something drawn inside a row group under a row (a picker, a hint, an error): the row's side padding, and the
+    /// row's bottom padding below it.
+    func settingInset() -> some View {
+        padding(.horizontal, Sp.rowH)
+            .padding(.bottom, Sp.rowH)
     }
 }

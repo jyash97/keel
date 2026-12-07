@@ -10,11 +10,14 @@
 //   - AppModel+AccountDetails.swift: rename, recolour, re-pair, remove, Claude hooks per account, the
 //     editor restart, and what each account is logged in to;
 //   - AppModel+AccountLogin.swift: `claude auth status` and `claude --version`, the scan for variables that make
-//     every account use one sign-in, "keep my CLAUDE_CONFIG_DIR", and the shared-login groups for the pauses.
+//     every account use one sign-in, "keep my CLAUDE_CONFIG_DIR", and the shared-login groups for the pauses;
+//   - AppModel+FolderRoles.swift: which account a Claude folder belongs to (its own or "part of"), and whether
+//     there is more than one account (no account UI until there is).
 //
-// Start-up: on the first launch, make the Default account (AccountRules.migrate; other folders wait under
-// Found on this Mac); on every launch, write the active-account files again and repeat the
-// `launchctl` calls (they do not survive a reboot).
+// Start-up: on the first launch, make ~/.claude's account (AccountRules.migrate; other folders wait under
+// Other Claude folders); on every launch, put ~/.claude's account back if an older Keel let it be removed
+// (AccountRules.ensuringDefault), write the active-account files again and repeat the `launchctl` calls (they do not
+// survive a reboot).
 //
 // The stored state is declared in AppModel.swift (an extension cannot add stored properties).
 // Files, `launchctl` and the terminal are touched on `accountQueue`; `codex login status` runs on
@@ -50,13 +53,12 @@ extension AppModel {
         ShellKind.detect(shellPath: ShellKind.loginShellPath(environment: ProcessInfo.processInfo.environment))
     }
 
-    /// The account a running session belongs to (Claude Code by its config folder, Codex by its
-    /// CODEX_HOME); nil for anything else or when no account has that folder.
+    /// The account a running session belongs to (Claude Code by its config folder, the account's own or one that is
+    /// part of it; Codex by its CODEX_HOME); nil for anything else or when no account has that folder.
     func account(for session: AgentSession) -> Account? {
         switch session.kind {
         case .claudeCode:
-            return AccountRules.account(forClaudeDir: session.configDir, accounts: config.accounts,
-                                        defaultClaudeDir: paths.defaultClaudeDir)
+            return owningAccount(ofClaudeFolder: session.configDir ?? "")
         case .codex:
             return AccountRules.account(forCodexHome: session.codexHome, accounts: config.accounts,
                                         defaultCodexHome: paths.defaultCodexDir)
@@ -128,9 +130,18 @@ extension AppModel {
                 c.activeAccountId = firstId
             }
             seedConfirmedNamesIfNeeded()
-        } else if let active = config.activeAccount, config.activeAccountId != active.id {
-            // The saved id names an account that is gone: settle on the one that is really active.
-            updateConfig { $0.activeAccountId = active.id }
+        } else {
+            // ~/.claude is always an account. Keel 1.0.0 and older let it be removed: put it back (first in the list),
+            // or mark the account that already uses ~/.claude as it. No folder is touched.
+            let discovery = accountDiscovery
+            if let fixed = AccountRules.ensuringDefault(accounts: config.accounts, home: paths.home,
+                                                        codexFolderExists: { discovery.folderExists($0) }) {
+                updateConfig { $0.accounts = fixed }
+            }
+            if let active = config.activeAccount, config.activeAccountId != active.id {
+                // The saved id names an account that is gone: settle on the one that is really active.
+                updateConfig { $0.activeAccountId = active.id }
+            }
         }
         reapplyActiveAccount()
         refreshAccountDetails(full: true, forceCodex: true)

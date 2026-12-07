@@ -60,18 +60,23 @@ final class NotificationIdsTests: XCTestCase {
 
 final class NotificationUrgencyTests: XCTestCase {
 
-    func testWhatNeedsThePersonNowIsTimeSensitive() {
-        for id in ["needs:12:345", "needs:12:345#e99", "ask:0f3a", "stuck:12:345", "stuck:12:345:ab12", "stuck:12:345:ab12#e3", "test:17", "pressure-critical",
-                   "pressure-critical#e4", "burn:12:345", "burn:12:345#e2"] {
+    func testRightAwayIsTimeSensitiveWithSound() {
+        // Decision 5 (2026-12-07): only what needs the person now. A pause at a limit and sleep left off joined;
+        // a stuck subagent and a fast session moved to Later.
+        for id in ["needs:12:345", "needs:12:345#e99", "ask:0f3a", "test:17", "pressure-critical",
+                   "pressure-critical#e4", "limitpause:a", "limitpause:claude:/x#e2", "lid-leftover"] {
             XCTAssertEqual(NotificationUrgency.forId(id), .timeSensitive, id)
+            XCTAssertTrue(NotificationUrgency.forId(id).playsSound, id)
         }
     }
 
-    func testEverythingElseIsActive() {
-        for id in ["finished:12:345", "pressure-warning", "idle", "leak:12", "limitreset:claude:/x:1", "limitpause:a",
-                   "update:1.2.3", "awake-paused", "awake-slept", "lid-leftover", "lid-check", "account-switch",
-                   "memory-pause", "credits:claude:/Users/me/.claude:1700000000"] {
+    func testLaterIsSilent() {
+        for id in ["finished:12:345", "pressure-warning", "idle", "leak:12", "limitreset:claude:/x:1",
+                   "update:1.2.3", "awake-paused", "awake-slept", "lid-check", "lid-offer", "account-switch",
+                   "memory-pause", "credits:claude:/Users/me/.claude:1700000000", "stuck:12:345:ab12",
+                   "stuck:12:345:ab12#e3", "burn:12:345", "burn:12:345#e2", "later-summary"] {
             XCTAssertEqual(NotificationUrgency.forId(id), .active, id)
+            XCTAssertFalse(NotificationUrgency.forId(id).playsSound, id)
         }
     }
 

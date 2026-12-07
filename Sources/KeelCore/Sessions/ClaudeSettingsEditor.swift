@@ -210,6 +210,30 @@ public enum ClaudeSettingsEditor {
         return out
     }
 
+    /// `settings` after Keel took entries out, with the empty `hooks` table and the empty event lists that the file
+    /// had before Keel (`original`: its backup) put back. Taking out Keel's last entry drops a table or a list left
+    /// empty, which is right when Keel made it and wrong when the person had it (`"hooks": {}` or
+    /// `"PreToolUse": []`): without this, Disconnect would not give such a file back as it was. Nothing else changes,
+    /// and nothing is put back into a `hooks` of another shape.
+    public static func keepingEmptyHooks(_ settings: [String: Any], original: [String: Any]?) -> [String: Any] {
+        guard let before = original?["hooks"] as? [String: Any] else { return settings }
+        let present = settings["hooks"]
+        if let present = present, !(present is [String: Any]) { return settings }
+        var hooks = (present as? [String: Any]) ?? [:]
+        // No table now: only a table that held nothing but empty lists before comes back.
+        if present == nil, !before.values.allSatisfy({ ($0 as? [Any])?.isEmpty == true }) { return settings }
+        var changed = present == nil
+        for (event, value) in before where hooks[event] == nil {
+            guard let list = value as? [Any], list.isEmpty else { continue }
+            hooks[event] = [Any]()
+            changed = true
+        }
+        guard changed else { return settings }
+        var out = settings
+        out["hooks"] = hooks
+        return out
+    }
+
     // MARK: - Session limits guard
 
     /// A reason when `hooks`, "PreToolUse" or "UserPromptSubmit" holds something the guard would

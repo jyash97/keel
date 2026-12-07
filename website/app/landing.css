@@ -1690,9 +1690,9 @@
   }
 }
 
-/* ==== If macOS warns you (components/sections/FirstOpenSection.tsx) ====
-   Three steps, each a small picture (the "Also in Keel" parts) with a numbered title and one line; one column on a
-   phone, three from 720 px. Then the open-source note with its links. */
+/* ==== Open Keel the first time (components/sections/FirstOpenSection.tsx) ====
+   Four steps, each a small picture (the "Also in Keel" parts) with a numbered title and one line; one column on a
+   phone, two from 560 px, four from 960 px. Then the open-source note with its links. */
 .dl-note a {
   color: var(--text2);
   text-decoration: underline;
@@ -1730,9 +1730,14 @@
   padding: 0;
   list-style: none;
 }
-@media (min-width: 720px) {
+@media (min-width: 560px) {
   .fo-steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .fo-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 .fo-step {
@@ -1774,6 +1779,11 @@
   margin: 24px 0 0;
   font-size: 14px;
   color: var(--text3);
+}
+.fo-older-next {
+  max-width: 620px;
+  margin-top: 6px;
+  text-wrap: pretty;
 }
 .fo-oss {
   display: flex;
@@ -1837,6 +1847,43 @@
 .fo-dialog .fo-lines {
   align-items: center;
   margin-top: 2px;
+}
+/* Step 1: the disk image's window, Keel and an arrow to Applications */
+.fo-dmg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 12px;
+  padding-bottom: 10px;
+}
+.fo-dmg-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+}
+.fo-dmg .ak-appicon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.fo-dmg-folder {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--a-text2);
+}
+.fo-dmg-folder svg,
+.fo-dmg-arrow {
+  display: block;
+}
+.fo-dmg-arrow {
+  flex: 0 0 auto;
+  color: var(--a-text3);
 }
 .fo-done {
   align-self: stretch;

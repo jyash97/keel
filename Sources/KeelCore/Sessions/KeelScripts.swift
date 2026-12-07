@@ -154,9 +154,15 @@ fi
     /// `limit-spend` (the text names a "spend limit" or a "budget"), `limit-weekly` ("weekly limit"),
     /// `limit-session` ("session limit", "5-hour limit"), `billing` (`billing_error`), `limit` (a `rate_limit` error
     /// whose text named none of these) or `other`. Never the message. Every file has `"fail"` (empty for other events).
+    ///
+    /// One file per session, so a subagent's tool event (same session id; its JSON has `"agent_id"`) is NOT written
+    /// while the file holds a prompt that waits for the person (a question, or a Notification that is not idle, news or
+    /// an answer): it would replace the prompt before Keel reads it and the notification would never go out. The main
+    /// session's next event ends the wait as before. The file format is unchanged, so the reader needs nothing new.
     public static let hook = #"""
 #!/bin/sh
 # Keel hook: records the latest Claude Code event per session for Keel. Prints nothing, never fails.
+# A subagent's tool event never replaces a prompt that waits for the person (see `waiting`).
 # Saves only: session id, folder, event name, the tool's name (PreToolUse / PostToolUse), for Notification
 # the short message and its kind word, and for StopFailure one word saying why (limit-session, limit-weekly,
 # limit-spend, limit, billing or other). Nothing else: never a prompt, a question's text, a tool's input or an
@@ -175,6 +181,32 @@ event=$(printf '%s' "$1" | tr -cd 'A-Za-z')
 [ -n "$event" ] || exit 0
 sid=$(field session_id | tr -cd 'A-Za-z0-9_-')
 [ -n "$sid" ] || exit 0
+# A subagent's tool event (only those carry "agent_id"; a quote right after the name cannot appear inside a JSON
+# string) never replaces a prompt that waits for the person: a question (PreToolUse AskUserQuestion) or a
+# Notification that is not idle, news or an answer. The session is still waiting; only its own next event ends
+# that. Replacing the file would lose the prompt before Keel reads it, and with it the notification.
+waiting() {
+  w=$(cat "$dir/$sid.json" 2>/dev/null) || return 1
+  case "$w" in
+    '{"t":'*'"event":"PreToolUse","tool":"AskUserQuestion",'*) return 0 ;;
+    '{"t":'*'"event":"Notification",'*) ;;
+    *) return 1 ;;
+  esac
+  wk=$(printf '%s' "$w" | sed -n 's/.*"notification_type":"\([a-z_]*\)".*/\1/p' | head -n 1)
+  case "$wk" in
+    idle_prompt|elicitation_response|elicitation_complete|quota_auto_resume_*|auth_success|agent_completed|plugin_notification) return 1 ;;
+    '')
+      wl=$(printf '%s' "$w" | tr 'A-Z' 'a-z')
+      case "$wl" in *"waiting for your input"*) return 1 ;; esac
+      ;;
+  esac
+  return 0
+}
+case "$event" in
+  PreToolUse|PostToolUse)
+    case "$input" in *'"agent_id"'*) if waiting; then exit 0; fi ;; esac
+    ;;
+esac
 cwd=$(field cwd)
 msg=""
 ntype=""

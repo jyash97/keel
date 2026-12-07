@@ -198,6 +198,20 @@ public enum UserFileGuard {
         if currentStamp(path) != read { throw UserFileError.changedWhileEditing(path: path) }
     }
 
+    /// `checkUnchanged` that also hands back the file's bytes (nil when there was no file and still is none), for a
+    /// write that keeps the file's own layout (UserFileJSON). One read, so the bytes are the ones that were checked.
+    public static func dataIfUnchanged(_ path: String, since stamp: FileStamp?) throws -> Data? {
+        switch read(path) {
+        case .missing:
+            if stamp == nil { return nil }
+        case .file(let data, let now):
+            if now == stamp { return data }
+        case .refused:
+            break
+        }
+        throw UserFileError.changedWhileEditing(path: path)
+    }
+
     // MARK: - Backups of linked files
 
     /// True when `folder/fileName` is reached through a link: the file itself, or the folder, is one (a dotfiles
@@ -211,9 +225,11 @@ public enum UserFileGuard {
     }
 
     /// Where the `.keel-backup` of a linked file goes: `<support>/link-backups/<real path as a key>.keel-backup`
-    /// (folder 0700, file 0600). `realFile` is the file with its links resolved.
+    /// (folder 0700, file 0600), without secret values (`BackupFiles.saveLinkCopy`). `realFile` is the file with its
+    /// links resolved.
     public static func linkBackupPath(supportDir: String, realFile: String) -> String {
-        supportDir + "/link-backups/" + Paths.origKey(forProfileDir: realFile) + BackupFiles.suffix
+        BackupFiles.linkCopiesFolder(supportDir: supportDir) + "/" + Paths.origKey(forProfileDir: realFile)
+            + BackupFiles.suffix
     }
 
     static func sha256Hex(_ data: Data) -> String {

@@ -33,6 +33,27 @@ struct AccountDiskResult {
     var problem: String? { filesError ?? launchctlError }
 }
 
+/// What a terminal Keel opens as an account runs after the account's variables are set.
+enum AccountTerminalPurpose: Equatable {
+    /// Nothing: the screen is cleared ("Open terminal", the dropdown's terminal icon, the menu bar).
+    case plain
+    /// "Sign in to Claude": says the browser decides which Claude account signs in, prints any credential variable
+    /// that would win over the sign-in (names only), and runs `claude auth login` (`claude` before 2.1.290), only when
+    /// CLAUDE_CONFIG_DIR in the new shell is the account's (`TerminalCommandRules.claudeLoginCommand`). While the
+    /// version keeps one sign-in for every folder (`ClaudeLoginRules.needsUpdate`) nothing opens: signing in would
+    /// replace the other accounts' sign-in, so the toast asks for an update first.
+    case claudeSignIn
+    /// "Sign in again in <account>" (two folders report one Claude email): `claude auth logout; claude auth login`,
+    /// only when CLAUDE_CONFIG_DIR in the new shell is the account's (`TerminalCommandRules.claudeReloginCommand`).
+    case claudeSignInAgain
+    /// "Sign in to Codex": `codex login`, only when CODEX_HOME in the new shell is really the account's folder
+    /// (`TerminalCommandRules.codexLoginCommand`).
+    case codexLogin
+
+    /// Something signs in there (the messages then point to Copy sign-in command, which works in any terminal).
+    var signsIn: Bool { self != .plain }
+}
+
 extension AppModel {
 
     // MARK: - Writing the active account to disk
@@ -108,7 +129,7 @@ extension AppModel {
         guard let target = config.accounts.first(where: { $0.id == id }) else { return }
         accountsDropdownOpen = false
         if config.activeAccount?.id == target.id {
-            showToast(AccountText.alreadyCurrent(label: target.label))
+            showToast(AccountText.alreadyCurrent(label: AccountText.displayName(target)))
             return
         }
         settingsError = nil
@@ -149,22 +170,22 @@ extension AppModel {
         settingsError = problem
         let sentence: String
         if restored, let old = previous {
-            sentence = AccountText.switchFailedRestored(target: target.label, previous: old.label,
+            sentence = AccountText.switchFailedRestored(target: AccountText.displayName(target), previous: AccountText.displayName(old),
                                                         terminalsFollow: shellHookFollows)
         } else {
-            sentence = AccountText.switchFailedUnwritten(target: target.label, terminalsFollow: shellHookFollows)
+            sentence = AccountText.switchFailedUnwritten(target: AccountText.displayName(target), terminalsFollow: shellHookFollows)
         }
         showToast(sentence, isError: true)
-        announceSwitchOutsidePanel(title: AccountText.switchFailedTitle(label: target.label), body: sentence)
+        announceSwitchOutsidePanel(title: AccountText.switchFailedTitle(label: AccountText.displayName(target)), body: sentence)
     }
 
     private func finishSwitch(to account: Account, note: String?, disk: AccountDiskResult) {
-        var text = AccountText.switched(label: account.label, terminalsFollow: shellHookFollows)
+        var text = AccountText.switched(label: AccountText.displayName(account), terminalsFollow: shellHookFollows)
         // The user's own line runs after Keel's: say so instead of "New terminals use Work". Keel does not fight it.
         if shellHookFollows, let mine = disk.userLinesWin.first {
-            text = AccountText.switchedButUserLineWins(label: account.label, path: mine.path, names: mine.names)
+            text = AccountText.switchedButUserLineWins(label: AccountText.displayName(account), path: mine.path, names: mine.names)
         }
-        if disk.claudeFolderGone { text += " " + AccountText.claudeFolderGone(label: account.label) }
+        if disk.claudeFolderGone { text += " " + AccountText.claudeFolderGone(label: AccountText.displayName(account)) }
         // A running editor keeps the account it started with. A restart helps when the editor can
         // pick the new account up: Dock-launched apps see launchd's variables (the Dock setting), and
         // an editor started by macOS runs your login shell, which reads the hook (new terminals follow).
@@ -187,7 +208,7 @@ extension AppModel {
         }
         if let note = note { text += " " + note }
         showToast(text)
-        announceSwitchOutsidePanel(title: AccountText.switchedTitle(label: account.label), body: text)
+        announceSwitchOutsidePanel(title: AccountText.switchedTitle(label: AccountText.displayName(account)), body: text)
     }
 
     /// A switch from the menu bar happens with the panel closed, so the toast would never be seen:
@@ -257,7 +278,7 @@ extension AppModel {
             let names = earlier
             DispatchQueue.main.async {
                 if made { self?.tellCodexFolderRecreated() }
-                self?.finishAppsFollowSwitch(on: on, accepted: accepted, name: account?.label, earlier: names)
+                self?.finishAppsFollowSwitch(on: on, accepted: accepted, name: account.map { AccountText.displayName($0) }, earlier: names)
             }
         }
     }
@@ -284,65 +305,62 @@ extension AppModel {
 
     // MARK: - Open terminal as an account
 
-    /// Opens a new Terminal or iTerm2 window with one account's folders set, without switching.
-    /// - loginToCodex: runs `codex login` in it (the Codex login for this account), only when CODEX_HOME in
-    ///   the new shell is really the account's folder (`TerminalCommandRules.codexLoginCommand`).
-    /// - signInToClaude: says the browser decides which Claude account signs in, prints any credential variable that
-    ///   would win over the sign-in (names only), and runs `claude auth login` (`claude` before 2.1.290), only when
-    ///   CLAUDE_CONFIG_DIR in the new shell is the account's (`TerminalCommandRules.claudeLoginCommand`). While the
-    ///   version keeps one sign-in for every folder (`ClaudeLoginRules.needsUpdate`) nothing opens: signing in would
-    ///   replace the other accounts' sign-in, so the toast asks for an update first.
-    /// - signInAgain: "Sign in again in <account>" (two folders report one Claude email): runs
-    ///   `claude auth logout; claude auth login`, only when CLAUDE_CONFIG_DIR in the new shell is the account's
-    ///   (`TerminalCommandRules.claudeReloginCommand`).
+    /// Opens a new Terminal or iTerm2 window with one account's folders set, without switching. `purpose` says what
+    /// runs in it after the variables (AccountTerminalPurpose).
     /// When macOS does not let Keel open the window (a refused Automation prompt), `terminalOpenFailed` says how to allow
     /// it and, for a sign-in, points to Copy sign-in command: the panel has closed, so a silent failure looks broken.
-    func openTerminal(forAccount id: String, loginToCodex: Bool = false, signInToClaude: Bool = false,
-                      signInAgain: Bool = false) {
+    func openTerminal(forAccount id: String, purpose: AccountTerminalPurpose = .plain) {
         guard let account = config.accounts.first(where: { $0.id == id }) else { return }
-        if loginToCodex && account.codexHome == nil {
-            showToast(AccountText.chooseCodexFolderFirst(label: account.label), isError: true)
+        if purpose == .codexLogin && account.codexHome == nil {
+            showToast(AccountText.chooseCodexFolderFirst(label: AccountText.displayName(account)), isError: true)
             return
         }
         // The setup command is written for zsh, bash and fish. Another shell would get syntax it
         // cannot run, so say so instead (the same rule as Connect).
         let shell = currentShell()
         if shell == .other {
-            showToast(AccountError.shellUnsupported.errorDescription ?? AccountText.cannotOpenTerminalForShell, isError: true)
+            let text = AccountText.cannotOpenTerminalForShell(signIn: purpose.signsIn)
+            showToast(text, isError: true)
+            // From the menu bar's "Open terminal as" the panel is closed: without this nothing would seem to happen.
+            if !panelOpen { platform.notify(id: "account-terminal", title: "Keel", body: text, cooldown: 0) }
             return
         }
         accountsDropdownOpen = false
-        let hosts = sessions.compactMap { $0.host }
-        let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
-                                                  iterm2Installed: platform.isITerm2Installed())
         let home = paths.home
         let keep = config.defaultConfigDirToKeep
         var extra: String? = nil
-        if loginToCodex {
+        switch purpose {
+        case .plain:
+            break
+        case .codexLogin:
             extra = TerminalCommandRules.codexLoginCommand(account: account, home: home, shell: shell)
-        } else if signInAgain {
+        case .claudeSignInAgain:
             extra = TerminalCommandRules.claudeReloginCommand(account: account, home: home, shell: shell,
                                                               keepDefaultConfigDir: keep)
-        } else if signInToClaude {
+        case .claudeSignIn:
             if ClaudeLoginRules.needsUpdate(versionOutput: claudeVersionOutput) {
-                showToast(AccountText.updateClaudeFirst(label: account.label), isError: true)
+                showToast(AccountText.updateClaudeFirst(label: AccountText.displayName(account)), isError: true)
                 return
             }
             extra = TerminalCommandRules.claudeLoginCommand(
                 account: account, home: home, shell: shell, keepDefaultConfigDir: keep,
                 authLogin: ClaudeLoginRules.prefersAuthLogin(versionOutput: claudeVersionOutput),
                 notes: AccountText.signInOverrideLines(accountEnvironment.overrides, accountId: account.id,
-                                                       label: account.label))
+                                                       label: AccountText.displayName(account)))
         }
+        let hosts = sessions.compactMap { $0.host }
+        let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
+                                                  iterm2Installed: platform.isITerm2Installed())
         let command = TerminalCommandRules.setupCommand(account: account, home: home, shell: shell,
                                                         extra: extra, keepDefaultConfigDir: keep)
-        let title = signInAgain ? AccountText.reloginTerminalTitle(label: account.label)
-                                : AccountText.terminalTitle(label: account.label, codexLogin: loginToCodex)
+        let title = purpose == .claudeSignInAgain
+            ? AccountText.reloginTerminalTitle(label: AccountText.displayName(account))
+            : AccountText.terminalTitle(label: AccountText.displayName(account), codexLogin: purpose == .codexLogin)
         let launch = TerminalLaunch(app: app, command: command, title: title)
         // The Codex folder is looked at (and made again when it is gone) before the line exports it.
         let discovery = accountDiscovery
         let codexHome = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keep).codexHome
-        let signIn = signInToClaude || signInAgain || loginToCodex
+        let signIn = purpose.signsIn
         track(.terminalOpened(app: app == .iterm2 ? .iterm2 : .terminal))
         accountQueue.async { [weak self] in
             let recreated = discovery.recreateMissingCodexFolder(codexHome)
@@ -356,7 +374,7 @@ extension AppModel {
                 if recreated { self.tellCodexFolderRecreated(panelClosing: true) }
             }
         }
-        if signInAgain || signInToClaude {
+        if purpose == .claudeSignIn || purpose == .claudeSignInAgain {
             // The sign-in happens in that window: ask Claude Code again the next time the details refresh.
             lastClaudeAuthCheck[account.id] = nil
         }
@@ -375,8 +393,9 @@ extension AppModel {
 
     // MARK: - Dropdown
 
+    /// The header pill's list. With one account there is no pill and nothing to switch to (`showsAccountUI`).
     func toggleAccountsDropdown() {
-        accountsDropdownOpen.toggle()
+        accountsDropdownOpen = showsAccountUI && !accountsDropdownOpen
     }
 
     /// Dropdown footer: "Manage accounts...".

@@ -45,8 +45,9 @@ final class AnalyticsViewModel: ObservableObject {
     /// The count shown at the end of the disclosure row ("62 events").
     var whatsSentCount: String { "\(AnalyticsText.sentList.count) events" }
     var whatsSentIntro: String { AnalyticsText.whatsSentIntro }
-    /// "If you turn stats on, events from the current run so far are included." Only while undecided or off.
-    var heldNote: String? { app.config.analyticsConsent == nil ? AnalyticsText.heldNote : nil }   // after a no, nothing was kept
+    /// "If you turn stats on, events from the current run so far are included." Only while undecided: after a no,
+    /// nothing was kept.
+    var heldNote: String? { app.config.analyticsConsent == nil ? AnalyticsText.heldNote : nil }
     var sentLines: [AnalyticsSentLine] { AnalyticsText.sentList }
 
     // MARK: - The ask card on the Now tab

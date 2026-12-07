@@ -5,6 +5,88 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Settings is sorted by subject**: Accounts, Agents, Usage limits, Memory, Mac, Appearance, Backups and a smaller
+  Advanced. Each number sits under its switch and shows only while the switch is on; rows that cannot apply on your
+  Mac are left out (Codex rows without Codex, battery rows on a desktop Mac, API-key steppers on a plan); an error shows
+  in red right under the control that caused it, not at the top. "Pause agents at" uses the Now tab's words (Don't
+  pause | At 90% | Different) and shows the 5-hour and weekly levels right away; At 90% no longer clears your budgets.
+- **With two or more accounts, "needs you" and "finished" notifications name the account** ("Claude Code in api needs
+  you (Work)"), so you know which one to go to.
+- **"Something grows fast" can be turned off** (Settings > Memory). Its GB level shows under the switch while it is
+  on; off stops only the notification, the Memory tab still shows the card.
+- **Notification settings in Agents**: "An agent needs you" with Send test and an honest line (no more "Keel always
+  tells you" when it can't), "Other notifications" and **Quiet hours** with From and Until.
+- **Move Keel to Applications?** Opened from the disk image or Downloads, Keel offers once to put itself in Applications
+  (a copy from the disk image, a plain move from Downloads; an older Keel there is replaced only if you say so and goes
+  to the Trash), then opens from there. Settings > Mac keeps the button.
+- **Opening Keel again shows the panel** (a double-click in Applications or Spotlight used to do nothing).
+- **Keyboard on cards**: a card takes the keyboard focus and keeps Tab inside; Return presses the main button of Add
+  account, Compare and Use everywhere; a destructive confirm card confirms with Command-Delete. Esc finishes the setup
+  on its last screen. Switching tabs or opening Settings starts at the top.
+- Open at login waiting for your approval reads on, with Open Login Items under it; from the disk image it is off and
+  dimmed, in Settings and on the setup's last screen. Esc on the Move to Applications card is Not now. "Show in Finder" for a temporary copy shows the copy you opened.
+- **One Claude login is one account.** A second Claude folder signed in to the same login is now *part of* that
+  account everywhere (switcher, menu bar, Now, Memory, Skills, pauses), and **Part of** can name any account, not only
+  the first one. If an older Keel made two accounts from one login, Settings and a one-time review after updating offer
+  **Count Personal as part of Default** (a confirm card; only Keel's list changes, no folder or sign-in is touched).
+  **Show limits and status** on an account now covers its part-of folders too. **Ignore** is remembered, so the list
+  of other Claude folders counts only the ones still to choose, and shows each folder's path.
+- **No account controls until you have a second account.** With one account there is no account pill, dropdown,
+  "Current" label, colour dot or terminals switch. Adding the second account asks you to name both.
+- **`~/.claude` is named from your login** (your organisation, else "Personal"); the word "Default" no longer appears.
+  It is marked **Always kept**: "Keel always keeps this folder: you can rename it, not remove it. Keel never moves or
+  deletes anything in it." If an older Keel let you remove it, it comes back.
+- **A Claude folder your shell points at is found right away**, even when it is not called `~/.claude-*` and no session
+  has run in it yet.
+- **Esc while renaming an account puts the old name back** instead of saving half a name. The Remove card says when
+  Keel's status line and hooks stay in that folder's settings.json.
+
+- **The menu bar shows the account you use.** One Claude badge and one Codex badge, both of the account in use, never
+  "+1". Another account shows up only when it needs you: the amber mark, and the tooltip's first line names it
+  ("Claude Code in api needs you (Work)"). The tooltip also lists accounts paused by Keel, and says "5-hour" instead of
+  "5 h".
+- **Waiting for you, at the top of Now.** Every session that needs you, from every account (a question, a permission
+  prompt, a subagent that may be stuck), is one row there with **Jump**, next to the permission requests; account
+  cards keep a count ("1 needs you, above"). With two or more accounts each row names its account. Lines above it say
+  when Keel can't tell you: notifications off, a folder where Show limits and status is off while Claude Code runs
+  there (**Turn on**), or a missing question entry.
+- **One account, no account names.** With one account the card is "Claude", the section is "Limits and sessions",
+  the badge is "C", and the menu bar's right-click menu has no Use account or Open terminal as. Memory, Skills,
+  resets, credits and pause notifications name an account only when there are two. A folder you chose to Ignore gets
+  no card, badge, Turn on or Skills listing; its sessions are under Other sessions. Skills no longer counts Keel's own
+  hooks as yours.
+- **Esc in the setup goes back** (Skip on the first screen) instead of closing the panel, and Esc in a text field
+  undoes the typing before it closes anything.
+
+- **Calmer notifications.** Two levels: **Right away** (with sound) when an agent needs you now, Keel paused an agent
+  at a limit, memory is very tight or sleep was left off; **Later** (silent) for everything else, collected into one
+  notification at most once an hour and held from 10 pm to 8 am. A notification is taken back as soon as it stops
+  being true (the session ended, the prompt's turn is over, memory freed up, the pause lifted). Every notification
+  names a session the way its Now row does: "Claude Code in API refactor needs you".
+- **Keel tells you when it couldn't tell you.** If an agent needs you while notifications are off for Keel, have no
+  banner, or were never allowed, the Now tab and the menu bar say so once, with the button that fixes it.
+- **Questions and permission prompts are announced within a second**, and no longer missed when a subagent keeps
+  working in the same session. With **Answer permission prompts in Keel** on, a question or an MCP form is never held
+  back waiting for a permission request.
+- **Lid-closed mode asks for your password only when you press Start lid-closed mode.** The prompt no longer opens by
+  itself when agents start working. A card offers to remove the startup file an interrupted run left behind.
+- **Agent Awake says what happened:** "turned off after 4 hours", or "is waiting" while the Mac is hot or the battery
+  is low. "Your Mac slept" blames the lid only on a MacBook.
+
+- **Your settings files stay as you wrote them.** When Keel adds or removes its entries in a Claude `settings.json` or
+  a Codex `hooks.json`, only those entries change: your key order, spacing and final newline stay, so a dotfiles
+  repository shows Keel's lines and nothing else. Turning everything off gives the file back byte for byte. A file
+  Keel created behind a link is never deleted, and a file Keel may not write is left alone before any backup is made.
+- **No raw secrets in Keel's folder.** The copy Keel keeps of a linked settings file in
+  `~/Library/Application Support/Keel/link-backups/` no longer holds secret values (`env` keys, headers); copies from
+  earlier versions are cleaned at launch. The `.keel-backup` next to a file is still an exact copy.
+- **A prompt is no longer missed while a subagent works.** A subagent's next step used to replace the record of a
+  permission prompt or question before Keel read it, so no notification came. Now it waits until the session itself
+  moves on.
+- **Allow only for what Keel shows in full.** Permission prompts for a file edit, a web fetch or an MCP or other tool
+  no longer offer Allow in Keel, because Keel shows only part of them (the file, the site, the tool's name). Answer them
+  in the terminal; Deny still works from Keel. Shell commands and web searches are unchanged. The Codex `/hooks` hint
+  goes away once a request from Codex reaches Keel.
 - **Backups.** Keel copies your Claude and Codex settings (without secret values, sign-ins or conversations) to
   `~/Library/Application Support/Keel/Backups/` at the first launch, before it changes a settings file or a Codex
   `hooks.json`, before Add account, Use everywhere, a skills sync and a shell hook change, and when you press
@@ -18,7 +100,7 @@ Keel was called Tend before v0.9.0.
   separate account, the same login as Default, or ignore. `~/.claude` is always the Default account and can't be
   removed, and Settings says so next to it.
 - **The Now tab shows the account in use.** With two or more accounts, only the active account's Claude and Codex
-  cards are shown; the others are one line each, and a card that needs you is always shown.
+  cards are shown (the Codex it uses, also when that sign-in is another account's); the others are one line each.
 - **A warning when the status line is off.** Keel reads limits from Claude Code's status line. When it is gone from
   settings, its script is missing, a project's settings replace it, or no numbers arrive, the card says so, with
   **How to fix** and **Turn on again**.
@@ -36,6 +118,9 @@ Keel was called Tend before v0.9.0.
   with the sessions of both.
 - **Remove an account from the account list.** Hover over an account in the list under the header pill and click the
   trash icon, or right-click it. Keel asks first, and only removes it from its list; the folders stay.
+- **Website.** The download note and the first-open steps start with "drag Keel to Applications". The accounts copy
+  says one Claude login is one account, the menu bar shows the account in use, and new terminals follow a pick only
+  once **New terminals use the selected account** is on. The setup is "a few screens" (four with more Claude folders).
 
 ## [1.0.0] - 2026-12-07
 

@@ -24,6 +24,8 @@ final class UpdatesViewModel: ObservableObject {
     var updateNotes: String? { app.availableUpdate?.notes }
     func downloadUpdate() { app.downloadUpdate() }
 
+    /// The switch is shown only in a build that has an update address (without one it could never check).
+    var showsCheckSection: Bool { app.buildConfig.updateURL != nil }
     var checkForUpdatesOn: Bool { app.config.checkForUpdates }
     func setCheckForUpdates(_ on: Bool) { app.setCheckForUpdates(on) }
     /// The caption under the switch.
@@ -36,5 +38,7 @@ final class UpdatesViewModel: ObservableObject {
 
     /// "Update available" for the footer, nil when there is none.
     var updateFooter: String? { app.availableUpdate == nil ? nil : UpdateText.footerLine }
+    /// The footer's "Update available": Settings, scrolled to the top where the update line is (the panel scrolls a
+    /// new screen to its top, PanelView).
     func openSettingsForUpdate() { app.showingSettings = true }
 }

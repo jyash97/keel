@@ -187,23 +187,24 @@ struct MenuBarUsage: Equatable {
     var colorIndex: Int? = nil
 
     /// Which account colour a badge in the menu bar gets, or nil for the ink. Only a Claude badge (filled)
-    /// that has an account colour, only while two or more Claude badges are drawn side by side (with one
-    /// there is nothing to tell apart), and only with Settings > Appearance > "Colour account badges in the
-    /// menu bar" on. Codex has no account colour and stays ink. The letter stays, so colour is never the
-    /// only way to tell the accounts apart.
-    static func badgeColorIndex(style: AgentBadge.Style, colorIndex: Int?, claudeBadgesShown: Int,
+    /// that has an account colour, only while there are two or more accounts to tell apart (the menu bar shows the
+    /// account in use; its colour says which one it is), and only with Settings > Appearance > "Colour account
+    /// badges in the menu bar" on. Codex has no account colour and stays ink. The letter stays, so colour is never
+    /// the only way to tell the accounts apart.
+    static func badgeColorIndex(style: AgentBadge.Style, colorIndex: Int?, accountsToTellApart: Int,
                                 enabled: Bool) -> Int? {
-        guard enabled, claudeBadgesShown >= 2, style == .filled else { return nil }
+        guard enabled, accountsToTellApart >= 2, style == .filled else { return nil }
         return colorIndex
     }
 }
 
 /// Everything the menu bar item needs to draw itself.
 struct MenuBarState: Equatable {
-    /// The first tools / accounts with known limits, in UsageProvider order (at most 2, so the
-    /// item stays narrow; see `moreCount`).
+    /// The account in use: its Claude badge and its Codex badge with known limits, in UsageProvider order (owner's
+    /// decision 3: never another account's; another account shows only through the needs-you mark and the tooltip).
     var usages: [MenuBarUsage] = []
-    /// How many more providers exist than are drawn ("+1"). The tooltip lists all of them.
+    /// How many more providers exist than are drawn ("+1"). Always 0 now that only the account in use is drawn; kept
+    /// because MenuBarIcon still draws a "+N" when it is set.
     var moreCount: Int = 0
     /// "Claude Code · Work: 5 h 86%, week 40%" lines for the tooltip.
     var tooltip: String = ""

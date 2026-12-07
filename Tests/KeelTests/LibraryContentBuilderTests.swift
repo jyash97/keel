@@ -628,6 +628,21 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertNil(row(nil).statusText)
     }
 
+    func testKeelsOwnHooksAreNotCountedAsYoursAndOneLineSaysSo() {
+        let snap = snapshot(items: [
+            item(.hook, name: "my-hook", command: "lint"),
+            item(.hook, name: "keel-hook-1", command: "keel-hook", isTend: true),
+            item(.hook, name: "keel-hook-2", command: "keel-statusline", isTend: true)
+        ])
+        let content = build(snap, open: [LibraryContentBuilder.sectionId(for: .hook)])
+        let hooks = content.sections.first { $0.id == LibraryContentBuilder.sectionId(for: .hook) }
+        XCTAssertEqual(hooks?.count, 1, "only the person's own hook")
+        XCTAssertEqual(hooks?.groups.flatMap { $0.rows.map { $0.name } }, ["my-hook"])
+        XCTAssertEqual(hooks?.note, LibraryContentBuilder.keelItemsNote(2))
+        XCTAssertTrue(content.summary.line.contains("1 hook"), content.summary.line)
+        XCTAssertNil(LibraryContentBuilder.keelItemsNote(0))
+    }
+
     func testTagsForKeelHooksAndDisabledPlugins() {
         let hook = item(.hook, name: "keel-hook", command: "keel-hook", isTend: true)
         XCTAssertEqual(LibraryContentBuilder.itemRow(hook, status: nil, showKind: false, notes: []).tag, "Keel")

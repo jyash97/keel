@@ -121,13 +121,13 @@ final class LibraryCollector {
     }
 
     /// Size, date and inode of a file (links resolved by the caller), or nil when it is missing.
-    func stamp(_ resolvedPath: String) -> FileStamp? {
+    func stamp(_ resolvedPath: String) -> ScanFileStamp? {
         guard let attrs = try? fm.attributesOfItem(atPath: resolvedPath) else { return nil }
         let size = (attrs[.size] as? NSNumber)?.uint64Value ?? 0
         let seconds = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let clamped = min(max(seconds, 0), 9_000_000_000)
         let inode = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
-        return FileStamp(size: size, modifiedNs: Int64(clamped * 1_000_000_000), inode: inode)
+        return ScanFileStamp(size: size, modifiedNs: Int64(clamped * 1_000_000_000), inode: inode)
     }
 
     func entryKind(_ path: String) -> EntryKind {

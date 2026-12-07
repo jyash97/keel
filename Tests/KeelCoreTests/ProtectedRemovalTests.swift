@@ -251,6 +251,8 @@ final class GitFilterRulesTests: XCTestCase {
     func testStatusNeverLooksInsideSubmodules() {
         XCTAssertTrue(GitFilterRules.statusArguments.contains("--ignore-submodules=all"))
         XCTAssertTrue(GitFilterRules.statusArguments.contains("--porcelain"))
+        XCTAssertTrue(GitFilterRules.statusArguments.contains("--untracked-files=normal"),
+                      "a config that hides untracked files must not make new work look clean")
         XCTAssertEqual(GitFilterRules.statusArguments.first, "status")
     }
 

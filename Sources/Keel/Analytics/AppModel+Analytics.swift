@@ -2,14 +2,15 @@
 // Layer: Features. Opt-in, anonymous usage stats (see Sources/KeelCore/Analytics and the README next to this
 // file). Everything funnels through ONE entry point, `track(_:)`:
 //   - a build with no PostHog key (BuildConfig.hasAnalytics false): `analyticsClient` is nil and every call
-//     here returns at once. No queue, no network object, no UI.
+//     here returns at once. No client, no network object, no UI (the queue object exists but stays idle).
 //   - consent nil (not decided): the event is held in memory only (cap 500), never written, never sent
 //   - consent false: dropped
 //   - consent true: queued, and sent in batches (see AnalyticsClient)
 // Threading: everything here is main-thread state; `track` may be called from any thread (it hops to main
 // first, with the time of the call). The queue and the request live on `analyticsQueue` inside the client.
 // Cheap on main: a dictionary lookup and one async hop per event. Nothing here touches the disk except a
-// few UserDefaults writes (the id, once a day, once per tool) and only while consent is true.
+// few UserDefaults writes: the first-run date (once, in a build with a key, whatever the consent; only used for
+// the install-age range), and the id, the day of app_active and the once-per-tool marks only while consent is true.
 import Foundation
 import KeelCore
 

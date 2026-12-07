@@ -30,7 +30,7 @@ public enum AppearanceMode: String, Codable, Equatable, CaseIterable {
     case system
 }
 
-/// Decodes one value of `linkedFolders`, or nil when it is not text, so one bad entry does not cost the others.
+/// Decodes one value of `linkedFolders` or `ignoredFolders`, or nil when it is not text, so one bad entry does not cost the others.
 private struct LossyText: Decodable {
     let value: String?
 
@@ -98,11 +98,20 @@ public struct Config: Equatable, Codable {
     public var accounts: [Account]
     /// Which account new terminals use. nil or an unknown id means the default account.
     public var activeAccountId: String?
-    /// Claude folders that are NOT accounts but count as one ("Same as Default" in the setup's folders step or in
-    /// Settings > Accounts > Found on this Mac): folder path -> account id. Their sessions and limits show under that
+    /// Claude folders that are NOT accounts but count as one ("Part of <account>" in the setup's folders step or in
+    /// Settings > Accounts > Other Claude folders): folder path -> account id. Their sessions and limits show under that
     /// account (one card, one set of limits). Keel never touches the folder. Older files get none; entries that are
     /// not text, or have an empty folder or id, are dropped on their own (see ClaudeFolderLinks).
     public var linkedFolders: [String: String]
+    /// Claude folders the person chose Ignore for (the setup's folders step, or Settings > Accounts > Other Claude
+    /// folders): Keel leaves them alone, counts them as no account and does not ask about them again. Kept apart from
+    /// "not chosen yet" (a folder in neither list), so Settings counts only the folders nobody decided on. Folder paths
+    /// without a trailing slash. Older files get none: an Ignore chosen before this list existed counts as not chosen.
+    public var ignoredFolders: [String]
+    /// True once Keel's account list was reviewed for "one login, one account": the setup was finished or skipped on
+    /// a version that has this key, or the one-time review for people upgrading from Keel 1.0.0 (two accounts on one
+    /// Claude login) was closed. Older files get false, so that review is offered once (only when it applies).
+    public var foldersReviewed: Bool
     /// "Apps opened from the Dock follow the switch": the switch also runs `launchctl setenv`.
     /// Off by default.
     public var appsFollowSwitch: Bool
@@ -183,6 +192,12 @@ public struct Config: Equatable, Codable {
     /// current pace, the 5-hour limit would run out within the hour (see Usage/BurnRules). On by default; older
     /// files have no value and get on. Off keeps the Now-tab line.
     public var notifyTokenBurn: Bool
+    /// Settings > Notifications: Later on or off, and quiet hours (decision 5; KeelCore NoticeText.swift).
+    public var notices = NoticeSettings()
+    /// Settings > Memory > "Something grows fast": a notification when an agent's process grows by
+    /// `leakThresholdGB` within minutes (ux-4 F1: it had a number but no Off). On by default; older files have no
+    /// value and get on. Off keeps the Memory tab's card.
+    public var notifyLeak = true
     /// "Pause agents instead of using credits": the app feeds this into the Session limits guard so agents pause
     /// at 100% of a limit instead of carrying on with usage credits. Off by default; older files get off.
     public var pauseBeforeCredits: Bool
@@ -220,8 +235,10 @@ public struct Config: Equatable, Codable {
                 burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
                 burnTokensPerHour: Int = Config.defaultBurnTokensPerHour,
                 colorAccountBadges: Bool = true, deleteMergedBranches: Bool = false,
-                linkedFolders: [String: String] = [:]) {
+                linkedFolders: [String: String] = [:], ignoredFolders: [String] = [], foldersReviewed: Bool = false) {
         self.linkedFolders = linkedFolders
+        self.ignoredFolders = ignoredFolders
+        self.foldersReviewed = foldersReviewed
         self.colorAccountBadges = colorAccountBadges
         self.deleteMergedBranches = deleteMergedBranches
         self.notifyCredits = notifyCredits
@@ -289,6 +306,9 @@ public struct Config: Equatable, Codable {
         case colorAccountBadges
         case deleteMergedBranches
         case linkedFolders
+        case ignoredFolders, foldersReviewed
+        case notices
+        case notifyLeak
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -417,6 +437,24 @@ public struct Config: Equatable, Codable {
             links[key] = id
         }
         linkedFolders = links
+        // Ignored folders: missing or wrong-typed means none; an entry that is not text or is empty is dropped on its
+        // own, a folder is kept without its trailing slash, and two spellings of one folder are kept once.
+        let rawIgnored = (try? c.decodeIfPresent([LossyText].self, forKey: .ignoredFolders)) ?? []
+        var ignoredList: [String] = []
+        var ignoredKeys = Set<String>()
+        for item in rawIgnored {
+            guard let text = item.value else { continue }
+            let folder = ProfileDiscovery.normalize(text)
+            guard !folder.isEmpty, ignoredKeys.insert(ProfileDiscovery.matchKey(folder)).inserted else { continue }
+            ignoredList.append(folder)
+        }
+        ignoredFolders = ignoredList
+        // Notification levels and quiet hours: missing or unreadable means the defaults.
+        notices = (try? c.decodeIfPresent(NoticeSettings.self, forKey: .notices)) ?? NoticeSettings()
+        // "Something grows fast": missing or wrong-typed means on, as before the switch existed.
+        notifyLeak = (try? c.decodeIfPresent(Bool.self, forKey: .notifyLeak)) ?? true
+        // The one-time folders review: missing or wrong-typed means not reviewed yet.
+        foldersReviewed = (try? c.decodeIfPresent(Bool.self, forKey: .foldersReviewed)) ?? d.foldersReviewed
     }
 
     /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.

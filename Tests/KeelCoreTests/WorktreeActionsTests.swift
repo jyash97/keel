@@ -546,6 +546,21 @@ final class WorktreeDeleteNowTests: XCTestCase {
         XCTAssertTrue(fx.exists(path + "/new.txt"))
     }
 
+    func testANewFileIsSeenEvenWhenGitIsSetToHideUntrackedFiles() throws {
+        // `status.showUntrackedFiles=no` (some people set it) must not make a worktree with new files look clean.
+        let repo = try fx.makeRepo()
+        XCTAssertTrue(fx.git(repo, ["config", "status.showUntrackedFiles", "no"]).ok)
+        let path = fx.addWorktree(repo, name: "wt-hidden-new")
+        let wt = fx.scanned(path, repo: repo, branch: "wt-hidden-new")
+        try fx.write("agent's work\n", to: path + "/feature.swift")
+
+        let outcome = actions.removeWorktrees([wt], mode: .deleteNow)
+
+        XCTAssertEqual(outcome.skipped, ["wt-hidden-new: changed since the scan"])
+        assertUntouched(path, repo: repo, branch: "wt-hidden-new", outcome)
+        XCTAssertTrue(fx.exists(path + "/feature.swift"))
+    }
+
     func testMovedHeadIsSkippedAndLeftAlone() throws {
         let repo = try fx.makeRepo()
         let path = fx.addWorktree(repo, name: "wt-moved")

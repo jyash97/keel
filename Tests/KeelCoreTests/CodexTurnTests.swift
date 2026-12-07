@@ -894,8 +894,13 @@ final class AgentNoticeRulesTests: XCTestCase {
 
     func testFinishedWords() {
         XCTAssertEqual(AgentNoticeRules.finishedTitle(session(status: .idle, kind: .claudeCode)),
-                       "dunder · Claude Code finished")
-        XCTAssertEqual(AgentNoticeRules.finishedTitle(session(status: .idle, kind: .codex)), "dunder · Codex finished")
+                       "Claude Code in dunder finished")
+        XCTAssertEqual(AgentNoticeRules.finishedTitle(session(status: .idle, kind: .codex)), "Codex in dunder finished")
+        XCTAssertEqual(AgentNoticeRules.finishedTitle(session(status: .idle, kind: .codex), name: "Docs pass"),
+                       "Codex in Docs pass finished")
+        XCTAssertEqual(AgentNoticeRules.finishedTitle(session(status: .idle, kind: .codex), name: "Docs pass",
+                                                      account: "Work"),
+                       "Codex in Docs pass finished (Work)")
         XCTAssertFalse(AgentNoticeRules.finishedBody.isEmpty)
     }
 }

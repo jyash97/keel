@@ -35,17 +35,19 @@ README: [DesignSystem](../Sources/Keel/DesignSystem/README.md), [App](../Sources
 
 - [ ] Panel open on Settings: Esc goes back to the tabs, a second Esc closes the panel. With a confirm card open, Esc cancels the card first.
 - [ ] Command-, opens Settings and a second press goes back to the tabs. Command-1 to 4 pick Now, Memory, Cleanup, Skills; hovering a tab shows its shortcut.
-- [ ] A confirm card that is not destructive: Return confirms, Esc cancels. A destructive one (Delete, Force quit): Return does nothing, Esc cancels.
+- [ ] A confirm card that is not destructive: Return confirms, Esc cancels. A destructive one (Delete, Force quit): Return does nothing, Command-Delete confirms (its tooltip shows "⌘⌫"), Esc cancels. With Full Keyboard Access on, a card that opens has the keyboard focus on its safest button (Cancel on a destructive card) and Tab moves between the card's buttons before anything behind it.
+- [ ] Add account, Compare and "Use everywhere" cards: Return presses the card's main button (not while it is busy or cannot confirm); Esc closes the card. With a card over the setup, Return never presses the setup's own button.
+- [ ] Esc order: a confirm card first; in a name field Esc undoes the typing and a second Esc closes the card or goes on; on setup screen 1 Esc skips, on the folders and consent screens it goes back, and on the last screen it finishes the setup like Open Keel.
 - [ ] Tab through the panel: every control shows a focus ring and Space or Return presses it.
 - [ ] VoiceOver on: the menu bar item reads "Keel" and its limits and memory state. A switch reads its row title and "On" or "Off". A segmented control reads its name; the chosen segment is "selected". Disclosures read "Expanded" or "Collapsed". Checkboxes read "Selected", "Not selected" or "Some selected". Section titles are headings.
-- [ ] VoiceOver on: opening a confirm card moves the cursor to its title and the content behind it is not reachable. Every toast is read aloud; an error toast ("Could not ...") has a red mark, stays about 12 seconds and a click dismisses it. The steppers (Fast-growth alert, Counts as old after) read "Decrease <name>" and "Increase <name>" on their buttons, and the name with its value in the middle.
+- [ ] VoiceOver on: opening a confirm card moves the cursor to its title and the content behind it is not reachable. Every toast is read aloud; an error toast ("Could not ...") has a red mark, stays about 12 seconds and a click dismisses it. The steppers (Counts as fast growth at, Counts as old after) read "Decrease <name>" and "Increase <name>" on their buttons, and the name with its value in the middle.
 - [ ] Limit-pause notification: its Resume button lifts the pause without opening the panel (the Now tab block is gone at the next open).
 - [ ] The setup (first launch, or Settings > Advanced > Play introduction): three screens that never advance by themselves ("1 of 3" ... "3 of 3"; four, "1 of 4" ... "4 of 4", when Keel finds Claude folders besides `~/.claude`); "Skip for now" in the header writes nothing (check `settings.json` and `hooks.json` are untouched) and the tabs show; VoiceOver says each screen's title and each goal row reads its title, its line and "Selected" or "Not selected"; Return is the primary button on screens 1 and 3, not on 2, and Esc is Skip on 1 and Back on 2; the water strip (about 92 pt) is on screens 1 and 3, the boat settles once on screen 1 and is still on screen 3, and with Reduce motion both are still pictures.
 - [ ] Setup, screen 1: with Claude Code in two folders and Codex installed the line reads "Found Claude Code (<names>) and Codex" (plus "· N agents running" when some run); with neither installed it reads "Keel didn't find Claude Code or Codex yet. They'll show up when you start one." and only Keep my Mac fast, Free up disk space and Keep the Mac awake are offered. On a Mac with 16 GB or less Keep my Mac fast is ticked at first (on 18 GB or more it is not); Free up disk space and Keep the Mac awake never are. The button counts the ticks ("Set up 3 things", "Set up 1 thing") and says "Skip setup" with none. At 380 × 600 with all five goals offered, the last goal can be scrolled into view; while more is below, a short fade at the bottom edge of the list says so, and it is gone once the end is in view (the last row is never covered).
-- [ ] Setup, folders step: with only `~/.claude` there is no folders step ("1 of 3" ... "3 of 3") and screen 1 shows "Keel found your Claude Code folder: ~/.claude", the name chips and field, and "This is Claude Code's own folder, so it always stays in Keel. You can rename it any time."; the name typed there is the Default account's name after Open Keel. Make `~/.claude-work` (signed in to another login), `~/.claude-same` (signed in to the same login as `~/.claude`) and `~/.claude-backup` (a copy): the setup reads "1 of 4" ... "4 of 4", step 2 is "Keel found more Claude folders" with `~/.claude` and its name first, then one row per folder with its path, login ("Checking..." first, then "Signed in as ...") and sessions. Ticks: work = Separate account, same = Same as Default, backup = Ignore with "Looks like a copy or a backup..."; a folder your `~/.zshrc` sets `CLAUDE_CONFIG_DIR` to is Separate account with "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc)." A pick you make is kept when a late check answers. Skip for now on this step writes nothing (`config.json` has no `linkedFolders`, no new account). Finish: Settings > Accounts lists Work as an account, Found on this Mac shows same as "Same as Default" and backup as "Ignore"; no folder was changed (compare `ls -la` before and after). With a session running in `~/.claude-same`, the Now tab lists it on Default's card (no card of its own) and the menu bar shows one badge for Default. Esc is Back and Return is Continue on this step.
-- [ ] Settings > Accounts: the Default row has no Remove; it shows a lock and "Claude Code's own folder (~/.claude). It always stays, so Remove isn't offered. Rename it to anything." Found on this Mac rows offer Separate account (opens the naming card), Same as Default and Ignore (apply at once with a toast).
+- [ ] Setup, folders step: with only `~/.claude` there is no folders step ("1 of 3" ... "3 of 3") and screen 1 shows "Keel found your Claude Code folder: ~/.claude", the name chips and field, and "This is Claude Code's own folder, so it always stays in Keel. You can rename it any time."; the name typed there is the Default account's name after Open Keel. Make `~/.claude-work` (signed in to another login), `~/.claude-same` (signed in to the same login as `~/.claude`) and `~/.claude-backup` (a copy): the setup reads "1 of 4" ... "4 of 4", step 2 is "Keel found more Claude folders" with `~/.claude` and its name first, then one row per folder with its path, login ("Checking..." first, then "Signed in as ...") and sessions. Ticks: work = Separate account, same = Part of <the ~/.claude account's name>, backup = Ignore with "Looks like a copy or a backup..."; a folder your `~/.zshrc` sets `CLAUDE_CONFIG_DIR` to is Separate account with "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc)." A pick you make is kept when a late check answers. Skip for now on this step writes nothing (`config.json` has no `linkedFolders`, no new account). Finish: Settings > Accounts lists Work as an account, Other Claude folders shows same as "Part of <name>" and backup as "Ignore"; no folder was changed (compare `ls -la` before and after). With a session running in `~/.claude-same`, the Now tab lists it on Default's card (no card of its own) and the menu bar shows one badge for that account (the word "Default" shows nowhere). Esc is Back and Return is Continue on this step.
+- [ ] Settings > Accounts: ~/.claude's row (named from its login: the organisation, else "Personal") has no Remove; it shows the "Always kept" tag and "Claude Code's own folder (~/.claude). Keel always keeps this folder: you can rename it, not remove it. Keel never moves or deletes anything in it." Other Claude folders rows offer Separate account (opens the naming card), Part of <account> and Ignore (apply at once with a toast); a folder nobody chose has no segment selected and says "Not chosen yet".
 - [ ] Setup, screen 2 (limits + needs you ticked, Claude not yet connected): one bullet each for the status line and hooks (naming the folders, "a backup is kept"), "Pauses agents at 90% of a limit" and "Asks macOS to allow notifications"; Details lists each `settings.json` (and `hooks.json` for Codex) with the backup line. Back changes nothing. Turn on writes the files (check `.keel-backup` next to each), and macOS asks about notifications at that moment (not at launch). With only Free up disk space or Keep the Mac awake ticked, screen 2 is skipped and "Set up N things" goes straight to screen 3.
-- [ ] Setup, screen 3: each goal shows its real result; with Claude's `settings.json` made read-only the limits row names the cause and **Try again** works after it is writable again; say No to the macOS notification question and the row points to System Settings > Notifications (no Try again). With Codex found and a pause goal chosen the "/hooks ... Trust for Keel" line shows. Open at login is on (off when replaying and it was off) and its caption "Keel starts when you log in, so limits are always in view." shows in full inside its box, also with the Codex line shown and with a failed row and Try again (the screen scrolls; nothing is cut); a Keel outside Applications shows its note; Open Keel applies the switches, opens the tabs and does not show the setup again after a relaunch.
+- [ ] Setup, screen 3: each goal shows its real result; with Claude's `settings.json` made read-only the limits row names the cause and **Try again** works after it is writable again; say No to the macOS notification question and the row points to System Settings > Notifications (no Try again). With Codex found and a pause goal chosen the "/hooks ... Trust for Keel" line shows. Open at login is on (off when replaying and it was off) and its caption "Keel starts when you log in, so limits are always in view." shows in full inside its box, also with the Codex line shown and with a failed row and Try again (the screen scrolls; nothing is cut); a Keel outside Applications shows its note; from the disk image the switch is off, dimmed and cannot be turned on, the note says to drag Keel to Applications, and Open Keel shows no login item toast; Open Keel applies the switches, opens the tabs and does not show the setup again after a relaunch.
 - [ ] Notifications are not asked at launch: a fresh install shows no macOS notification question until the setup's "Know when an agent needs me" or the first time Keel sends a banner; a Mac that already said yes (or no) before this version is never asked again and its notifications still work (click a banner: it opens the panel).
 - [ ] Settings > Advanced > Play introduction (after finishing the setup once): the three screens show with nothing ticked; nothing in `settings.json`, the login item or Agent Awake changes until goals are ticked and the button is pressed.
 - [ ] Both themes: an off switch is a white knob on a grey track (never a dark knob), the chosen segment has a thin line, red buttons and text and the dim grey text are readable.
@@ -58,8 +60,14 @@ README: [Settings](../Sources/Keel/Settings/README.md), [DesignSystem](../Source
 - [ ] Switch Appearance between Light, Dark and Match system with the panel open. The popover changes at once (only the Appearance choice's selected pill slides).
 - [ ] In both themes, read every screen. The tab bar and the switches are readable in both.
 - [ ] Keyboard focus is visible, and every button works when clicked anywhere on its visible shape.
-- [ ] Settings reads: Accounts, Alerts and prompts, Pause agents, Mac, Appearance, then a closed Advanced (Usage limit resets and Recent resets, Terminals and apps, Codex folder per account, Thresholds: Fast-growth alert, Offer to stop after quiet for and Counts as stuck after, Updates, Usage stats, Play introduction). Alerts and prompts starts with the notification status row, which carries a **Send test** button while notifications are on (a separate "Send a test notification" row shows only while the status needs a fix), then has the switches "An agent finishes", "Something stays quiet for a while", "Tell me when a subagent may be stuck" and "Answer permission prompts in Keel", and the "Memory alert" choice.
-- [ ] Pause agents has two rows. "Near a limit": Custom shows a closed "Custom levels and budgets" disclosure (with "You can also change the level and budget on the Now tab."); an unwatched account shows its "Turn on" hint outside Details. "When memory is tight": the freeze switch shows under it only while a level is chosen. One "Details" holds the folders and scope notes. The Memory tab's "Turn on" and the footer lid tooltip's Settings > Mac link land on the right sections.
+- [ ] Settings reads, by subject: Accounts, Agents, Usage limits, Memory, Mac, Appearance, Backups, then a closed Advanced (Terminals and apps, Codex folder per account, Updates only in a build with an update address, Usage stats, Play introduction), Support Keel and the footer. No "Alerts and prompts", "Pause agents", "Thresholds" or "Usage limit resets" heading is left.
+- [ ] Agents: "An agent needs you" with **Send test** (no switch) and a line under it: "Right away, with a sound: ..." only while notifications are on and every account has Show limits and status on; turn it off for an account and the line says "Keel can't see when Claude Code in <account> needs you ..." (with one account no name) with **Turn on**. Then "An agent finishes", "A subagent may be stuck" ("Counts as stuck after" shows under it only while it is on), "Answer permission prompts in Keel" (its "About permission prompts" right under it while on). "Notifications that can wait": "Other notifications" (Later) and, only while that is on, "Quiet hours" with From and Until steppers only while quiet hours are on; the steppers go round the clock and never land on the other end.
+- [ ] Usage limits: "Pause agents at" Don't pause | At 90% | Different. Different shows the 5-hour and weekly pickers right under it (no fold). "Budget per session" shows only while pausing (the Codex budget only with Codex on this Mac). At 90% with a budget set keeps the budget. "At 100%, pause instead of using paid credits", then "Watching ..." in plain words with **Turn on** for an unwatched account, and "How pausing works" with the folders. "Tell me when": paid credits, tokens fast ("Fast use without plan limits" under it only for an API-key or cloud account), "A usage limit resets early" ("Scheduled resets too" and Recent resets only while on). The Now tab's "Different for 5-hour and week…" opens here with Different chosen.
+- [ ] Memory: "Tell me when memory is" and "Pause agents when memory is", both Off | Very tight | Getting tight; "Also freeze running commands" and "How a memory pause works" only while pausing. Then "Something left running holds memory", "Counts as left running after" and "Something grows fast" as a switch with "Counts as fast growth at" (GB stepper) under it only while on; off, a process that grows fast still gets its Memory tab card but no notification. The Memory tab's "Turn on" lands on Memory, the footer lid link on Mac.
+- [ ] Mac on a Mac mini or iMac: only Open at login (no battery floor, no lid rows). On a MacBook: "Agent Awake stops below" and the lid rows; the lid footnote and "Undo lid-closed mode by hand" only while lid-closed mode is on.
+- [ ] Errors land under their control: make `settings.json` read-only and turn on "Answer permission prompts in Keel": the red line is right under that switch, nothing red at the top. Close Settings and reopen: it is gone. A config.json Keel cannot read shows at the top with Dismiss.
+- [ ] Switches that cannot be used look dimmed (Open at login from the disk image, Answer permission prompts while busy).
+- [ ] The Codex step ("If Codex still asks in its terminal or does not pause: ... /hooks ...") shows once, at the top of Settings, and goes once a Codex permission request has reached Keel.
 - [ ] Press Connect on a profile that already has a status line and a Stop hook, then Disconnect. Compare `settings.json` with its `.keel-backup` copy: they match.
 
 ## Motion
@@ -81,14 +89,15 @@ README: [DesignSystem, Motion](../Sources/Keel/DesignSystem/README.md#motion). E
 README: [App](../Sources/Keel/App/README.md) (Notifier), flow: [needs-you.md, Delivery](flows/needs-you.md#delivery-from-notify-to-a-banner-on-screen).
 Watch the log while testing: `log stream --predicate 'subsystem == "app.keel.mac" && category == "notifications"'`.
 
-- [ ] **Test notification.** Settings > Alerts and prompts reads "Notifications are on" with a **Send test** button on the same row. Press it: a banner "Keel test: notifications work" with the default sound appears, even with the panel open, and the row says "Sent. If you didn't see it, check Focus or Notification settings." Press it again: a second banner shows (not only swapped in Notification Center), and Notification Center keeps both tests (each has its own id). Clicking the banner opens the panel.
-- [ ] **Not asked yet.** Start from a Mac that was never asked (macOS keeps the answer per bundle id; a fresh macOS user account is the reliable way), open Keel and skip the setup. Settings reads "Notifications: not asked yet" with **Allow** (the test button is its own row then). Allow: the macOS question shows; say Allow and the row reads "Notifications are on" (at once if the panel stayed open, else at the next open).
+- [ ] **Test notification.** Settings > Agents > "An agent needs you" has a **Send test** button; no notification banner is at the top of Settings while notifications are on. Press it: a banner "Keel test: notifications work" with the default sound appears, even with the panel open, and the line under the row says "Sent. If you didn't see it, check Focus or Notification settings." Press it again: a second banner shows (not only swapped in Notification Center), and Notification Center keeps both tests (each has its own id). Clicking the banner opens the panel.
+- [ ] **Not asked yet.** Start from a Mac that was never asked (macOS keeps the answer per bundle id; a fresh macOS user account is the reliable way), open Keel and skip the setup. the top of Settings reads "Notifications: not asked yet" with **Allow**. Allow: the macOS question shows; say Allow and the banner goes (at once if the panel stayed open, else at the next open).
 - [ ] **First need, never asked.** In the same never-asked state, trigger a "needs you" (ask Claude Code for a command it has no permission for). The macOS question shows; after Allow the "needs you" banner appears (it is not lost), within a second.
-- [ ] **Denied.** System Settings > Notifications > Keel > Allow notifications off. Reopen the panel and Settings: "Notifications are off for Keel" with **Open System Settings**, which opens Notifications (at Keel on macOS 13 and later) and closes the panel. **Send a test notification** (its own row while the status needs a fix) says "Not sent: notifications are off for Keel ...". The log says "Not sent (test): notifications are off". Switch them back on, click Keel's menu bar icon: the row says "Notifications are on" again.
-- [ ] **Style None.** Set Keel's alert style to None: the row reads "Notifications are on without banners"; a test lands in Notification Center only. Set it back to Banners.
+- [ ] **Denied.** System Settings > Notifications > Keel > Allow notifications off. Reopen the panel and Settings: the top reads "Notifications are off for Keel" with **Open System Settings**, which opens Notifications (at Keel on macOS 13 and later) and closes the panel; the line under "An agent needs you" says Keel can't tell you. **Send test** says "Not sent: notifications are off for Keel ...". The log says "Not sent (test): notifications are off". Switch them back on, click Keel's menu bar icon: the banner at the top is gone.
+- [ ] **Style None.** Set Keel's alert style to None: the top of Settings reads "Notifications are on without banners"; a test lands in Notification Center only. Set it back to Banners.
 - [ ] **Focus on.** Turn on Do Not Disturb (Control Center > Focus). Send a test and trigger a "needs you": with Keel not in the Focus's allowed apps no banner shows (they are in Notification Center afterwards, and "time-sensitive" does not break through because Keel's builds have no time-sensitive entitlement). Add Keel to the Focus's Allowed Apps: both show at once. Turn Focus off: banners show normally.
+- [ ] **The account is named with two accounts.** With one account a "needs you" banner reads "Claude Code in <tab or folder> needs you" with no account name. Add a second account and trigger a "needs you" in each: each banner ends with its account, "(Work)" / "(Personal)"; "finished" (if on) does the same.
 - [ ] **Two prompts, two banners.** Two permission prompts in a row in one Claude Code session (panel closed): each shows a banner; Notification Center holds only the latest "needs you" of that session.
-- [ ] **Bare executable.** `swift run Keel`: Settings reads "Notifications are unavailable" (no button) and the test row says "Not sent: notifications only work when Keel runs as Keel.app."; nothing crashes; the log says "No app bundle".
+- [ ] **Bare executable.** `swift run Keel`: the line under "An agent needs you" says this copy can't send notifications and Send test says "Not sent: notifications only work when Keel runs as Keel.app."; nothing crashes; the log says "No app bundle".
 
 ## Now tab
 
@@ -97,7 +106,7 @@ README: [Now](../Sources/Keel/Now/README.md).
 - [ ] Open the panel with a Claude Code session that asks for permission. The row moves to the top with "Needs you" and the message.
 - [ ] With two Claude accounts there are two cards, each with its own meters and sessions (a session started with `CLAUDE_CONFIG_DIR=~/.claude-work claude` is under Work). A Codex session shows under the Codex card; a Gemini or opencode session is under "Other sessions".
 - [ ] A card reads "41%  5-hour  [bar]  resets 2:00 pm" and the same for week. The percentage is grey below 70%, amber from 70%, red from 90%. With pausing on, a thin tick sits on each bar at the pause level; with it off there is no tick.
-- [ ] Limit controls: "Pause at 90% · Budget $5 a chat" (Codex card: "Budget 2M tokens a chat"). The line shows once for each tool: on the first Claude Code card and the first Codex card, not on a second Claude account's card. With pausing off the line reads "Don't pause · No chat budget"; choosing a level opens the Session limits confirm card, and after Turn on only that level is on (no budget). Hover each menu: the tooltip says "Applies to all accounts". The menu on one card changes the other cards too. "Don't pause" with no budget turns the whole feature off; "Different for 5-hour and week…" opens Settings at Pause agents.
+- [ ] Limit controls: "Pause at 90% · Budget $5 a chat" (Codex card: "Budget 2M tokens a chat"). The line shows once for each tool: on the first Claude Code card and the first Codex card, not on a second Claude account's card. With pausing off the line reads "Don't pause · No chat budget"; choosing a level opens the Session limits confirm card, and after Turn on only that level is on (no budget). Hover each menu: the tooltip says "Applies to all accounts". The menu on one card changes the other cards too. "Don't pause" with no budget turns the whole feature off; "Different for 5-hour and week…" opens Settings at Usage limits with Different chosen and both pickers showing.
 - [ ] A permission request waiting in Keel (Answer permission prompts on): the row's **Allow** is the main button and **Jump** is the quieter one. Without a request, Jump is the main button.
 - [ ] A Claude account with Show limits and status off shows "Claude limits are not shown yet." and **Turn on** (the confirm card), and no meters or menus.
 - [ ] Pause an account (start an agent at a low level such as 80% when usage is already over it): its card header gets the amber "Paused" pill and **Resume**, a line under it reads "Paused at 91% of the 5-hour limit, back at 2:00 pm. New sessions wait too; after Resume, send the agent a message to continue.", the over-limit meter reads "back at 2:00 pm", and there is no separate "Paused near a limit" block. Resume clears it; the agent needs a message to continue.
@@ -112,7 +121,7 @@ README: [Now](../Sources/Keel/Now/README.md).
 README: [Memory (engine)](../Sources/KeelCore/Memory/README.md), [Memory (screen)](../Sources/Keel/Memory/README.md),
 [Leftovers](../Sources/KeelCore/Leftovers/README.md), [Core](../Sources/KeelCore/Core/README.md).
 
-- [ ] The Memory tab shows the state line, the "Protect your Mac" row (only while the memory pause is Off), leak cards, "Left running by agents" and "Quiet for a while", then one closed row "What's using memory". Open it: bar, AI agents, AI apps, Other apps, Docker. Close the panel and reopen: it stays as left. Click the Now tab's "Containers, doing nothing" line: the row opens and scrolls to Docker.
+- [ ] The Memory tab shows the state line, the "Protect your Mac" row (only while the memory pause is Off; its **Turn on** opens Settings at Memory, at "Pause agents when memory is"), leak cards, "Left running by agents" and "Quiet for a while", then one closed row "What's using memory". Open it: bar, AI agents, AI apps, Other apps, Docker. Close the panel and reopen: it stays as left. Click the Now tab's "Containers, doing nothing" line: the row opens and scrolls to Docker.
 - [ ] `MemorySnapshot.used` is close to Activity Monitor's "Memory Used" (not exact to the megabyte).
 - [ ] `Libproc.ttyPath` gives `/dev/ttysNNN` for a Terminal window (Jump uses it).
 - [ ] A dev server with an open browser tab counts the browser as an ESTABLISHED client, so it is not called unused.
@@ -196,7 +205,9 @@ README: [Accounts (engine)](../Sources/KeelCore/Accounts/README.md), [Accounts (
 - [ ] Add an account, open a terminal as it, and run `echo $CLAUDE_CONFIG_DIR $CODEX_HOME $KEEL_ACCOUNT`. The three values are the account's.
 - [ ] Turn on "New terminals use the selected account", switch, open a new terminal and run the same line. The values are the new account's.
 - [ ] Turn the Dock setting on, switch, restart Cursor. Cursor uses the new account.
-- [ ] Switch the active account. The first menu bar badge changes while the letters stay put.
+- [ ] Switch the active account. The menu bar's badges change to the new account's Claude and Codex.
+- [ ] With one account: no "Use account" or "Open terminal as" in the right-click menu; the Now card is "Claude" under "Limits and sessions".
+- [ ] A question in another account's session shows in Waiting for you with the account named, and the menu bar's amber mark and tooltip name it.
 
 ### Keep work, add personal, switch
 
@@ -209,7 +220,7 @@ terminal prints `[...]`" means `echo "[$CLAUDE_CONFIG_DIR]"` typed in it prints 
 
 First run:
 
-- [ ] Settings > Accounts lists one account, "Default", with "Current", "Claude signed in" and the work email in its open row. No naming card shows on the Now tab.
+- [ ] Settings > Accounts lists one account, named from its login (no "Default"), with no "Current"/"Use", and "Claude signed in" and the work email in its open row. No naming card shows on the Now tab.
 - [ ] `cat ~/Library/Application\ Support/Keel/active-account.sh` has `unset CLAUDE_CONFIG_DIR`, `unset CODEX_HOME` and `KEEL_ACCOUNT='Default'`. The file is `-rw-------`.
 - [ ] Rename "Default" to "Work" in its row (click elsewhere to save). `active-account.sh` now says `KEEL_ACCOUNT='Work'`; the id in `config.json` is still `default`.
 
@@ -228,8 +239,8 @@ Sign in to Personal:
 - [ ] In a terminal where a startup file sets `CLAUDE_CONFIG_DIR` to something else, the window prints "CLAUDE_CONFIG_DIR in this terminal is not …" and no sign-in starts.
 - [ ] Refuse Automation for Terminal (System Settings > Privacy & Security > Automation): a notification says Keel could not open Terminal; Copy sign-in command still works.
 - [ ] With Claude Code older than 2.1.88 the card shows Update Claude Code and no Sign in button.
-- [ ] With `~/.claude-work` under Found on this Mac, Add account "Work" opens that folder's naming card instead of making a new folder.
-- [ ] A found folder last signed in with Default's email shows the warning and Same as Default above its naming card.
+- [ ] With `~/.claude-work` under Other Claude folders, Add account "Work" opens that folder's naming card instead of making a new folder.
+- [ ] A found folder last signed in with Default's email shows the warning and Part of <account> above its naming card.
 - [ ] Finish the sign-in in the browser with the PERSONAL account. `/status` shows the personal email. Within a few seconds (panel open) Settings shows Personal as "Claude signed in" and its open row "Signed in as <personal email>". `~/.claude-personal/.claude.json` exists; `~/.claude.json` is unchanged (`shasum`).
 - [ ] Sign in to Codex: the window runs `codex login` (browser opens). After it, `~/.codex-personal/auth.json` exists and the row reads "Codex signed in". `~/.codex/auth.json` is unchanged.
 - [ ] fish only: the same two buttons work in fish (the lines use `set -gx`, `[ ... ] && ...`).
@@ -309,7 +320,7 @@ A short pass over the steps above, for zsh and for fish.
 README: [Usage (engine)](../Sources/KeelCore/Usage/README.md), [Usage (screen)](../Sources/Keel/Usage/README.md).
 
 - [ ] The Codex row appears after a real Codex reply. A second `~/.claude-work` profile shows up after its first session.
-- [ ] After a real reset (or after editing a fixture session log: a high `used_percent` with a later `resets_at`, let Keel read it, then a low one with a newer line timestamp), the notification appears once, the Now row shows "Reset early · today ...", and Settings > Advanced > Usage limit resets > Recent resets lists it.
+- [ ] After a real reset (or after editing a fixture session log: a high `used_percent` with a later `resets_at`, let Keel read it, then a low one with a newer line timestamp), the notification appears once, the Now row shows "Reset early · today ...", and Settings > Usage limits > Recent resets (under "A usage limit resets early") lists it.
 - [ ] Claude login switch in one profile: at 60% or more, run `/login` to another account and send a prompt. There is no notification, and Recent resets stays empty.
 - [ ] Two Claude sessions in one profile: send one prompt in session A at the start of a 5-hour window, work in session B to 20% or more, then submit in A. There is no notification.
 - [ ] `codex logout && codex login` to another Plus account in `~/.codex`: no notification.
@@ -342,7 +353,7 @@ README: [Sessions (engine)](../Sources/KeelCore/Sessions/README.md), [Sessions (
 - [ ] After a Jump has been allowed once, the first line of a session row changes to the tab name.
 - [ ] The branch on a row changes after `git switch` within about 30 seconds.
 - [ ] **A question notifies (the bug).** Panel closed. In Claude Code type: "use AskUserQuestion to ask me which option I prefer, A or B". Within one tick (15 s with the panel closed) a banner "Claude Code in <folder> is asking you a question" appears, body "It is waiting for your answer." (or Claude's own line if it says more); the row reads "Needs you · Asking you a question". About 6 s later, without typing, no second banner comes. Answer: the row reads Working at once. Ask again: a new banner. Then press Esc on a third question: the row goes Idle about a minute later and no banner follows.
-- [ ] With **Answer permission prompts in Keel** on, the same question still gets its banner, and the row does not say "Waiting for your answer, above."
+- [ ] With **Answer permission prompts in Keel** on, the same question still gets its banner, and the session is listed once, as the permission request in Waiting for you.
 - [ ] A profile connected with an older Keel: after updating and relaunching, its `settings.json` has one more group under `PreToolUse`, `"matcher": "AskUserQuestion"`, running `keel-hook.sh PreToolUse`, and nothing else changed (compare with the file before; no new `.keel-backup`). With Session limits on, the guard's own `PreToolUse` group is still there.
 - [ ] While a question is open, `cat ~/Library/Application\ Support/Keel/events/<session>.json`: `"event":"PreToolUse","tool":"AskUserQuestion"`, then after the Notification `"q":<number>`. Neither holds the question's text or options. Record the `notification_type` Claude sent for the question (today `permission_prompt`) in DECISIONS.
 - [ ] Two permission prompts in a row in one session (panel closed): each gets a banner, and the second is shown as a new banner (not only swapped in Notification Center); the first one is gone from Notification Center.
@@ -379,7 +390,7 @@ README: [Session limits (engine)](../Sources/KeelCore/SessionLimits/README.md), 
 - [ ] Quit and relaunch Keel: no file is left in `guard/`.
 - [ ] Codex shows its `/hooks` trust prompt for the guard, and Codex needs no feature flag for hooks.
 - [ ] A hook started by the Codex helper sees the same `CODEX_HOME` as the terminal.
-- [ ] The notifications read right ("Claude Code paused by Keel", "Keel asked Codex to stop").
+- [ ] The notifications read right ("Claude Code paused by Keel", "Keel asked Codex to pause").
 
 ## Usage credits and sessions using tokens fast
 
@@ -404,12 +415,12 @@ and `SpendAppTests`; these checks need real accounts.
 - [ ] **Claude without usage credits.** The turn ends on "You've hit your session limit": the card turns red "Stopped at the
   5-hour limit · resets …" (from the StopFailure hook; `cat` the session's file in `events/`: `"fail":"limit-session"`, no
   error text), with one notification.
-- [ ] **Pause agents instead of using credits.** Settings > Pause agents > **Pause agents instead of using credits**: with
-  Near a limit off, a confirm card lists the files; Cancel changes nothing. Turn it on. At 100% the next step is refused
+- [ ] **Pause instead of using credits.** Settings > Usage limits > **At 100%, pause instead of using paid credits**: with
+  Pause agents at on Don't pause, a confirm card lists the files; Cancel changes nothing. Turn it on. At 100% the next step is refused
   with "Keel paused Claude Code: the 5-hour limit is used up, so agents would start using credits. Resume in Keel to keep
   going on credits, or wait until …"; the card shows **Paused**, **Resume** and the pause note (no plan line under the
   meters), and the "paused by Keel" notification arrives (no "stopped" one). Resume, send a message: it carries on (on
-  credits) until the window resets. With Near a limit at 90% and resumed there, reaching 100% pauses again. Turn the switch
+  credits) until the window resets. With Pause agents at on At 90% and resumed there, reaching 100% pauses again. Turn the switch
   off with nothing else on: the guard leaves `settings.json` and `hooks.json`.
 - [ ] **A fast session.** On a Pro or Max account, run a heavy session (a large refactor with many tool calls) while
   another session idles. After 5 to 15 minutes the heavy session's row reads "Using your 5-hour limit fast · 18% in 15
@@ -423,20 +434,20 @@ and `SpendAppTests`; these checks need real accounts.
   the numbers of its own last reply). The card's percent never steps down, the usage chart gets no extra points or reset
   mark, an account on credits stays on credits with no second "now using credits" notification, and a session's burn
   line does not flicker off.
-- [ ] **Paused before credits, no "now using credits".** Pause agents instead of using credits on, Codex at 100% with
+- [ ] **Paused before credits, no "now using credits".** "At 100%, pause instead of using paid credits" on, Codex at 100% with
   credits: the paused agent makes one more call after Keel's deny; no "Codex is now using credits" notification arrives
   and the card stays at the limit. Resume and send a message: the notification arrives then. The card's pause note says
   "Paused: the 5-hour limit is used up", even when the weekly window is also over its near-limit line.
 - [ ] **No plan limits.** In a profile that is not signed in to a Claude plan (its `.claude.json` has no `oauthAccount`),
   with `ANTHROPIC_API_KEY` set (no rate limits in the status line), a session spending more than $15 an hour reads
   "Spending fast · about $18 an hour". The same in a profile signed in to Pro or Max whose status line sends no rate
-  limits: no line. Settings > Advanced > Thresholds > Fast use without plan limits:
+  limits: no line. Settings > Usage limits > A session uses tokens fast > Fast use without plan limits (shown with an API-key or cloud account):
   the steppers go $5 … $100 and 250K … 10M tokens; a higher value clears the line within 10 minutes.
-- [ ] Both switches under Alerts and prompts off: no notifications, the lines and the menu bar colour stay.
+- [ ] Both switches under Usage limits > Tell me when (paid credits, tokens fast) off: no notifications, the lines and the menu bar colour stay.
 
 ## Answer permission prompts in Keel
 
-Needs a real Claude Code and a real Codex. Settings > Alerts and prompts > **Answer permission prompts in Keel**.
+Needs a real Claude Code and a real Codex. Settings > Agents > **Answer permission prompts in Keel**.
 
 - [ ] Turning it on with no Connected Claude Code profile and no Codex folder shows a toast and stays off. With a profile, the card lists every file, the backups and (with a Codex folder) the `/hooks` step; Cancel changes nothing.
 - [ ] After **Turn on**: the profile's `settings.json` has one `PermissionRequest` entry (`keel-ask.sh claude PermissionRequest`, timeout 150) and Codex's `hooks.json` has one with `statusMessage` "Keel". Your other hooks are unchanged and `.keel-backup` exists. Turning it off removes only that entry and deletes `Application Support/Keel/ask`.
@@ -447,14 +458,14 @@ Needs a real Claude Code and a real Codex. Settings > Alerts and prompts > **Ans
 - [ ] Hidden characters: ask for a command with a right-to-left override, a zero-width space or an ANSI escape (for example `printf 'a\u202Eb'` typed so the character itself is in the command, or `echo $'\e[31m'red`): the row shows `<U+202E>`, `<U+200B>` or `<U+001B>` where the character is, the line "This command has hidden characters, shown as <U+…>. Answer it in the terminal." and no Allow; the notification has no Allow either. Nothing is answered by itself.
 - [ ] Allow and Deny on a notification work without opening the panel; Allow asks to unlock when the Mac is locked.
 - [ ] Do nothing for 2 minutes: the row and the banner go, and the agent asks in its terminal. Quit Keel while a request waits: the agent asks in its terminal within 45 seconds, and `ask/` is empty after relaunch.
-- [ ] With the setting on, a session that waits on a permission has no second "needs you" banner, and its row says "Waiting for your answer, above." If you leave the request for its 2 minutes and the terminal's own prompt is still waiting, the "needs you" banner comes then. Note whether Claude Code showed its terminal dialog while `keel-ask.sh` waited (record it in DECISIONS).
+- [ ] With the setting on, a session that waits on a permission has no second "needs you" banner, and the session is listed once, as the permission request in Waiting for you. If you leave the request for its 2 minutes and the terminal's own prompt is still waiting, the "needs you" banner comes then. Note whether Claude Code showed its terminal dialog while `keel-ask.sh` waited (record it in DECISIONS).
 - [ ] `KEEL_ASK_OFF=1 claude` never shows a request. A question the agent asks (AskUserQuestion) is never shown as a request in Keel, but it does get its "is asking you a question" banner.
 - [ ] Codex: after `/hooks` and **Trust**, a command Codex wants approval for shows up the same way, and Allow / Deny are honoured. Before trusting, Codex asks in its terminal. Check that Codex accepts the output and that changing the timeout or `statusMessage` does not ask for trust again.
 - [ ] No request text appears in Console logs, and with stats on the only events are `ask_shown` and `ask_answered` (no text).
 
 ## A subagent may be stuck
 
-Needs a real Claude Code (Connected profile). Settings > Alerts and prompts > **Tell me when a subagent may be stuck** (on) and Settings > Advanced > Thresholds > **Counts as stuck after** (5, 10, 20 or 30 min).
+Needs a real Claude Code (Connected profile). Settings > Agents > **A subagent may be stuck** (on) and, under it while it is on, **Counts as stuck after** (5, 10, 20 or 30 min).
 
 - [ ] Connect a profile: its `settings.json` gains `SubagentStart`, `SubagentStop`, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` (the last three with matcher `*`) entries that run `"<Keel>/bin/keel-subagent.sh" claude <Event>` with `"timeout": 5`; `keel-subagent.sh` is in Keel's `bin` folder. `/hooks` in Claude Code lists them without a settings error. Disconnect removes all five and leaves your own hooks. Library's hooks list shows them as Keel's own.
 - [ ] Ordinary work is unchanged: a long session with no subagent leaves `subagents/` empty and feels as fast as before (a tool call adds a few milliseconds).
@@ -484,12 +495,12 @@ To make memory pressure on purpose, run in Terminal (macOS ships it; it needs no
 `memory_pressure -S -l warn` (simulates "getting tight") and `memory_pressure -S -l critical` (simulates "very tight"). The header and the menu bar
 should say "getting tight" / "very tight" within a few seconds; `sysctl kern.memorystatus_vm_pressure_level` shows 2 or 4.
 
-- [ ] **The memory notification (the bug).** With "Memory alert" on "When it gets tight": run `memory_pressure -S -l warn`. "Memory is getting tight" appears once,
+- [ ] **The memory notification (the bug).** With Settings > Memory > "Tell me when memory is" on "Getting tight": run `memory_pressure -S -l warn`. "Memory is getting tight" appears once,
   also when Keel was launched while memory was already getting tight. Run `-l critical` while it is still getting tight: "Memory is very tight" appears too
   (it is not hidden by the first one). After Normal for a minute, a new simulation alerts again (after 10 minutes since the last one of that level).
-- [ ] With "Memory alert" on "When very tight", `-l warn` shows no notification and `-l critical` does.
-- [ ] Choosing Very tight or Getting tight the first time shows the confirm card (the same one as "Pause agents near a limit", with the files under Details);
-  Cancel leaves the choice on Off and no file changed. Turn on, with "Pause agents near a limit" Off: the profile's `settings.json` has the two guard hooks and
+- [ ] With "Tell me when memory is" on "Very tight", `-l warn` shows no notification and `-l critical` does.
+- [ ] Choosing Very tight or Getting tight the first time shows the confirm card (the same one as "Pause agents at", with the files under Details);
+  Cancel leaves the choice on Off and no file changed. Turn on, with "Pause agents at" Off: the profile's `settings.json` has the two guard hooks and
   the PreToolUse one has `"timeout": 600`; a Codex `hooks.json` entry too (run `/hooks` once in Codex and trust it).
 - [ ] An existing install (Session limits already on, hooks from an older Keel with `"timeout": 5`): choosing a level raises the PreToolUse timeout to 600 and
   changes nothing else in the file; `settings.json.keel-backup` still holds the original file.
@@ -503,12 +514,12 @@ should say "getting tight" / "very tight" within a few seconds; `sysctl kern.mem
 - [ ] A prompt you type into a held agent is accepted at once (a hold never waits for a prompt). A limit pause, if you also trigger one, still stops the agent and wins.
 - [ ] Quit Keel while it holds: the file is removed, the agents carry on. Force quit Keel (`kill -9`) while it holds: the agents carry on within about 2 minutes. Relaunch: no file is left in `guard/`.
 - [ ] After 30 minutes of continuous holding (leave `-l critical` running, or loop it) Keel lets go once and does not hold again until the pressure dropped for 30 seconds.
-- [ ] Turn the choice back to Off: the file goes, and the hooks stay only if "Pause agents near a limit" is on (with both off, the guard entries are gone from `settings.json` and `hooks.json`).
+- [ ] Turn the choice back to Off: the file goes, and the hooks stay only if "Pause agents at" is on (with both off, the guard entries are gone from `settings.json` and `hooks.json`).
 - [ ] `KEEL_GUARD_OFF=1 claude` is never held.
 
 ### Also freeze running commands
 
-With a memory level chosen, Settings > Pause agents shows the switch "Also freeze running commands" (hidden at Off, off by default). Turn it on.
+With a memory level chosen, Settings > Memory shows the switch "Also freeze running commands" (hidden at Off, off by default). Turn it on.
 With stats on, `commands_frozen` and `commands_thawed` are sent (no names or paths). Use a second Terminal for `ps`.
 
 - [ ] Start a working agent that runs a long command (ask Claude Code or Codex to run `yes > /dev/null`, or a long `npm test`). Find the command's pid
@@ -551,7 +562,7 @@ README: [Awake (engine)](../Sources/KeelCore/Awake/README.md), [Awake (screen)](
 
 - [ ] `pmset -g assertions` shows the Keel assertion only while an agent works.
 - [ ] The footer is one line and the switch; hover shows the lid explanation (on a laptop with lid-closed mode off it also names Settings > Mac).
-- [ ] Turn lid-closed mode on, quit and relaunch Keel: Agent Awake is on at launch and the footer reads "Lid can close · starts when an agent works". Leave it past 4 hours (or set Longest run to 1 hour and wait): Agent Awake stays on. Times in the footer and Settings read like "2:30 am", percentages like "25%".
+- [ ] Turn lid-closed mode on, quit and relaunch Keel: Agent Awake is on at launch and the footer reads "Lid-closed mode is on · start it when an agent works". Start an agent: no password prompt opens by itself; the footer offers **Start lid-closed mode** and one quiet notification says so; only the button opens the prompt; Cancel leaves the button there. Leave it past 4 hours (or set Longest run to 1 hour and wait): Agent Awake stays on. Times in the footer and Settings read like "2:30 am", percentages like "25%".
 - [ ] Unplug the adapter at 25% battery: the footer reads the pause.
 - [ ] Plug in an external display: the clamshell hint shows.
 - [ ] Sleep the Mac with the switch on and an agent working, then wake it. The card and the notification appear. Flip the switch off: the assertion is gone.
@@ -563,8 +574,27 @@ README: [Awake (engine)](../Sources/KeelCore/Awake/README.md), [Awake (screen)](
 - [ ] `sudo kill -9` the watchdog, restart the Mac: `SleepDisabled` reads 0 after boot.
 - [ ] `kill -9` the watchdog without restarting: the firm card and the notification appear.
 - [ ] Lid check, passed: turn lid-closed mode on, start an agent that works for a few minutes, wait for the footer to say "Keeping your Mac awake with the lid closed", close the lid for 2 minutes, open it. The Now tab shows "Lid check · Passed" ("Lid closed 2 min. Your Mac stayed awake and Claude Code in <folder> kept working."), Settings > Mac shows "Last lid-closed run: passed today ...", and there is no notification. Dismiss removes the card.
-- [ ] Lid check, failed: turn lid-closed mode off, keep Agent Awake on with an agent working, close the lid for 2 minutes (on battery, no external display), open it. The Now tab shows "Lid check · Didn't hold" with "Your Mac slept as soon as the lid closed (2:03 pm to 2:05 pm)" and "Lid-closed mode was off. ..." with a "Lid-closed mode…" button that opens Settings > Mac, a notification "Lid-closed run didn't hold" arrived, and the "Your Mac slept" card is not shown next to it.
+- [ ] Lid check, failed: turn lid-closed mode off, keep Agent Awake on with an agent working, close the lid for 2 minutes (on battery, no external display), open it. The Now tab shows "Lid check · Didn't hold" with "Your Mac slept as soon as the lid closed (2:03 pm to 2:05 pm)" and "Lid-closed mode was off. ..." with a "Lid-closed mode…" button that opens Settings > Mac, a notification "Your Mac slept with the lid closed" arrived, and the "Your Mac slept" card is not shown next to it.
 - [ ] Lid check, idle: close the lid for a minute with no agent working and no lid-closed run: no card, no line change.
 - [ ] Lid check, short: close and open the lid within 20 seconds during a run: no card.
 - [ ] Lid check, Keel not running: start a run, quit Keel, close the lid for a minute, open it, launch Keel: "Couldn't tell" with "Keel wasn't running for part of this lid-closed period".
 - [ ] `cat ~/Library/Application\ Support/Keel/lid-check.json` holds a verdict, times and a cause code, no folder names; with the lid open and no period running it has no `pending`.
+
+## Notifications (decision 5)
+
+- [ ] A question (AskUserQuestion) in a Claude Code session with subagents running: "Claude Code in <tab title> is asking you a question" arrives within about a second, with sound.
+- [ ] Turn notifications off for Keel in System Settings, make an agent ask for permission: the Now tab and the menu bar say "Keel couldn't notify you" with Open System Settings; Dismiss hides it until the state changes. Set the alert style to None: the line says so instead.
+- [ ] Answer a permission prompt in the terminal and let the turn end: its "needs you" notification leaves Notification Center. Quit a session that needs you: same.
+- [ ] Two Later notices within an hour (for example finished twice): the first comes at once, silently; the second comes in the next "N updates from Keel" summary. Set quiet hours to cover now: nothing Later arrives until they end.
+
+## Move Keel to Applications, opening Keel again (decision 7)
+
+- [ ] Open Keel from the disk image (first time): the panel opens on "Move Keel to Applications?" with Move and Not now (over the setup). Return is Move. Esc is Not now: the card closes and the setup under it stays on its first screen (Esc never skips the setup from under the card); Command-, does nothing while the card is up. Move: Keel appears in /Applications, the copy there opens with the toast "Keel is in Applications now.", the disk image's copy quits (one menu bar icon). The disk image is unchanged. `xattr -l /Applications/Keel.app` shows no `com.apple.quarantine`; Settings > Mac > Open at login can be turned on.
+- [ ] Download Keel to ~/Downloads and open it from there (translocated): the same card says "running from Downloads". Move: ~/Downloads/Keel.app is gone and /Applications/Keel.app is there (a plain move: nothing copied and left behind, nothing in the Trash).
+- [ ] With an older Keel already in /Applications: the card is "Replace the Keel in Applications?" naming both versions. Replace: the old one is in the Trash (Put Back works), the new one opens. With a newer one there: "Applications has a newer Keel" with Open it.
+- [ ] Not now: the card goes and is not asked again for that copy at the next launch; Settings > Mac > "Move Keel to Applications" has **Move to Applications** (same card) and, unless the original is unknown, Show in Finder selecting the copy you opened (never the hidden temporary copy).
+- [ ] A user who cannot write to /Applications (a standard account on a managed Mac, no ~/Applications): "Keel can't add itself to Applications" with Show in Finder, which opens Applications and selects Keel.
+- [ ] From the disk image, Open at login in Settings is off, dimmed and cannot be turned on; no red line repeats the note under it.
+- [ ] Keel running, panel closed: double-click Keel in Applications (or open it from Spotlight): the panel opens (the setup while it is not done).
+- [ ] Open at login, macOS asks for approval: the switch stays on, the caption says "Waiting for you to allow Keel in System Settings > Login Items." with Open Login Items under it; turning the switch off unregisters it.
+- [ ] Switch from the Memory tab scrolled down to Settings: Settings starts at its top. A link into Settings (the footer's lid link) still lands on its section.

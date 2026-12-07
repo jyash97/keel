@@ -289,6 +289,10 @@ struct Switch: View {
     /// What the switch controls, read by VoiceOver ("Keep my Mac awake"). Pass the row's title.
     var label: String = ""
     let onChange: (Bool) -> Void
+    /// `.disabled(...)` on the switch or a parent: the plain button style draws the capsule at full strength, so the
+    /// switch dims itself (ux-4 F15) and a switch that cannot be used looks it.
+    // Not private: a private property would make the memberwise init private.
+    @Environment(\.isEnabled) var isEnabled
 
     var body: some View {
         Button {
@@ -306,6 +310,7 @@ struct Switch: View {
                     .padding(2)
             }
             .frame(width: 36, height: 22)
+            .opacity(isEnabled ? 1 : 0.4)
             // Hit area rule: the whole switch, and a 24 pt high target (1 pt above and below the track).
             .padding(.vertical, 1)
             .contentShape(Rectangle())

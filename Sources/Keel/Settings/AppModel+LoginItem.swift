@@ -20,11 +20,12 @@ extension AppModel {
     }
 
     /// The switch. Turning it on sets it up and then shows what the system really says. `done` gets the answer on
-    /// the main thread (Settings shows a failure right under the switch); without it, a failure goes to the note at
-    /// the top of Settings. A copy that cannot open at login (translocated, on a disk image) is answered at once,
-    /// without waiting behind other work on the action queue.
+    /// the main thread (Settings shows a failure right under the switch); without it, a failure goes to
+    /// `settingsError` (the setup's last screen passes no `done`). A copy that cannot open at login (translocated, on
+    /// a disk image) is answered at once, without waiting behind other work on the action queue.
     func setLoginItem(_ enabled: Bool, done: ((LoginItemResult) -> Void)? = nil) {
-        settingsError = nil
+        if done == nil { settingsError = nil }
+        if settingsRuntime.loginRepairProblem != nil { changeSettingsRuntime { $0.loginRepairProblem = nil } }
         if enabled, let text = LoginItemText.cannotTurnOn(for: appLocation) {
             finishLoginItemChange(LoginItemResult(status: loginItemStatus, error: text), wanted: true, done: done)
             return
@@ -70,7 +71,9 @@ extension AppModel {
     }
 
     /// At every launch: if the user wanted Open at login, make sure it still works (see
-    /// `LoginItemRules.selfHeal`). A translocated copy or one on a disk image is left alone. Stays quiet unless something fails.
+    /// `LoginItemRules.selfHeal`). A translocated copy or one on a disk image is left alone. Stays quiet unless something
+    /// fails; then Settings says why right under the Open at login switch (`loginItemRepairProblem`), not in a note at
+    /// the top of Settings.
     /// The repair only acts when the user wanted it on (or v0.9.0 had it on), so the choice is stored as on
     /// even when the repair failed: the next launch tries again. The path and build stamp are stored only after it worked.
     func healLoginItem() {
@@ -84,7 +87,7 @@ extension AppModel {
             let stamp = self.platform.loginItemBuildStamp
             DispatchQueue.main.async {
                 self.loginItemStatus = result.status
-                if let text = result.error { self.settingsError = text }
+                if let text = result.error { self.changeSettingsRuntime { $0.loginRepairProblem = text } }
                 let path = Bundle.main.bundleURL.path
                 self.updateConfig {
                     $0.openAtLogin = true
@@ -99,9 +102,16 @@ extension AppModel {
 
     // MARK: - The buttons next to the switch
 
-    /// "Show in Finder": selects Keel.app. The panel closes, as for every hand-off.
+    /// The launch-time repair of Open at login failed (nil once the switch was used or macOS says it is on).
+    var loginItemRepairProblem: String? {
+        loginItemStatus.isOn ? nil : settingsRuntime.loginRepairProblem
+    }
+
+    /// "Show in Finder": selects Keel.app, the copy the person opened. For a temporary copy macOS made (translocated),
+    /// that is the original (often in Downloads), never the hidden read-only copy that runs. The panel closes, as for
+    /// every hand-off.
     func revealAppInFinder() {
-        revealInFinder(Bundle.main.bundleURL.path)
+        revealInFinder(appOriginalPath ?? Bundle.main.bundleURL.path)
     }
 
     func openApplicationsFolder() {

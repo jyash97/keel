@@ -16,14 +16,17 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 **What the user sees.**
 
-- *Menu bar*: at most two badges with a percentage ("C 86%", "X 12%"), then "+N" if there are more.
-  The tooltip lists all of them ("Claude Code · Work: 5 h 86%, week 40%").
-- *Now tab* ("Your accounts"): one card per account named "Claude · Work" or "Codex", with one meter line per
+- *Menu bar*: only the account in use (owner's decision 3, `AppModel.menuBarProviders`): its Claude badge and the badge
+  of the Codex it uses, each with a percentage ("W 86%", "X 12%"; "C" with one account), never "+N". The tooltip
+  says theirs ("Claude · Work: 5-hour 86%, week 40%"); another account appears only in the first line when it needs
+  you, and in a line when it is on credits or paused by Keel.
+- *Now tab* ("Your accounts", "Limits and sessions" with one account): one card per account named "Claude · Work" or
+  "Codex" ("Claude" with one account), with one meter line per
   window ("41%" "5-hour" [bar] "resets 2:00 pm"), "As of ..." when the numbers are old, and a hint line while
   Claude has sent no numbers yet (`NowViewModel.accounts`, `AccountCardModel`, drawn in `Now/NowAccountCard.swift`).
   For 24 hours after an early reset of that account, a small green line "Reset early · today 4:40 pm"
   under the meters (the same words follow the numbers in the menu bar tooltip).
-- *A notification* "Codex limits were reset early" (or "Codex (Work) ...", "Claude ...") with one line
+- *A notification* "Codex limits were reset early" (or "Codex · Work ...", "Claude ...") with one line
   per window: "Weekly: 72% → 0%. It was due Thu 9:00 am. Still 72% at 1:05 pm, 0% by 4:40 pm." Clicking it opens
   the panel on the Now tab.
 - *Settings > Advanced > Usage limit resets*: "Usage limits reset early" (on) and, only while that is on, "Scheduled resets
@@ -62,13 +65,16 @@ AppModel (@Published) claudeLimits [ProfileLimits], codexLimits ProfileLimits?, 
         |
 AppModel.usageProviders  (computed; no storage)
    sort claudeLimits: active account folder first, then stable profile slot, then path
-   names, badge letters, colour index from accounts or profiles
+   names (`claudeName(forFolder:)`: the one rule, `NoticeNames.accountName`), badge letters (initials only with two or
+   more accounts), colour index (two or more accounts only) from the owning account (`owningAccount(ofClaudeFolder:)`);
+   an ignored folder never gets a reading, even while a session runs in it
    + activeCodexProvider (the active account's own Codex folder, only while the tick read another one)
    + the Codex provider if codexLimits exists (never a second time for one folder: AccountRules.codexMatchKey)
-   a "Same as" folder (Config.linkedFolders) is named as its account and has no badge while the account has numbers
+   LimitMerge.shownClaudeReadings: a "Same as" folder (Config.linkedFolders) and its account are one reading, named as
+   the account, the newer one's numbers; a folder no account uses shows only while a Claude Code session runs in it
         v
    [UsageProvider { name, badge: AgentBadge, colorIndex, limits }]
-        |-- AppModel.updateMenuBar        first two + "+N", tooltip lines, MenuBarState.usages
+        |-- AppModel.updateMenuBar        the active account's Claude + Codex only (menuBarProviders), tooltip lines
         `-- NowViewModel.accounts         one AccountCardModel per provider (meters, reset note, plan line)
 ```
 
@@ -148,7 +154,7 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
 | `SpendInputBuilder.swift` | Pure: `CodexConversationReading`, `SpendTickSources`, `SpendTickInputs`, `SpendInputBuilder.build` and `SpendWords` (the tooltip line, the `credits:` and `burn:` ids, the burn tone). Tested in `SpendAppTests`. |
 | `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |
-| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders`, `activeCodexProvider` (the active account's own Codex numbers while the tick read another folder), the private `codexName(for:)` ("Codex", or "Codex · <owner>" from `AccountRules.codexOwner` for another account's folder, or the folder for one no account uses), and the three helpers every usage feature names an account with: `claudeAccountFolder` (the cleaned folder a Claude profile is keyed by), `claudeAccountLabel(forFolder:)` and `codexAccountLabel(forFolder:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
+| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders`, `activeCodexProvider` (the active account's own Codex numbers while the tick read another folder), the private `codexName(for:)` ("Codex", or "Codex · <owner>" from `AccountRules.codexOwner` for another account's folder, or the folder for one no account uses), and the helpers every screen names an account with (one rule, `NoticeNames.accountName`): `claudeAccountFolder` (the cleaned folder a Claude profile is keyed by), `claudeAccountName(forFolder:)`, `claudeName(forFolder:)`, `accountName(of:)` and `codexAccountLabel(forFolder:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
 
 ## Permissions, safety and privacy
 
@@ -208,3 +214,11 @@ swift test --filter CodexResetReadingTests
 swift test --filter UsageProviderTests
 swift test --filter 'SpendInputBuilderTests|SpendWordsTests'
 ```
+
+## Naming an account (one rule)
+
+`claudeAccountName(forFolder:)` and `codexAccountLabel(forFolder:)` (UsageProviders.swift) say the account's name only
+when it tells something apart (KeelCore `NoticeNames.accountName`): nil for a folder of the only account, the account's
+`AccountText.displayName` with two or more, the folder's own name for a folder no account owns. `claudeName(forFolder:)`
+makes "Claude · Work" or "Claude"; `accountName(of:)` does it for a session. The cards, the menu bar, the usage chart,
+reset and credits notifications, the pause notification, Memory and the "Waiting for you" rows all use them.

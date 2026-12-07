@@ -122,7 +122,10 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
     closed: it cannot know that;
   - no terminal and its own session leader (`PROC_FLAG_SLEADER` in `pbi_flags`, public `proc_bsdinfo`):
     launchd started it (a LaunchAgent, `brew services`; launchd calls `setsid()` for the jobs it spawns
-    as pid 1). Managed by launchd: never a leftover, and not in "Quiet for a while" either.
+    as pid 1). Managed by launchd: never a leftover, and not in "Quiet for a while" either. The same holds
+    for everything such a job started (a LaunchAgent's `zsh -lc "npm run dev"` and the dev server below it:
+    `LeftoverEngine.belowLaunchdJob`), unless Keel saw it under an agent that has closed. Apps are started
+    the same way, so a farthest parent inside an `.app` does not count.
   "Claude Code has closed" (agent exited) is checked before all of these: an agent may start a command
   in a session of its own, and once the agent is gone that command looks like a launchd job.
 - **The Codex helper (shown as "Codex helper"; the process is `codex app-server`)** (`codex app-server`, shared by every terminal Codex): its parent

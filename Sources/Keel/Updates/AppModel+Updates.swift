@@ -76,7 +76,9 @@ extension AppModel {
         if UpdateRules.shouldNotify(info, notifiedVersion: updateStore.loadNotifiedVersion()) {
             updateStore.saveNotifiedVersion(info.version)
             let text = UpdateText.notice(info)
-            platform.notify(id: "update:" + info.version, title: text.title, body: text.body, cooldown: 0)
+            // A Later notice (decision 5): silent, in the next summary, held in quiet hours, and taken back at the
+            // next launch of that version (AppModel+NotificationsDelivery).
+            notice(id: "update:" + info.version, title: text.title, body: text.body)
         }
     }
 

@@ -2509,14 +2509,12 @@ div.m-cl {
   color: var(--a-goodText);
 }
 
-/* Account colours: the accounts' badges, filled in each account's colour (lighter on the dark page) */
+/* Account in use: the account's badge, filled in its colour (lighter on the dark page), and the amber mark */
 .ak {
   --ak-work: #5b9dff;
-  --ak-pers: #b48cff;
 }
 :root[data-theme='light'] .ak {
   --ak-work: #2563d0;
-  --ak-pers: #7a4fd6;
 }
 .ak-mb-acct {
   display: inline-flex;
@@ -2538,12 +2536,23 @@ div.m-cl {
   --ak-c: var(--ak-work);
   background: var(--ak-work);
 }
-.ak-badge-p {
-  background: var(--ak-pers);
-}
 .ak-drop-accts {
   gap: 6px;
   padding: 8px 10px;
+}
+/* Another account needs you: a small amber mark after the badge in the menu bar, and on that account's row. */
+.ak-mb-need,
+.ak-need-dot {
+  --ak-c: var(--a-warn);
+  flex: 0 0 auto;
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--a-warn);
+}
+.ak-need-dot {
+  align-self: center;
 }
 
 /* Instruction files: the two files, a bracket that pairs them, and the amber word */
@@ -2885,13 +2894,13 @@ div.m-cl {
     animation: ak-spin 600ms var(--ak-in) calc(var(--ak-s) + 960ms) backwards;
   }
 
-  /* Account colours: the W and P badges take on their accounts' colours, one after the other, then the account
-     list drops open. */
+  /* Account in use: the W badge takes on its account's colour, the amber mark pops in after it, then the account
+     list drops open and shows which account needs you. */
   html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-badge-w {
     animation: ak-tint 600ms var(--ak-in) calc(var(--ak-s) + 60ms) backwards;
   }
-  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-badge-p {
-    animation: ak-tint 600ms var(--ak-in) calc(var(--ak-s) + 170ms) backwards;
+  html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-mb-need {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 200ms) backwards;
   }
   html[data-js] .ak-tile[data-in] .ak-v-accounts .ak-drop {
     animation: ak-drop 500ms var(--ak-in) calc(var(--ak-s) + 280ms) backwards;
@@ -2903,18 +2912,15 @@ div.m-cl {
     animation-delay: calc(var(--ak-s) + 470ms);
   }
 
-  /* Shared sign-in: the two accounts, then the amber "Same sign-in", then Sign in again on the second. */
-  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-gap {
-    animation: ak-rise 500ms var(--ak-in) var(--ak-s) backwards;
+  /* One login, one account: the account, then its two folders under it, then "Same login" on the second. */
+  html[data-js] .ak-tile[data-in] .ak-v-onelogin .ak-gap {
+    animation: ak-rise 500ms var(--ak-in) calc(var(--ak-s) + 90ms) backwards;
   }
-  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-gap + .ak-gap {
-    animation-delay: calc(var(--ak-s) + 90ms);
+  html[data-js] .ak-tile[data-in] .ak-v-onelogin .ak-gap + .ak-gap {
+    animation-delay: calc(var(--ak-s) + 180ms);
   }
-  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-tag {
-    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 300ms) backwards;
-  }
-  html[data-js] .ak-tile[data-in] .ak-v-shared .ak-pill {
-    animation: ak-rise 500ms var(--ak-in) calc(var(--ak-s) + 420ms) backwards;
+  html[data-js] .ak-tile[data-in] .ak-v-onelogin .ak-tag {
+    animation: ak-pop 450ms var(--ak-in) calc(var(--ak-s) + 420ms) backwards;
   }
 
   /* Finished turns: the session is there, the notification slides in from the edge, as macOS's do, and the session

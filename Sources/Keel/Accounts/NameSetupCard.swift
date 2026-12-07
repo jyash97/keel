@@ -3,24 +3,28 @@
 // sentence, name chips, a text field, Save and the model's dismiss button (Cancel).
 //
 // The field is the only state here (@State, started from the model's prefill). A chip fills the field
-// and the user can still edit it. "Save" is off while the field is empty. The card draws no
-// background of its own: "Found on this Mac" draws it inside the folder's row.
+// and the user can still edit it. "Save" is off while the field is empty. While there is one account the card has a
+// second field for the current account's name (adding the second account names both). Esc in a field puts back what
+// it held. The card draws no background of its own: "Other Claude folders" draws it inside the folder's row.
 // Every button is a KeelButtonStyle button or has its own .contentShape. Only the press feedback moves.
 import SwiftUI
 
 struct NameSetupCard: View {
     let model: NameSetupCardModel
-    let onSave: (String) -> Void
+    /// The new account's name, and the current account's (nil when the card has no second field).
+    let onSave: (String, String?) -> Void
     let onDismiss: () -> Void
 
     @State private var name: String
+    @State private var currentName: String
 
     // Explicit init: a private @State would make the memberwise init private (other files create this view).
-    init(model: NameSetupCardModel, onSave: @escaping (String) -> Void, onDismiss: @escaping () -> Void) {
+    init(model: NameSetupCardModel, onSave: @escaping (String, String?) -> Void, onDismiss: @escaping () -> Void) {
         self.model = model
         self.onSave = onSave
         self.onDismiss = onDismiss
         _name = State(initialValue: model.prefill)
+        _currentName = State(initialValue: model.currentName ?? "")
     }
 
     var body: some View {
@@ -36,6 +40,7 @@ struct NameSetupCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if !model.chips.isEmpty { chipGrid }
             field
+            if model.currentName != nil { currentField }
             buttons
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,6 +74,27 @@ struct NameSetupCard: View {
             .frame(height: 28)
             .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
             .onSubmit { save() }
+            // Esc puts back the name the card suggested (macOS: Esc in a field undoes the typing).
+            .onExitCommand { name = model.prefill }
+    }
+
+    /// "And your current account is called [Personal]": only while the folder would be the second account.
+    private var currentField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(model.currentNameLabel)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+            TextField("Name", text: $currentName)
+                .textFieldStyle(.plain)
+                .font(Typo.body)
+                .foregroundStyle(Tk.text)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
+                .accessibilityLabel(Text(model.currentNameLabel))
+                .onSubmit { save() }
+                .onExitCommand { currentName = model.currentName ?? "" }
+        }
     }
 
     private var buttons: some View {
@@ -94,7 +120,7 @@ struct NameSetupCard: View {
 
     private func save() {
         if trimmed.isEmpty { return }
-        onSave(name)
+        onSave(name, model.currentName == nil ? nil : currentName)
     }
 }
 

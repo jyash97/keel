@@ -6,13 +6,22 @@
 // follows the Appearance setting (the App layer sets the popover's appearance).
 // Motion (DesignSystem/Motion.swift): a tab switch crossfades the content only (150 ms; the header, tab bar and
 // footer stay still), a toast rises and fades in, the confirm card fades in with its scrim while the card rises.
+// A new screen (another tab, or Settings) starts at its top; a link to a section scrolls there instead (fresh-7 P1).
+// Keys on cards (ux-6 #2): every card keeps Tab inside itself first and Return presses its main button (never a
+// destructive one); the setup behind a card takes no keys meanwhile. The "Move Keel to Applications?" card
+// (Settings/AppModel+AppMove.swift) is drawn like the confirm card.
 // The popover itself never animates. With Reduce Motion everything here is a plain fade.
 import SwiftUI
+import KeelCore
 
 struct PanelView: View {
     @ObservedObject var vm: PanelViewModel
     /// The measured height of the Cleanup tab's sticky bar; the toast and cards are lifted by it while it shows.
     @State private var actionBarHeight: CGFloat = 0
+    /// The screen the content was last scrolled for ("now", "settings", ...): a different one starts at its top.
+    @State private var scrolledScreen: String?
+    /// The zero-height mark at the top of the scrolling content.
+    private static let topId = "panel-top"
     // Not private: a private property could make the memberwise init private.
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
@@ -22,6 +31,8 @@ struct PanelView: View {
                 // The first time Keel opens: the introduction instead of the tabs. The overlays below
                 // still apply (the Connect button's confirm card, a toast).
                 OnboardingView(vm: vm.onboarding)
+                    // While a card asks something, Return and Tab are the card's, not the setup's buttons'.
+                    .disabled(vm.modalCardShown)
             } else {
                 tabsAndFooter
             }
@@ -49,7 +60,8 @@ struct PanelView: View {
             }
             Hairline()
             AwakeFooter(isOn: vm.awakeOn, isHolding: vm.awakeHolding, line: vm.awakeLine,
-                        subline: vm.awakeSubline, help: vm.awakeHelp, onChange: { vm.setAwake($0) })
+                        subline: vm.awakeSubline, help: vm.awakeHelp, onChange: { vm.setAwake($0) },
+                        actionTitle: vm.lidOfferTitle, onAction: { vm.startLidRunNow() })
             // One quiet line, only when a newer version is out.
             if let text = vm.updates.updateFooter {
                 UpdateFooterStrip(text: text, onDetails: { vm.updates.openSettingsForUpdate() })
@@ -139,8 +151,14 @@ struct PanelView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 // A ZStack so the old and the new tab overlap while they crossfade (a stack would put one under
                 // the other for those 150 ms).
-                ZStack(alignment: .topLeading) {
-                    screen
+                VStack(alignment: .leading, spacing: 0) {
+                    // Where a new screen scrolls to (it has no height, so nothing moves).
+                    Color.clear
+                        .frame(height: 0)
+                        .id(PanelView.topId)
+                    ZStack(alignment: .topLeading) {
+                        screen
+                    }
                 }
                 .padding(EdgeInsets(top: 4, leading: Sp.pad, bottom: Sp.pad, trailing: Sp.pad))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,20 +166,29 @@ struct PanelView: View {
                 // fade with Reduce Motion, which has no movement to remove.
                 .animation(Motion.fade, value: screenKey)
             }
-            // Runs when the panel appears and whenever the flag changes (no onChange: its
-            // single-parameter form is deprecated on macOS 14). With the macOS 14 SDK this closure
-            // is not main-actor isolated, so hop to the main actor before touching the proxy and
-            // the view model (it changes @Published state).
-            .task(id: vm.pendingScrollTarget) {
+            // Runs when the panel appears and whenever the screen or the link target changes (one task, so a link
+            // and the jump to the top cannot race; no onChange: its single-parameter form is deprecated on macOS 14).
+            // With the macOS 14 SDK this closure is not main-actor isolated, so hop to the main actor before touching
+            // the proxy and the view model (it changes @Published state).
+            .task(id: screenKey + "|" + (vm.pendingScrollTarget ?? "")) {
                 await MainActor.run { scrollIfNeeded(proxy) }
             }
         }
     }
 
+    /// One ScrollView holds every tab and Settings, so without this a new screen would open at the old one's offset
+    /// (the Memory tab scrolled down, then Settings opens part way down with "Keel X is out" and Done out of sight).
     private func scrollIfNeeded(_ proxy: ScrollViewProxy) {
-        guard let target = vm.pendingScrollTarget else { return }
-        proxy.scrollTo(target, anchor: .top)   // no withAnimation: the jump is instant
-        vm.didScroll()
+        if let target = vm.pendingScrollTarget {
+            proxy.scrollTo(target, anchor: .top)   // no withAnimation: the jump is instant
+            vm.didScroll()
+            scrolledScreen = screenKey
+            return
+        }
+        guard scrolledScreen != screenKey else { return }
+        // The first screen after the panel opens is already at its top.
+        if scrolledScreen != nil { proxy.scrollTo(PanelView.topId, anchor: .top) }
+        scrolledScreen = screenKey
     }
 
     /// Which screen the content area shows: a tab, or Settings.
@@ -198,6 +225,13 @@ struct PanelView: View {
                                 onRestore: { vm.restoreLeftoverSleep() },
                                 onDismiss: { vm.dismissLidLeftover() })
             }
+            // Sleep is normal, but an earlier lid-closed run left its startup file: a soft card that can be set aside.
+            if vm.lidStartupFileVisible {
+                LidLeftoverCard(message: LidModeRules.startupFileMessage, buttonLabel: LidModeRules.startupFileButton,
+                                isBusy: vm.lidRestoreBusy, canDismiss: true,
+                                onRestore: { vm.removeLidStartupFile() },
+                                onDismiss: { vm.dismissLidStartupFile() })
+            }
             if let editors = vm.accounts.editorRestart {
                 EditorRestartCard(model: editors,
                                   onRestart: { vm.accounts.restartEditor($0) },
@@ -229,10 +263,13 @@ struct PanelView: View {
                            onToggle: { vm.accounts.toggleAddCopy($0) },
                            onCancel: { vm.accounts.cancelAddAccount() },
                            onConfirm: { vm.accounts.confirmAddAccount() })
+                .cardKeys(returnEnabled: !card.isBusy && vm.confirm == nil,
+                          onReturn: { vm.accounts.confirmAddAccount() })
                 .accessibilityAddTraits(.isModal)
         }
         if let card = vm.libraryCompareCard {
             LibraryCompareCard(model: card, onClose: { vm.closeLibraryCompare() })
+                .cardKeys(returnEnabled: vm.confirm == nil, onReturn: { vm.closeLibraryCompare() })
                 .accessibilityAddTraits(.isModal)
         }
         if let card = vm.globalSkillsCard {
@@ -240,6 +277,7 @@ struct PanelView: View {
                              onToggle: { vm.library.toggleGlobalDraft($0) },
                              onCancel: { vm.library.cancelGlobalDraft() },
                              onConfirm: { vm.library.confirmGlobalDraft() })
+                .cardKeys(returnEnabled: card.canConfirm, onReturn: { vm.library.confirmGlobalDraft() })
                 .accessibilityAddTraits(.isModal)
         }
         // The confirm card and its scrim fade in (the card also rises 6 pt) and fade out in 150 ms. The ZStack is
@@ -258,9 +296,21 @@ struct PanelView: View {
                             onConfirm: { vm.acceptConfirm() },
                             onAlternate: { vm.acceptConfirmAlternate() })
                     .keelTransition(.fade)
+            } else if let move = vm.appMoveCard {
+                // "Move Keel to Applications?" (and Replace / Open it / Show in Finder / Try again). Return is the
+                // main button, Esc (or the scrim) is Not now / Close.
+                ConfirmCard(title: move.title,
+                            message: move.message,
+                            details: move.details,
+                            confirmLabel: vm.appMoveBusy ? AppMoveText.working : move.confirmLabel,
+                            cancelLabel: move.cancelLabel,
+                            confirmEnabled: !vm.appMoveBusy,
+                            onCancel: { vm.declineAppMove() },
+                            onConfirm: { vm.acceptAppMove() })
+                    .keelTransition(.fade)
             }
         }
-        .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.confirm != nil)
+        .animation(Motion.opening(reduceMotion: reduceMotion), value: vm.confirm != nil || vm.appMoveCard != nil)
     }
 }
 

@@ -13,7 +13,7 @@ public enum LidCheckText {
     /// Under "Last lid-closed run" in Settings while lid-closed mode is on.
     public static let hint = "To test it: start an agent, close the lid for a minute, then open it. Keel checks it."
     public static let settingsButton = "Lid-closed mode\u{2026}"
-    public static let notificationTitle = "Lid-closed run didn't hold"
+    public static let notificationTitle = "Your Mac slept with the lid closed"
 
     /// The word next to the dot on the card.
     public static func word(_ verdict: LidCheckVerdict) -> String {
@@ -129,9 +129,9 @@ public enum LidCheckText {
         case .awakeOff:
             return "Turn on Agent Awake in the panel footer before you close the lid."
         case .noAgentWork:
-            return "It starts when an agent works; close the lid after that."
+            return "Start it once an agent works (the Agent Awake row), then close the lid."
         case .lowBattery:
-            return "Plug in, or lower \u{201C}Let the Mac sleep below\u{201D} in Settings."
+            return "Plug in, or lower \u{201C}Agent Awake stops below\u{201D} in Settings > Mac."
         case .hot:
             return "Give it airflow and try again once it has cooled down."
         case .askingPassword:
@@ -141,7 +141,7 @@ public enum LidCheckText {
         case .timeLimit:
             return "Raise \u{201C}Longest run\u{201D} in Settings if you need more time."
         case .notStarted:
-            return "Wait for the footer to say lid-closed mode is running, then close the lid."
+            return "Press Start lid-closed mode in the Agent Awake row and wait for it to say it is running, then close the lid."
         case .runEnded:
             return "It starts again once an agent works after 10 idle minutes."
         case .ranButSlept:

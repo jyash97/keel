@@ -10,7 +10,7 @@
 //     keybindings.json, and the folders commands/, agents/, skills/, output-styles/ and the small json lists in
 //     plugins/; ~/.claude.json; for every Codex folder: config.toml, hooks.json, AGENTS.md and prompts/. Never a
 //     sign-in (.credentials.json, auth.json, the Keychain), a transcript (projects/, history.jsonl, the prompt
-//     history in .claude.json) or a log (`isLeftOut`). BackupFilters replaces secret values in the files that can
+//     history in .claude.json), a log or a file named for a key (`isLeftOut`). BackupFilters replaces secret values in the files that can
 //     hold them. The shell startup files Keel can edit are NOT copied (they often export keys, and Keel's edit
 //     there is an exact, removable block): the manifest keeps their size and SHA-256 only, so a later change shows;
 //   - WHERE each file goes inside the backup (`claude/<folder name>/settings.json`, `home/.claude.json`,
@@ -247,7 +247,19 @@ public enum BackupRules {
         let lower = name.lowercased()
         if leftOutNames.contains(lower) { return true }
         if lower == ".env" || lower.hasPrefix(".env.") { return true }
-        return leftOutSuffixes.contains { lower.hasSuffix($0) }
+        if leftOutSuffixes.contains(where: { lower.hasSuffix($0) }) { return true }
+        return namesASecret(lower)
+    }
+
+    /// A file a skill or command keeps its key in, by its name: "credentials.json" and "token.json" (what Google's
+    /// sign-in samples write next to the script), "secrets.yaml", "github-token", "api_key.txt". Files inside the copied
+    /// folders are saved byte for byte, so such a file is left out rather than read. `lower` is the lower-cased name.
+    static func namesASecret(_ lower: String) -> Bool {
+        if lower.contains("credential") || lower.contains("secret") { return true }
+        if ["apikey", "api_key", "api-key"].contains(where: { lower.contains($0) }) { return true }
+        // "token.json", "access_token", "tokens.json"; not "tokenizer.py".
+        let stem = lower.split(separator: ".").first.map(String.init) ?? lower
+        return stem.hasSuffix("token") || stem.hasSuffix("tokens")
     }
 
     /// True for a relative path that stays inside the folder it is joined to: not empty, not absolute, no "." or

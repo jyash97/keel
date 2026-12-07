@@ -55,7 +55,9 @@ scan (on demand: first Scan, Rescan, after an action, ~5 s after launch from the
         folder gone (prunable)            -> only "prune record" applies; no more git commands
         filters / submodules check        GitFilterRules (git config --show-scope ...)
         merged?     git merge-base --is-ancestor HEAD <default>
-        dirty?      git status --porcelain --ignore-submodules=all   (skipped when the repo has own filters)
+        dirty?      git status --porcelain --untracked-files=normal --ignore-submodules=all
+                    (skipped when the repo has own filters; untracked files always count, whatever
+                    status.showUntrackedFiles says)
         unpushed?   git rev-list --count HEAD --not --remotes
         activity    newest of last commit time, mtime of the worktree's private index and HEAD
         in use?     some process has its cwd inside it
@@ -168,4 +170,5 @@ swift test --filter DeletingFoldersTests
 swift test --filter RepoDiscoveryBlockedTests
 ```
 
-`WorktreeService` and `WorktreeActions` run real git against real folders and are exercised by hand.
+`WorktreeService` (the scan) has no unit test and is exercised by hand; `WorktreeActions` and
+`ProtectedWorktreeRemover` run against real git repos in a temp folder (`GitFixture`) in the tests above.

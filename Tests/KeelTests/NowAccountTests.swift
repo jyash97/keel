@@ -297,6 +297,21 @@ final class NowCardMergeTests: XCTestCase {
         XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
         XCTAssertTrue(merged.showsControls)
     }
+
+    func testWhenOnlyTheSecondsNumbersAreFreshItLeads() {
+        var first = card("claude:default", name: "Claude \u{00B7} Default", meters: true, controls: true)
+        first.staleNote = "As of 3 days ago"
+        let second = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true)
+        let merged = NowViewModel.merged(first, with: second, label: "Personal")
+        XCTAssertEqual(merged.id, "claude:personal")
+        XCTAssertNil(merged.staleNote)
+        XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
+        XCTAssertTrue(merged.showsControls)
+        // Both stale, or both fresh: the first leads, as before.
+        var secondStale = second
+        secondStale.staleNote = "As of 2 days ago"
+        XCTAssertEqual(NowViewModel.merged(first, with: secondStale, label: "Personal").id, "claude:default")
+    }
 }
 
 // MARK: - Two or more accounts: which cards stay drawn in full
@@ -313,7 +328,7 @@ final class NowAccountFoldTests: XCTestCase {
     /// default account still owns the folder.
     private var accounts: [Account] {
         [Account(id: "personal", label: "Personal", colorIndex: 1, claudeDir: personal, codexHome: nil, isDefault: false),
-         Account(id: "default", label: "Default", colorIndex: 0, claudeDir: defaultClaude, codexHome: defaultCodex,
+         Account(id: "default", label: "Main", colorIndex: 0, claudeDir: defaultClaude, codexHome: defaultCodex,
                  isDefault: true),
          Account(id: "work", label: "Work", colorIndex: 2, claudeDir: work, codexHome: workCodex, isDefault: false)]
     }
@@ -342,9 +357,10 @@ final class NowAccountFoldTests: XCTestCase {
                                 activeRows: active, idleRows: idle, idleOpen: false, idleTitle: "")
     }
 
-    private func fold(_ cards: [AccountCardModel], active: String, claudeDir: String)
+    private func fold(_ cards: [AccountCardModel], active: String, claudeDir: String, codexDir: String? = nil)
         -> (cards: [AccountCardModel], otherAccounts: [String])? {
-        NowViewModel.foldOtherAccounts(cards, claudeKey: key(claudeDir), activeAccountId: active, keys: keys)
+        NowViewModel.foldOtherAccounts(cards, claudeKey: key(claudeDir), activeAccountId: active, keys: keys,
+                                       activeCodexKey: codexDir.map { AccountRules.codexMatchKey($0) })
     }
 
     func testASharedCodexFolderBelongsToTheDefaultAccount() {
@@ -366,16 +382,39 @@ final class NowAccountFoldTests: XCTestCase {
         XCTAssertEqual(folded?.cards.map { $0.showsControls }, [true, true])
     }
 
-    func testANeedsYouSessionAndAFolderNoAccountUsesStayInFull() {
-        let cards = [card(work), card(defaultClaude, active: [row(1, dot: .needsYou)]),
+    func testAFolderNoAccountUsesStaysInFullAndWaitingSessionsDoNotKeepACardOpen() {
+        // A session that needs you is in "Waiting for you" at the top (decision 4): its card folds like any other and
+        // its line keeps the count.
+        var waiting = card(defaultClaude)
+        waiting.waitingCount = 2
+        let cards = [card(work), waiting,
                      card(home + "/.codex-lab", codex: true, active: [row(2, dot: .working)]),
                      card(home + "/.claude-found", idle: [row(3, dot: .idle)]), card(defaultCodex, codex: true)]
         let folded = fold(cards, active: "work", claudeDir: work)
         XCTAssertEqual(folded?.cards.map { $0.id }, [NowGrouping.claudeCardId(dir: work),
-                                                     NowGrouping.claudeCardId(dir: defaultClaude),
                                                      NowGrouping.codexCardId(home: home + "/.codex-lab"),
                                                      NowGrouping.claudeCardId(dir: home + "/.claude-found")])
+        XCTAssertEqual(folded?.otherAccounts.count, 2)
+        XCTAssertEqual(folded?.otherAccounts.first, defaultClaude + " \u{00B7} 2 need you")
+    }
+
+    func testTheCodexFolderTheActiveAccountUsesIsShownInFullEvenWhenAnotherAccountOwnsIt() {
+        // Personal has no Codex sign-in of its own: it runs Codex in ~/.codex, which is Main's (ux-2 #6).
+        let cards = [card(personal), card(defaultCodex, codex: true, active: [row(1, dot: .working)]), card(defaultClaude)]
+        let folded = fold(cards, active: "personal", claudeDir: personal, codexDir: defaultCodex)
+        XCTAssertEqual(folded?.cards.map { $0.id }, [NowGrouping.claudeCardId(dir: personal),
+                                                     NowGrouping.codexCardId(home: defaultCodex)])
         XCTAssertEqual(folded?.otherAccounts.count, 1)
+    }
+
+    func testACardCountsItsWaitingSessions() {
+        XCTAssertNil(NowViewModel.waitingNote(0))
+        XCTAssertEqual(NowViewModel.waitingNote(1), "1 needs you, above")
+        XCTAssertEqual(NowViewModel.waitingNote(3), "3 need you, above")
+        var one = card(work)
+        one.waitingCount = 1
+        XCTAssertEqual(one.waitingNote, "1 needs you, above")
+        XCTAssertEqual(NowViewModel.otherAccountLine(one), work + " \u{00B7} 1 needs you")
     }
 
     func testAnAccountThatSharesDefaultsCodexHasNoCodexCardOfItsOwn() {
@@ -393,7 +432,7 @@ final class NowAccountFoldTests: XCTestCase {
         let busy = card(defaultClaude, active: [row(1, dot: .working)])
         let folded = fold([card(work), busy], active: "work", claudeDir: work)
         XCTAssertEqual(folded?.cards.first?.sessionsElsewhere,
-                       "Your sessions are running in Default. Switch to Default to see them here.")
+                       "Your sessions are running in Main. Switch to Main to see them here.")
         let quietThere = fold([card(work, idle: [row(2, dot: .idle)]), busy], active: "work", claudeDir: work)
         XCTAssertNil(quietThere?.cards.first?.sessionsElsewhere)
         // Only idle sessions elsewhere: nothing is running there.
@@ -405,7 +444,7 @@ final class NowAccountFoldTests: XCTestCase {
     func testCodexCardsNameTheirOwnerWithTwoOrMoreAccounts() {
         let path: (String) -> String = { $0.replacingOccurrences(of: "/Users/me", with: "~") }
         XCTAssertEqual(NowViewModel.codexCardName(home: defaultCodex, fallback: "Codex", accountCount: 3, keys: keys,
-                                                  displayPath: path), "Codex \u{00B7} Default")
+                                                  displayPath: path), "Codex \u{00B7} Main")
         XCTAssertEqual(NowViewModel.codexCardName(home: home + "/.codex-lab", fallback: "Codex", accountCount: 3,
                                                   keys: keys, displayPath: path), "Codex \u{00B7} ~/.codex-lab")
         XCTAssertEqual(NowViewModel.codexCardName(home: defaultCodex, fallback: "Codex", accountCount: 1, keys: keys,

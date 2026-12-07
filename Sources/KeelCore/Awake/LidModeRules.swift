@@ -130,7 +130,7 @@ public enum LidModeRules {
             if let percent = percent { return "Lid-closed mode waits: battery at \(percent)%" }
             return "Lid-closed mode waits for power or a charged battery"
         case .noAgentWork:
-            return "Lid-closed mode starts when an agent works"
+            return "Lid-closed mode can start once an agent works"
         }
     }
 
@@ -151,11 +151,22 @@ public enum LidModeRules {
     public static let cancelledNote = "Lid-closed mode not started (password cancelled)"
     public static let failedNote = "Lid-closed mode could not start. Normal sleep is unchanged."
     public static let endedNote = "Lid-closed mode ended. Normal sleep is back."
-    public static let restoredNote = "Normal sleep restored. Lid-closed mode can start again once agents have been idle for 10 minutes."
+    public static let restoredNote = "Normal sleep restored. Lid-closed mode can be started again once agents have been idle for 10 minutes."
     /// The footer line while lid-closed mode is on, Agent Awake is on and no agent is working yet: the one short
-    /// "armed" state (it replaces the Agent Awake line, which would only say that no agent is working).
-    public static let armedLine = "Lid can close \u{00B7} starts when an agent works"
-    public static let nextTurnLine = "Lid-closed mode starts again once agents have been idle for 10 minutes"
+    /// "armed" state (it replaces the Agent Awake line, which would only say that no agent is working). A run never
+    /// starts by itself: the person presses Start (`offerButton`) once an agent works (UX review 5, N4).
+    public static let armedLine = "Lid-closed mode is on \u{00B7} start it when an agent works"
+    public static let nextTurnLine = "Lid-closed mode can be started again once agents have been idle for 10 minutes"
+
+    // MARK: - The offer (the password prompt opens only from a click)
+
+    /// The quiet line under the Agent Awake line while a run could start: agents work and every condition holds.
+    public static let offerLine = "Agents are working. Start lid-closed mode before you close the lid."
+    /// The button next to it (and in Settings). Only this click opens the macOS password prompt.
+    public static let offerButton = "Start lid-closed mode"
+    /// One Later notification per burst of work (no new one until agents have been idle for 10 minutes).
+    public static let offerNoticeTitle = "Keep running with the lid closed?"
+    public static let offerNoticeBody = "Agents are working. Open Keel and press Start lid-closed mode before you close the lid. macOS asks for your password."
     public static let askingLine = "Lid-closed mode · waiting for your password"
     public static let restoringLine = "Restoring normal sleep…"
     public static let leftoverLine = "Sleep is turned off and Keel is not managing it"
@@ -172,9 +183,16 @@ public enum LidModeRules {
     public static let leftoverNoticeTitle = "Sleep is still turned off"
     public static let leftoverNoticeBody = "Lid-closed mode didn't end normally, so this Mac won't sleep, even with the lid closed or on low battery. Open Keel to turn normal sleep back on."
 
-    /// After two cancelled password prompts in a row, or a start that failed: no more prompts until the
-    /// setting is toggled.
-    public static let cancelledTwiceNote = "Lid-closed mode is paused after two cancelled prompts. Turn the setting off and on to try again."
+    /// The soft card when normal sleep is on but the startup file of an earlier run is still there (a crash and a
+    /// restart: the file did its job at startup, and only the next normal run would remove it). Harmless, but listed
+    /// under "Allow in the Background" (fresh review 6).
+    public static let startupFileMessage = "Keel's startup file from an earlier lid-closed run is still in /Library/LaunchDaemons. Sleep is normal; the file only turns normal sleep back on at startup. Removing it asks for your password once."
+    public static let startupFileButton = "Remove it"
+
+    /// A password prompt was cancelled again. The prompt only ever opens from a click, so nothing is held back: the
+    /// Start button stays (no new notification until agents have been idle for 10 minutes). Kept as its own sentence
+    /// for the lid check (`LidCheckRules.cause(forNote:)`).
+    public static let cancelledTwiceNote = "Lid-closed mode not started. Start it from the Agent Awake row when you need it."
     /// Waiting for a watchdog from the last run to end before a new run may start.
     public static let previousRunLine = "Lid-closed mode waits for the last run to end"
     /// A run would end almost at once because Agent Awake ends soon.

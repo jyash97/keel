@@ -99,8 +99,8 @@ extension AppModel {
         if let own = report.defaultConfigDir, !config.defaultAccountKeepsConfigDir,
            let defaultAccount = config.accounts.first(where: { $0.isDefault }) {
             let shown = accountDisplayPath(own.value)
-            message = AccountText.defaultConfigDirWarning(source: own.source, value: shown, defaultName: defaultAccount.label)
-            details.append(AccountText.keepConfigDirDetail(value: shown, defaultName: defaultAccount.label))
+            message = AccountText.defaultConfigDirWarning(source: own.source, value: shown, defaultName: AccountText.displayName(defaultAccount))
+            details.append(AccountText.keepConfigDirDetail(value: shown, defaultName: AccountText.displayName(defaultAccount)))
             alternateLabel = AccountText.keepConfigDirButton
             let value = own.value
             onAlternate = { [weak self] in
@@ -116,7 +116,7 @@ extension AppModel {
         if report.defaultConfigDir == nil, shell != .fish,
            let own = installer.userExports(for: shell).first(where: { $0.names.contains("CLAUDE_CONFIG_DIR") }),
            let active = config.activeAccount {
-            message = AccountText.ownConfigDirWarning(path: own.path, activeName: active.label)
+            message = AccountText.ownConfigDirWarning(path: own.path, activeName: AccountText.displayName(active))
         }
         requestConfirm(ConfirmRequest(
             title: AccountText.connectHookTitle,
@@ -240,7 +240,7 @@ extension AppModel {
         track(connecting ? .accountConnected(.shell) : .accountDisconnected(.shell))
         if connecting {
             reapplyActiveAccount()   // make sure the file the hook reads is there
-            let name = config.activeAccount?.label ?? AccountText.theActiveAccount
+            let name = config.activeAccount.map { AccountText.displayName($0) } ?? AccountText.theActiveAccount
             showToast(AccountText.hookConnected(name: name, changedAnything: !outcome.changed.isEmpty))
             return
         }

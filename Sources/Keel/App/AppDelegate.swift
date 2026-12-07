@@ -3,7 +3,10 @@
 // Creates the AppModel and the menu bar item when the app launches, and releases the
 // sleep-prevention assertion when it quits. Also receives `keel://` links (and the old `tend://` ones):
 // any such link just opens the panel. On the very first launch of a build with the introduction it opens
-// the panel once, so people see it.
+// the panel once, so people see it. A second copy of Keel asks the one already running to quit, then starts.
+// Opening Keel again while it runs (a double-click in Applications, Spotlight, the Dock) shows the panel: a menu bar
+// app has no window, so without this nothing at all would happen. Run from a disk image or Downloads, the panel opens on
+// "Move Keel to Applications?" (Settings/AppModel+AppMove.swift); the copy that move starts says so in a toast.
 import AppKit
 import CoreServices
 import KeelCore
@@ -18,11 +21,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// item (an Apple event property, read once at launch).
     private var openedByLink = false
     private var launchedAsLoginItem = false
-    /// "Keel became the active app": the notification status is read again (see applicationDidFinishLaunching).
+    /// "Keel became the active app": the notification status is read again (see finishLaunching).
     private var becameActiveObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         launchedAsLoginItem = AppDelegate.detectLoginItemLaunch()
+        // A second copy of Keel (the disk image's and the one in Applications, or one in Downloads) would watch and
+        // edit the same files as the first: two menu bar items, two banners for every event, and the first copy's
+        // quit taking away the pauses and permission requests of the second. The copy opened last is the one the
+        // person wants, so an older one is asked to quit first (its normal quit, like Cmd-Q).
+        if let older = AppDelegate.olderRunningCopy() {
+            older.terminate()
+            startWhenGone(older, deadline: Date().addingTimeInterval(15))
+            return
+        }
+        finishLaunching()
+    }
+
+    /// Another running Keel (same app id, another process) that started before this one. Only the later copy asks,
+    /// so two copies started at the same moment never ask each other to quit (launch time, then pid, decides).
+    private static func olderRunningCopy() -> NSRunningApplication? {
+        guard let id = Bundle.main.bundleIdentifier else { return nil }   // `swift run`: no app id, no check
+        func order(_ app: NSRunningApplication) -> (Double, Int32) {
+            ((app.launchDate ?? Date.distantPast).timeIntervalSince1970, app.processIdentifier)
+        }
+        let me = NSRunningApplication.current
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).first { app in
+            app.processIdentifier != me.processIdentifier && !app.isTerminated && order(app) < order(me)
+        }
+    }
+
+    /// Polls every quarter second until the older copy has quit, then starts. If it is still there at `deadline`
+    /// (hung), this copy starts anyway: two copies are better than none.
+    private func startWhenGone(_ older: NSRunningApplication, deadline: Date) {
+        let gone = older.isTerminated || (kill(older.processIdentifier, 0) != 0 && errno == ESRCH)
+        if gone || Date() >= deadline {
+            finishLaunching()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.startWhenGone(older, deadline: deadline)
+        }
+    }
+
+    /// The launch itself: the model, the menu bar item, the platform hooks, then `start()`.
+    private func finishLaunching() {
         let model = AppModel(platform: platform)
         self.model = model
 
@@ -94,7 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (see `firstLaunchBackup` in Settings/BackupsActions.swift).
         model.prepareBackups()
         model.start()
-        openPanelAtLaunchIfNeeded(model: model, controller: controller)
+        // Started by "Move Keel to Applications": say where Keel is now, on the panel.
+        let movedHere = ProcessInfo.processInfo.arguments.contains(AppMoveRules.movedArgument)
+        if movedHere { model.showToast(AppMoveText.movedToast) }
+        // Run from a disk image or Downloads: the card goes up before the panel opens (once per copy).
+        let moveOffered = !movedHere && model.offerAppMoveIfDue()
+        openPanelAtLaunchIfNeeded(model: model, controller: controller, also: movedHere || moveOffered)
         // Sent a moment later, so a `keel://` link that started Keel has been seen (it says "url").
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak model] in
             guard let self = self, let model = model else { return }
@@ -113,10 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// carries the "Remove the old Tend app?" card; it is asked at most once per launch).
     private static let introductionOpenedKey = "introductionOpened.v1"
 
-    private func openPanelAtLaunchIfNeeded(model: AppModel, controller: StatusItemController) {
+    /// - also: open it whatever else says (the "Move Keel to Applications?" card is up, or this copy was just moved).
+    private func openPanelAtLaunchIfNeeded(model: AppModel, controller: StatusItemController, also: Bool = false) {
         let defaults = UserDefaults.standard
         let introductionDue = model.showsOnboarding && !defaults.bool(forKey: AppDelegate.introductionOpenedKey)
-        guard introductionDue || model.legacyAppRunning else { return }
+        guard introductionDue || model.legacyAppRunning || also else { return }
         if introductionDue { defaults.set(true, forKey: AppDelegate.introductionOpenedKey) }
         // A moment for the menu bar item to get its place on screen, so the panel opens under it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak controller] in
@@ -133,6 +182,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         controller.showPopover(source: .url)
+    }
+
+    /// Keel was opened again while it runs (a double-click in Applications or Spotlight, `open -a Keel`). A menu bar
+    /// app has no window to bring back, so the panel opens: the setup while it is not done, else the tabs. (While Keel
+    /// still waits for an older copy to quit, the panel opens as soon as the menu bar item exists.)
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard let controller = statusController else {
+            openPanelWhenReady = true
+            return false
+        }
+        controller.showPopover(source: .other)
+        return false
     }
 
     // MARK: - How Keel was started (usage stats)

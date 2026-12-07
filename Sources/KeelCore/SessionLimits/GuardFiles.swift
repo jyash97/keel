@@ -55,7 +55,10 @@ public final class GuardFiles {
                             reason: GuardFileRules.sanitizedReason(pause.reason))
         }
         for (name, item) in wanted {
-            guard GuardFileRules.needsWrite(existing: written[name], desiredExpiry: item.expiry,
+            // A file this run wrote that is gone from disk (a second copy of Keel cleared the folder when it started or
+            // quit, or someone deleted it) is written again now, not minutes later when it would have been renewed.
+            let onDisk = written[name] != nil && fm.fileExists(atPath: paths.guardDir + "/" + name)
+            guard GuardFileRules.needsWrite(existing: onDisk ? written[name] : nil, desiredExpiry: item.expiry,
                                             desiredReason: item.reason, now: now) else { continue }
             if write(name: name, expiry: item.expiry, reason: item.reason) {
                 written[name] = item
@@ -84,7 +87,10 @@ public final class GuardFiles {
             return
         }
         let clean = GuardFileRules.sanitizedReason(reason)
-        guard GuardFileRules.memoryNeedsWrite(existing: memoryWritten, desiredReason: clean, now: now) else { return }
+        // As in `sync`: a file that went missing behind Keel's back is written again at once.
+        let onDisk = memoryWritten != nil && fm.fileExists(atPath: paths.guardDir + "/" + GuardFileRules.memoryFileName)
+        guard GuardFileRules.memoryNeedsWrite(existing: onDisk ? memoryWritten : nil, desiredReason: clean,
+                                              now: now) else { return }
         let expiry = GuardFileRules.memoryExpiry(now: now)
         let wrote = write(name: GuardFileRules.memoryFileName, expiry: expiry, reason: clean)
         if wrote {

@@ -192,10 +192,15 @@ struct LibraryView: View {
             } else {
                 instructionsBody(section)
             }
-        } else if let text = section.emptyText {
-            emptyLine(text)
         } else {
-            groupsBody(section.groups)
+            VStack(alignment: .leading, spacing: 0) {
+                if let text = section.emptyText {
+                    emptyLine(text)
+                } else {
+                    groupsBody(section.groups)
+                }
+                if let note = section.note { emptyLine(note) }
+            }
         }
     }
 

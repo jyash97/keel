@@ -235,7 +235,14 @@ enum LibraryContentBuilder {
             let kindSet = Set(spec.kinds)
             var buckets: [String: GroupBucket] = [:]
 
+            // Keel's own hooks (its status line, limits and question entries) are not the person's: they are left out
+            // of the rows and the counts, and one quiet line says how many there are (ux-6 #6).
+            var keelHooks = 0
             for item in snapshot.items where kindSet.contains(item.kind) {
+                if item.isTend {
+                    keelHooks += 1
+                    continue
+                }
                 let key = bucketKey(agent: item.agent, profile: item.profile)
                 var bucket = buckets[key] ?? GroupBucket(agent: item.agent, profile: item.profile, entries: [])
                 bucket.entries.append(Entry(item: item, locked: nil, name: item.name,
@@ -289,9 +296,16 @@ enum LibraryContentBuilder {
                 problemCount: problems, isExpanded: isOpen,
                 emptyText: (count == 0 && missingTotal == 0) ? SkillsScreenText.emptySection(id: id) : nil,
                 groups: groups, instructions: [], instructionsMore: 0, filesOpen: filesOpen,
-                canShowFewer: false))
+                canShowFewer: false, note: keelItemsNote(keelHooks)))
         }
         return result
+    }
+
+    /// "Keel's own hooks are not listed here (16): they let Keel read limits and see when an agent needs you." nil
+    /// when there are none.
+    static func keelItemsNote(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return "Keel's own hooks are not listed here (\(count)): they let Keel read limits and see when an agent needs you."
     }
 
     /// The name each profile has now, by agent and stable profile key. A profile renamed in Settings

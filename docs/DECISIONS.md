@@ -149,8 +149,36 @@ Format: **Decision**: why. *(where it lives)*
 
 ## Usage and the menu bar
 
-- **One badge per tool/account in the menu bar** (filled square = Claude, outlined = Codex, letter =
-  profile initial), never company logos. At most 2 + "+N" so the notch can't hide it. *(UsageProviders, MenuBarIcon)*
+- ~~**One badge per tool/account in the menu bar** (filled square = Claude, outlined = Codex, letter =
+  profile initial), never company logos. At most 2 + "+N" so the notch can't hide it.~~ Replaced on 2026-12-07 by the
+  next bullet (owner's decision 3).
+- **The menu bar shows only the account in use (owner's decision 3, 2026-12-07).** One Claude badge and one Codex
+  badge, both the active account's (its own Claude folder or a folder that is part of it; the Codex folder it uses),
+  never "+N" and never another account's numbers. Badges stay monograms (filled square = Claude, outlined = Codex),
+  never company logos; the letter is the account's initial only with two or more accounts ("C" with one), and the
+  account colour (Settings > Appearance) likewise. Another account shows up only when it needs the person: the amber
+  mark (any session that needs you, a permission request, a stuck subagent, an account on credits or paused by Keel,
+  or notifications that can't reach the person) and the tooltip's first line ("Claude Code in api needs you (Work)",
+  "3 need you"), which VoiceOver reads too. Why: two badges for one login, a removed account's badge, the active
+  account's Codex pushed behind "+1", letters that change when an account is added; the owner asked "when I switch to
+  Personal, show only that account's Claude and Codex". The Now tab still lists every account (folded to one line
+  each). *(AppModel+MenuBar.menuBarProviders, UsageProviders)*
+- **"Waiting for you" holds everything that needs the person (owner's decision 4, 2026-12-07).** At the top of the Now
+  tab: the permission requests (with "Answer permission prompts in Keel") and every session that needs the person (a
+  question, a permission prompt in the terminal, a subagent that may be stuck), from every account, the account named
+  on the row only with two or more accounts. Account cards keep a count ("1 needs you, above"), and the folded line of
+  another account says it too, so a session that needs you is never below a chart or behind a fold. A session whose
+  permission request is in the block is listed once (the request). Above the block, one line each says what keeps Keel
+  from telling the person at all: notifications off / no banner / never allowed (once per state, with its fix and a
+  close button), a folder where Show limits and status is off while Claude Code runs there (Turn on), a folder whose
+  question entry could not be added. The menu bar tooltip says the same. *(NowViewModel.accounts/noticeLines,
+  AppModel.waitingSessions, NoticeGaps)*
+- **One rule for saying an account's name (2026-12-07).** `NoticeNames.accountName`: a folder of the only account has no
+  name to say (the card is "Claude", the tooltip "Claude: 5-hour 41%", Memory leaves it out, notifications say
+  "Claude"); with two or more accounts it is the account's name (`AccountText.displayName`, so "Default" never shows);
+  a folder no account owns always says its own name, so its numbers never pass for the account's. The menu bar, the
+  Now tab, Memory, Skills, resets, credits, the usage chart and the pause notification all ask it. A folder set to
+  Ignore gets no card, no badge, no Turn on and no Skills listing; its sessions are under Other sessions.
 - **Codex limits come from its session logs**, newest files first until one has limits; last known
   numbers are kept ("as of …"). The row follows the Codex that is running. *(CodexLimitsReader)*
 - **Silent reset detection from existing numbers only; no polling. The user's choice, 2026-10-23.**
@@ -247,6 +275,33 @@ Format: **Decision**: why. *(where it lives)*
   same code Disconnect uses. *(AccountCopyPlan.settingsForCopy, ClaudeSettingsEditor.disconnect)*
 - **Upgrade to 0.5.3:** non-default accounts whose folder has a saved profile label count as named; the naming card
   asks only about names Keel chose. Done once (`Config.confirmedNamesSeeded`). *(AccountRules.seededConfirmedNames)*
+- **One login, one account (owner's decision 1, 2026-12-07).** Claude folders signed in to the same Claude login are
+  one account everywhere: the switcher, the menu bar, the Now tab, Memory, Skills and pause/resume. A second folder on
+  a login is "part of" that account (`Config.linkedFolders`, any account, not only `~/.claude`'s: "Same as Default" is
+  now "Part of <account>"). One rule says what a folder is (`FolderRoles.role`: account, part of, ignored, not chosen),
+  and every screen asks it through `AppModel.folderRole` / `owningAccount(ofClaudeFolder:)` / `claudeFolders(of:)`.
+  Ignore is stored (`Config.ignoredFolders`) so it is not the same as "not chosen yet". "Show limits and status" on an
+  account covers its parts too, behind the same confirm card (each settings.json listed). The "part of" link only
+  changes Keel's list: no folder, sign-in or setting is touched. Accounts that Keel 1.0.0 made from two folders of one
+  login get **Count <account> as part of <account>** (Settings' shared-login warning, and a one-time folders review
+  after the upgrade, `Config.foldersReviewed`), each behind a confirm card. No automatic switching anywhere.
+  *(FolderRoles, AppModel+FolderRoles, AppModel+AccountDetails.requestCountAsPartOf, AppModel+Onboarding review)*
+- **No account UI until a second account (owner's decision 2).** With one account there is no header pill, no
+  dropdown, no "Account" / "Open terminal as" menus, no terminals switch (unless it is on), no "Your accounts" plural,
+  no colour dot and no account name in card titles: every view asks `AppModel.showsAccountUI`. Adding the second
+  account asks for both names (the Add form, or a found folder's naming card), so two accounts never sit side by side
+  as "Default" and "Work". *(AppModel+FolderRoles.showsAccountUI, AccountsViewModel, AccountsSettingsSection)*
+- **`~/.claude` is named from its login; "Default" never shows (owner's decision 8).** The organisation of the
+  signed-in account (`organizationName`, unless Claude named it after its owner; else the email's domain), else
+  "Personal" (else "Claude" when another account has that name), and only while the person never named it. Every
+  name on screen is `AccountText.displayName`, which shows a saved "Default" as "Personal". It is still permanent: the
+  "Always kept" tag and one sentence everywhere: "Keel always keeps this folder: you can rename it, not remove it. Keel
+  never moves or deletes anything in it." An older Keel let it be removed; it is put back at launch
+  (`AccountRules.ensuringDefault`). This replaces "Default" in the naming bullet above. *(AccountRules.loginRename,
+  AccountText.displayName, AccountText.alwaysKeptLine)*
+- **A Claude folder the shell points at is found even before a session ran there.** `ProfileDiscovery` reads the
+  `CLAUDE_CONFIG_DIR` the user's own shell files set (any name, not only `~/.claude-*`; at most every five minutes, the
+  folder path only), so the setup and Settings can ask about it. *(ProfileDiscovery.shellConfigDir)*
 
 ## Panel behaviour
 
@@ -462,7 +517,7 @@ Design decisions that follow from them:
 - **Removing the guard changes only Keel's entries.** A file without the guard is returned untouched (an empty
   `hooks` table or an empty event list of the user's stays), and a file Keel cannot read is only an error when
   it mentions `keel-guard`.
-- **Codex notifications say "Keel asked Codex to stop"**, because Keel cannot see whether the hook was trusted.
+- **Codex notifications say "Keel asked Codex to pause"** (until 2026-12-07: "to stop"), because Keel cannot see whether the hook was trusted.
 - **The notify key buckets the reset time to 15 minutes** (Codex can report only "resets in N seconds", so the
   time can move by seconds), and a key whose pause still holds is never forgotten.
 - **`KEEL_GUARD_OFF=1`** in an agent's environment skips the guard for that run (an escape hatch for the
@@ -901,6 +956,26 @@ From the data-safety audit (`acct-dataloss`): every way a Keel write could lose 
 - **Backups stay out of dotfiles repositories.** When settings.json or hooks.json is reached through a link (the file
   or its folder), its `.keel-backup` goes to `<support folder>/link-backups/` (0700/0600), not next to the real file
   where it could be committed with the keys in `env`. Older backups next to the real file still count.
+- **No raw secrets in Keel's folder (2026-12-07).** The copies in `link-backups/` go through the same filter as
+  Backups (`BackupFilters.jsonSecrets`): a value under `env` whose name looks secret, and every header value, becomes
+  `<removed by Keel: secret>`; everything else keeps its bytes. Copies an earlier Keel made raw are filtered at launch.
+  The `.keel-backup` next to a file that is not reached through a link stays an exact copy, so
+  `cp settings.json.keel-backup settings.json` still restores it; a linked file's copy needs its secret values put back
+  by hand. *(BackupFiles.saveLinkCopy, removeSecretsFromLinkCopies)*
+- **settings.json and hooks.json stay as you wrote them (2026-12-07).** Keel used to rewrite the whole file with
+  JSONSerialization (keys sorted, `"key" : value`, no final newline), so a dotfiles repository showed every line
+  changed. Now only Keel's entries change: every part Keel did not touch is copied byte for byte (key order, spacing,
+  escapes, how each number is written, the final newline or its absence), and what Keel adds follows the file's own
+  indent, colon spacing and line ending (on one line inside an object the file has on one line). A key Keel adds goes
+  after the others. A result that is exactly the file before Keel (every entry of Keel's taken out) is written as the
+  backup's bytes, so Connect then Disconnect gives the file back to the byte, and so does the layout-keeping writer when
+  the backup is gone. An empty `"hooks": {}` or event list the person had comes back too. A file with a key written
+  twice is written in the standard layout (two spaces, `": "`, final newline), as is a new file. *(UserFileJSON,
+  ClaudeIntegration.writeSettings / exactBackup, ClaudeSettingsEditor.keepingEmptyHooks)*
+- **A file Keel made is never deleted through a link.** Taking Keel's last entry out of a file Keel created deletes the
+  file, but not when it is reached through a link (the link would point at nothing, and the file may be in a dotfiles
+  repository): it is written as `{}`. A file Keel may not write (read-only, locked, hard-linked) is refused before a
+  snapshot or a `.keel-backup` is made of it.
 - **Codex hooks keep their positions.** Codex keys hook trust and on/off state by position
   (`<path>:<event>:<group>:<handler>`). Keel's edits of hooks.json now keep every group at its index: an emptied
   group stays as `{"hooks": []}` (dropped at the end of a list), a new or moved Keel group takes the first free place.
@@ -1164,6 +1239,15 @@ into a private folder and waits for Keel's answer.
   as `<U+202E>`, never dropped: dropping them would show a command that differs from the one that runs. It is one pure
   rule (`AskRules.canAllowInKeel` / `mayAllow`), checked by the row, the notification and `answerAsk`. Text that only
   looks like a marker, or an emoji with a variation selector, also loses Allow: the safe side.
+- **Allow only for a request Keel shows whole (2026-12-07).** A shell command and a web search are shown whole (the
+  command, the query). A file edit (Keel shows the file, not the change), a web fetch (the site, not the address, which
+  could carry data out), a tool of an MCP server or any other tool (its name, not what it is given) is not: those get no
+  Allow in the panel or the notification, only Deny and **Answer in terminal**, where the agent shows all of it, with a
+  line that says which part Keel cannot show. `AskSummary.partial` and `AskVisibility.partial`; `AskRules.caption(for:)`
+  words the line per kind. Keel's own Allow for such a request is refused in `answerAsk` too.
+- **The Codex /hooks hint goes once it is done.** Keel cannot read Codex's trust, but a request from Codex proves it:
+  once one arrives, Settings stops showing the hint (`AppModel.showsCodexTrustHint`), until Keel adds its entry to a
+  Codex folder that had none. The hint is worded to stay true either way ("If Codex still asks in its terminal: ...").
 - **No `AskUserQuestion` answering.** That tool asks the person something; an Allow or Deny does not answer it. The script
   and the reader both skip it, so the question stays in the terminal.
 - **The timeout falls back to the terminal.** The script waits 2 minutes (the hook's timeout is 150 s) and then prints
@@ -1234,6 +1318,91 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   has a **Send test** button on that row; failures are logged (kind and reason, never the text).
 - **A held "needs you" is not lost.** With "Answer permission prompts in Keel" on, the banner for a prompt is held
   while Keel waits for your answer. Turning that setting off releases the held banner on the next tick.
+
+## Calmer notifications (owner's decision 5, 2026-12-07)
+
+- **Two levels.** **Right away** (sound, time-sensitive): an agent needs you now (a question, a permission prompt), Keel
+  paused an agent at a limit, memory is very tight, sleep was left off after lid-closed mode. **Later** (silent):
+  everything else (finished, stuck subagents, sessions using tokens fast, usage credits, resets, quiet for a while,
+  grows fast, updates, Agent Awake letting go, the lid check, the lid-closed offer). Later notices are collected into
+  one banner at most once an hour (one notice as itself, several as "N updates from Keel") and held between 10 pm and
+  8 am by default (`Config.notices`). This replaces "time-sensitive for stuck subagents and tokens fast" above: three
+  fast sessions no longer give three chimes. Messages that answer a click (switched account, a terminal that could not
+  open) are never held. *(NoticeLevels, NoticeDigest, NoticeSchedule, AppModel.notice)*
+- **Nothing stays after it stops being true.** One check per refresh takes back every notification whose cause ended:
+  a session that quit or whose turn ended, a "finished" followed by a new prompt, memory back to normal, a pause that
+  lifted, a stuck subagent that moved on, Agent Awake on again, normal sleep back, "Keel X is available" once X runs.
+  A "needs you" is NOT taken back while the session is still working: a subagent's tool can replace the event while the
+  prompt still waits, and a false "it is over" would hide a real wait. *(NoticeTakeBack, AppModel.reconcileNotices)*
+- **One name for an account and a session.** "Claude · Work" (no account name with one account), "Claude Code in
+  API refactor" (the tab title when Keel has read one, else the folder), in every notification. *(NoticeNames)*
+- **Keel says when it could not tell you.** When an agent needs you and Keel's notification could not reach you
+  (notifications off, alert style None, never allowed), the Now tab and the menu bar say so once, with Open System
+  Settings or Allow. The Notifier keeps what macOS said at every delivery, so this is current without opening
+  Settings. *(NoticeProblems, AppModel.noticeProblem)*
+- **A prompt is seen within a second.** Keel watches its hook events folder and refreshes as soon as a prompt that
+  waits for you lands, instead of on the next 15 s tick; before, a subagent's next tool could replace the event file
+  first and the prompt was never seen. *(AppModel.ensureEventWatch, NoticeRules.isWaitingEvent)*
+- **A held banner is held only for a permission prompt.** With "Answer permission prompts in Keel" on, only a
+  permission prompt waits for Keel's own request; a question, an MCP form or any other wait is announced at once
+  (before, it could be held for a request it was not, and never sent). *(AgentNoticeRules.isPermissionPrompt)*
+- **The lid-closed password prompt opens only from a click.** It used to open by itself whenever agents started
+  working, taking keyboard focus from the terminal. Now the footer offers "Start lid-closed mode" (and one Later
+  notification per burst of work); a cancel holds nothing back. Every other lid-closed rule stays. *(AppModel+LidMode)*
+- **Agent Awake never says "paused".** After its time limit it "turned off" (the switch is off); for heat or the
+  battery it "is waiting" (it goes on by itself). Not chosen: remembering Agent Awake across launches.
+
+## Settings by subject (owner's decision 6, 2026-12-07)
+
+- **One place per subject.** Settings is Accounts, Agents, Usage limits, Memory, Mac, Appearance, Backups, a smaller
+  Advanced and the footer. Before, it was sorted by mechanism (alerts / pauses / thresholds), so memory was in four
+  places and usage limits in three, and two notifications that are on by default could only be turned off inside
+  Advanced. "Alerts and prompts", "Pause agents", "Thresholds" and "Usage limit resets" are gone as headings; every
+  control moved, none was dropped (the table is in `Sources/Keel/Settings/README.md`). The old link targets stay as
+  aliases. *(SettingsView, SettingsSection)*
+- **Each number under its switch, only while it is on.** Scheduled resets and Recent resets (under A usage limit
+  resets early), the 5-hour and weekly levels (under Pause agents at > Different, no fold), Budget per session (while
+  pausing), Quiet hours' From and Until. Exceptions, on purpose: a number another screen also uses stays visible with
+  its notification off: "Counts as left running after" (the Memory tab's offer to stop), "Counts as stuck after" (the
+  Now tab's stuck line) and Fast use without plan limits (the Now tab's fast-use lines).
+- **What can't apply is hidden.** Codex budget and Codex fast-use stepper without Codex; the battery floor and the lid
+  rows without a battery; the lid footnote while lid-closed mode is off; Fast use without plan limits unless an account
+  uses an API key or a cloud provider (or a value was changed); the update switch in a build without an update
+  address; Open at login is off and dimmed where it cannot work (a temporary copy, the disk image), and the place note
+  offers Move to Applications instead. A switch that cannot be used dims (`Switch` reads `isEnabled`).
+- **Each error under the control that caused it.** `settingsError` is still one string many features write; Settings
+  decides where it belongs when it arrives: the control the person used in the last two minutes, while Settings is open.
+  Only a problem no click caused (an unreadable `config.json`) is at the top, with Dismiss. Closing Settings clears a
+  placed error. The launch-time Open at login repair shows under its switch. *(SettingsViewModel.error(at:))*
+- **"Keel always tells you when an agent needs you" is gone.** It was false with notifications off or an account
+  without Show limits and status. "An agent needs you" is now a row with Send test and a line that says so only when
+  it is true, else names the gap with Turn on. The notification status shows at the top only when there is something
+  to do. *(SettingsText.needsYouCaption)*
+- **Pause agents at uses the Now tab's words.** Don't pause | At 90% | Different. At 90% while on now sets both levels to
+  90% and keeps the budgets (before, it also cleared them, because budgets lived in the Custom fold). One Codex step
+  for permission prompts and pauses, said once at the top, gone once a Codex request reaches Keel.
+- **Open at login waiting for approval reads on.** It is what the person asked for; tapping it off unregisters.
+- **Something grows fast has an Off.** A switch (`Config.notifyLeak`, on by default, so nothing changes for anyone who
+  never touches it) with the GB stepper under it while on, like every other number. Off stops the notification only:
+  the Memory tab's card and the menu bar mark stay, because they tell you without interrupting.
+
+## Move Keel to Applications (owner's decision 7, 2026-12-07)
+
+- **Asked once per copy, on first open from a disk image or Downloads** (or any temporary copy macOS made): the panel
+  opens on "Move Keel to Applications?" with Move / Not now. Never at launch from a build folder; Settings > Mac keeps a
+  Move to Applications button wherever Keel is not in Applications. *(AppMoveRules.shouldOffer)*
+- **The usual way apps do it, with one rule about the person's copy:** from Downloads it is a plain move (one rename of
+  the bundle the person just opened; nothing copied and deleted); from a disk image, or when a rename cannot cross
+  disks, it is a copy and the original stays. The copy goes to a hidden name first, is checked (app id, versions, its
+  program, the signature when the original's checks out) and only then renamed into place. The download quarantine
+  comes off the copy in Applications, or macOS would run it from a temporary copy again and Open at login would still
+  not work (the person already opened this build). Then the copy opens as a new instance and this one quits; the new
+  copy also asks older copies to quit. *(App/AppMover.swift)*
+- **Already in Applications:** an older Keel is replaced only after Replace and goes to the Trash (put back if anything
+  fails); a newer one is offered to open instead. **No write access:** the card says so and opens Finder for a drag
+  (Finder asks for an administrator). Keel never asks for an administrator password itself for this.
+- **Opening Keel again shows the panel** (`applicationShouldHandleReopen`): a menu bar app has no window, so a
+  double-click in Applications used to do nothing.
 
 ## Motion (unreleased)
 

@@ -9,6 +9,9 @@
 //   mcp__<server>__<tool>     -> "wants to use" + "<server>: <tool>"
 //   anything else             -> "wants to use" + the tool name
 //   AskUserQuestion           -> "is asking you a question" (never answerable from Keel)
+// Only a shell command and a web search are shown whole (the command, the query). For the others the summary names
+// part of the request (the file, not the change; the site, not the address; the tool, not what it is given) and is
+// marked `partial`: Allow is never offered for those from Keel, only Deny and "Answer in terminal".
 // Characters that do not show on screen (control characters such as the escape that starts an ANSI colour code,
 // zero-width and text-direction characters such as U+202E, other invisible format characters and unusual spaces) are
 // never dropped silently: each is shown as a marker such as "<U+202E>" and the summary says so
@@ -33,7 +36,7 @@ public enum AskSummariser {
                               fitsNotification: false)
         }
         if let parts = mcpParts(name) {
-            return plain(kind: .mcp, action: "wants to use", raw: "\(parts.server): \(parts.tool)")
+            return plain(kind: .mcp, action: "wants to use", raw: "\(parts.server): \(parts.tool)", partial: true)
         }
         let lower = name.lowercased()
         if lower == "applypatch" || lower == "apply_patch" {
@@ -46,16 +49,18 @@ public enum AskSummariser {
         if lower == "webfetch" {
             let url = firstString(toolInput, ["url"]) ?? ""
             let host = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines))?.host
-            return plain(kind: .web, action: "wants to fetch", raw: host ?? url)
+            return plain(kind: .web, action: "wants to fetch", raw: host ?? url, partial: true)
         }
         if lower == "websearch" {
             let query = firstString(toolInput, ["query"]) ?? ""
             return plain(kind: .web, action: "wants to search the web", raw: query)
         }
         if shellNames.contains(lower) || commandText(toolInput) != nil {
-            return run(commandText(toolInput) ?? "")
+            // A tool Keel does not know that has a `command`: the command is shown, but what else the tool does with
+            // its input is not, so it is only part of the request.
+            return run(commandText(toolInput) ?? "", partial: !shellNames.contains(lower))
         }
-        return plain(kind: .other, action: "wants to use", raw: name.isEmpty ? "a tool" : name)
+        return plain(kind: .other, action: "wants to use", raw: name.isEmpty ? "a tool" : name, partial: true)
     }
 
     // MARK: - The parts
@@ -74,26 +79,26 @@ public enum AskSummariser {
         return (parts[1], tool)
     }
 
-    private static func run(_ raw: String) -> AskSummary {
+    private static func run(_ raw: String, partial: Bool = false) -> AskSummary {
         let marked = visible(raw)
         let text = marked.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let cut = text.count > commandLimit
         let shown = cut ? String(text.prefix(commandLimit)) + ellipsis : text
         return AskSummary(kind: .run, action: "wants to run", detail: shown, monospaced: true,
-                          fitsNotification: fits(text), cut: cut, hiddenCharacters: marked.hidden)
+                          fitsNotification: fits(text), cut: cut, hiddenCharacters: marked.hidden, partial: partial)
     }
 
     private static func edit(path: String?, cwd: String?, more: Int) -> AskSummary {
         guard let raw = path, !singleLine(raw).isEmpty else {
             return AskSummary(kind: .edit, action: "wants to edit a file", detail: "", monospaced: false,
-                              fitsNotification: false)
+                              fitsNotification: false, partial: true)
         }
         let full = line(raw)
         let fileName = URL(fileURLWithPath: full.text).lastPathComponent
         var detail = relativePath(full.text, cwd: cwd)
         if more > 0 { detail += " and \(more) more" }
         return AskSummary(kind: .edit, action: "wants to edit \(fileName)", detail: detail, monospaced: false,
-                          fitsNotification: fits(detail), hiddenCharacters: full.hidden)
+                          fitsNotification: fits(detail), hiddenCharacters: full.hidden, partial: true)
     }
 
     /// Codex's apply_patch: the patch text names its files on "*** Add File:", "*** Update File:" and
@@ -118,11 +123,12 @@ public enum AskSummariser {
         return edit(path: first, cwd: cwd, more: files.count - 1)
     }
 
-    /// A summary whose detail is `raw` on one line (hidden characters marked).
-    private static func plain(kind: AskKind, action: String, raw: String) -> AskSummary {
+    /// A summary whose detail is `raw` on one line (hidden characters marked). `partial`: the detail is only part of
+    /// the request.
+    private static func plain(kind: AskKind, action: String, raw: String, partial: Bool = false) -> AskSummary {
         let shown = line(raw)
         return AskSummary(kind: kind, action: action, detail: shown.text, monospaced: false,
-                          fitsNotification: fits(shown.text), hiddenCharacters: shown.hidden)
+                          fitsNotification: fits(shown.text), hiddenCharacters: shown.hidden, partial: partial)
     }
 
     // MARK: - Text helpers

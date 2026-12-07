@@ -158,6 +158,8 @@ struct LibrarySectionModel: Identifiable {
     var filesOpen: Bool
     /// Instruction files only: every row is shown and there are more than the first few.
     var canShowFewer: Bool
+    /// One quiet line under the list: how many of Keel's own items were left out (Hooks); nil otherwise.
+    var note: String? = nil
 }
 
 // MARK: - Suggestions, instructions

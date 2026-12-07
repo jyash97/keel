@@ -254,10 +254,9 @@ public enum SpendText {
         }
     }
 
-    /// "Claude · Work", or "Claude" without a name.
+    /// "Claude · Work", or "Claude" without a name (`NoticeNames.account`, the one way an account is named).
     static func subject(_ provider: LimitProvider, _ label: String) -> String {
-        let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? provider.displayName : provider.displayName + dot + name
+        NoticeNames.account(provider: provider.displayName, name: label)
     }
 
     /// The non-empty parts joined with " · ".

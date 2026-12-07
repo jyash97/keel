@@ -99,7 +99,8 @@ public final class AskFolder {
                 try? fm.removeItem(atPath: path)
                 continue
             }
-            guard fileSize(path) <= 512 * 1024, let data = fm.contents(atPath: path) else { continue }
+            // One bounded read that refuses a link and never waits on a pipe, even one swapped in since the check above.
+            guard let data = ClaudeIntegration.readPlainFile(atPath: path, maxBytes: 512 * 1024) else { continue }
             if let request = AskRules.parse(data: data, fileId: id, now: now) {
                 requests.append(request)
             } else if age > 30 {
@@ -166,9 +167,5 @@ public final class AskFolder {
     /// True for a plain file; false for a link (never followed), a folder or a pipe.
     private func isRegularFile(_ path: String) -> Bool {
         ((try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType) == .typeRegular
-    }
-
-    private func fileSize(_ path: String) -> Int {
-        ((try? fm.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.intValue ?? 0
     }
 }

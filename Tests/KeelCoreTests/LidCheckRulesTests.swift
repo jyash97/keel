@@ -565,7 +565,7 @@ final class LidCheckTextTests: XCTestCase {
         let failed = LidCheckResult(verdict: .failed, closedAt: at(0), openedAt: at(2280),
                                     sleepGaps: [LidSleepGap(start: at(10), end: at(2280), confirmed: true)],
                                     cause: .awakeOff)
-        XCTAssertEqual(LidCheckText.notificationTitle, "Lid-closed run didn't hold")
+        XCTAssertEqual(LidCheckText.notificationTitle, "Your Mac slept with the lid closed")
         XCTAssertEqual(LidCheckText.notificationBody(failed),
                        "Your Mac slept at \(LidModeRules.clockText(at(10))). "
                        + "Agent Awake was off, and lid-closed mode only runs while it is on.")

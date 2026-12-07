@@ -156,10 +156,9 @@ extension AppModel {
         if result.verdict == .failed {
             // The lid check says more than "your Mac slept": it replaces that notice.
             sleepNotice = nil
-            platform.removeNotification(id: "awake-slept")
-            platform.notifySleep(id: "lid-check", title: LidCheckText.notificationTitle,
-                                 body: LidCheckText.notificationBody(result),
-                                 cooldown: NotificationCooldown.lidCheck)
+            takeBackNotice(id: "awake-slept")
+            notice(id: "lid-check", title: LidCheckText.notificationTitle, body: LidCheckText.notificationBody(result),
+                   category: .sleep, cooldown: NotificationCooldown.lidCheck)
         }
     }
 

@@ -97,7 +97,8 @@ appear on the main screen only in the "Learn more" sentence.
 
 **Works in.** `GlobalSkillsText.worksIn(for:accountCount:)` names the tools and accounts that can use a skill now:
 a skill in use everywhere works in Codex (it reads `~/.agents/skills` by itself) and in each Claude account that has
-the entry (`missingIn` lists those that lack it): "Works in: Claude Code (every account), Codex". Any other skill
+the entry (`missingIn` lists those that have nothing of that name yet; an account with its own folder or link of
+the name keeps it and is not listed, since Keel never replaces it): "Works in: Claude Code (every account), Codex". Any other skill
 works in the places it lives: a Claude account ("Claude Code (Work)"), a Codex home ("Codex (Work)"), or a project
 (".claude/skills" is Claude Code, ".agents/skills" is Codex: "Claude Code (project dunder)"). One place reads
 "Works in: only Claude Code (Personal)"; more than three are cut with "and N more"; a broken entry says "nowhere
@@ -129,7 +130,8 @@ ledger ------------+                                        |
 - Skills are grouped by the **name of their folder** (that is the name a link gets). The same name and
   the same hash in several places is one skill, "also in project B (same)". The link goes to the first
   place in a stable order: a project before a Claude account before a Codex home; among projects the
-  newest first (the date of `.git/logs/HEAD`), then alphabetical.
+  newest first (the date of `.git/logs/HEAD`), then alphabetical; among Claude folders `~/.claude` first (it
+  always stays), so a copy in an old or ignored folder is never the one a link points at.
 - A skill that sits in a **linked worktree** is read as the same skill in the repo's main checkout (a
   worktree can be pruned). When the main checkout lacks it, it is left out.
 - Status per name: `global` (an entry in `~/.agents/skills`), `brokenLink`, `conflict` (two contents,

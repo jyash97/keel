@@ -162,7 +162,7 @@ final class LidModeRulesTests: XCTestCase {
     func testTheFooterSentences() {
         XCTAssertEqual(LidModeRules.activeLine(untilText: "2:30 am", floor: 25),
                        "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery")
-        XCTAssertEqual(LidModeRules.line(for: .noAgentWork), "Lid-closed mode starts when an agent works")
+        XCTAssertEqual(LidModeRules.line(for: .noAgentWork), "Lid-closed mode can start once an agent works")
         XCTAssertEqual(LidModeRules.line(for: .awakeOff), "Lid-closed mode starts when Agent Awake is on")
         XCTAssertEqual(LidModeRules.line(for: .lowBattery(20)), "Lid-closed mode waits: battery at 20%")
         XCTAssertEqual(LidModeRules.cancelledNote, "Lid-closed mode not started (password cancelled)")
@@ -206,7 +206,12 @@ final class LidModeRulesTests: XCTestCase {
     func testTheFooterLinesWriteThePercentWithoutASpaceAndTheClockInTwelveHours() {
         XCTAssertEqual(LidModeRules.activeLine(untilText: "2:30 am", floor: 25),
                        "Keeping your Mac awake with the lid closed until 2:30 am \u{00B7} stops at 25% battery")
-        XCTAssertEqual(LidModeRules.armedLine, "Lid can close \u{00B7} starts when an agent works")
+        XCTAssertEqual(LidModeRules.armedLine, "Lid-closed mode is on \u{00B7} start it when an agent works")
+        // The password prompt opens only from the Start button: no line may say a run starts by itself.
+        for line in [LidModeRules.armedLine, LidModeRules.offerLine, LidModeRules.offerNoticeBody, LidModeRules.nextTurnLine] {
+            XCTAssertFalse(line.contains("starts when"), line)
+        }
+        XCTAssertEqual(LidModeRules.offerButton, "Start lid-closed mode")
         XCTAssertFalse(LidModeRules.line(for: .lowBattery(20)).contains(" %"))
         XCTAssertFalse(LidModeRules.warningText(floor: 25, hours: 4).contains(" %"))
         XCTAssertEqual(LidCheckText.reason(.lowBattery, batteryPercent: 18), "The battery was at 18%, so Keel let the Mac sleep.")
@@ -243,11 +248,11 @@ final class LidModeRulesTests: XCTestCase {
     }
 
     func testTheWaitingAndPauseSentences() {
-        XCTAssertEqual(LidModeRules.cancelledTwiceNote, "Lid-closed mode is paused after two cancelled prompts. Turn the setting off and on to try again.")
+        XCTAssertEqual(LidModeRules.cancelledTwiceNote, "Lid-closed mode not started. Start it from the Agent Awake row when you need it.")
         XCTAssertEqual(LidModeRules.previousRunLine, "Lid-closed mode waits for the last run to end")
         XCTAssertEqual(LidModeRules.awakeEndsSoonLine, "Lid-closed mode waits: Agent Awake ends soon")
         XCTAssertEqual(LidModeRules.minRunSeconds, 600)
-        XCTAssertEqual(LidModeRules.nextTurnLine, "Lid-closed mode starts again once agents have been idle for 10 minutes")
+        XCTAssertEqual(LidModeRules.nextTurnLine, "Lid-closed mode can be started again once agents have been idle for 10 minutes")
         XCTAssertTrue(LidModeRules.restoredNote.hasPrefix("Normal sleep restored."))
     }
 
@@ -330,7 +335,7 @@ final class LidModeRulesTests: XCTestCase {
     func testAgentAwakeKeepsItsFourHourLimitByDefault() {
         let d = AwakeRules.decide(enabled: true, lastAgentWork: now, onAC: true, batteryPercent: 80, floor: 25,
                                   thermal: 0, enabledAt: now.addingTimeInterval(-(4 * 3_600 + 1)), now: now)
-        XCTAssertEqual(d.line, "Agent Awake paused · 4-hour limit reached")
+        XCTAssertEqual(d.line, "Agent Awake turned off after 4 hours")
         XCTAssertTrue(d.autoDisable)
     }
 
@@ -344,7 +349,7 @@ final class LidModeRulesTests: XCTestCase {
                                         now: now, maxHours: 6)
         XCTAssertFalse(pastSix.hold)
         XCTAssertTrue(pastSix.autoDisable)
-        XCTAssertEqual(pastSix.line, "Agent Awake paused · 6-hour limit reached")
-        XCTAssertEqual(pastSix.safetyReason, "the 6-hour limit was reached")
+        XCTAssertEqual(pastSix.line, "Agent Awake turned off after 6 hours")
+        XCTAssertEqual(pastSix.safetyReason, "6 hours have passed")
     }
 }

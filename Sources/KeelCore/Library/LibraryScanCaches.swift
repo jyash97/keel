@@ -19,7 +19,7 @@
 import Foundation
 
 /// What `~/.claude.json` looked like when it was read.
-struct FileStamp: Equatable {
+struct ScanFileStamp: Equatable {
     var size: UInt64
     /// Modification time in nanoseconds since 1970 (as far as a Date can tell).
     var modifiedNs: Int64
@@ -83,7 +83,7 @@ final class ScanMemo<Value> {
 
 final class ClaudeJSONCache {
     struct Entry {
-        var stamp: FileStamp
+        var stamp: ScanFileStamp
         var servers: [RawMcpServer]
     }
 
@@ -100,7 +100,7 @@ final class ClaudeJSONCache {
     func finishScan() { memo.finishScan() }
 
     /// The remembered servers when the file still has exactly this stamp.
-    func servers(for path: String, matching stamp: FileStamp) -> [RawMcpServer]? {
+    func servers(for path: String, matching stamp: ScanFileStamp) -> [RawMcpServer]? {
         guard let entry = memo.value(for: path), entry.stamp == stamp else { return nil }
         return entry.servers
     }
@@ -110,7 +110,7 @@ final class ClaudeJSONCache {
         memo.value(for: path)?.servers
     }
 
-    func store(_ servers: [RawMcpServer], for path: String, stamp: FileStamp) {
+    func store(_ servers: [RawMcpServer], for path: String, stamp: ScanFileStamp) {
         memo.store(Entry(stamp: stamp, servers: servers), for: path)
     }
 }

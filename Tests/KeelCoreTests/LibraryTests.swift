@@ -849,8 +849,8 @@ final class LibraryModelTests: XCTestCase {
 // MARK: - Scan caches
 
 final class LibraryScanCacheTests: XCTestCase {
-    private func stamp(_ size: UInt64) -> FileStamp {
-        FileStamp(size: size, modifiedNs: 1_700_000_000_000_000_000, inode: 42)
+    private func stamp(_ size: UInt64) -> ScanFileStamp {
+        ScanFileStamp(size: size, modifiedNs: 1_700_000_000_000_000_000, inode: 42)
     }
 
     func testClaudeJSONCacheAnswersOnlyForTheSameStamp() {

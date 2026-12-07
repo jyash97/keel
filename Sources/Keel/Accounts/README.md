@@ -16,6 +16,14 @@ of accounts. Click a row to switch; click the terminal icon on a row to open a t
 account without switching. The menu bar icon's right-click menu has the same two things. Settings >
 Accounts manages them.
 
+**One login, one account; no account UI until a second account.** A Claude folder on the same login as an account is
+*part of* it, never a second account, and every screen asks the same rule (`AppModel+FolderRoles.swift`:
+`folderRole`, `owningAccount(ofClaudeFolder:)`, `claudeFolders(of:)`, over KeelCore's `FolderRoles`). With one account
+(`showsAccountUI` false) there is no pill, no dropdown, no "Current"/"Use", no colour dots and no terminals switch;
+adding the second account asks for both names (the Add form's second field, or the found folder's naming card).
+Every name shown is `AccountText.displayName`: `~/.claude`'s account is named from its login and never shows as
+"Default"; it carries "Always kept" (`AlwaysKeptTag`) and the one sentence `AccountText.alwaysKeptLine`.
+
 **Why.** To move between a personal and a work Claude (and Codex) without editing files by hand.
 
 **How (click to screen).**
@@ -42,11 +50,12 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 
 | File | What it is |
 | --- | --- |
-| `AppModel+Accounts.swift` | The shared part: small lookups (`accounts`, `activeAccount`, `account(for:)`, `claudeProfile(for:)`) and start-up (migration, writing the active-account files, `launchctl`). Its header comment lists the files below. |
-| `AppModel+AccountSwitching.swift` | Switching: writing the active-account files and `launchctl` on `accountQueue`, putting the old files back if that fails, the `account-switch` toast, the Dock setting, "Open terminal as ...", the dropdown. |
-| `AppModel+AddAccount.swift` | The Add account card, creating the folders after the confirm, and the naming step of "Found on this Mac > Add". |
+| `AppModel+Accounts.swift` | The shared part: small lookups (`accounts`, `activeAccount`, `account(for:)`, `claudeProfile(for:)`) and start-up (migration, `~/.claude`'s account put back if an older Keel removed it, writing the active-account files, `launchctl`). Its header comment lists the files below. |
+| `AppModel+FolderRoles.swift` | The API every screen uses: `folderRole(_:)`, `owningAccount(ofClaudeFolder:)` (its own or "part of"), `claudeFolders(of:)`, `showsAccountUI` (two or more accounts), `mainAccount` (`~/.claude`'s), `folderDisplayName(_:)` and `partOfSuggestions()`. |
+| `AppModel+AccountSwitching.swift` | Switching: writing the active-account files and `launchctl` on `accountQueue`, putting the old files back if that fails, the `account-switch` toast, the Dock setting, "Open terminal as ..." (what runs in that terminal is one `AccountTerminalPurpose`: plain, Claude sign-in, sign in again, Codex login), the dropdown. |
+| `AppModel+AddAccount.swift` | The Add account card (with the current account's name while there is one), creating the folders after the confirm, the three choices for another Claude folder (`applyClaudeFolderChoice`: Separate account, Part of any account, Ignore) and the naming step of a found folder. |
 | `AppModel+ShellHook.swift` | The shell hook: Connect / Disconnect after a confirm card, and the line to copy. |
-| `AppModel+AccountDetails.swift` | Rename, recolour, re-pair Codex, remove, Connect / Disconnect of the Claude hooks per account, the editor restart, and the refresh of emails and Codex logins. |
+| `AppModel+AccountDetails.swift` | Rename, recolour, re-pair Codex, remove, "Count <account> as part of <account>" (`requestCountAsPartOf`), Connect / Disconnect of the Claude hooks per account (its own folder and its parts), `~/.claude` named from its login (`nameMainAccountFromLogin`), the editor restart, and the refresh of emails and Codex logins. |
 | `AppModel+AccountLogin.swift` | `claude auth status` per account (when its row opens, and on the timer of `AppModel+AccountDetails.scheduleClaudeLoginChecks`: from 2.1.317, at most every 30 minutes; never while the account has a Claude session running) and `claude --version` once, the environment scan (credential variables, apiKeyHelper, the user's own `CLAUDE_CONFIG_DIR`), "keep my CLAUDE_CONFIG_DIR", and the shared-login groups handed to the work queue for the pauses. |
 | `AccountRows.swift` | The display models (props): pill, dropdown row, settings row, hook, found profile, editor card. Plain values. |
 | `NewAccountCard.swift` | The card after Add account and its model (`NewAccountStepsModel`): what is left to sign in (Claude, and Codex with a folder of its own), Sign in / Sign in again / Update Claude Code, Copy sign-in command, the notes, the "Show limits and status" switch. |
@@ -55,11 +64,11 @@ In React terms: the `AppModel+Account*` files are the slice with its thunks, `Ac
 | `AccountPill.swift` | The header pill. |
 | `AccountDropdown.swift` | The list under the pill: rows, the terminal icon, "Manage accounts...". |
 | `EditorRestartCard.swift` | "VS Code and Cursor keep their account until restarted" with Restart buttons. |
-| `SetupNaming.swift` | The wording and the taps of the "Name this account" card of "Found on this Mac > Add". |
+| `SetupNaming.swift` | The wording and the taps of the "Name this account" card of a found folder chosen as Separate account (with the current account's name while there is one account). |
 | `NameSetupCard.swift` | The naming card: one sentence, chips, a field, Save and Cancel. |
 | `AddAccountCard.swift` | The Add account card: one sentence and one checkbox; the steps, "How switching works", the individual copy rows, the global skills line and what is never copied sit under Details. |
-| `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning with "Sign in again in <account>", the note about credential variables, the Claude Code version line, the new-account card, found setups, Add account, the one terminals switch). |
-| `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name, status; opened in place it holds the rename field, colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. |
+| `AccountsSettingsSection.swift` | Settings > Accounts (`AccountsSettingsSection`: shared-login warning with "Count <account> as part of <account>" and "Sign in again in <account>", the note about credential variables, the Claude Code version line, the new-account card, Other Claude folders (path, Separate account / Part of / Ignore, none selected while not chosen), Add account (two fields while there is one account; Esc clears a field), the one terminals switch with two accounts). |
+| `AccountSettingsRow.swift` | One account's row in Settings > Accounts: dot, name ("Always kept" on `~/.claude`'s), status; opened in place it holds the rename field (Esc puts the name back), colour dots, the "Show limits and status" switch, Open terminal, Sign in to Codex and Remove. With one account: no dot, no "Current"/"Use", no colour dots. Also `AlwaysKeptTag`. |
 | `AccountsAdvancedSection.swift` | The Accounts part of Advanced (`AccountsAdvancedSection`, `CodexFolderRow`): Apps opened from the Dock, which terminal to open, the shell line with Copy line, "Default keeps your CLAUDE_CONFIG_DIR" (while it is on or applies), each account's Codex folder. |
 
 Shared pieces it touches: `PanelViewModel` owns an `AccountsViewModel`; `PanelView` draws the pill and
@@ -75,7 +84,7 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
 - **Pill.** Colour dot and name. Click toggles the dropdown. The memory words next to it ("Memory
   normal", "Memory high", "Memory critical") are never cut, and the name keeps at least 40 pt, so a few
   letters of it always show.
-- **Dropdown.** One row per account: dot, name, "Current" on the active one and a plain status ("Claude signed in · Codex signed in", "Claude not signed in"). Click a row to switch; the terminal icon opens a terminal as that account. "Manage accounts..." opens Settings. Esc or a click outside closes it.
+- **Dropdown.** One row per account: dot, name, "Current" on the active one and a plain status ("Claude signed in · Codex signed in", "Claude not signed in"). Click a row to switch; the terminal icon opens a terminal as that account. "Manage accounts..." opens Settings. With two or more accounts a quiet line above it says how switching works (with "Turn on" while new terminals do not follow); with one account it is left out, as is the "New terminals use the selected account" switch in Settings while it is off (nothing to follow). Esc or a click outside closes it.
 - **Switch toast.** "Switched to Work. New terminals use Work; open ones keep their account." If the
   current shell does not follow the hook it says so instead: "... To make new terminals follow,
   turn on \"New terminals use the selected account\" in Settings." Running editors are named when they keep their account.
@@ -99,13 +108,14 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   Claude or ChatGPT account signs in, and the card says so. While Claude Code keeps one sign-in for every folder (older
   than 2.1.88) the button is Update Claude Code instead. When macOS does not let Keel open the terminal, a notification
   says how to allow it and points to Copy sign-in command. Open terminal in a row that is not signed in to Claude yet
-  starts the same sign-in), one line "Found 2 more Claude accounts on this Mac
-  · Add" that opens to list them, **Add account** (a name field and Add), and one switch, **New terminals use the selected account**
+  starts the same sign-in), one line "Other Claude folders on this Mac · 2 to choose" (or a quiet "2 other Claude
+  folders" when every one is decided) that opens to list them, **Add account** (a name field and Add; while there is
+  one account, a field for the current account's name too), and, with two or more accounts, one switch, **New terminals use the selected account**
   (the shell hook; its confirm card is one sentence with the file under Details). **Settings > Advanced** keeps
   the rest: the shell hook's state in words and the exact line with Copy line, "Apps opened from the Dock
   use the selected account too", "Open terminal in", the `CLAUDE_CONFIG_DIR` footnote and each account's Codex folder
   (Change opens the list of `~/.codex*` folders and any `CODEX_HOME` seen on a process).
-- **Naming a setup you add.** When you press **Add** on a folder under "Found on this Mac" in Settings > Accounts, a card
+- **Naming a setup you add.** When you press **Separate account** on a folder under "Other Claude folders" in Settings > Accounts, a card
   opens first and asks for a name. It is one sentence ("Pick a name so you can tell your accounts apart. Nothing else
   changes."), chips (Work, Personal, your organisation from the sign-in email's domain, the current name), a field
   prefilled with the name Keel lists for the folder ("Work" for `~/.claude-work`), **Save** (off while the field is empty) and
@@ -113,8 +123,9 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   its open row in Settings. No folder is created, moved or touched, and the email is used for a chip but never saved.
   Above the card: "Last signed in as me@work.com" (the email in the folder's `.claude.json`, read for the chips; memory
   only, never logged) and, when that is the Claude account a listed account is signed in to, "This folder was last signed
-  in as the same Claude account as Default. Adding it gives that login two names.", with **Same as Default** when that
-  account is Default. Typing a name in Add account whose folder (`~/.claude-<name>`) is already listed under Found on
+  in as the same Claude account as Work. Adding it gives that login two names. One login is one account: count it as part
+  of Work.", with **Part of Work** (any account, not only `~/.claude`'s). While there is one account the card also asks
+  for the current account's name. Typing a name in Add account whose folder (`~/.claude-<name>`) is already listed under Found on
   this Mac opens that folder's naming card instead of the Add account card. Folders are matched as paths
   (`ProfileDiscovery.matchKey`: a trailing "/" or "//" does not matter).
 - **Add account card.** Title `Add "Personal"?`, one sentence about what is made, and ONE checkbox,
@@ -208,7 +219,7 @@ Every status is a word as well as a colour.
 - zsh with `ZDOTDIR` set cannot be connected from Settings; add the line to the `.zshrc` in that folder.
 - Inside a window opened with "Open terminal", anything that starts a new shell (tmux, a nested zsh)
   goes back to the active account once the hook is connected.
-- A removed account whose folder still exists shows up again under "Found on this Mac".
+- A removed account whose folder still exists shows up again under "Other Claude folders" (not chosen).
 - Terminals other than Terminal and iTerm2 (Ghostty, WezTerm, Warp) are not supported yet; the
   `.zshrc` hook still works in them.
 - Terminal: "Open terminal" always uses `do script` without a window, so the line never goes into a restored window;

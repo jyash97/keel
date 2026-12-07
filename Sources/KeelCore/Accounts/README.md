@@ -16,6 +16,14 @@ or AppKit.
 **What.** An *account* is a Claude Code folder (`~/.claude`, `~/.claude-work`) plus the Codex folder
 that goes with it (`~/.codex`, `~/.codex-work`), a name and a colour. One account is *active*.
 
+**One login, one account.** A second Claude folder signed in to the same Claude login is never a second account: it
+is *part of* that account (`Config.linkedFolders`), and every screen counts it as that account. One rule says what a
+folder is, `FolderRoles.role` (`FolderRoles.swift`): `account(A)`, `partOf(A)`, `ignored` (`Config.ignoredFolders`) or
+`unchosen`. The app asks it through `AppModel.folderRole`, `owningAccount(ofClaudeFolder:)` and `claudeFolders(of:)`.
+With one account Keel shows no account UI at all (`AppModel.showsAccountUI`). `~/.claude`'s account is named from its
+login (`AccountRules.loginRename`: the organisation, else "Personal") and the word "Default" never shows
+(`AccountText.displayName`); it carries the "Always kept" tag and one sentence, `AccountText.alwaysKeptLine`.
+
 **Why.** "An easy way to switch from my personal to my work Claude." Claude Code picks its profile
 from `CLAUDE_CONFIG_DIR` and Codex from `CODEX_HOME`, so switching means: new terminals start with
 the active account's two variables, and a terminal can be opened for any account without switching.
@@ -46,7 +54,8 @@ and can take it out again, and the readers are small async data sources.
 
 | File | What it is |
 | --- | --- |
-| `AccountText.swift` | Pure text: the toasts, confirm cards, Settings cards and status lines of Accounts, so the wording lives in one place. |
+| `AccountText.swift` | Pure text: the toasts, confirm cards, Settings cards and status lines of Accounts, so the wording lives in one place. `displayName(_:)` is the one name every screen shows for an account ("Default" shows as "Personal"); `alwaysKeptTag` / `alwaysKeptLine` are ~/.claude's tag and sentence; the "Count <account> as part of <account>" card; the Add form's words for naming both accounts. |
+| `FolderRoles.swift` | Pure: `FolderRole` (`account`, `partOf`, `ignored`, `unchosen`, with `owner` and `choice`), `FolderRoles.role(of:accounts:linked:ignored:defaultClaudeDir:)` (an account's own folder wins over a link, a link over Ignore; an empty folder is `~/.claude`), `folders(of:)` (an account's own folder, then its parts), `applying` (a choice moves a folder between `linkedFolders` and `ignoredFolders`), `AccountMerge` and `partOfSuggestions` (accounts on one login, and the account that keeps it), `ensuringDefault` (`~/.claude` is always an account: an older Keel let it be removed), `loginName` / `loginRename` (`~/.claude` named from its login while Keel chose its name). |
 | `AccountModels.swift` | `Account` (with a tolerant decoder), `ClaudeIdentity`, `CodexLoginState`, terminal and editor types, `ShellKind`, `AccountProposal`, `AccountError`, `Config.activeAccount`. |
 | `AccountRules.swift` | Pure rules: clean names, slugs and ids, which account is active, the first-run migration, the Codex pairing, what Add account proposes, which account a session belongs to, the environment an account stands for (with the user's kept `CLAUDE_CONFIG_DIR` for the default account), shared-login groups, their warning text and fix buttons, and which account shares another's Codex folder. Codex folders: `codexFolder(of:)` (an account with none uses `~/.codex`), `codexOwner(ofFolder:)` (whose sign-in a folder holds: Default first, then list order; nil for a folder no account uses), `codexMatchKey` (matching only: "//", a trailing "/" and symbolic links do not matter; never stored or exported, the one place these rules read the disk) and `activeCodexFolderToRead` (the active account's own folder, read too while Codex runs in another). |
 | `ShellHookRules.swift` | Pure text work for the shell hook: the marked block, detect / insert / remove (an exact inverse pair that keeps every line ending as it was), quoting for sh and fish, which files a shell really reads (bash: the login file order), a line the user added by hand. |
@@ -68,14 +77,26 @@ and can take it out again, and the readers are small async data sources.
 
 ## The rules in plain words
 
-- **Migration (first launch with no accounts yet).** The Default account only (`~/.claude`, paired with `~/.codex`),
-  with the name and colour Keel already knew for it. It is always there and starts as the active account. Every other
-  Claude folder Keel finds is listed in Settings as "Found on this Mac" with an Add button, and becomes an account
-  only when the person adds it: making one per folder gave two accounts for one person when an old or extra folder
-  was signed in to the same Claude login. When added, `.claude-x` pairs with `.codex-x` if that folder exists,
-  otherwise with nothing (CODEX_HOME is then cleared for that account, so Codex uses ~/.codex).
-- **One card per Claude login.** Two accounts signed in to the same Claude login share one set of limits, so the Now
-  tab shows them as one card ("Claude · Personal & Default") with the sessions of both (`NowViewModel.merged`).
+- **Migration (first launch with no accounts yet).** `~/.claude`'s account only (paired with `~/.codex`), with the
+  name and colour Keel already knew for it. It is always there and starts as the active account. Every other
+  Claude folder Keel finds is listed in Settings under "Other Claude folders" with Separate account / Part of /
+  Ignore, and becomes an account only when the person chooses Separate account: making one per folder gave two
+  accounts for one person when an old or extra folder was signed in to the same Claude login. When added, `.claude-x`
+  pairs with `.codex-x` if that folder exists, otherwise with nothing (CODEX_HOME is then cleared for that account,
+  so Codex uses ~/.codex). On every launch `ensuringDefault` puts `~/.claude`'s account back if Keel 1.0.0 or older
+  let it be removed (first in the list; no folder is touched).
+- **`~/.claude` named from its login.** The first launch still saves "Default" (older files have it too); as soon as
+  Keel has read the login (`.claude.json`, corrected by `claude auth status`), `loginRename` names it: the
+  organisation (`organizationName` unless Claude named it after its owner, "me@x.com's Organization", else the email's
+  domain), else "Personal", else "Claude" when another account has that name. Only while the person never named it
+  (`Config.confirmedAccountNames`) and its name is still "Default", "Personal" or "Claude". Until then
+  `AccountText.displayName` shows "Personal". `KEEL_ACCOUNT` follows the saved name like any rename.
+- **One login, one account.** A folder that is part of an account counts as it everywhere: its sessions, limits,
+  pauses, skills and the menu bar. "Show limits and status" on an account covers its parts too (the confirm card lists
+  each settings.json). Accounts that an older Keel made from two folders of one login get **Count <account> as part
+  of <account>** (`partOfSuggestions`: every account of a shared-login group but the one that keeps the login,
+  `~/.claude`'s first): a confirm card, then the account leaves Keel's list and its folder is linked to the other one
+  (its own parts move with it). Folders, sign-ins and settings are never touched.
 - **Ids.** The id is a slug of the folder name ("work", "client-x") and never changes when the name
   does. Names are cut to 24 characters and cleaned of line breaks, control characters and the
   right-to-left overrides, because the name ends up in `KEEL_ACCOUNT`. Emoji keep their joiners, so a
@@ -127,11 +148,14 @@ and can take it out again, and the readers are small async data sources.
   `Config.confirmedAccountNames` (ids, tolerant decoding, default empty) remembers "Keep" and "Save". On the first
   0.5.3 launch, `seededConfirmedNames` marks as named every non-default account whose folder has a saved profile
   label (once; `Config.confirmedNamesSeeded`), so a name the user chose in an older version is not asked about.
-- **Remove account.** Removes it from Keel's list only. No folder or login is touched.
+- **Remove account.** Removes it from Keel's list only. No folder or login is touched. The card says when Keel's
+  status line and hooks stay in its settings.json (turn off Show limits and status first to take them out) and that
+  skills Keel linked into it keep working. Folders that were part of it become "not chosen" again (their links go).
 - **Shared login.** Claude Code keeps one sign-in per `CLAUDE_CONFIG_DIR`, so two accounts in two different Claude
   folders that report the same Claude email were signed in to the same account twice (usually from a terminal of the
   other account, or through a variable that applies to every account). Settings shows the calm warning from
-  `AccountRules.sharedLoginWarning` with a **Sign in again in <account>** button for every account of the group but the
+  `AccountRules.sharedLoginWarning` with **Count <account> as part of <account>** (one login, one account) and a
+  **Sign in again in <account>** button for every account of the group but the
   one that keeps the login (`sharedLoginFixTargets`: the default account, else the first; no button while
   `claude --version` is older than 2.1.88, whose logout would sign every folder out). The usage history and
   credits count that login once, and a limit pause of one of its folders holds the others too

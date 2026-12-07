@@ -96,7 +96,9 @@ not enforced.
   them is copied to every other folder of the group that has the guard and no pause of its own. A copy carries
   `sharedFrom` (the original's target) and the original's `notifyKey`, so the limit is announced once
   (`SessionLimitNotices.fresh` keeps one pause per key); Resume on a copy resumes the original and with it every copy
-  (`resumeSource`). Budget pauses (one conversation) and Codex folders are never copied. Keel never switches to another
+  (`resumeSource`). When several folders of one login are over the line on their own (both used lately), they share
+  the first one's notification key (`sharingNotifyKeys`, one notification) and one Resume resumes all of them
+  (`resumeSources`). Budget pauses (one conversation) and Codex folders are never copied. Keel never switches to another
   account at a limit.
 - A pause belongs to the account, not to a session: a session started while the account is already over its
   line is stopped at its first prompt (`UserPromptSubmit`) and at its first tool call, with the same sentence.
@@ -171,7 +173,7 @@ user to trust a changed hook again (`/hooks`).
 | `GuardFiles.swift` | The service that owns the `guard/` folder (0700). `installScript()`, `sync(_:now:)` (write what is missing or nearly expired, delete the rest), `syncMemory(reason:now:)` (the single `memory` file, kept apart from `sync`), `removeAll()`, `removeEverything()`. Files are 0600, written to a hidden temp name and `rename(2)`d into place, so the script never reads half a file. |
 | `MemoryPauseRules.swift` | The memory pause: `MemoryPauseSetting` (`off` / `veryTight` / `gettingTight`), the state machine `MemoryPauseRules.step` and `manualResume`, `MemoryPauseEnd`, `MemoryPauseStatus`, and `MemoryPauseText` (every sentence of it: the Now block, the notification, the Settings captions). Pure: no clock, no files. |
 | `CodexHooksEditor.swift` | Pure JSON editing of Codex's `hooks.json` (same shape as Claude's `settings.json` hooks): add the two guard groups, remove them, detect them, refuse an unknown shape. Reuses `ClaudeSettingsEditor` for the shared parts. `keepingPositions(before:after:)` runs after every edit: Codex keys hook trust by position, so each of the user's groups keeps its index, an unchanged Keel group keeps its own, a new or moved Keel group takes the first free slot (a moved script path lands where its old group was), a free slot nobody takes becomes `{"hooks": []}` and placeholders at the end are dropped. An event that is not a list, or whose user groups do not line up one for one, is left as the editors made it. |
-| `CodexHooksFile.swift` | The service around it: reads `<CODEX_HOME>/hooks.json` (bounded, `UserFileGuard`), backs it up to `hooks.json.keel-backup` once (in Keel's `link-backups/` when the file is reached through a link), writes atomically keeping the mode, deletes a file it created when removal leaves it empty. Whether Keel made the file is recorded in `codex-hooks-origins.json` in Keel's folder (real path -> true/false; a file it has no record of falls back to the old rule "no backup means Keel made it"). Before every write or delete it calls `backupBeforeChange` (the snapshot in Keel's Backups folder, set by the app at launch); every edit holds `FileLock` and is redone from a fresh read when the file changed in between. A read-only, locked, hard-linked or dangling file is refused. A missing Codex folder throws (Keel never creates it). |
+| `CodexHooksFile.swift` | The service around it: reads `<CODEX_HOME>/hooks.json` (bounded, `UserFileGuard`), backs it up to `hooks.json.keel-backup` once (in Keel's `link-backups/`, without secret values, when the file is reached through a link), writes atomically keeping the mode and the file's own layout (only Keel's entries change: `UserFileJSON`; a result equal to the file before Keel is the backup's bytes), deletes a file it created when removal leaves it empty, unless it is reached through a link (then `{}`). Whether Keel made the file is recorded in `codex-hooks-origins.json` in Keel's folder (real path -> true/false; a file it has no record of falls back to the old rule "no backup means Keel made it"). Before every write or delete it calls `backupBeforeChange` (the snapshot in Keel's Backups folder, set by the app at launch); every edit holds `FileLock` and is redone from a fresh read when the file changed in between. A read-only, locked, hard-linked or dangling file is refused. A missing Codex folder throws (Keel never creates it). |
 | `SessionLimitNotices.swift` | Which pauses are new (`fresh`), the notification text, the notification id (`limitpause:` + target id), and `GuardTargets.codexFolders` (which Codex folders get the guard). |
 | `SessionLimitStore.swift` | `sessionLimitResumes.v1`, `sessionLimitNotified.v1` and `sessionLimitGuarded.v1` (the target ids the guard was added to) in `UserDefaults`; unreadable data is an empty result. |
 
@@ -208,8 +210,9 @@ Elsewhere (the other pieces of this feature):
 ## Performance and memory
 
 - The rules are a few comparisons per account and conversation per tick.
-- An unchanged pause does not touch the disk: `needsWrite` is true only for a new file, a changed reason or
-  less than 5 minutes left. With nothing paused the only work is listing the `guard/` folder.
+- An unchanged pause does not rewrite its file: `needsWrite` is true only for a new file, a changed reason or
+  less than 5 minutes left. One existence check per pause and tick finds a file that went missing (a second copy of
+  Keel cleared the folder when it started or quit), which is then written again at once. With nothing paused the only work is listing the `guard/` folder.
 - The script costs about 3 ms when there is no file (measured with `dash`), one `stat`-sized read when there
   is one.
 

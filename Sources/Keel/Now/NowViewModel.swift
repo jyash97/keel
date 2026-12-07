@@ -1,7 +1,12 @@
 // NowViewModel.swift
 // Layer: Features (view model for the "Now" tab).
-// Turns raw state from AppModel into display-ready values: one card per account (meters, limit controls, daily
-// usage, its sessions), other sessions, and the "Worth a look" lines.
+// Turns raw state from AppModel into display-ready values: the lines that say Keel may not be able to tell the person
+// (notifications off, a folder where Keel can't see "needs you", a missing question entry), "Waiting for you" (every
+// session that needs the person, from every account, with its account named once there are two; owner's decision 4),
+// one card per account (meters, limit controls, daily usage, its working and idle sessions and a count of the ones
+// waiting above), other sessions, and the "Worth a look" lines.
+// Names follow the one rule (`NoticeNames.accountName` through AppModel.claudeAccountName): with one account no
+// account name, no colour dot and no "Your accounts" (owner's decision 2).
 // All text formatting happens here so the SwiftUI views stay dumb.
 import Foundation
 import Combine
@@ -65,9 +70,15 @@ final class NowViewModel: ObservableObject {
                                          defaultClaudeDir: app.paths.defaultClaudeDir,
                                          defaultCodexHome: app.paths.defaultCodexDir)
         let byPid = Dictionary(sessions.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        // Every session that needs the person is in "Waiting for you" at the top, whatever its account; a card keeps
+        // only a count of them (decision 4), so nothing that needs an answer sits below the fold or behind a fold.
+        let waiting = app.waitingSessions
+        let waitingPids = Set(waiting.map { $0.pid })
         func rows(_ pids: [Int32], showTool: Bool) -> [SessionRowModel] {
-            pids.compactMap { byPid[$0] }.map { row(for: $0, showTool: showTool, now: now, settings: settings) }
+            pids.filter { !waitingPids.contains($0) }.compactMap { byPid[$0] }
+                .map { row(for: $0, showTool: showTool, now: now, settings: settings) }
         }
+        func waitingCount(_ pids: [Int32]) -> Int { pids.filter { waitingPids.contains($0) }.count }
         func split(_ all: [SessionRowModel]) -> (active: [SessionRowModel], idle: [SessionRowModel]) {
             (all.filter { $0.dot == .needsYou } + all.filter { $0.dot == .working }, all.filter { $0.dot == .idle })
         }
@@ -79,7 +90,8 @@ final class NowViewModel: ObservableObject {
         // The tools (false = Claude, true = Codex) whose card already carries the shared limit controls.
         var controlsShown = Set<Bool>()
         for shell in shells {
-            let parts = split(rows(grouped.byCard[shell.id] ?? [], showTool: false))
+            let pids = grouped.byCard[shell.id] ?? []
+            let parts = split(rows(pids, showTool: false))
             let pause = pauses.first { $0.target.id == shell.id }
             let meters = shell.limits.map { Self.meters(limits: $0, pause: pause, settings: settings, now: now) } ?? []
             var staleNote: String? = nil
@@ -91,8 +103,19 @@ final class NowViewModel: ObservableObject {
             var hintDetail: String? = nil
             var turnOnTitle: String? = nil
             // Keel's status line does not reach Keel for this folder (Now/AppModel+StatusLineCheck.swift): say why and
-            // what to do, also under old numbers, instead of waiting for "the next reply" for ever.
-            let problem = shell.dir.flatMap { app.statusLineProblem(forClaudeDir: $0) }
+            // what to do, also under old numbers, instead of waiting for "the next reply" for ever. A folder that is
+            // part of the account counts too (it has no card of its own; fresh-3 L1): the hint then names that folder.
+            var problemDir = shell.dir
+            var problem = shell.dir.flatMap { app.statusLineProblem(forClaudeDir: $0) }
+            if problem == nil, let dir = shell.dir, let owner = app.owningAccount(ofClaudeFolder: dir) {
+                for part in app.claudeFolders(of: owner) {
+                    if let found = app.statusLineProblem(forClaudeDir: part) {
+                        problem = found
+                        problemDir = part
+                        break
+                    }
+                }
+            }
             if let problem = problem, meters.isEmpty || staleNote != nil {
                 hint = StatusLineText.hint(problem)
                 hintDetail = StatusLineText.fix(problem)
@@ -114,7 +137,8 @@ final class NowViewModel: ObservableObject {
                 meters: meters, staleNote: staleNote,
                 resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
                 hint: hint, offersTurnOn: offersTurnOn,
-                claudeDir: shell.dir, turnOnTitle: turnOnTitle, hintIsWarning: problem != nil && hint != nil,
+                claudeDir: problem != nil && hint != nil ? problemDir : shell.dir, turnOnTitle: turnOnTitle,
+                hintIsWarning: problem != nil && hint != nil,
                 hintDetail: hintDetail, hintDetailOpen: app.panelUI.nowOpen.contains("fix:" + shell.id),
                 pauseId: pause?.id,
                 pauseNote: pause.map { Self.pauseNote($0, now: now) },
@@ -130,7 +154,8 @@ final class NowViewModel: ObservableObject {
                 usageExpanded: app.panelUI.nowOpen.contains("usage:" + shell.id),
                 activeRows: parts.active, idleRows: parts.idle,
                 idleOpen: app.panelUI.nowOpen.contains("idle:" + shell.id),
-                idleTitle: "\(parts.idle.count) idle")
+                idleTitle: "\(parts.idle.count) idle",
+                waitingCount: waitingCount(pids))
             // Two Claude folders signed in to one Claude login are one account (one usage key, one set of limits):
             // one card with both names and every session, never two cards that say the same thing.
             if !card.isCodex, let at = cards.firstIndex(where: { !$0.isCodex && $0.usageKey == card.usageKey }) {
@@ -144,11 +169,15 @@ final class NowViewModel: ObservableObject {
         // same login merged above, and the card of the Codex folder it owns) and the cards that must stay in reach;
         // every other card becomes one line (`foldOtherAccounts`).
         var otherAccounts: [String] = []
-        if app.config.accounts.count > 1, let active = app.activeAccount {
+        if app.showsAccountUI, let active = app.activeAccount {
             let claudeKey = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: active.claudeDir),
                                                  shared: sharedFolders)
+            // The Codex folder the account in use uses (its own, or ~/.codex it shares): its card is shown in full
+            // even when another account owns that sign-in (ux-2 #6: its sessions are this account's).
+            let codexKey = AccountRules.codexMatchKey(AccountRules.codexFolder(of: active,
+                                                                               defaultCodexHome: app.paths.defaultCodexDir))
             if let folded = Self.foldOtherAccounts(cards, claudeKey: claudeKey, activeAccountId: active.id,
-                                                   keys: accountKeys) {
+                                                   keys: accountKeys, activeCodexKey: codexKey) {
                 cards = folded.cards
                 otherAccounts = folded.otherAccounts
             }
@@ -159,7 +188,26 @@ final class NowViewModel: ObservableObject {
                                 otherIdleOpen: app.panelUI.nowOpen.contains("idle:other"),
                                 otherIdleTitle: "\(other.idle.count) idle",
                                 summary: sessionSummary, hasSessions: !sessions.isEmpty,
-                                otherAccounts: otherAccounts)
+                                otherAccounts: otherAccounts,
+                                waiting: waitingRows(waiting, now: now, settings: settings),
+                                heading: app.showsAccountUI ? "Your accounts" : "Limits and sessions")
+    }
+
+    /// The session rows of "Waiting for you": every session that needs the person, oldest first, each naming its tool
+    /// and (with two or more accounts) its account, since there is no card around it. A session whose permission
+    /// request is already a row of the block (Allow, Deny) is not listed twice.
+    private func waitingRows(_ waiting: [AgentSession], now: Date, settings: SessionLimitSettings) -> [SessionRowModel] {
+        waiting.filter { session in
+            !(session.status.isNeedsYou && !session.asksQuestion && app.askPending(forSessionPid: session.pid) != nil)
+        }.map { session in
+            row(for: session, showTool: true, account: app.accountName(of: session), now: now, settings: settings)
+        }
+    }
+
+    /// "1 needs you, above" / "2 need you, above": what a card says about its sessions in "Waiting for you".
+    static func waitingNote(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return "\(count) \(count == 1 ? "needs" : "need") you, above"
     }
 
     /// The sessions sorted into the cards (`NowGrouping.group`), with the sessions of a "Same as" folder (`linked`:
@@ -219,23 +267,27 @@ final class NowViewModel: ObservableObject {
     static func codexCardName(home: String, fallback: String, accountCount: Int, keys: AccountCardKeys,
                               displayPath: (String) -> String) -> String {
         guard accountCount > 1 else { return fallback }
-        if let owner = keys.codex[AccountRules.codexMatchKey(home)] { return "Codex \u{00B7} \(owner.label)" }
+        if let owner = keys.codex[AccountRules.codexMatchKey(home)] {
+            return "Codex \u{00B7} \(AccountText.displayName(owner))"
+        }
         return "Codex \u{00B7} " + displayPath(home)
     }
 
     /// True for a card of the account in use: its Claude card (by usage key, so a folder on the same login counts) and
-    /// the card of the Codex folder it owns. An account that shares another's Codex folder has no Codex card of its own.
+    /// the card of the Codex folder it owns, or uses (`activeCodexKey`: an account without a Codex sign-in of its own
+    /// uses ~/.codex, so its Codex sessions are there, even though that sign-in is another account's).
     static func isActiveAccountCard(_ card: AccountCardModel, claudeKey: String, activeAccountId: String,
-                                    keys: AccountCardKeys) -> Bool {
-        card.isCodex ? keys.owner(of: card)?.id == activeAccountId : card.usageKey == claudeKey
+                                    keys: AccountCardKeys, activeCodexKey: String? = nil) -> Bool {
+        guard card.isCodex else { return card.usageKey == claudeKey }
+        if let key = activeCodexKey, codexFolderKey(cardId: card.id) == key { return true }
+        return keys.owner(of: card)?.id == activeAccountId
     }
 
     /// With two or more accounts, whether a card of another account stays drawn in full instead of becoming one line
-    /// under "Other accounts": a card with a session that needs you (Allow, Deny and Jump must never sit behind a
-    /// switch), and a card whose folder no Keel account uses (the account pill cannot switch to it).
+    /// under "Other accounts": a card whose folder no Keel account uses (the account pill cannot switch to it). A
+    /// session that needs the person is never behind a fold: it is in "Waiting for you" at the top.
     static func staysInFull(_ card: AccountCardModel, keys: AccountCardKeys) -> Bool {
-        if card.activeRows.contains(where: { $0.dot == .needsYou }) { return true }
-        return keys.owner(of: card) == nil
+        keys.owner(of: card) == nil
     }
 
     /// The per-account view: the cards of the account in use first, then the other cards that stay in full
@@ -244,10 +296,15 @@ final class NowViewModel: ObservableObject {
     /// Work..."). The shared limit controls ride on the first card of each tool that is shown. nil when the account in
     /// use has no card at all: then every card stays as it is.
     static func foldOtherAccounts(_ cards: [AccountCardModel], claudeKey: String, activeAccountId: String,
-                                  keys: AccountCardKeys) -> (cards: [AccountCardModel], otherAccounts: [String])? {
-        let mine = cards.filter { isActiveAccountCard($0, claudeKey: claudeKey, activeAccountId: activeAccountId, keys: keys) }
+                                  keys: AccountCardKeys, activeCodexKey: String? = nil)
+        -> (cards: [AccountCardModel], otherAccounts: [String])? {
+        func isMine(_ card: AccountCardModel) -> Bool {
+            isActiveAccountCard(card, claudeKey: claudeKey, activeAccountId: activeAccountId, keys: keys,
+                                activeCodexKey: activeCodexKey)
+        }
+        let mine = cards.filter { isMine($0) }
         guard !mine.isEmpty else { return nil }
-        let others = cards.filter { !isActiveAccountCard($0, claudeKey: claudeKey, activeAccountId: activeAccountId, keys: keys) }
+        let others = cards.filter { !isMine($0) }
         let shown = others.filter { staysInFull($0, keys: keys) }
         let folded = others.filter { !staysInFull($0, keys: keys) }
         var result = mine + shown
@@ -266,9 +323,9 @@ final class NowViewModel: ObservableObject {
     /// from the first folded card with a running session; nil otherwise.
     static func busyAccountLabel(mine: [AccountCardModel], folded: [AccountCardModel],
                                  keys: AccountCardKeys) -> String? {
-        guard mine.allSatisfy({ $0.activeRows.isEmpty && $0.idleRows.isEmpty }) else { return nil }
-        for card in folded where !card.activeRows.isEmpty {
-            if let owner = keys.owner(of: card) { return owner.label }
+        guard mine.allSatisfy({ $0.activeRows.isEmpty && $0.idleRows.isEmpty && $0.waitingCount == 0 }) else { return nil }
+        for card in folded where !card.activeRows.isEmpty || card.waitingCount > 0 {
+            if let owner = keys.owner(of: card) { return AccountText.displayName(owner) }
         }
         return nil
     }
@@ -282,9 +339,9 @@ final class NowViewModel: ObservableObject {
     /// "Claude \u{00B7} Work \u{00B7} 1 needs you \u{00B7} 2 working \u{00B7} 5-hour 45%"
     static func otherAccountLine(_ card: AccountCardModel) -> String {
         var parts = [card.name]
-        let needsYou = card.activeRows.filter { $0.dot == .needsYou }.count
+        let needsYou = card.waitingCount
         let working = card.activeRows.filter { $0.dot == .working }.count
-        if needsYou > 0 { parts.append("\(needsYou) needs you") }
+        if needsYou > 0 { parts.append("\(needsYou) \(needsYou == 1 ? "needs" : "need") you") }
         if working > 0 { parts.append("\(working) working") }
         if needsYou == 0 && working == 0 && !card.idleRows.isEmpty { parts.append("\(card.idleRows.count) idle") }
         if let top = card.meters.max(by: { $0.fraction < $1.fraction }) {
@@ -294,16 +351,20 @@ final class NowViewModel: ObservableObject {
     }
 
     /// One card for two Claude folders that share a login. The card with numbers leads (the first one, unless only the
-    /// second has meters); the name lists both, in order ("Claude \u{00B7} Personal & Default"); every session of both
-    /// is listed.
+    /// second has meters, or only the second's are fresh: each folder keeps the numbers of its own last reply, so the
+    /// one used lately is the account's); the name lists both, in order ("Claude \u{00B7} Personal & Default"); every
+    /// session of both is listed.
     static func merged(_ first: AccountCardModel, with second: AccountCardModel, label: String) -> AccountCardModel {
-        var lead = first.meters.isEmpty && !second.meters.isEmpty ? second : first
+        func fresh(_ card: AccountCardModel) -> Bool { !card.meters.isEmpty && card.staleNote == nil }
+        let secondLeads = (first.meters.isEmpty && !second.meters.isEmpty) || (!fresh(first) && fresh(second))
+        var lead = secondLeads ? second : first
         lead.showsControls = first.showsControls || second.showsControls
         lead.name = first.name + " & " + label
         lead.activeRows = first.activeRows + second.activeRows
         lead.idleRows = first.idleRows + second.idleRows
         lead.idleTitle = "\(lead.idleRows.count) idle"
         lead.idleOpen = first.idleOpen || second.idleOpen
+        lead.waitingCount = first.waitingCount + second.waitingCount
         // A warning that Keel's status line is not running in one of the two folders is kept, with its button.
         // `hintDetailOpen` stays the lead's own: "How to fix" toggles "fix:<lead id>", the key it was read from.
         if !lead.hintIsWarning, let warned = [first, second].first(where: { $0.hintIsWarning }) {
@@ -332,29 +393,27 @@ final class NowViewModel: ObservableObject {
             let wanted = ProfileDiscovery.normalize(dir)
             return app.profiles.first { ProfileDiscovery.normalize($0.dir) == wanted }
         }
-        func owner(ofClaudeDir dir: String) -> Account? {
-            AccountRules.account(forClaudeDir: dir, accounts: accounts, defaultClaudeDir: defaultClaude)
-        }
-        func label(ofClaudeDir dir: String) -> String {
-            owner(ofClaudeDir: dir)?.label ?? profile(forDir: dir)?.label
-                ?? ProfileDiscovery.defaultLabel(forDir: dir, home: app.paths.home)
-        }
+        // One account: no account names, letters or colours on the cards (decision 2), as in the menu bar.
+        let showsAccounts = app.showsAccountUI
         // With two or more accounts a Codex card always names whose sign-in it is (`codexCardName`).
         func codexName(home: String, fallback: String) -> String {
-            Self.codexCardName(home: home, fallback: fallback, accountCount: accounts.count, keys: keys,
-                               displayPath: { self.app.accountDisplayPath($0) })
+            Self.codexCardName(home: home, fallback: fallback, accountCount: showsAccounts ? accounts.count : 1,
+                               keys: keys, displayPath: { self.app.accountDisplayPath($0) })
         }
         func initial(_ label: String) -> String {
+            guard showsAccounts else { return "C" }
             let letter = label.first.map { String($0).uppercased() } ?? "C"
             return letter == "X" ? "C" : letter
         }
         func claudeShell(dir: String, provider: UsageProvider?) -> CardShell {
-            let name = label(ofClaudeDir: dir)
+            // The account's name (its own folder or one that is part of it), else the folder's own.
+            let name = app.folderDisplayName(dir)
             return CardShell(
                 id: NowGrouping.claudeCardId(dir: dir), isCodex: false,
-                name: provider?.name ?? "Claude \u{00B7} \(name)", label: name,
+                name: provider?.name ?? app.claudeName(forFolder: dir), label: name,
                 badge: provider?.badge ?? AgentBadge(letter: initial(name), style: .filled),
-                colorIndex: provider?.colorIndex ?? owner(ofClaudeDir: dir)?.colorIndex ?? profile(forDir: dir)?.colorIndex,
+                colorIndex: provider?.colorIndex
+                    ?? (showsAccounts ? app.owningAccount(ofClaudeFolder: dir)?.colorIndex : nil),
                 limits: provider?.limits, provider: provider,
                 needsConnect: profile(forDir: dir).map { !$0.isConnected } ?? false, dir: dir)
         }
@@ -367,18 +426,21 @@ final class NowViewModel: ObservableObject {
         let sessionCards = Set(sessions.compactMap {
             NowGrouping.cardId(for: $0, defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex)
         })
-        for found in app.profiles {
+        // A folder the person chose to Ignore gets no card and no "Turn on": its sessions are under Other sessions.
+        let folders = app.profiles.filter { app.folderRole($0.dir) != .ignored }
+        for found in folders {
             let hasSession = sessionCards.contains(NowGrouping.claudeCardId(dir: found.dir))
             if let target = linked[ProfileDiscovery.normalize(found.dir)] {
                 if hasSession { add(claudeShell(dir: target, provider: nil)) }
                 continue
             }
-            if hasSession || owner(ofClaudeDir: found.dir) != nil { add(claudeShell(dir: found.dir, provider: nil)) }
+            if hasSession || app.owningAccount(ofClaudeFolder: found.dir) != nil {
+                add(claudeShell(dir: found.dir, provider: nil))
+            }
         }
         // Claude is on this Mac but nothing above matched: one card, so "Turn on" is still offered.
-        if !shells.contains(where: { !$0.isCodex }), !app.profiles.isEmpty {
-            let wanted = app.config.activeAccount?.claudeDir
-            let first = wanted.flatMap { profile(forDir: $0) } ?? app.profiles[0]
+        if !shells.contains(where: { !$0.isCodex }),
+           let first = app.config.activeAccount.flatMap({ profile(forDir: $0.claudeDir) }) ?? folders.first {
             add(claudeShell(dir: first.dir, provider: nil))
         }
         // One card per Codex reading (the folder read for a running session and, with two or more accounts, the active
@@ -482,7 +544,9 @@ final class NowViewModel: ObservableObject {
         }
     }
 
-    private func row(for session: AgentSession, showTool: Bool, now: Date, settings: SessionLimitSettings) -> SessionRowModel {
+    /// - account: the account's name, for a row outside its card ("Waiting for you"); nil inside a card, which names it.
+    private func row(for session: AgentSession, showTool: Bool, account: String? = nil, now: Date,
+                     settings: SessionLimitSettings) -> SessionRowModel {
         // "feat/login · 2 h 5 m": the branch and the running time tell apart two sessions in the same folder (the
         // account and the host app are not repeated here: the card names the account, the tooltip the host). When
         // the first line shows the session's name instead of the folder, the folder leads this line so it is not
@@ -491,7 +555,8 @@ final class NowViewModel: ObservableObject {
         let started = Date(timeIntervalSince1970: TimeInterval(session.startSec))
         let lead: String? = details?.title == nil ? nil : session.folderName
         let tool: String? = showTool ? session.kind.label : nil
-        var subtitle = SessionLabelRules.subtitle([lead, tool, details?.branch, Fmt.duration(now.timeIntervalSince(started))])
+        var subtitle = SessionLabelRules.subtitle([lead, tool, account, details?.branch,
+                                                   Fmt.duration(now.timeIntervalSince(started))])
         var dot = SessionDot.idle
         var word = "Idle"
         switch session.status {
@@ -500,7 +565,7 @@ final class NowViewModel: ObservableObject {
             word = session.asksQuestion ? "Asking you a question" : "Needs you"
             // The message replaces the usual line, but the folder stays in front when the first line shows the
             // session's name instead of it (so two sessions in different folders can be told apart).
-            let lines = SessionLabelRules.subtitle([lead, tool])
+            let lines = SessionLabelRules.subtitle([lead, tool, account])
             let front = lines.isEmpty ? "" : lines + " \u{00B7} "
             subtitle = front + Self.shortenAtWord(text, limit: max(40, 160 - front.count))
         case .working:
@@ -514,14 +579,9 @@ final class NowViewModel: ObservableObject {
             // A Codex turn that ended says so ("Finished · your turn").
             if let note = session.statusNote { subtitle = note + " \u{00B7} " + subtitle }
         }
-        // A permission request of this session is in the "Waiting for you" block: the row says so instead of the generic line,
-        // and its Jump steps back to a secondary button (Allow above is the action).
-        // Not for a question the agent asks: that is answered in the terminal, so the row keeps saying so.
-        var jumpIsPrimary = true
-        if case .needsYou = session.status, !session.asksQuestion, app.askPending(forSessionPid: session.pid) != nil {
-            subtitle = AskText.rowPointer
-            jumpIsPrimary = false
-        }
+        // A session whose permission request is a row of "Waiting for you" is not listed as a session row as well
+        // (`waitingRows`), so its Jump stays the row's one primary action.
+        let jumpIsPrimary = true
         let amount = NowGrouping.amountText(kind: session.kind, amount: session.conversationAmount, settings: settings)
         var budgetPause: String? = nil
         if let provider = Self.limitProvider(for: session.kind), let conversation = session.conversationId, !conversation.isEmpty {
@@ -734,17 +794,65 @@ final class NowViewModel: ObservableObject {
 
     func dismissLidCheck() { app.dismissLidCheckNotice() }
 
-    // MARK: - Waiting for you (permission requests, "Answer permission prompts in Keel")
+    // MARK: - What keeps Keel from telling the person
+
+    /// The lines at the very top of the tab, most important first: notifications can't reach the person while an agent
+    /// waits (W4's `noticeProblem`, with its fix and a close button), folders where Keel can't see "needs you"
+    /// (Show limits and status is off where Claude Code runs, with Turn on), folders whose question entry is missing.
+    /// The menu bar's tooltip says the same (`AppModel.noticeGapLines`).
+    var noticeLines: [NowNoticeLineModel] {
+        var lines: [NowNoticeLineModel] = []
+        if let problem = app.noticeProblem {
+            lines.append(NowNoticeLineModel(id: "notifications", title: problem.title, message: problem.message,
+                                            buttonTitle: problem.fixTitle, action: .fixNotifications, canDismiss: true))
+        }
+        for profile in app.needsYouBlindSpots {
+            lines.append(NowNoticeLineModel(
+                id: "blind:" + ProfileDiscovery.matchKey(profile.dir),
+                title: NoticeGaps.blindSpotTitle(name: app.claudeAccountName(forFolder: profile.dir)),
+                message: NoticeGaps.blindSpotMessage, buttonTitle: turnOnLabel,
+                action: .turnOn(claudeDir: profile.dir), canDismiss: false))
+        }
+        for (dir, reason) in app.questionHookProblems.sorted(by: { $0.key < $1.key }) {
+            lines.append(NowNoticeLineModel(
+                id: "question:" + dir,
+                title: NoticeGaps.questionHookTitle(name: app.claudeAccountName(forFolder: dir)),
+                message: NoticeGaps.questionHookMessage(reason: reason), buttonTitle: nil, action: nil,
+                canDismiss: false))
+        }
+        return lines
+    }
+
+    func performNoticeLine(_ line: NowNoticeLineModel) {
+        switch line.action {
+        case .fixNotifications?: app.fixNoticeProblem()
+        case .turnOn(let dir)?: turnOnLimits(claudeDir: dir)
+        case nil: break
+        }
+    }
+
+    func dismissNoticeLine(_ line: NowNoticeLineModel) {
+        if line.action == .fixNotifications { app.dismissNoticeProblem() }
+    }
+
+    // MARK: - Waiting for you (every session that needs the person, and permission requests in Keel)
 
     var askHeading: String { AskText.blockTitle }
     var askHint: String { AskText.blockHint }
 
+    /// One row per permission request. "Claude Code · Work · api": the account is named once there are two (the one
+    /// rule, from the request's session). Allow only when Keel shows the whole request (decision 10, W6's
+    /// `AskRules.visibility(of:)`); otherwise the caption says why and the terminal is the way to answer.
     var askRows: [AskRowModel] {
         app.askRequests.map { item in
             let summary = item.request.summary
-            return AskRowModel(id: item.id, who: "\(item.agentLabel) \u{00B7} \(item.folder)", action: summary.action,
+            let session = item.sessionPid.flatMap { pid in app.sessions.first { $0.pid == pid } }
+            let who = SessionLabelRules.subtitle([item.agentLabel, session.flatMap { app.accountName(of: $0) },
+                                                  item.folder])
+            return AskRowModel(id: item.id, who: who, action: summary.action,
                                detail: summary.detail, monospaced: summary.monospaced,
-                               hasTerminal: item.sessionPid != nil)
+                               hasTerminal: item.sessionPid != nil,
+                               visibility: AskRules.visibility(of: summary), caption: AskRules.caption(for: summary))
         }
     }
 
@@ -803,10 +911,11 @@ final class NowViewModel: ObservableObject {
     var limitControlsBusy: Bool { app.guardBusy }
 
     /// "Pause at ...": a level for both windows, "Don't pause", or "Different for 5-hour and week..." which opens
-    /// Settings at the limits. The settings are global: every account follows them.
+    /// Settings at Usage limits with "Different" chosen, so the two pickers are already there. The settings are
+    /// global: every account follows them.
     func choosePauseAt(_ id: String) {
         if id == NowGrouping.customPauseId {
-            app.openSettings(section: .limits)
+            app.openSettings(section: .limitsCustom)
             return
         }
         guard let value = NowGrouping.value(ofMenuId: id) else { return }

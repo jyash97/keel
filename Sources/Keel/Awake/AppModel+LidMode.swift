@@ -7,8 +7,10 @@
 //   1. Settings: the switch ("Keep running with the lid closed"), off by default. The first time it is
 //      turned on, a confirm card explains the risk. The password prompt can only appear after that.
 //   2. refreshLidMode (called at the end of every refreshAwake): when every condition holds (Agent Awake
-//      on, an agent working, power or a battery above the floor, not hot) and nothing is running,
-//      startLidMode creates the request file and shows the macOS password prompt ONCE.
+//      on, an agent working, power or a battery above the floor, not hot) and nothing is running, Keel OFFERS
+//      a run: the footer shows "Start lid-closed mode" and one Later notification goes out per burst of work.
+//      Only that click (`startLidRunNow`) creates the request file and shows the macOS password prompt; it
+//      never opens by itself and takes no keyboard focus from a terminal (UX review 5, N4).
 //   3. The command (KeelCore LidModeCommand) writes a constant startup plist that restores sleep at the
 //      next boot, then starts a detached root watchdog. The watchdog stops by itself when the deadline
 //      passes, the request file is deleted, Keel is gone, the battery is at or below the floor, the Mac
@@ -44,10 +46,19 @@ struct LidRuntime {
     var leftoverDismissed = false
     /// Reads in a row that found the watchdog gone. Keel acts only on the second one.
     var livenessMisses = 0
-    /// Cancelled password prompts in a row. At 2, no more prompts until the setting is toggled.
+    /// Cancelled password prompts in a row (for the sentence only: the prompt opens from a click, so a cancel
+    /// holds nothing back).
     var cancelCount = 0
-    /// No new prompt until the setting is turned off and on (two cancels, or a start that failed).
+    /// No new prompt until the setting is turned off and on (a start that failed).
     var heldUntilToggle = false
+    /// Every condition for a run holds and nothing runs: the footer offers "Start lid-closed mode".
+    var offerReady = false
+    /// The offer's notification went out for this burst of work (again only after agents were idle 10 minutes).
+    var offerNotified = false
+    /// Normal sleep is on, yet the startup file of an earlier run is still in /Library/LaunchDaemons (a crash and a
+    /// restart). The soft card offers to remove it; "Not now" hides it until the next launch.
+    var startupFileLeft = false
+    var startupFileDismissed = false
     /// The last `pmset -g` read while active and when it arrived (the lid check reads it).
     var lastGuardStatus: SleepGuardStatus? = nil
     var lastGuardAt = Date.distantPast
@@ -129,6 +140,39 @@ extension AppModel {
     /// The firm card (an unfinished run) cannot be dismissed; the soft one can.
     var lidLeftoverShown: Bool { lidLeftover && (lidLeftoverFirm || !lidRuntime.leftoverDismissed) }
 
+    /// The footer's button while a run could start ("Start lid-closed mode"), nil otherwise. Its click is the only
+    /// way the password prompt opens. (PanelView passes it to AwakeFooter's `actionTitle`.)
+    var lidOfferTitle: String? {
+        lidRuntime.offerReady && config.lidModeEnabled && lidMode.phase == .waiting ? LidModeRules.offerButton : nil
+    }
+
+    /// The soft "startup file left" card (PanelView draws it like the leftover card: `LidModeRules.startupFileMessage`,
+    /// `startupFileButton`, "Not now"). Never while sleep is off: the leftover card says more then.
+    var lidStartupFileShown: Bool {
+        lidRuntime.startupFileLeft && !lidRuntime.startupFileDismissed && !lidLeftover && lidMode.phase != .active
+    }
+
+    /// Intent: "Remove it". The same constant restore command as the leftover card (it also removes the file).
+    func removeLidStartupFile() {
+        guard lidRuntime.startupFileLeft else { return }
+        restoreLeftoverSleep()
+    }
+
+    /// Intent: "Not now" on the startup file card.
+    func dismissLidStartupFile() {
+        lidRuntime.startupFileDismissed = true
+        objectWillChange.send()
+    }
+
+    /// Intent: the footer's (or Settings') "Start lid-closed mode". Opens the macOS password prompt now, if every
+    /// condition still holds.
+    func startLidRunNow() {
+        guard lidRuntime.offerReady, config.lidModeEnabled, lidMode.phase == .waiting else { return }
+        lidRuntime.offerReady = false
+        takeBackNotice(id: "lid-offer")
+        startLidMode(now: Date())
+    }
+
     // MARK: - Intents (Settings and the cards)
 
     /// The setting's switch. The first time it is turned on, a confirm card comes first.
@@ -168,6 +212,8 @@ extension AppModel {
 
     /// Toggling the setting clears every "no new prompt" state.
     private func resetLidHold() {
+        lidRuntime.offerReady = false
+        lidRuntime.offerNotified = false
         lidRuntime.suppressed = false
         lidRuntime.note = nil
         lidRuntime.cancelCount = 0
@@ -247,13 +293,21 @@ extension AppModel {
     /// Called at the end of refreshAwake, after `awake` was updated.
     func refreshLidMode(now: Date) {
         let working = sessions.contains(where: { $0.status == .working && $0.countsAsWork })
-        // Agents idle for Agent Awake's grace period (10 minutes) re-arm the prompt and drop the "stopped"
-        // sentence. A short gap, such as a tool approval, does not. Two cancels or a failed start hold
-        // the prompt until the setting is toggled.
+        // Agents idle for Agent Awake's grace period (10 minutes) re-arm the offer and drop the "stopped"
+        // sentence. A short gap, such as a tool approval, does not. A failed start holds the offer until the
+        // setting is toggled.
         let idle = lastAgentWork.map { now.timeIntervalSince($0) > AwakeRules.idleGrace } ?? true
         if idle && lidRuntime.suppressed && !lidRuntime.heldUntilToggle {
             lidRuntime.suppressed = false
             lidRuntime.note = nil
+        }
+        // A new burst of work may notify about the offer again; a cancelled prompt's sentence goes too.
+        if idle {
+            lidRuntime.offerNotified = false
+            lidRuntime.cancelCount = 0
+            if lidRuntime.note == LidModeRules.cancelledNote || lidRuntime.note == LidModeRules.cancelledTwiceNote {
+                lidRuntime.note = nil
+            }
         }
         let inputs = LidModeInputs(settingOn: config.lidModeEnabled,
                                    awakeOn: awakeEnabled,
@@ -292,12 +346,48 @@ extension AppModel {
         switch LidModeRules.engage(inputs) {
         case .engage:
             if lidRuntime.suppressed {
+                lidRuntime.offerReady = false
                 publishLid(waitingState(reason: lidRuntime.note ?? LidModeRules.nextTurnLine))
             } else {
-                startLidMode(now: now)
+                offerLidRun(now: now)
             }
         case .blocked(let block):
+            if lidRuntime.offerReady {
+                lidRuntime.offerReady = false
+                takeBackNotice(id: "lid-offer")
+            }
             publishLid(waitingState(reason: lidRuntime.note ?? LidModeRules.line(for: block)))
+        }
+    }
+
+    /// Every condition holds: the footer offers the run (the password prompt opens only from that click), and one
+    /// Later notification says so per burst of work. A leftover card or a watchdog still running wins (no offer).
+    private func offerLidRun(now: Date) {
+        // The same three waits as startLidMode, said in the footer instead of offering a run.
+        var wait: String?
+        if lidLeftover {
+            wait = LidModeRules.leftoverLine
+            // The card may be stale (sleep turned back on by hand): look again, at most once a minute.
+            if now.timeIntervalSince(lidRuntime.lastLeftoverCheck) >= 60 { runLeftoverCheck(now: now) }
+        } else if lidRestoreBusy {
+            wait = LidModeRules.restoringLine
+        } else if sleepStatusReader.watchdogAlive() {
+            wait = LidModeRules.previousRunLine
+        }
+        if let wait = wait {
+            lidRuntime.offerReady = false
+            publishLid(waitingState(reason: wait))
+            return
+        }
+        if !lidRuntime.offerReady {
+            lidRuntime.offerReady = true
+            // lidRuntime is not published: the footer's button reads it.
+            objectWillChange.send()
+        }
+        publishLid(waitingState(reason: lidRuntime.note ?? LidModeRules.offerLine))
+        if !lidRuntime.offerNotified {
+            lidRuntime.offerNotified = true
+            notice(id: "lid-offer", title: LidModeRules.offerNoticeTitle, body: LidModeRules.offerNoticeBody)
         }
     }
 
@@ -402,16 +492,12 @@ extension AppModel {
                 lidRuntime.livenessMisses = 0
                 scheduleRestoreCheck(attempt: 0)
             case .cancelled:
+                // The prompt opened from a click, so a cancel holds nothing back: the offer stays (the next tick
+                // shows Start again), with the sentence; no new notification until agents were idle 10 minutes.
                 track(.lidPasswordResult(.cancelled))
                 clearRunOpen()
-                lidRuntime.suppressed = true
                 lidRuntime.cancelCount += 1
-                if lidRuntime.cancelCount >= 2 {
-                    lidRuntime.heldUntilToggle = true
-                    lidRuntime.note = LidModeRules.cancelledTwiceNote
-                } else {
-                    lidRuntime.note = LidModeRules.cancelledNote
-                }
+                lidRuntime.note = lidRuntime.cancelCount >= 2 ? LidModeRules.cancelledTwiceNote : LidModeRules.cancelledNote
                 publishLid(waitingState(reason: lidRuntime.note))
             case .failed(let code, _):
                 NSLog("Keel: lid-closed mode could not start (error \(code))")
@@ -593,6 +679,14 @@ extension AppModel {
         // While Keel runs lid-closed mode itself, the state is not a leftover.
         guard lidMode.phase == .off || lidMode.phase == .waiting else { return }
         if !status.sleepDisabled { clearRunOpen() }
+        // Sleep is normal, the person has used lid-closed mode, and the startup file is still there.
+        let fileLeft = !status.sleepDisabled && config.lidModeWarned && !sleepStatusReader.watchdogAlive()
+            && (FileManager.default.fileExists(atPath: LidModeCommand.restorePlistPath)
+                || FileManager.default.fileExists(atPath: LidModeCommand.legacyRestorePlistPath))
+        if lidRuntime.startupFileLeft != fileLeft {
+            lidRuntime.startupFileLeft = fileLeft
+            objectWillChange.send()
+        }
         let leftover = LidModeRules.isLeftover(status)
         // Firm: a run was started and sleep was never seen back on. Soft: nobody remembers a run, but the
         // user has used this mode; sleep may have been turned off by hand or by another tool. Without
@@ -613,13 +707,16 @@ extension AppModel {
         notifyLidLeftover()
     }
 
+    /// Right away (the Mac will not sleep, even on a low battery), at most once an hour.
     private func notifyLidLeftover() {
-        platform.notify(id: "lid-leftover", title: LidModeRules.leftoverNoticeTitle,
-                        body: LidModeRules.leftoverNoticeBody, cooldown: NotificationCooldown.lidLeftover)
+        notice(id: "lid-leftover", title: LidModeRules.leftoverNoticeTitle, body: LidModeRules.leftoverNoticeBody,
+               cooldown: NotificationCooldown.lidLeftover)
     }
 
-    /// Normal sleep has been seen back on (or the run was refused): forget the unfinished run.
+    /// Normal sleep has been seen back on (or the run was refused): forget the unfinished run. "Sleep is still turned
+    /// off" is no longer true: it is taken back at once.
     private func clearRunOpen() {
         if config.lidRunOpen { updateConfig { $0.lidRunOpen = false } }
+        takeBackNotice(id: "lid-leftover")
     }
 }

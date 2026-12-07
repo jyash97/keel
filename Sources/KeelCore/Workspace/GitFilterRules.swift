@@ -32,8 +32,11 @@ public enum GitFilterRules {
     public static let listFiltersArguments = ["config", "--show-scope", "--includes", "--name-only",
                                               "--get-regexp", "^filter\\."]
 
-    /// `git status` as Keel runs it: machine-readable, and never looking inside submodules.
-    public static let statusArguments = ["status", "--porcelain", "--ignore-submodules=all"]
+    /// `git status` as Keel runs it: machine-readable, never looking inside submodules, and always listing
+    /// untracked files. `--untracked-files=normal` is git's default, written out because a
+    /// `status.showUntrackedFiles=no` in the user's or the repo's config would hide an agent's new files that were
+    /// never added, and the worktree would then read as clean and could be removed with them.
+    public static let statusArguments = ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=all"]
 
     /// Lists the submodule folders a worktree's `.gitmodules` names (run with `-C <worktree>`).
     /// Reading config never runs anything.

@@ -153,6 +153,29 @@ final class GlobalSkillsServiceTests: XCTestCase {
         XCTAssertNil(service.loadLedger().link(at: home + "/.claude/skills/pdf"))
     }
 
+    func testAnAccountWithItsOwnSkillOfThatNameIsNotListedAsMissing() throws {
+        try makeSkill(repo: "a", name: "pdf")
+        // Default keeps a skill of the same name that the person made by hand; Keel never replaces it.
+        try write("mine", to: home + "/.claude/skills/pdf/SKILL.md")
+        let snap = snapshot([item(repo: "a", name: "pdf")])
+        _ = apply(.makeGlobal(names: ["pdf"], allowBlocked: []), refresh(snap))
+        let state = refresh(snap)
+        let entry = try XCTUnwrap(state.inventory.entry(named: "pdf"))
+        XCTAssertEqual(entry.status, GlobalSkillStatus.global)
+        // Work got the link and Default has its own: nothing is left that "Link into Claude" could add, so the
+        // row must not say "Needs a fix" for ever.
+        XCTAssertEqual(entry.missingIn, [])
+        XCTAssertEqual(state.inventory.missingCount, 0)
+        XCTAssertEqual(readText(home + "/.claude/skills/pdf/SKILL.md"), "mine")
+
+        // A new account with nothing of that name is still listed until it gets the link.
+        service.setKeepInSync(false)
+        let extra = home + "/.claude-extra"
+        try fm.createDirectory(atPath: extra, withIntermediateDirectories: true, attributes: nil)
+        let withExtra = accounts + [SkillAccountRef(label: "Extra", claudeDir: extra)]
+        XCTAssertEqual(refresh(snap, accounts: withExtra).inventory.entry(named: "pdf")?.missingIn, ["Extra"])
+    }
+
     func testARealFolderInTheGlobalFolderIsNeverOverwritten() throws {
         let pdf = try makeSkill(repo: "a", name: "pdf")
         try write("yours", to: globalDir + "/pdf/SKILL.md")

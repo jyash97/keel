@@ -1,7 +1,8 @@
 // NowModels.swift
 // Layer: Features (the display values of the "Now" tab).
-// The plain structs NowViewModel builds and NowView draws: a session row, an account card with its meters and plan
-// line, a "Worth a look" line, the memory pause row, a permission request and the one-time notice cards. Every
+// The plain structs NowViewModel builds and NowView draws: a line about what keeps Keel from telling the person, a
+// session row, an account card with its meters and plan line, a "Worth a look" line, the memory pause row, a
+// permission request and the one-time notice cards. Every
 // string in them is final text; the view only lays it out. No logic here beyond `SessionRowModel.extraLine`.
 import Foundation
 import KeelCore
@@ -145,9 +146,14 @@ struct AccountCardModel: Identifiable {
     var idleRows: [SessionRowModel]
     var idleOpen: Bool
     var idleTitle: String
+    /// How many of this account's sessions are in "Waiting for you" at the top (they are not listed here again).
+    var waitingCount: Int = 0
+
+    /// "1 needs you, above"; nil when none of its sessions waits.
+    var waitingNote: String? { NowViewModel.waitingNote(waitingCount) }
 }
 
-/// Everything under "Your accounts" and "Other sessions".
+/// Everything under "Waiting for you" (its session rows), "Your accounts" and "Other sessions".
 struct NowAccountsModel {
     var cards: [AccountCardModel]
     /// Sessions with no known account (Gemini, opencode, a folder with no card).
@@ -161,6 +167,30 @@ struct NowAccountsModel {
     /// With two or more accounts the tab shows the account in use only; every other card is one line here
     /// ("Claude · Work · 1 needs you · 2 working · 5-hour 45%"), so nothing that needs you is out of sight.
     var otherAccounts: [String] = []
+    /// "Waiting for you": every session that needs the person, from every account (decision 4). The permission
+    /// requests of the block are `NowViewModel.askRows`.
+    var waiting: [SessionRowModel] = []
+    /// "Your accounts" with two or more accounts, "Limits and sessions" with one (decision 2).
+    var heading: String = "Your accounts"
+}
+
+/// One line at the very top of the Now tab about something that keeps Keel from telling the person an agent needs
+/// them: notifications that cannot reach them (`AppModel.noticeProblem`), a folder where Keel can't see "needs you"
+/// (`needsYouBlindSpots`), or a folder whose question entry is missing (`questionHookProblems`).
+struct NowNoticeLineModel: Identifiable {
+    enum Action: Equatable {
+        /// System Settings > Notifications, or the macOS question (`AppModel.fixNoticeProblem`).
+        case fixNotifications
+        /// Show limits and status for this Claude folder (the card's Turn on).
+        case turnOn(claudeDir: String)
+    }
+    var id: String
+    var title: String
+    var message: String
+    var buttonTitle: String?
+    var action: Action?
+    /// Only the notifications line can be closed ("said once"): the others go when their cause goes.
+    var canDismiss: Bool
 }
 
 /// One line of "Worth a look": the amount first, one line of why, and where it leads.
@@ -205,6 +235,10 @@ struct AskRowModel: Identifiable {
     var monospaced: Bool
     /// False when no running session could be matched: there is no terminal to jump to.
     var hasTerminal: Bool
+    /// What Keel shows of the request (`AskRules.visibility(of:)`): Allow only for `.whole` (decision 10).
+    var visibility: AskVisibility = .whole
+    /// Why there is no Allow (`AskRules.caption(for:)`); nil when Allow is offered.
+    var caption: String? = nil
 }
 
 /// The one-time card at the top of the Now tab after the Mac slept while an agent was working.

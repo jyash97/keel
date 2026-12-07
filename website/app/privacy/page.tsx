@@ -100,7 +100,8 @@ export default function PrivacyPage() {
               of a Codex log in memory and keeps only the numbers and, for each line, its event type. To tell when a
               subagent may be stuck, it notes when a subagent starts and stops, the name of the tool it is in and, for a
               command, its first 80 characters; for Codex, only when the subagent's log last changed, without opening
-              it. The email each account is signed in with, to show who is signed in, saved only as a short hash. Hooks
+              it. The email each account is signed in with, to show who is signed in, saved only as a short hash, and
+              the organisation name, used only to name the account for <span className="mono">~/.claude</span>. Hooks
               are added to a Claude account's settings only when you turn on Show limits and status, with a backup made
               first.
             </p>
@@ -162,6 +163,10 @@ export default function PrivacyPage() {
             </p>
             <ul>
               <li>
+                Backups, in the folder above: a copy of the settings files Keel may change, made before it changes them
+                and when you press Back up now. Secret values are removed. Never a sign-in or a transcript.
+              </li>
+              <li>
                 Hooks and a status line in the Claude folders you connect, with a{' '}
                 <span className="mono">.keel-backup</span> of the file first.
               </li>
@@ -194,6 +199,7 @@ export default function PrivacyPage() {
               <li>Links for skills you use everywhere.</li>
               <li>New account folders, when you add an account.</li>
               <li>A LaunchAgents file for Open at login, only if macOS refuses the normal login item.</li>
+              <li>Keel itself in Applications, if you say yes when it offers to move there.</li>
               <li>
                 During a lid-closed run, a temporary file in <span className="mono">/Library/LaunchDaemons</span> that
                 restores sleep at startup. A normal end removes it.

@@ -1,7 +1,9 @@
 // AppModel+MenuBar.swift
-// Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the usage badges (in their account colours
-// with two or more Claude accounts, `setColorAccountBadges`), the tooltip (with a line per account on usage credits)
-// and the attention colour) and the memory pressure notification. The notification is decided from
+// Layer: Features. What the menu bar item shows (`updateMenuBar`: the mode, the badges of the account in use only (its
+// Claude and its Codex, owner's decision 3; in its account colour with two or more accounts, `setColorAccountBadges`),
+// the tooltip (what waits for the person first, from any account, then why Keel may not be able to tell them, then the
+// numbers, a line per account on usage credits or paused by Keel) and the attention mark (amber while anything waits
+// for the person, from any account)) and the memory pressure notification. The notification is decided from
 // the polled level the screen shows (`checkPressureAlert`, once per tick, by KeelCore's PressureAlertRules);
 // the kernel's pressure event only asks for an extra tick. `pressureSource` and `pressureAlert` are declared
 // in AppModel.swift (an extension cannot add stored properties).
@@ -15,36 +17,38 @@ extension AppModel {
         state.mode = config.menuBarMode
         state.pressure = memory.pressure
         state.memoryFraction = memory.total > 0 ? min(1, Double(memory.used) / Double(memory.total)) : 0
-        // Every tool / account with known limits, each with its own badge (see UsageProviders).
         let providers = usageProviders
-        // At most two in the menu bar (a wide item can be hidden by the notch); "+N" says there are
-        // more, and the tooltip and the Now tab list all of them.
-        let shown = providers.prefix(2)
-        // With two Claude badges side by side, each is filled with its account's colour (when the Settings switch is on).
-        let claudeBadgesShown = shown.filter { $0.badge.style == .filled }.count
+        // Only the account in use (owner's decision 3): its Claude badge and its Codex badge, never "+N". Another
+        // account shows up only when it needs the person (the mark and the first tooltip line, below).
+        let shown = menuBarProviders(providers)
         state.usages = shown.map { p in
             let percent = p.headlinePercent(now: now)
+            // An account colour tells accounts apart, so it is used only with two or more accounts (the rule's "two
+            // Claude badges side by side" became "two accounts" when the menu bar started showing one account).
             let color = MenuBarUsage.badgeColorIndex(style: p.badge.style, colorIndex: p.colorIndex,
-                                                     claudeBadgesShown: claudeBadgesShown,
+                                                     accountsToTellApart: config.accounts.count,
                                                      enabled: config.colorAccountBadges)
             return MenuBarUsage(badge: p.badge, percent: percent, tone: Tone.forPercent(Double(percent)),
                                 colorIndex: color)
         }
-        state.moreCount = providers.count - shown.count
+        state.moreCount = 0
         // A usage row that was reset early in the last 24 hours says so, in words, after its numbers.
-        var lines = providers.map { provider -> String in
+        var lines = shown.map { provider -> String in
             let summary = provider.summary(now: now)
             guard let note = limitResetNote(for: provider, now: now) else { return summary }
             return summary + " · " + note
         }
         // An account carrying on past a limit with usage credits says so, in words ("Claude · Work: on usage credits
-        // (≈ $4.20)"), because the icon only changes colour (Usage/AppModel+Spend.swift).
+        // (≈ $4.20)"), because the icon only changes colour (Usage/AppModel+Spend.swift). Any account: the colour does.
         lines += creditsTooltipLines(providers)
-        if providers.isEmpty && state.mode == .limits { lines = ["Keel: no AI limits yet"] }
+        if shown.isEmpty && state.mode == .limits { lines.insert(noLimitsTooltipLine, at: 0) }
         // With several accounts the tooltip also names the active one (colour is not needed for it).
-        if config.accounts.count > 1, let active = config.activeAccount {
-            lines.insert("Account: \(active.label)", at: 0)
+        if showsAccountUI, let active = config.activeAccount {
+            lines.insert("Account: \(AccountText.displayName(active))", at: 0)
         }
+        // Agents Keel paused near a limit, by account: the badges alone look normal while they wait.
+        let accountPauses = limitPauses.filter { $0.sharedFrom == nil && !$0.target.id.hasPrefix("session:") }
+        lines += accountPauses.map { limitPauseTitle($0) }
         // Pressure is also written as a word, because the icon alone only changes colour. The same words as the panel
         // header ("Memory is fine", not "normal").
         if memory.total > 0 && (memory.pressure != .normal || state.mode == .memory) {
@@ -54,16 +58,83 @@ extension AppModel {
             let count = subagents.values.reduce(0) { $0 + $1.filter { $0.status.isStuck }.count }
             lines.insert(count == 1 ? "1 subagent may be stuck" : "\(count) subagents may be stuck", at: 0)
         }
+        // What needs the person leads, from ANY account, named (decision 3: the mark is how another account shows).
+        let gaps = noticeGapLines
+        lines.insert(contentsOf: gaps, at: 0)
+        let waiting = waitingSessions
+        // The line counts the sessions that need an answer; a stuck subagent has its own line above.
+        if let line = waitingTooltipLine(waiting.filter { $0.status.isNeedsYou }) { lines.insert(line, at: 0) }
         state.tooltip = lines.joined(separator: "\n")
         if memory.pressure == .critical || !leakAlerts.isEmpty {
             state.attention = .critical
-        } else if memory.pressure == .warning || sessions.contains(where: { $0.status.isNeedsYou })
-                    || SubagentRules.anyStuck(subagents) || anyAccountOnCredits {
-            // A subagent that may be stuck is a warning too (the Now tab names it; the switch for the notification
-            // does not hide it). So is an account on usage credits: work is being paid for past the plan.
+        } else if memory.pressure == .warning || !waiting.isEmpty || !askRequests.isEmpty
+                    || SubagentRules.anyStuck(subagents) || anyAccountOnCredits || !accountPauses.isEmpty
+                    || noticeProblem != nil {
+            // Something waits for the person (a session from any account, a permission request), a subagent may be
+            // stuck, an account is on usage credits or held by a limit pause, or Keel could not notify the person.
             state.attention = .warning
         }
         if menuBar != state { menuBar = state }
+    }
+
+    /// The badges of the account in use (decision 3): its Claude reading (its own folder or a folder that is part of
+    /// it) and the reading of the Codex folder it uses. Before any account exists, the first of each.
+    func menuBarProviders(_ providers: [UsageProvider]) -> [UsageProvider] {
+        let claude = providers.filter { $0.badge.style == .filled }
+        let codex = providers.filter { $0.badge.style == .outlined }
+        guard let active = config.activeAccount else { return Array(claude.prefix(1)) + Array(codex.prefix(1)) }
+        let activeCodex = AccountRules.codexMatchKey(AccountRules.codexFolder(of: active, defaultCodexHome: paths.defaultCodexDir))
+        let mine = claude.first { owningAccount(ofClaudeFolder: $0.limits.profileDir)?.id == active.id }
+        // With one account every Codex reading is that account's Codex in use (a CODEX_HOME set in the shell included).
+        let myCodex = codex.first { AccountRules.codexMatchKey($0.limits.profileDir) == activeCodex }
+            ?? (showsAccountUI ? nil : codex.first)
+        return [mine, myCodex].compactMap { $0 }
+    }
+
+    /// No numbers for the account in use yet, said as what to expect: the numbers come with Claude's next reply, or never while
+    /// Show limits and status is off everywhere.
+    private var noLimitsTooltipLine: String {
+        if !profiles.isEmpty && !profiles.contains(where: { $0.isConnected }) {
+            return "No limits yet: Show limits and status is off"
+        }
+        return "No limits yet: they appear after Claude's next reply"
+    }
+
+    // MARK: - What waits for the person (the Now tab's "Waiting for you" block and the menu bar)
+
+    /// Every session that needs the person, from every account: a question, a permission prompt or another dialog,
+    /// and a session whose subagent may be stuck. Oldest first, like the Now tab.
+    var waitingSessions: [AgentSession] {
+        let stuckKeys = Set(subagents.filter { $0.value.contains { $0.status.isStuck } }.keys)
+        return sessions.filter { $0.status.isNeedsYou || stuckKeys.contains($0.sessionKey) }
+            .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+    }
+
+    /// The tooltip's first line: "Claude Code in api needs you (Work)" for one, "3 need you" for more. A permission
+    /// request in Keel whose session is not in the list counts too.
+    private func waitingTooltipLine(_ waiting: [AgentSession]) -> String? {
+        let pids = Set(waiting.map { $0.pid })
+        let extra = askRequests.filter { ask in ask.sessionPid.map { !pids.contains($0) } ?? true }.count
+        let count = waiting.count + extra
+        let single = count == 1 ? waiting.first : nil
+        return NoticeGaps.waitingLine(count: count,
+                                      single: single.map { NoticeNames.session($0, title: sessionDetails[$0.sessionKey]?.title) },
+                                      accountName: single.flatMap { accountName(of: $0) })
+    }
+
+    /// The menu bar's words for what keeps Keel from telling the person (the Now tab draws the same three as lines at
+    /// its top): notifications that cannot reach them, folders where Keel can't see "needs you", and folders whose
+    /// question entry is missing.
+    var noticeGapLines: [String] {
+        var lines: [String] = []
+        if let problem = noticeProblem { lines.append(problem.title + ": " + problem.message) }
+        for profile in needsYouBlindSpots {
+            lines.append(NoticeGaps.blindSpotTitle(name: claudeAccountName(forFolder: profile.dir)))
+        }
+        for dir in questionHookProblems.keys.sorted() {
+            lines.append(NoticeGaps.questionHookTitle(name: claudeAccountName(forFolder: dir)))
+        }
+        return lines
     }
 
     /// Settings > Appearance > "Colour account badges in the menu bar". Redraws the menu bar item at once.
@@ -116,14 +187,17 @@ extension AppModel {
         let id = AppModel.pressureNotificationId(critical: critical)
         let title = critical ? "Memory is very tight" : "Memory is getting tight"
         let freeable = report.staleLeftoverBytes
+        // Through `notice(...)` (decision 5): very tight is Right away, getting tight is Later (silent, summed up, held
+        // at night), and either is taken back once memory is fine again.
         if freeable > 0 {
-            platform.notifyLeftovers(id: id, title: title,
-                                     body: "Agents left things running that use \(Fmt.bytes(freeable)). Review them in Keel.", cooldown: 0)
+            notice(id: id, title: title,
+                   body: "Agents left things running that use \(Fmt.bytes(freeable)). Review them in Keel.",
+                   category: .leftovers)
         } else {
             let body = critical
                 ? "Your Mac is short on memory. Open Keel to see what is using it."
                 : "Open Keel to see which agents and apps use the most."
-            platform.notify(id: id, title: title, body: body, cooldown: 0)
+            notice(id: id, title: title, body: body)
         }
     }
 

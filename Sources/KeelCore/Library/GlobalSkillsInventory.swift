@@ -9,7 +9,7 @@
 //     source. A skill that is only a link into ~/.agents/skills is covered by the global entry.
 //   - The same name with the same content in several places is ONE skill. The first place in the
 //     stable order is the one a link points at: a project before an account before a Codex home; among
-//     projects the one that changed last first, then alphabetical.
+//     projects the one that changed last first, then alphabetical; among accounts ~/.claude first.
 //   - A project skill that sits in a linked worktree is read as the same skill in the repo's main
 //     checkout (a worktree can be pruned); when the main checkout does not have it, it is left out.
 //   - Status per name: global (it is in ~/.agents/skills) > brokenLink > conflict (two contents, not
@@ -30,6 +30,7 @@ public enum SkillInventoryRules {
                              worktrees: [SkillWorktreeRef] = [], codexLabels: [String: String] = [:],
                              exists: (String) -> Bool) -> SkillInventory {
         let globalFolder = SkillLinkRules.globalDir(home: home)
+        let ownSkills = SkillLinkRules.claudeSkillsDir(claudeDir: SkillLinkRules.normalize(home) + "/.claude")
         var findingsByItem: [String: [SecurityFinding]] = [:]
         for finding in findings { findingsByItem[finding.itemId, default: []].append(finding) }
 
@@ -77,7 +78,7 @@ public enum SkillInventoryRules {
                                      repoPath: repoPath, lastCommit: repoPath.flatMap { facts.repoDates[$0] },
                                      isLink: isLink, description: item.description)
             if let existing = best[resolved] {
-                if prefers(source, over: existing) { best[resolved] = source }
+                if prefers(source, over: existing, ownSkills: ownSkills) { best[resolved] = source }
             } else {
                 best[resolved] = source
             }
@@ -95,7 +96,9 @@ public enum SkillInventoryRules {
         // 3. One entry per name. The shown name is the global folder's, else the first place's.
         var entries: [GlobalSkillEntry] = []
         for key in names.sorted(by: nameOrder) {
-            let sources = (grouped[key] ?? []).sorted(by: sourceOrder)
+            let sources = (grouped[key] ?? []).sorted { (a: SkillSource, b: SkillSource) -> Bool in
+                sourceOrder(a, b, ownSkills: ownSkills)
+            }
             let globalEntry = global.first { $0.name.lowercased() == key }
             let name = globalEntry?.name ?? LibraryPathRules.lastComponent(sources.first?.path ?? key)
             entries.append(makeEntry(name: name, sources: sources, globalEntry: globalEntry, ledger: ledger))
@@ -199,15 +202,24 @@ public enum SkillInventoryRules {
     }
 
     /// Two sources with the same real folder: the one that is not a link wins, then the stable order.
-    private static func prefers(_ candidate: SkillSource, over existing: SkillSource) -> Bool {
+    private static func prefers(_ candidate: SkillSource, over existing: SkillSource, ownSkills: String) -> Bool {
         if candidate.isLink != existing.isLink { return !candidate.isLink }
-        return sourceOrder(candidate, existing)
+        return sourceOrder(candidate, existing, ownSkills: ownSkills)
     }
 
     /// The stable order of the places one skill lives in: project, account, Codex, global; among
     /// projects the newest first (an unknown date last), then by label and path.
-    static func sourceOrder(_ a: SkillSource, _ b: SkillSource) -> Bool {
+    /// - ownSkills: `~/.claude/skills`. Among Claude folders it comes first: Claude Code's own folder always stays,
+    ///   so when another folder holds the same skill (an old copy of ~/.claude, a folder set to Ignore or "Part of"
+    ///   an account, another account) the link goes to ~/.claude and edits made there reach every agent. Without this,
+    ///   "Backup · Claude" would win over "Default · Claude" by its label.
+    static func sourceOrder(_ a: SkillSource, _ b: SkillSource, ownSkills: String = "") -> Bool {
         if a.kind.order != b.kind.order { return a.kind.order < b.kind.order }
+        if a.kind == SkillSourceKind.account && !ownSkills.isEmpty {
+            let aOwn = AccountCopyPlan.isInside(a.path, folder: ownSkills)
+            let bOwn = AccountCopyPlan.isInside(b.path, folder: ownSkills)
+            if aOwn != bOwn { return aOwn }
+        }
         if a.kind == SkillSourceKind.project {
             if let x = a.lastCommit, let y = b.lastCommit {
                 if x != y { return x > y }

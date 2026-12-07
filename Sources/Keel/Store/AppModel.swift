@@ -899,89 +899,12 @@ final class AppModel: ObservableObject {
         // Small files written by Keel's Claude scripts.
         let files = claude.readState(now: now)
         let claudeLimits = ClaudeStatusParser.limits(from: files.statuses)
-        // Which Claude login each profile's numbers belong to, so a /login to another account never looks
-        // like a reset. Read (oauthAccount email only, hashed) only when the numbers could make an event.
-        var claudeLoginTags: [String: String] = [:]
-        var marks: [String: ProfileLimits] = [:]
-        for limits in claudeLimits {
-            if LimitLogin.needsCheck(previous: workClaudeLimitMarks[limits.profileDir], current: limits) {
-                var dir = ProfileDiscovery.normalize(limits.profileDir)
-                if dir.isEmpty { dir = ProfileDiscovery.normalize(paths.defaultClaudeDir) }
-                let isDefault = dir == ProfileDiscovery.normalize(paths.defaultClaudeDir)
-                if let email = identityReader.identity(forClaudeDir: dir, isDefault: isDefault, force: true)?.emailAddress,
-                   let tag = LimitLogin.tag(email: email) {
-                    claudeLoginTags[limits.profileDir] = tag
-                }
-            }
-            marks[limits.profileDir] = limits
-        }
-        workClaudeLimitMarks = marks
+        let claudeLoginTags = readClaudeLoginTags(claudeLimits)
 
-        // Codex: at most once a minute (or right away when the folder to read changes).
-        // Which folder: the one a running Codex session uses (a session started without CODEX_HOME
-        // uses ~/.codex). If sessions run in several folders, the active account's folder wins when it
-        // is one of them; otherwise the first in sorted order, so the row never flips between two.
-        // With no Codex running, the active account's Codex folder is read, so the row follows the switch.
-        let runningHomes = AccountRules.runningCodexHomes(
-            sessionHomes: processReport.agents.filter { $0.kind == .codex }.map { $0.codexHome },
-            defaultHome: paths.defaultCodexDir)
-        let activeCodexHome = cfg.activeAccount.map {
-            AccountRules.codexFolder(of: $0, defaultCodexHome: paths.defaultCodexDir)
-        } ?? paths.defaultCodexDir
-        let codexHome = AccountRules.codexFolderToRead(running: runningHomes, activeHome: activeCodexHome)
-        // With two or more accounts the Now tab shows the active account's Codex card. When a session elsewhere decided
-        // which folder is read above, the active account's own folder is read too, so its card does not vanish (and
-        // its numbers reach the pause step below). Both reads are cached by the reader: unchanged files are not read.
-        let ownCodexHome = AccountRules.activeCodexFolderToRead(readFolder: codexHome, active: cfg.activeAccount,
-                                                                accounts: cfg.accounts,
-                                                                defaultCodexHome: paths.defaultCodexDir)
-        if now.timeIntervalSince(tickMemory.lastCodexRead) >= 60 || codexHome != tickMemory.lastCodexHome
-            || ownCodexHome != tickMemory.lastActiveCodexHome {
-            // Keep the last known numbers when nothing newer is found (they show "as of …").
-            if let fresh = codexReader.readDetailed(codexHome: codexHome) {
-                tickMemory.codexCache = fresh
-            } else if let old = tickMemory.codexCache {
-                // The folder has no numbers. The old ones belong to another folder: keep them only
-                // while a Codex session still runs there, otherwise they describe no one.
-                let oldKey = AccountRules.codexMatchKey(old.limits.profileDir)
-                if oldKey != AccountRules.codexMatchKey(codexHome)
-                    && !runningHomes.contains(where: { AccountRules.codexMatchKey($0) == oldKey }) {
-                    tickMemory.codexCache = nil
-                }
-            }
-            if let own = ownCodexHome {
-                if let fresh = codexReader.readDetailed(codexHome: own) {
-                    tickMemory.activeCodexCache = fresh
-                } else if let old = tickMemory.activeCodexCache,
-                          AccountRules.codexMatchKey(old.limits.profileDir) != AccountRules.codexMatchKey(own) {
-                    // Another account's numbers (the active account changed): they are not this one's.
-                    tickMemory.activeCodexCache = nil
-                }
-            } else {
-                tickMemory.activeCodexCache = nil
-            }
-            tickMemory.lastCodexRead = now
-            tickMemory.lastCodexHome = codexHome
-            tickMemory.lastActiveCodexHome = ownCodexHome
-        }
+        let codexHome = readCodexIfDue(processReport, config: cfg, now: now)
 
-        // Profiles: every 10 seconds (60 while memory is very tight), or right after something changed.
-        if TickPacing.profilesDue(last: tickMemory.lastProfileRefresh, now: now, dirty: tickMemory.profilesDirty,
-                                  pressure: memorySample.pressure) {
-            var seen = Set<String>()
-            for agent in processReport.agents { if let dir = agent.configDir { seen.insert(dir) } }
-            for status in files.statuses where !status.configDir.isEmpty { seen.insert(status.configDir) }
-            // Every account's Claude folder is a profile, even before Claude Code has made files in it.
-            for account in cfg.accounts { seen.insert(account.claudeDir) }
-            let integration = claude
-            workProfiles = profileDiscovery.discover(extraDirs: Array(seen), config: cfg) {
-                integration.isConnected(profileDir: $0)
-            }
-            tickMemory.lastProfileRefresh = now
-            tickMemory.profilesDirty = false
-            // A profile first seen now may still run the old tend-*.sh scripts (see AppModel+Migration).
-            migrateNewlySeenProfiles(workProfiles.map { $0.dir })
-        }
+        discoverProfilesIfDue(processReport, statuses: files.statuses, config: cfg, pressure: memorySample.pressure,
+                              now: now)
 
         tickMemory.sessionActivity = SessionActivity.update(previous: tickMemory.sessionActivity,
                                                             agents: processReport.agents, now: now)
@@ -1070,6 +993,100 @@ final class AppModel: ObservableObject {
         dockerQueue.async { [weak self] in
             self?.fetchDockerIfDue(now: now, idleThreshold: idleThreshold, vmRunning: vmRunning, every: dockerEvery)
         }
+    }
+
+    /// Which Claude login each profile's numbers belong to (profile folder -> tag), so a /login to another account
+    /// never looks like a reset. The login is read (oauthAccount email only, hashed) only when the numbers could make
+    /// an event. Also keeps this tick's numbers for the next comparison. workQueue.
+    private func readClaudeLoginTags(_ claudeLimits: [ProfileLimits]) -> [String: String] {
+        var tags: [String: String] = [:]
+        var marks: [String: ProfileLimits] = [:]
+        for limits in claudeLimits {
+            if LimitLogin.needsCheck(previous: workClaudeLimitMarks[limits.profileDir], current: limits) {
+                var dir = ProfileDiscovery.normalize(limits.profileDir)
+                if dir.isEmpty { dir = ProfileDiscovery.normalize(paths.defaultClaudeDir) }
+                let isDefault = dir == ProfileDiscovery.normalize(paths.defaultClaudeDir)
+                if let email = identityReader.identity(forClaudeDir: dir, isDefault: isDefault, force: true)?.emailAddress,
+                   let tag = LimitLogin.tag(email: email) {
+                    tags[limits.profileDir] = tag
+                }
+            }
+            marks[limits.profileDir] = limits
+        }
+        workClaudeLimitMarks = marks
+        return tags
+    }
+
+    /// Codex: at most once a minute (or right away when the folder to read changes). Updates the two cached readings
+    /// in `tickMemory` and returns the folder whose numbers `codexCache` holds. workQueue.
+    /// Which folder: the one a running Codex session uses (a session started without CODEX_HOME
+    /// uses ~/.codex). If sessions run in several folders, the active account's folder wins when it
+    /// is one of them; otherwise the first in sorted order, so the row never flips between two.
+    /// With no Codex running, the active account's Codex folder is read, so the row follows the switch.
+    private func readCodexIfDue(_ processReport: ProcessReport, config cfg: Config, now: Date) -> String {
+        let runningHomes = AccountRules.runningCodexHomes(
+            sessionHomes: processReport.agents.filter { $0.kind == .codex }.map { $0.codexHome },
+            defaultHome: paths.defaultCodexDir)
+        let activeCodexHome = cfg.activeAccount.map {
+            AccountRules.codexFolder(of: $0, defaultCodexHome: paths.defaultCodexDir)
+        } ?? paths.defaultCodexDir
+        let codexHome = AccountRules.codexFolderToRead(running: runningHomes, activeHome: activeCodexHome)
+        // With two or more accounts the Now tab shows the active account's Codex card. When a session elsewhere decided
+        // which folder is read above, the active account's own folder is read too, so its card does not vanish (and
+        // its numbers reach the pause step below). Both reads are cached by the reader: unchanged files are not read.
+        let ownCodexHome = AccountRules.activeCodexFolderToRead(readFolder: codexHome, active: cfg.activeAccount,
+                                                                accounts: cfg.accounts,
+                                                                defaultCodexHome: paths.defaultCodexDir)
+        guard now.timeIntervalSince(tickMemory.lastCodexRead) >= 60 || codexHome != tickMemory.lastCodexHome
+            || ownCodexHome != tickMemory.lastActiveCodexHome else { return codexHome }
+        // Keep the last known numbers when nothing newer is found (they show "as of …").
+        if let fresh = codexReader.readDetailed(codexHome: codexHome) {
+            tickMemory.codexCache = fresh
+        } else if let old = tickMemory.codexCache {
+            // The folder has no numbers. The old ones belong to another folder: keep them only
+            // while a Codex session still runs there, otherwise they describe no one.
+            let oldKey = AccountRules.codexMatchKey(old.limits.profileDir)
+            if oldKey != AccountRules.codexMatchKey(codexHome)
+                && !runningHomes.contains(where: { AccountRules.codexMatchKey($0) == oldKey }) {
+                tickMemory.codexCache = nil
+            }
+        }
+        if let own = ownCodexHome {
+            if let fresh = codexReader.readDetailed(codexHome: own) {
+                tickMemory.activeCodexCache = fresh
+            } else if let old = tickMemory.activeCodexCache,
+                      AccountRules.codexMatchKey(old.limits.profileDir) != AccountRules.codexMatchKey(own) {
+                // Another account's numbers (the active account changed): they are not this one's.
+                tickMemory.activeCodexCache = nil
+            }
+        } else {
+            tickMemory.activeCodexCache = nil
+        }
+        tickMemory.lastCodexRead = now
+        tickMemory.lastCodexHome = codexHome
+        tickMemory.lastActiveCodexHome = ownCodexHome
+        return codexHome
+    }
+
+    /// Profiles: every 10 seconds (60 while memory is very tight), or right after something changed. Sets
+    /// `workProfiles`. workQueue.
+    private func discoverProfilesIfDue(_ processReport: ProcessReport, statuses: [StatusSnapshot], config cfg: Config,
+                                       pressure: Pressure, now: Date) {
+        guard TickPacing.profilesDue(last: tickMemory.lastProfileRefresh, now: now, dirty: tickMemory.profilesDirty,
+                                     pressure: pressure) else { return }
+        var seen = Set<String>()
+        for agent in processReport.agents { if let dir = agent.configDir { seen.insert(dir) } }
+        for status in statuses where !status.configDir.isEmpty { seen.insert(status.configDir) }
+        // Every account's Claude folder is a profile, even before Claude Code has made files in it.
+        for account in cfg.accounts { seen.insert(account.claudeDir) }
+        let integration = claude
+        workProfiles = profileDiscovery.discover(extraDirs: Array(seen), config: cfg) {
+            integration.isConnected(profileDir: $0)
+        }
+        tickMemory.lastProfileRefresh = now
+        tickMemory.profilesDirty = false
+        // A profile first seen now may still run the old tend-*.sh scripts (see AppModel+Migration).
+        migrateNewlySeenProfiles(workProfiles.map { $0.dir })
     }
 
     // MARK: - Applying results (main thread)

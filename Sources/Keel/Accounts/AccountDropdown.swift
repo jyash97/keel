@@ -3,7 +3,9 @@
 // like the confirm card (a card with a border and one shadow), but it is not a popover: it lives
 // inside the panel, so Esc and a click outside close it. It appears and disappears instantly.
 //
-// One row per account: colour dot, name, "Current" on the active one and one plain status line ("Claude
+// Shown only with two or more accounts (`AppModel.showsAccountUI`: with one there is no pill to open it).
+// One row per account: colour dot, name ("Always kept" on ~/.claude's), "Current" on the active one and one plain
+// status line ("Claude
 // signed in · Codex signed in"). Clicking the row switches. The terminal icon at the end opens a new
 // terminal as that account WITHOUT switching. For any account but Default, with two or more accounts, a trash icon (shown on hover, always there
 // for VoiceOver) and the row's right-click menu remove the account from Keel's list, after the confirm card; its
@@ -41,8 +43,12 @@ struct AccountDropdown: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             list
-            Hairline()
-            switchingLine
+            // With one account there is nothing to switch to: no "Pick an account here" line, and no "Turn on" that
+            // would edit a shell file for nothing.
+            if rows.count > 1 {
+                Hairline()
+                switchingLine
+            }
             Hairline()
             manageButton
         }
@@ -143,6 +149,7 @@ private struct AccountDropdownRow: View {
                                     .foregroundStyle(Tk.text)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
+                                if model.isDefault { AlwaysKeptTag() }
                                 if model.isCurrent { Pill(text: "Current").fixedSize() }
                             }
                             Text(model.statusLine)

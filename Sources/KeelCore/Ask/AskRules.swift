@@ -5,8 +5,9 @@
 //   - which requests are still live (not older than their wait cap, the agent still running);
 //   - which running session a request belongs to, and the folder name to show;
 //   - how an unanswered request ended (the person answered in the terminal, or it timed out);
-//   - whether Allow may be offered at all (only for what Keel can show whole: not cut, not more lines than it
-//     shows, no hidden characters), and what the notification says and which buttons it gets;
+//   - whether Allow may be offered at all (only for what Keel can show whole: a shell command or a web search, not
+//     cut, not more lines than it shows, no hidden characters; never a file edit, a web fetch or a tool whose input
+//     Keel does not show), and what the notification says and which buttons it gets;
 //   - whether the plain "needs you" notification of a session is left out because Keel asks instead.
 // The request file is written by `keel-ask.sh`:
 //   {"t": <unix seconds>, "id": "<hex>", "tool": "claude"|"codex", "pid": <parent>, "gpid": <grandparent>,
@@ -148,12 +149,16 @@ public enum AskRules {
         return .whole
     }
 
-    /// The same for a summary: what the summariser knows (it cut the text, or found hidden characters, perhaps past
-    /// the cut) and what the text shows. Never `whole` when `visibility(detail:)` is not.
+    /// The same for a summary: what the summariser knows (it cut the text, found hidden characters, perhaps past
+    /// the cut, or shows only part of the request) and what the text shows. Never `whole` when
+    /// `visibility(detail:)` is not. The row of a request uses this one: the text alone cannot tell a file edit
+    /// (`partial`) from a command.
     public static func visibility(of summary: AskSummary) -> AskVisibility {
         if summary.hiddenCharacters { return .hidden }
         if summary.cut { return .cut }
-        return visibility(detail: summary.detail)
+        let shown = visibility(detail: summary.detail)
+        if shown != .whole { return shown }
+        return summary.partial ? .partial : .whole
     }
 
     /// True when Keel may offer Allow for this request at all (the panel, and the notification when it also fits
@@ -176,6 +181,20 @@ public enum AskRules {
         case .whole: return nil
         case .cut: return isCommand ? AskText.cutCaption : AskText.cutCaptionRequest
         case .hidden: return isCommand ? AskText.hiddenCaption : AskText.hiddenCaptionRequest
+        case .partial: return AskText.partialCaption
+        }
+    }
+
+    /// The same line for a summary, worded for its kind when Keel shows only part of it ("Keel shows the file, not
+    /// the change ..."); nil when Allow is offered.
+    public static func caption(for summary: AskSummary) -> String? {
+        let shown = visibility(of: summary)
+        guard shown == .partial else { return caption(for: shown, isCommand: summary.kind == .run) }
+        switch summary.kind {
+        case .edit: return AskText.partialCaptionEdit
+        case .web: return AskText.partialCaptionFetch
+        case .mcp, .other: return AskText.partialCaptionTool
+        case .run, .question: return AskText.partialCaption
         }
     }
 
@@ -212,20 +231,21 @@ public enum AskRules {
     /// The notification of a new request: "Claude Code in api wants to run" over the command. Allow is offered only
     /// when the whole summary is in the body (`AskSummary.fitsNotification`) and Keel can show all of it
     /// (`mayAllow`). A request Keel cannot show whole (cut, too many lines, hidden characters) gets the reason and
-    /// the way out (the terminal) instead of "Review it in Keel".
+    /// the way out (the terminal) instead of "Review it in Keel"; so does one Keel shows only part of (a file edit,
+    /// a web fetch, a tool's input).
     public static func notice(for pending: AskPending) -> Notice {
         let summary = pending.request.summary
         let canAllow = mayAllow(summary: summary, fromNotification: true)
         let body: String
         if summary.detail.isEmpty {
-            body = AskText.reviewHint
+            body = canAllowInKeel(summary: summary) ? AskText.reviewHint : (caption(for: summary) ?? AskText.reviewHint)
         } else if canAllow {
             body = summary.detail
         } else {
             // Too long, several lines, or hidden characters: the start of it, and where to answer it.
             let first = summary.detail.components(separatedBy: "\n").first ?? summary.detail
             let cut = first.count > 100 ? String(first.prefix(100)) + "\u{2026}" : first
-            let hint = caption(for: visibility(of: summary), isCommand: summary.kind == .run) ?? AskText.reviewHint
+            let hint = caption(for: summary) ?? AskText.reviewHint
             body = cut + "\n" + hint
         }
         return Notice(id: notificationId(for: pending.id),

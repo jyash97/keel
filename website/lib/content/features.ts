@@ -35,7 +35,7 @@ export const features: Feature[] = [
     id: 'accounts',
     label: 'Accounts',
     title: 'Keep work and personal accounts apart.',
-    body: 'Each account keeps its own sign-in, and you see each one’s limits. Pick an account, and new terminals use it.',
+    body: 'Each Claude login is one account, with its own sign-in and limits. Add a second, and you can pick one from the header. Turn on “New terminals use the selected account”, and new terminals use the one you pick.',
     specs: [
       { term: 'Switch', text: 'From the header or the menu bar.' },
       { term: 'Sign-in check', text: 'Shows who each account is signed in as.' },

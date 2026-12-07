@@ -6,12 +6,15 @@
 // or "Use"). A click on the row opens it in place (one at a time): rename, colour, the "Show limits and
 // status" switch (the old Connect / Disconnect of the Claude hooks, still behind its confirm card), Open
 // terminal, Sign in to Codex (only when Codex is not signed in) and Remove. Below the list: the shared-login
-// warning (with "Sign in again in <account>"), one calm note when a variable or apiKeyHelper makes accounts use one
-// sign-in, a quiet line when Claude Code is too old for separate sign-ins, the new-account card after Add
-// (NewAccountCard.swift: what is left to sign in, Copy sign-in command, Update Claude Code), one
-// line for Claude folders found on this Mac (each with Separate account / Same as Default / Ignore, as in the setup),
-// the Add form, and the one switch "New terminals use the selected account". The Default account's open row has a
-// quiet note instead of Remove: it is Claude Code's own folder and always stays.
+// warning (with "Count <account> as part of <account>" and "Sign in again in <account>"), one calm note when a
+// variable or apiKeyHelper makes accounts use one sign-in, a quiet line when Claude Code is too old for separate
+// sign-ins, the new-account card after Add (NewAccountCard.swift: what is left to sign in, Copy sign-in command,
+// Update Claude Code), one line for the other Claude folders on this Mac (each with Separate account / Part of
+// <account> / Ignore, as in the setup; none selected while nobody chose), the Add form, and the one switch "New
+// terminals use the selected account". ~/.claude's row carries "Always kept" and a quiet note instead of Remove.
+//
+// One account: no "Current"/"Use", no colour dots and no terminals switch (unless it is on). The Add form then asks
+// for the current account's name too, so adding the second account names both.
 //
 // Pure rendering of AccountsSettingsModel (AccountRows.swift); every action goes to AccountsViewModel.
 // Every button is a KeelButtonStyle button or has its own .contentShape. Only the shared folds and the press
@@ -23,6 +26,9 @@ struct AccountsSettingsSection: View {
     @ObservedObject var vm: AccountsViewModel
     /// The text typed in the "Add account" field.
     @State private var newName = ""
+    /// The current account's name as typed in the Add form while there is one account; nil = not edited (the field
+    /// shows the account's name).
+    @State private var currentName: String? = nil
 
     // Explicit init: a private @State would make the memberwise init private (SettingsView is another file).
     init(vm: AccountsViewModel) {
@@ -33,7 +39,11 @@ struct AccountsSettingsSection: View {
         let model = vm.settings
         VStack(alignment: .leading, spacing: Sp.section) {
             accountsBlock(model)
-            terminalsSwitch(model.hook)
+            // With one account there is nothing for new terminals to follow: the switch shows once a second account
+            // exists, or while it is on (so it can be turned off) or has something to say (a damaged block).
+            if model.showsTerminalsSwitch {
+                terminalsSwitch(model.hook)
+            }
         }
     }
 
@@ -68,7 +78,7 @@ struct AccountsSettingsSection: View {
                 }
             }
             ForEach(model.sharedLoginWarnings) { warning in
-                warningCard(warning.text, fixes: warning.fixes)
+                warningCard(warning.text, merges: warning.merges, fixes: warning.fixes)
                     .padding(.top, Sp.heading)
             }
             if let note = model.overrideNote {
@@ -104,9 +114,10 @@ struct AccountsSettingsSection: View {
         }
     }
 
-    /// Two accounts that report the same Claude email. Calm: an icon, the sentence and one button per account that
-    /// should sign in again (a terminal opens as that account and runs claude auth logout, then claude auth login).
-    private func warningCard(_ text: String, fixes: [SharedLoginFixModel]) -> some View {
+    /// Two accounts that report the same Claude email. Calm: an icon, the sentence, "Count <account> as part of
+    /// <account>" (one login is one account; a confirm card first, only Keel's list changes) and one button per account
+    /// that should sign in again (a terminal opens as that account and runs claude auth logout, then claude auth login).
+    private func warningCard(_ text: String, merges: [SharedLoginFixModel], fixes: [SharedLoginFixModel]) -> some View {
         // The sign sits on the first line's capital letters, however the sentence wraps.
         HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: "exclamationmark.triangle")
@@ -121,11 +132,16 @@ struct AccountsSettingsSection: View {
                     .foregroundStyle(Tk.text2)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
+                // One button per line: the titles name two accounts and would not fit side by side.
+                ForEach(merges) { merge in
+                    Button(merge.title) { vm.countAsPartOf(merge.id) }
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
                 if !fixes.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(fixes) { fix in
                             Button(fix.title) { vm.signInAgain(fix.id) }
-                                .buttonStyle(KeelButtonStyle(kind: .secondary))
+                                .buttonStyle(KeelButtonStyle(kind: .ghost))
                         }
                         Spacer(minLength: 0)
                     }
@@ -139,7 +155,7 @@ struct AccountsSettingsSection: View {
     }
 
     /// Above the naming card of a found folder that was last signed in as the same Claude account as a listed one: the
-    /// sentence and, when that account is Default, "Same as Default" (the choice that fits such a folder).
+    /// sentence and "Part of <that account>" (the choice that fits such a folder: one login, one account).
     private func sameLoginNote(_ text: String, sameAsTitle: String?, onSameAs: @escaping () -> Void) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: "exclamationmark.triangle")
@@ -183,8 +199,8 @@ struct AccountsSettingsSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// "Found 2 more Claude accounts on this Mac · Choose": one line that opens the list. Each folder has the setup's
-    /// three choices: Separate account (opens the naming card), Same as <Default> and Ignore.
+    /// "Other Claude folders on this Mac · 2 to choose": one line that opens the list. Each folder has the setup's
+    /// three choices: Separate account (opens the naming card), Part of <account> and Ignore.
     private func foundGroup(title: String, model: AccountsSettingsModel) -> some View {
         RowGroup {
             DisclosureRow(title: title, expanded: model.foundExpanded, trailing: "Choose") { vm.toggleFound() }
@@ -193,11 +209,18 @@ struct AccountsSettingsSection: View {
                 DividedList(items: model.found, inset: Sp.rowH) { item in
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
-                            Text(item.label)
-                                .font(Typo.name)
-                                .foregroundStyle(Tk.text)
-                                .lineLimit(1)
-                                .help(item.id)
+                            VStack(alignment: .leading, spacing: Sp.lineGap) {
+                                Text(item.label)
+                                    .font(Typo.name)
+                                    .foregroundStyle(Tk.text)
+                                    .lineLimit(1)
+                                Text(item.path)
+                                    .font(Typo.monoSmall)
+                                    .foregroundStyle(Tk.text3)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .help(item.id)
                             Spacer(minLength: 4)
                             if item.hooksConnected {
                                 Button("Stop showing limits") { vm.toggleFoundHooks(item.id) }
@@ -225,11 +248,15 @@ struct AccountsSettingsSection: View {
                                     .truncationMode(.middle)
                             }
                             if let warning = item.sameLoginWarning {
-                                sameLoginNote(warning, sameAsTitle: item.sameAsDefaultTitle,
-                                              onSameAs: { vm.useFoundAsSameAsDefault(item.id) })
+                                sameLoginNote(warning, sameAsTitle: item.partOfTitle,
+                                              onSameAs: {
+                                                  if let target = item.partOfAccountId {
+                                                      vm.useFoundAsPartOf(item.id, accountId: target)
+                                                  }
+                                              })
                             }
                             NameSetupCard(model: card,
-                                          onSave: { vm.saveFoundName(item.id, name: $0) },
+                                          onSave: { vm.saveFoundName(item.id, name: $0, currentName: $1) },
                                           onDismiss: { vm.cancelFoundNaming() })
                                 .id(card.key)
                         }
@@ -240,23 +267,33 @@ struct AccountsSettingsSection: View {
         }
     }
 
+    /// The Add form. While there is one account it names both: a field for the current account (it starts with its
+    /// name) above the new one, and one line about what a second account is for.
     private func addForm(_ model: AccountsSettingsModel) -> some View {
         RowGroup {
             VStack(alignment: .leading, spacing: 8) {
+                if let current = model.currentName {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(AccountText.currentNameLabel)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                        nameField(AccountText.currentNameLabel,
+                                  text: Binding(get: { currentName ?? current }, set: { currentName = $0 }),
+                                  onEscape: { currentName = nil },
+                                  onSubmit: { if model.addingCaption == nil { submitNewAccount(model) } })
+                    }
+                    Text(AccountText.newNameLabel)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text3)
+                }
                 HStack(spacing: 8) {
-                    TextField("New account name, for example Client X", text: $newName)
-                        .textFieldStyle(.plain)
-                        .font(Typo.body)
-                        .foregroundStyle(Tk.text)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
-                        .onSubmit { if model.addingCaption == nil { submitNewAccount() } }
-                    Button("Add") { submitNewAccount() }
+                    nameField(AccountText.newNamePlaceholder, text: $newName, onEscape: { newName = "" },
+                              onSubmit: { if model.addingCaption == nil { submitNewAccount(model) } })
+                    Button("Add") { submitNewAccount(model) }
                         .buttonStyle(KeelButtonStyle(kind: .secondary))
                         .disabled(model.addingCaption != nil)
                 }
-                if let caption = model.addingCaption {
+                if let caption = model.addingCaption ?? model.addCaption {
                     Text(caption)
                         .font(Typo.meta)
                         .foregroundStyle(Tk.text3)
@@ -268,8 +305,28 @@ struct AccountsSettingsSection: View {
         }
     }
 
-    private func submitNewAccount() {
-        if vm.add(name: newName) { newName = "" }
+    /// One field of the Add form. Esc clears what was typed (macOS: Esc in a field undoes the typing).
+    private func nameField(_ placeholder: String, text: Binding<String>, onEscape: @escaping () -> Void,
+                           onSubmit: @escaping () -> Void) -> some View {
+        TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(Typo.body)
+            .foregroundStyle(Tk.text)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
+            .accessibilityLabel(Text(placeholder))
+            .onSubmit(onSubmit)
+            .onExitCommand(perform: onEscape)
+    }
+
+    private func submitNewAccount(_ model: AccountsSettingsModel) {
+        // The current account's field counts only while it is shown (one account) and was edited.
+        let current = model.currentName == nil ? nil : currentName
+        if vm.add(name: newName, currentName: current) {
+            newName = ""
+            currentName = nil
+        }
     }
 
     // MARK: - New terminals

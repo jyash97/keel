@@ -4,13 +4,15 @@
 // `AppModel+Ask.swift` decides what the requests mean; this file only reads the folder and says when.
 //
 // Threading: `queue`, `watcher`, `active` and `deliver` are touched on `queue` only (`deliver` is set once at
-// launch, before the first tick). `known`, `answered`, `installed`, `reconcileKey`, `heldNeeds` and `released` are
-// main thread only.
+// launch, before the first tick). `known`, `answered`, `installed`, `codexRequestSeen`, `reconcileKey`, `heldNeeds`
+// and `released` are main thread only.
 import Foundation
 import KeelCore
 
 final class AskRuntime {
     static let installedKey = "askInstalled.v1"
+    /// Saved: a permission request from Codex reached Keel since Keel last added its entry to a new Codex folder.
+    static let codexRequestSeenKey = "askCodexRequestSeen.v1"
 
     let folder: AskFolder
     let queue = DispatchQueue(label: "app.keel.ask", qos: .userInitiated)
@@ -30,6 +32,9 @@ final class AskRuntime {
     /// The folders the hook was added to ("claude:<dir>", "codex:<dir>"), saved so a folder that stops being
     /// Keel's can still be cleaned.
     var installed = Set<String>()
+    /// True once a request from Codex reached Keel: Codex runs Keel's hook, so the person trusted it with `/hooks`
+    /// and the hint about that step can go. False again when Keel adds its entry to a Codex folder it had none in.
+    var codexRequestSeen = false
     var reconcileKey = "?"   // never equal to a real key, so the first tick reconciles
     /// Session key ("pid:start") -> the "needs you" event whose banner was held back because Keel was asking
     /// about that session (see `AskRules.sendsHeldNeedsYou`). Pruned to live sessions on every tick.

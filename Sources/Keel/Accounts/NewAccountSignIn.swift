@@ -21,7 +21,7 @@ extension AppModel {
         let other = AccountRules.sharesLogin(accountId: account.id, groups: groups)
         let claude = AccountText.claudeSignInStep(login: claudeLoginState(for: account.id),
                                                   email: identities[account.id]?.emailAddress,
-                                                  sameAccountAs: other?.label)
+                                                  sameAccountAs: other.map { AccountText.displayName($0) })
         var steps = [NewAccountStepModel(id: "claude", state: claude.state, text: claude.text)]
 
         // Codex only for a folder of its own: an account on another account's Codex folder shares that sign-in.
@@ -38,7 +38,7 @@ extension AppModel {
         if claudeLeft && ClaudeLoginRules.needsUpdate(versionOutput: claudeVersionOutput) {
             // This version keeps one sign-in for every folder: signing in here would sign the others out.
             action = .update
-            updateNote = AccountText.updateClaudeFirst(label: account.label)
+            updateNote = AccountText.updateClaudeFirst(label: AccountText.displayName(account))
         } else if let group = groups.first(where: { $0.contains { $0.id == account.id } }), other != nil {
             let targets = AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: claudeVersionOutput)
             if targets.contains(where: { $0.id == account.id }) { action = .signInAgain }
@@ -54,10 +54,10 @@ extension AppModel {
         }
         if codexLeft { notes.append(AccountText.codexBrowserNote) }
         notes += AccountText.signInOverrideLines(accountEnvironment.overrides, accountId: account.id,
-                                                 label: account.label)
+                                                 label: AccountText.displayName(account))
 
         return NewAccountStepsModel(accountId: account.id,
-                                    title: AccountText.newAccountTitle(label: account.label, claudeDone: !claudeLeft),
+                                    title: AccountText.newAccountTitle(label: AccountText.displayName(account), claudeDone: !claudeLeft),
                                     steps: steps,
                                     claudeAction: action,
                                     updateNote: updateNote,
@@ -96,7 +96,7 @@ extension AppModel {
             lastClaudeAuthCheck[account.id] = nil
         }
         platform.copyToClipboard(command)
-        showToast(AccountText.signInCommandCopied(label: account.label))
+        showToast(AccountText.signInCommandCopied(label: AccountText.displayName(account)))
     }
 
     // MARK: - Update Claude Code

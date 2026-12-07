@@ -1,4 +1,5 @@
-// SetupSection.tsx: the first launch in three screens, shown just before the download. Static, no script.
+// SetupSection.tsx: the first launch, shown just before the download. Static, no script. Three screens, plus one
+// more (how Keel uses each folder) when Keel finds more than one Claude folder; the note under the steps says so.
 const steps: { title: string; text: string }[] = [
   {
     title: 'Pick what you want',
@@ -32,7 +33,7 @@ export function SetupSection() {
           maxWidth: '640px',
         }}
       >
-        Set up in three screens.
+        Set up in a few screens.
       </h2>
       <ol
         style={{
@@ -59,6 +60,9 @@ export function SetupSection() {
           </li>
         ))}
       </ol>
+      <p style={{ margin: '12px 0 0', maxWidth: '640px', fontSize: '14px', color: 'var(--text3)' }}>
+        More than one Claude folder on your Mac? One more screen asks how Keel should use each one.
+      </p>
     </section>
   );
 }

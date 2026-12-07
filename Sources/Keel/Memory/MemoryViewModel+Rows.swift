@@ -55,7 +55,7 @@ extension MemoryViewModel {
             summaryLine: summary,
             detailLines: details,
             commandShort: shorten(l.shortCommand), commandFull: l.shortCommand,
-            canStop: !l.isZombie,
+            canStop: !l.isZombie && l.isIdle,
             stopHelp: "Stop \(l.displayName) (PID \(l.pid))",
             showsLock: l.isZombie,
             lockHelp: "It already finished. Only the program that started it can clear it.")
@@ -159,7 +159,8 @@ extension MemoryViewModel {
 
     private func leftoverAction(_ list: [Leftover]) -> GroupActionModel? {
         // Zombies cannot be stopped, so they are left out of a stop-all.
-        let live = list.filter { !$0.isZombie }
+        // Zombies can't be stopped, and one that isn't quiet yet may still be in use (a browser tab on a dev server).
+        let live = list.filter { !$0.isZombie && $0.isIdle }
         guard !live.isEmpty else { return nil }
         return GroupActionModel(kind: .stopAll, help: "Stop \(MemoryWords.processes(live.count)) left running \u{00B7} \(Fmt.bytes(totalBytes(live)))")
     }

@@ -1,7 +1,9 @@
 // AppModel+AccountDetails.swift
-// Layer: Features. Changing and removing accounts (name, colour, Codex pairing, terminal), Connect /
-// Disconnect of the Claude hooks per account, the editor restart card, and reading what each account
-// is logged in to (the email from `.claude.json`, `codex login status` on its own queue).
+// Layer: Features. Changing and removing accounts (name, colour, Codex pairing, terminal), counting an account as
+// part of another one (one Claude login is one account), Connect / Disconnect of the Claude hooks per account (its
+// own folder and the folders that are part of it), the editor restart card, and reading what each account is logged
+// in to (the email from `.claude.json`, `codex login status` on its own queue). ~/.claude's account is named from that
+// login while Keel chose its name (`AccountRules.loginRename`).
 import Foundation
 import KeelCore
 
@@ -41,6 +43,8 @@ extension AppModel {
             c.accounts[position].colorIndex = color
             c.profileColors[c.accounts[position].claudeDir] = color
         }
+        // The menu bar badge is filled with the account's colour: redraw it now, as the pill and the rows are.
+        updateMenuBar(now: Date())
     }
 
     /// Chooses the Codex folder that goes with an account (nil = no pairing: CODEX_HOME is cleared, so Codex uses ~/.codex).
@@ -64,41 +68,85 @@ extension AppModel {
     /// Settings > Remove: removes the account from Keel's list only, after a confirm card.
     func requestRemoveAccount(_ id: String) {
         guard let account = config.accounts.first(where: { $0.id == id }) else { return }
-        // The Default account is ~/.claude, Claude Code's own folder: it always stays in Keel's list.
+        let name = AccountText.displayName(account)
+        // ~/.claude is Claude Code's own folder: its account always stays in Keel's list.
         if account.isDefault {
-            showToast(AccountText.defaultStays(label: account.label))
+            showToast(AccountText.defaultStays(label: name))
             return
         }
         if config.accounts.count <= 1 {
-            showToast(AccountText.keepAtLeastOne(label: account.label))
+            showToast(AccountText.keepAtLeastOne(label: name))
             return
         }
         var switchesTo: String? = nil
         if config.activeAccount?.id == id {
             let rest = config.accounts.filter { $0.id != id }
-            switchesTo = AccountRules.active(accounts: rest, activeId: nil)?.label
+            switchesTo = AccountRules.active(accounts: rest, activeId: nil).map { AccountText.displayName($0) }
         }
-        let details = AccountText.removeDetails(label: account.label,
+        let details = AccountText.removeDetails(label: name,
                                                 claudePath: accountDisplayPath(account.claudeDir),
                                                 codexPath: account.codexHome.map { accountDisplayPath($0) },
-                                                switchesTo: switchesTo)
+                                                switchesTo: switchesTo,
+                                                limitsOn: claudeProfile(for: account).isConnected,
+                                                partsCount: max(claudeFolders(of: account).count - 1, 0))
         requestConfirm(ConfirmRequest(
-            title: AccountText.removeTitle(label: account.label),
+            title: AccountText.removeTitle(label: name),
             message: AccountText.removeMessage,
             details: ConfirmCard.folded(details),
             confirmLabel: AccountText.removeConfirm,
             onConfirm: { [weak self] in self?.removeAccount(id) }))
     }
 
-    private func removeAccount(_ id: String) {
+    // MARK: - One login, one account
+
+    /// "Count Personal as part of Default" (the shared-login warning in Settings, and the one-time review for people
+    /// upgrading from Keel 1.0.0): a confirm card first. Only Keel's list changes: the account leaves the list and its
+    /// folder counts as part of the account that keeps the login (`AccountRules.partOfSuggestions`). Its folder, sign-in
+    /// and settings are not touched. ~/.claude's account is never counted as part of another.
+    func requestCountAsPartOf(accountId: String) {
+        guard let merge = partOfSuggestions().first(where: { $0.account.id == accountId }) else { return }
+        let name = AccountText.displayName(merge.account)
+        let into = AccountText.displayName(merge.into)
+        let switches = config.activeAccount?.id == accountId
+        requestConfirm(ConfirmRequest(
+            title: AccountText.countAsPartOfTitle(label: name, into: into),
+            message: AccountText.countAsPartOfMessage(label: name, into: into),
+            details: AccountText.countAsPartOfDetails(label: name, into: into,
+                                                      claudePath: accountDisplayPath(merge.account.claudeDir),
+                                                      switches: switches),
+            confirmLabel: AccountText.countAsPartOfConfirm,
+            onConfirm: { [weak self] in self?.removeAccount(accountId, partOf: merge.into.id) }))
+    }
+
+    /// Takes an account out of Keel's list (no folder or sign-in is touched).
+    /// - partOf: the account its folder now counts as ("Count ... as part of ..."); nil for Remove.
+    private func removeAccount(_ id: String, partOf intoId: String? = nil) {
         guard let account = config.accounts.first(where: { $0.id == id }), config.accounts.count > 1,
               !account.isDefault else { return }
+        let into = intoId.flatMap { target in config.accounts.first { $0.id == target && $0.id != id } }
+        if intoId != nil && into == nil { return }
         let wasActive = config.activeAccount?.id == id
-        track(.accountRemoved)
+        if into == nil { track(.accountRemoved) }
         updateConfig { c in
             c.accounts.removeAll { $0.id == id }
             c.confirmedAccountNames.removeAll { $0 == id }
-            if wasActive { c.activeAccountId = AccountRules.active(accounts: c.accounts, activeId: nil)?.id }
+            if let target = into {
+                // Counted as part of another account: the folders that were part of it go with it.
+                c.linkedFolders = c.linkedFolders.mapValues { $0 == id ? target.id : $0 }
+            } else {
+                // Removed: the folders that were part of it are no one's now. Their links go, so they are "not chosen"
+                // again (and an account added later with the same id does not take them over unasked).
+                c.linkedFolders = c.linkedFolders.filter { $0.value != id }
+            }
+            if let target = into {
+                let lists = FolderRoles.applying(.partOf, dir: account.claudeDir, accountId: target.id,
+                                                 linked: c.linkedFolders, ignored: c.ignoredFolders)
+                c.linkedFolders = lists.linked
+                c.ignoredFolders = lists.ignored
+            }
+            if wasActive {
+                c.activeAccountId = into?.id ?? AccountRules.active(accounts: c.accounts, activeId: nil)?.id
+            }
         }
         accountIdentities.removeValue(forKey: id)
         codexStates.removeValue(forKey: id)
@@ -121,24 +169,77 @@ extension AppModel {
                 self.trackError(.config, .writeFailed)
                 guard self.shellHookFollows else { return }
                 let sentence = result.restored
-                    ? AccountText.switchFailedRestored(target: next.label, previous: account.label)
-                    : AccountText.switchFailedUnwritten(target: next.label)
+                    ? AccountText.switchFailedRestored(target: AccountText.displayName(next),
+                                                       previous: AccountText.displayName(account))
+                    : AccountText.switchFailedUnwritten(target: AccountText.displayName(next))
                 self.showToast(sentence, isError: true)
             }
-            showToast(AccountText.removed(label: account.label, nowUsing: next.label))
+        }
+        let name = AccountText.displayName(account)
+        if let target = into {
+            showToast(AccountText.countedAsPartOf(label: name, into: AccountText.displayName(target)))
+        } else if wasActive, let next = config.activeAccount {
+            showToast(AccountText.removed(label: name, nowUsing: AccountText.displayName(next)))
         } else {
-            showToast(AccountText.removed(label: account.label, nowUsing: nil))
+            showToast(AccountText.removed(label: name, nowUsing: nil))
         }
         markProfilesDirty()
     }
 
     // MARK: - Claude hooks per account (Connect / Disconnect of settings.json)
 
-    /// The old per-profile Connect / Disconnect, now reached from an account's row. A confirm card
-    /// first, as before; the work itself is `connectProfile` / `disconnectProfile`.
+    /// The Claude profiles of an account: its own folder first, then the folders that are part of it (each one Keel has
+    /// listed; a part that is gone from disk is left out).
+    func claudeProfiles(of account: Account) -> [ClaudeProfile] {
+        let parts = claudeFolders(of: account).dropFirst().compactMap { (dir: String) -> ClaudeProfile? in
+            let key = ProfileDiscovery.matchKey(dir)
+            return profiles.first { ProfileDiscovery.matchKey($0.dir) == key }
+        }
+        return [claudeProfile(for: account)] + parts
+    }
+
+    /// "Show limits and status" is on for an account: for its own folder and every folder that is part of it (a part
+    /// without Keel's status line sends no limits and no "needs you").
+    func limitsOn(for account: Account) -> Bool {
+        claudeProfiles(of: account).allSatisfy { $0.isConnected }
+    }
+
+    /// The old per-profile Connect / Disconnect, now reached from an account's row. A confirm card first, as before;
+    /// the work itself is `connectProfile` / `disconnectProfile`. One login is one account, so the switch covers the
+    /// folders that are part of the account too: on connects every folder that is not on yet, off disconnects them all,
+    /// and the card lists each settings.json.
     func requestToggleClaudeConnection(accountId: String) {
         guard let account = config.accounts.first(where: { $0.id == accountId }) else { return }
-        requestToggleClaudeConnection(profile: claudeProfile(for: account))
+        let all = claudeProfiles(of: account)
+        guard all.count > 1 else {
+            requestToggleClaudeConnection(profile: claudeProfile(for: account))
+            return
+        }
+        let name = AccountText.displayName(account)
+        if all.allSatisfy({ $0.isConnected }) {
+            let files = all.map { accountDisplayPath($0.dir) + "/settings.json" }.joined(separator: ", ")
+            requestConfirm(ConfirmRequest(
+                title: AccountText.disconnectClaudeTitle(label: name),
+                message: AccountText.disconnectClaudeMessage(label: name),
+                details: ConfirmCard.folded(AccountText.disconnectClaudeDetails(file: files)),
+                confirmLabel: AccountText.turnOff,
+                onConfirm: { [weak self] in
+                    for profile in all { self?.disconnectProfile(profile) }
+                }))
+        } else {
+            let todo = all.filter { !$0.isConnected }
+            let files = todo.map { accountDisplayPath($0.dir) + "/settings.json" }.joined(separator: ", ")
+            requestConfirm(ConfirmRequest(
+                title: AccountText.connectClaudeTitle(label: name),
+                message: AccountText.connectClaudeMessage(label: name),
+                details: ConfirmCard.folded(AccountText.connectClaudeDetails(file: files)),
+                confirmLabel: AccountText.turnOn,
+                onConfirm: { [weak self] in
+                    // One toast, for the first folder; the others are the same account.
+                    for (index, profile) in todo.enumerated() { self?.connectProfile(profile, toast: index == 0) }
+                },
+                shownEvent: .accountConnectShown(.claude)))
+        }
     }
 
     /// The same for a folder under "Found on this Mac" that no account uses (a connected profile
@@ -150,17 +251,18 @@ extension AppModel {
 
     func requestToggleClaudeConnection(profile: ClaudeProfile) {
         let file = accountDisplayPath(profile.dir) + "/settings.json"
+        let name = folderDisplayName(profile.dir)
         if profile.isConnected {
             requestConfirm(ConfirmRequest(
-                title: AccountText.disconnectClaudeTitle(label: profile.label),
-                message: AccountText.disconnectClaudeMessage(label: profile.label),
+                title: AccountText.disconnectClaudeTitle(label: name),
+                message: AccountText.disconnectClaudeMessage(label: name),
                 details: ConfirmCard.folded(AccountText.disconnectClaudeDetails(file: file)),
                 confirmLabel: AccountText.turnOff,
                 onConfirm: { [weak self] in self?.disconnectProfile(profile) }))
         } else {
             requestConfirm(ConfirmRequest(
-                title: AccountText.connectClaudeTitle(label: profile.label),
-                message: AccountText.connectClaudeMessage(label: profile.label),
+                title: AccountText.connectClaudeTitle(label: name),
+                message: AccountText.connectClaudeMessage(label: name),
                 details: ConfirmCard.folded(AccountText.connectClaudeDetails(file: file)),
                 confirmLabel: AccountText.turnOn,
                 onConfirm: { [weak self] in self?.connectProfile(profile) },
@@ -178,14 +280,12 @@ extension AppModel {
             }
             return
         }
-        if let account = config.activeAccount {
-            let profile = claudeProfile(for: account)
-            if !profile.isConnected {
-                requestToggleClaudeConnection(profile: profile)
-                return
-            }
+        if let account = config.activeAccount, !limitsOn(for: account) {
+            requestToggleClaudeConnection(accountId: account.id)
+            return
         }
-        if let profile = profiles.first(where: { !$0.isConnected }) {
+        // Only a folder that belongs to an account: an ignored folder, or one nobody chose for, is left alone.
+        if let profile = profiles.first(where: { !$0.isConnected && owningAccount(ofClaudeFolder: $0.dir) != nil }) {
             requestToggleClaudeConnection(profile: profile)
         }
     }
@@ -196,7 +296,7 @@ extension AppModel {
     /// sessions running inside it (its terminals and its Claude Code or Codex extension), so the card names them and
     /// is drawn as destructive then: Return does not confirm it, Esc and Cancel keep the editor running.
     func requestRestartEditor(_ editor: EditorApp) {
-        let name = config.activeAccount?.label ?? AccountText.theActiveAccount
+        let name = config.activeAccount.map { AccountText.displayName($0) } ?? AccountText.theActiveAccount
         let inside = sessions.filter { $0.kind.isAgent && AccountText.runsInside(editor: editor, host: $0.host) }
         let names = inside.map { AccountText.editorSessionName(agent: $0.kind.label, folder: $0.cwd) }
         requestConfirm(ConfirmRequest(
@@ -222,6 +322,27 @@ extension AppModel {
 
     func dismissEditorRestart() {
         editorsToRestart = []
+    }
+
+    // MARK: - ~/.claude named from its login
+
+    /// Names ~/.claude's account from its login (the organisation, else "Personal") while Keel chose its name: it was
+    /// never renamed by the person and is still "Default", "Personal" or "Claude" (`AccountRules.loginRename`). The word
+    /// "Default" never shows. Keel's own files follow (KEEL_ACCOUNT carries the name); no folder of the person's changes.
+    func nameMainAccountFromLogin() {
+        guard let main = mainAccount else { return }
+        let identities = AccountRules.loginIdentities(fileIdentities: accountIdentities, authStatuses: claudeAuthStates)
+        guard let name = AccountRules.loginRename(for: main, identity: identities[main.id], accounts: config.accounts,
+                                                  confirmed: config.confirmedAccountNames) else { return }
+        updateConfig { c in
+            guard let index = c.accounts.firstIndex(where: { $0.id == main.id }) else { return }
+            c.accounts[index].label = name
+            // The Now tab and the menu bar read the profile names; keep them the same (not marked as confirmed: the
+            // person did not choose it, so a later login can still name it).
+            c.profileLabels[c.accounts[index].claudeDir] = name
+        }
+        updateMenuBar(now: Date())
+        if config.activeAccount?.id == main.id { reapplyActiveAccount() }
     }
 
     // MARK: - What each account is logged in to
@@ -326,15 +447,13 @@ extension AppModel {
 
     /// The Claude login of every account, read once soon after launch even while the panel stays closed (the
     /// periodic refresh above runs only while it is open): the usage history and the credits and burn steps must know
-    /// which folders share one login before they key anything (`accountIdentitiesLoaded`). Only `.claude.json`
-    /// (cached by size and date), no `codex` process. With fewer than two accounts no folders can share a login.
+    /// which folders share one login before they key anything (`accountIdentitiesLoaded`), and ~/.claude's account is
+    /// named from its login. Only `.claude.json` (cached by size and date), no `codex` process. Read with one account
+    /// too: that account's name comes from its login.
     func loadAccountIdentitiesIfNeeded() {
         if accountIdentitiesLoaded || accountRefreshBusy { return }
         let list = config.accounts
-        if list.count < 2 {
-            accountIdentitiesLoaded = true
-            return
-        }
+        if list.isEmpty { return }
         accountRefreshBusy = true
         let reader = identityReader
         accountQueue.async { [weak self] in
@@ -398,6 +517,10 @@ extension AppModel {
             pushSharedClaudeGroups()
         }
         accountIdentitiesLoaded = true
+        // ~/.claude's account is named from its login while Keel chose its name; then the one-time folders review, now
+        // that Keel knows which accounts share a login.
+        nameMainAccountFromLogin()
+        startFoldersReviewIfDue()
         if let hook = hook, hook != shellHookState { shellHookState = hook }
         if let follows = follows, follows != shellHookFollows { shellHookFollows = follows }
         if let folders = codexFolders, folders != discoveredCodexHomes { discoveredCodexHomes = folders }

@@ -8,7 +8,8 @@ import KeelCore
 
 // MARK: - Account card
 
-/// One account: a header (badge, colour dot, name; Paused and Resume while its limit pause holds), the two meter
+/// One account: a header (badge, colour dot with two or more accounts, name; Paused and Resume while its limit pause
+/// holds), the two meter
 /// lines, one line of controls (pause level and budget, written as a sentence; only on the first card of each tool,
 /// because every account shares them), the daily usage and, under a hairline, the account's own sessions. A Claude
 /// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls. When
@@ -31,6 +32,16 @@ struct AccountCardView: View {
                 }
                 limitsBlock
                 if model.showsUsage { usageBlock }
+                // Its sessions that need you are in "Waiting for you" at the top: a count says so.
+                if let note = model.waitingNote {
+                    Hairline()
+                    Text(note)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.warnText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.vertical, Sp.rowV)
+                }
                 if !model.activeRows.isEmpty || !model.idleRows.isEmpty {
                     Hairline()
                     SessionList(active: model.activeRows, idle: model.idleRows, idleKey: model.id,

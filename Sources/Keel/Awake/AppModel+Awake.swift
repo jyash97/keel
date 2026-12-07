@@ -10,8 +10,12 @@ import KeelCore
 /// What was true at the moment the Mac went to sleep. Kept in memory only, until the Mac wakes.
 struct SleepSnapshot {
     var wasOn: Bool
-    /// "dunder · Claude Code": the first working session, or nil when none was working.
+    /// "Claude Code in dunder" (`NoticeNames.session`): the first working session, or nil when none was working.
     var workingName: String?
+    /// A MacBook (it has a battery): only then can the lid be the cause.
+    var hasLid: Bool = true
+    /// Agent Awake had already let go (heat, battery, its time limit): the reason, else nil.
+    var letGoReason: String? = nil
 }
 
 extension AppModel {
@@ -82,12 +86,13 @@ extension AppModel {
             awakeController.release()
         }
 
-        if let reason = decision.safetyReason {
+        if let letGo = AwakeRules.letGoNotice(decision) {
             if !awakePausedNotified {
                 awakePausedNotified = true
-                platform.notify(id: "awake-paused", title: "Agent Awake paused",
-                                body: "Keel stopped keeping your Mac awake because \(reason).",
-                                cooldown: NotificationCooldown.awakePaused)
+                // Later: nothing waits for the person. Taken back once Agent Awake holds again or is turned on
+                // (reconcileNotices).
+                notice(id: "awake-paused", title: letGo.title, body: letGo.body,
+                       cooldown: NotificationCooldown.awakePaused)
             }
         } else {
             awakePausedNotified = false
@@ -125,9 +130,11 @@ extension AppModel {
             .sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
         var name: String? = nil
         if let first = working.first {
-            name = first.folderName + " · " + first.kind.label
+            name = NoticeNames.session(first, title: sessionDetails[first.sessionKey]?.title)
         }
-        sleepSnapshot = SleepSnapshot(wasOn: awakeEnabled, workingName: name)
+        sleepSnapshot = SleepSnapshot(wasOn: awakeEnabled, workingName: name,
+                                      hasLid: lastPower.batteryPercent != nil,
+                                      letGoReason: awakeEnabled && !awake.hold ? awake.safetyReason : nil)
     }
 
     /// The Mac woke up (main thread). If Agent Awake was on and a session was working when it went
@@ -139,13 +146,14 @@ extension AppModel {
         let snapshot = sleepSnapshot
         sleepSnapshot = nil
         guard let before = snapshot,
-              let notice = AwakeRules.sleepInterruptedWork(wasOn: before.wasOn, workingName: before.workingName)
+              let notice = AwakeRules.sleepInterruptedWork(wasOn: before.wasOn, workingName: before.workingName,
+                                                           hasLid: before.hasLid, letGoReason: before.letGoReason)
         else { return }
         // A failed lid check for this same sleep (its own card and notification) replaces this notice.
         if lidCheckExplainsSleep(now: Date()) { return }
         sleepNotice = notice
         track(.macSleptWhileWorking)
-        platform.notifySleep(id: "awake-slept", title: notice.title, body: notice.body, cooldown: 0)
+        self.notice(id: "awake-slept", title: notice.title, body: notice.body, category: .sleep)
     }
 
     /// Intent: the Dismiss button on the card.

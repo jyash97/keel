@@ -2,7 +2,8 @@
 // Layer: UI / Updates. Two small pieces of Settings, both pure rendering of UpdatesViewModel:
 //   UpdateBanner      "Keel X is out" with Download (opens the browser). It sits at the very top of Settings
 //                     and draws nothing at all when no newer version was found.
-//   UpdateCheckSection  the "Check for updates" switch, inside Settings > Advanced.
+//   UpdateCheckSection  the "Check for updates" switch, inside Settings > Advanced. Not drawn in a build without an
+//                     update address: it could never check there (ux-4 F6).
 // The button is a KeelButtonStyle button (its press feedback is the only motion here).
 import SwiftUI
 
@@ -41,11 +42,13 @@ struct UpdateCheckSection: View {
     @ObservedObject var vm: UpdatesViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Updates")
-            RowGroup {
-                SettingRow(title: "Check for updates", caption: vm.checkForUpdatesCaption) {
-                    Switch(isOn: vm.checkForUpdatesOn, label: "Check for updates", onChange: { vm.setCheckForUpdates($0) })
+        if vm.showsCheckSection {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Updates")
+                RowGroup {
+                    SettingRow(title: "Check for updates", caption: vm.checkForUpdatesCaption) {
+                        Switch(isOn: vm.checkForUpdatesOn, label: "Check for updates", onChange: { vm.setCheckForUpdates($0) })
+                    }
                 }
             }
         }

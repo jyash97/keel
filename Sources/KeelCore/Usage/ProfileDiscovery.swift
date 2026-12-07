@@ -2,11 +2,15 @@
 // Layer: KeelCore / Usage / services.
 // Finds Claude Code config directories: ~/.claude, every ~/.claude-* folder that looks like a
 // Claude Code profile (it has settings.json, .claude.json, .credentials.json or projects/), plus any
-// CLAUDE_CONFIG_DIR seen in running processes or status files.
+// CLAUDE_CONFIG_DIR seen in running processes or status files, the folder the person's own shell files set
+// CLAUDE_CONFIG_DIR to (any name: ~/claude-work, ~/.config/claude), and the folders counted as part of an account
+// (Config.linkedFolders), so a folder Keel already knows never drops out of the list while no session runs in it.
 import Foundation
 
 public struct ProfileDiscovery {
     private let paths: Paths
+    /// The shell's CLAUDE_CONFIG_DIR folder, read at most every few minutes (the discovery runs every 10 seconds).
+    private let shellFolder = ShellConfigDirCache()
 
     public init(paths: Paths = .standard) {
         self.paths = paths
@@ -37,6 +41,11 @@ public struct ProfileDiscovery {
         }
         // Folders seen in a running Claude process or a status file are certainly profiles.
         for extra in extraDirs { add(extra) }
+        // The folder the person's shell sends new terminals to is theirs even before a session ran there (without it,
+        // the setup and Settings never saw a CLAUDE_CONFIG_DIR folder that is not called ~/.claude-*).
+        if let shellDir = shellFolder.value(home: paths.home) { add(shellDir) }
+        // A folder that is part of an account stays a profile (Show limits and status, its sessions' owner).
+        for folder in config.linkedFolders.keys.sorted() { add(folder) }
 
         // Default first, then the rest alphabetically.
         let defaultDir = paths.defaultClaudeDir
@@ -62,6 +71,21 @@ public struct ProfileDiscovery {
         return ["settings.json", ".claude.json", ".credentials.json", "projects"].contains { name in
             fm.fileExists(atPath: dir + "/" + name)
         }
+    }
+
+    /// The folder the login shell's own files set CLAUDE_CONFIG_DIR to (the last assignment in read order), or nil.
+    /// Only the variable's folder path is kept from those files; the read is bounded and never blocks on a pipe.
+    static func shellConfigDir(home: String) -> String? {
+        let fm = FileManager.default
+        let shell = ShellKind.detect(shellPath: ShellKind.loginShellPath(environment: ProcessInfo.processInfo.environment))
+        var files: [(path: String, text: String)] = []
+        for path in AccountEnvironmentRules.scanFiles(for: shell, home: home, exists: { fm.fileExists(atPath: $0) }) {
+            let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            guard case .file(let data, _) = UserFileGuard.read(real), data.count < 1_048_576,
+                  let text = String(data: data, encoding: .utf8) else { continue }
+            files.append((path: path, text: text))
+        }
+        return OnboardingFolders.shellConfigDir(files: files, home: home)?.dir
     }
 
     /// Removes a trailing slash.
@@ -105,5 +129,29 @@ public struct ProfileDiscovery {
         }
         if name.isEmpty { name = last }
         return name.prefix(1).uppercased() + name.dropFirst()
+    }
+}
+
+/// Holds `ProfileDiscovery.shellConfigDir` between discoveries: the shell files are read again after five minutes.
+/// Discovery runs on the work queue and, at launch, on the account and migration queues, so the value is locked.
+private final class ShellConfigDirCache {
+    private let lock = NSLock()
+    private var cached: String?
+    private var readAt: Date?
+
+    func value(home: String, now: Date = Date()) -> String? {
+        lock.lock()
+        if let at = readAt, now.timeIntervalSince(at) < 300, now >= at {
+            let kept = cached
+            lock.unlock()
+            return kept
+        }
+        lock.unlock()
+        let found = ProfileDiscovery.shellConfigDir(home: home)
+        lock.lock()
+        cached = found
+        readAt = now
+        lock.unlock()
+        return found
     }
 }

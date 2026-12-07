@@ -13,14 +13,25 @@ Written for a senior React/TypeScript developer who is new to Swift.
 line says what the tab is for: "What your agents are doing and how much of your limits is left."
 (`PanelTab.subtitle`, drawn by `TabSubtitle`). A block with nothing to show is left out, not drawn with "None".
 
-1. **Waiting for you** (permission requests; see the end of this file), **Paused for memory** (below) and ONE notice slot:
+0. **What keeps Keel from telling you** (`NowViewModel.noticeLines`, `NoticeLineView`): one amber line each, only when
+   true. The notifications line (W4's `AppModel.noticeProblem`: an agent waits and notifications are off, show no
+   banner, or were never allowed) with its fix button (`fixNoticeProblem`) and a close button (`dismissNoticeProblem`,
+   "said once" per state); "Keel can't see when Claude Code in Work needs you" for each folder where Show limits and
+   status is off while Claude Code runs there (`needsYouBlindSpots`, ignored folders left out), with **Turn on**; "Keel
+   sees questions in Work late" for each folder whose question entry could not be added at launch
+   (`questionHookProblems`, with the reason). The texts are KeelCore `NoticeGaps`; the menu bar tooltip says the same
+   (`AppModel.noticeGapLines`).
+1. **Waiting for you** (owner's decision 4: every session that needs you, from every account, and the permission
+   requests; see "Waiting for you" below), **Paused for memory** (below) and ONE notice slot:
    the **Lid check** card (a dot and a word: Passed, Didn't hold, Couldn't tell; one sentence; the reason and fix after a
    failure; a "Lid-closed mode…" link; Dismiss) wins over **Slept while working** (the explanation and a Dismiss button).
    See `Sources/Keel/Awake/`.
-2. **Your accounts** ("1 needs you · 2 working · 3 idle" on the right): one card (a row group) per Claude Code account and
+2. **Your accounts** ("Limits and sessions" with one account; "1 needs you · 2 working · 3 idle" on the right): one card
+   (a row group) per Claude Code account and
    per Codex home, in the menu bar's order (`AppModel.usageProviders`), then Claude folders that have an account or a
    running session but no numbers yet, then Codex homes with a running session. A card has:
-   - *Header*: the menu bar's badge, the account's colour dot, the name ("Claude · Work", "Codex"). While a limit pause
+   - *Header*: the menu bar's badge, the account's colour dot (two or more accounts only), the name ("Claude · Work",
+     "Codex"; "Claude" for the only account: `AppModel.claudeName(forFolder:)`, the one naming rule). While a limit pause
      holds the account: an amber **Paused** pill and a **Resume** button (this replaces the old "Paused near a limit"
      block), and under the header why and until when, for sessions started later too
      (`NowViewModel.pauseNote`): "Paused at 91% of the 5-hour limit, back at 4:10 pm. New sessions wait too; after
@@ -174,15 +185,23 @@ swift test --filter SessionStateResolverTests
 
 By hand: [Manual tests](../../../docs/MANUAL_TESTS.md#now-tab).
 
-## Waiting for you (permission requests)
+## Waiting for you (every session that needs you, and permission requests)
 
-With **Answer permission prompts in Keel** on, `askSection` is the first block of the tab: one `AskRowView` per request
-(`NowViewModel.askRows`: "Claude Code · api", what it wants, the whole command in monospace), with **Answer in
-terminal**, **Deny** and **Allow** (the one primary button; no key is bound to it). Allow is there only when all of it is
-on screen (`AskRules.visibility(detail:)`): a command cut at 300 characters, with more than 8 lines, or with hidden
-characters (shown as `<U+202E>` markers) gets the line that says why (`AskRules.caption`) and only Deny and Answer in
-terminal. The intents call `AppModel.answerAsk`
-and `answerAskInTerminal`. A session that needs you and has a request in the block says "Waiting for your answer, above."
+`waitingSection` is the first block after the notice lines (owner's decision 4). First, with **Answer permission
+prompts in Keel** on, one `AskRowView` per request (`NowViewModel.askRows`: "Claude Code · api", or "Claude Code · Work
+· api" with two or more accounts, what it wants, the whole command in monospace), with **Answer in terminal**, **Deny**
+and **Allow** (the one primary button; no key is bound to it). Allow is there only when Keel shows all of it
+(`AskRules.visibility(of:)` and `caption(for:)`, carried in `AskRowModel.visibility` / `caption`): a command cut at 300
+characters, with more than 8 lines, with hidden characters (shown as `<U+202E>` markers), or a request shown only in
+part (a file edit, a web fetch, an MCP or other tool: decision 10) gets the line that says why, and **Answer in
+terminal** becomes the primary button, with Deny. The intents call `AppModel.answerAsk` and `answerAskInTerminal`.
+
+Then one `SessionRowView` per session in `AppModel.waitingSessions` (needs you: a question, a permission prompt in the
+terminal, another dialog; or a subagent that may be stuck), from every account, oldest first, each naming its tool and,
+with two or more accounts, its account (`AppModel.accountName(of:)`). A session whose permission request is already a row
+of the block is listed once (the request). The cards leave these sessions out and say "1 needs you, above"
+(`AccountCardModel.waitingCount` / `waitingNote`); a folded account's line says "1 needs you" too. The hint under the
+block ("Allow lets the agent do exactly this once…") shows only while a request is in it.
 Flow: [Answering permission prompts](../../../docs/flows/ask.md).
 
 ## Subagents on a session row
@@ -229,9 +248,10 @@ With two or more accounts the tab shows the account in use (`NowViewModel.foldOt
 `NowAccountFoldTests`): its Claude card (and any folder on the same login) and the card of the Codex folder it OWNS,
 first. A folder two accounts use (an account without a Codex folder of its own uses `~/.codex`) belongs to the default
 account, then the first in the list, as in `AccountRules.codexSharedWith`; so Personal sharing Default's Codex has no
-Codex card of its own. Other cards stay in full when a session in them needs you (Allow and Deny never sit behind a
-switch) or when no Keel account uses their folder (the pill cannot switch to it); every other card is one line under
-"Other accounts". When the account in use lists no session but a folded account runs one, its first card says "Your
+Codex card of its own, but the card of the Codex folder the account in use USES (its own, or `~/.codex` it shares) is
+shown in full (ux-2 #6: its sessions are that account's). Other cards stay in full only when no Keel account uses their
+folder (the pill cannot switch to it); every other card is one line under "Other accounts". A session that needs you
+never keeps a card open: it is in "Waiting for you" at the top. When the account in use lists no session but a folded account runs one, its first card says "Your
 sessions are running in Work. Switch to Work to see them here." Every Codex card names whose sign-in it is ("Codex ·
-Default", or "Codex · ~/.codex-lab" for a folder no account uses; `codexCardName`). There is one card per Codex
+Work", `AccountText.displayName`, or "Codex · ~/.codex-lab" for a folder no account uses; `codexCardName`). There is one card per Codex
 reading in `usageProviders`, so a second reading of the active account's own folder shows up as its card.

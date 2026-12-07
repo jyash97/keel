@@ -1,8 +1,10 @@
 // AccountSettingsRow.swift
 // Layer: UI (SwiftUI). One account's row in Settings > Accounts: dot, name and status line; opened in
 // place it holds the rename field with the three colour dots, the "Show limits and status" switch,
-// Open terminal, Sign in to Codex and Remove. Pure rendering of AccountSettingsRowModel (AccountRows.swift). The
-// Default account (~/.claude) is never removed: its row has a quiet note in Remove's place, not a greyed-out button.
+// Open terminal, Sign in to Codex and Remove. Pure rendering of AccountSettingsRowModel (AccountRows.swift).
+// ~/.claude's account is never removed: its name carries the "Always kept" tag and its row has a quiet note in
+// Remove's place, not a greyed-out button. With one account the row has no dot, no "Current"/"Use" and no colour dots
+// (there is nothing to pick between). Esc in the name field puts the name back; it never saves half a name.
 import SwiftUI
 import KeelCore
 
@@ -66,29 +68,22 @@ struct AccountSettingsRow: View {
 
     // MARK: Pieces
 
-    /// Dot, name and status open the row; "Current" or "Use" sits beside them, and the chevron opens it too.
-    /// The row is two plain buttons and one control, never a button inside a button.
+    /// Dot, name and status open the row; "Current" or "Use" sits beside them (two or more accounts), and the chevron
+    /// opens it too. The row is two plain buttons and one control, never a button inside a button.
     private var header: some View {
         HStack(spacing: 8) {
             Button(action: onToggle) {
                 HStack(spacing: 0) {
-                    // The house 8 pt account dot (as in the header pill and the dropdown), leading the row 10 pt
-                    // before the name and sitting on its capital letters.
-                    DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
-                        StatusDot(color: Tk.profileColor(model.colorIndex))
-                    } label: {
-                        VStack(alignment: .leading, spacing: Sp.lineGap) {
-                            Text(model.label)
-                                .font(Typo.name)
-                                .foregroundStyle(Tk.text)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Text(model.statusLine)
-                                .font(Typo.meta)
-                                .foregroundStyle(Tk.text3)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                    if model.showsAccountChoice {
+                        // The house 8 pt account dot (as in the header pill and the dropdown), leading the row 10 pt
+                        // before the name and sitting on its capital letters.
+                        DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
+                            StatusDot(color: Tk.profileColor(model.colorIndex))
+                        } label: {
+                            nameAndStatus
                         }
+                    } else {
+                        nameAndStatus
                     }
                     Spacer(minLength: 4)
                 }
@@ -96,14 +91,16 @@ struct AccountSettingsRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(model.label + ", " + model.statusLine))
+            .accessibilityLabel(Text(spokenName))
             .accessibilityHint(Text(model.isExpanded ? "Closes the details" : "Opens the details"))
-            if model.isCurrent {
-                Pill(text: "Current")
-            } else {
-                Button("Use", action: onMakeActive)
-                    .buttonStyle(KeelButtonStyle(kind: .secondary))
-                    .accessibilityLabel(Text("Use " + model.label))
+            if model.showsAccountChoice {
+                if model.isCurrent {
+                    Pill(text: "Current")
+                } else {
+                    Button("Use", action: onMakeActive)
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                        .accessibilityLabel(Text("Use " + model.label))
+                }
             }
             Button(action: onToggle) {
                 DisclosureChevron(isOpen: model.isExpanded, width: 24)
@@ -113,6 +110,33 @@ struct AccountSettingsRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)
+        }
+    }
+
+    /// What VoiceOver reads for the row: the name, "Always kept" for ~/.claude's account, and the status line.
+    private var spokenName: String {
+        var parts = [model.label]
+        if model.isAlwaysKept { parts.append(AccountText.alwaysKeptTag) }
+        parts.append(model.statusLine)
+        return parts.joined(separator: ", ")
+    }
+
+    /// The name (with "Always kept" for ~/.claude's account) over the status line.
+    private var nameAndStatus: some View {
+        VStack(alignment: .leading, spacing: Sp.lineGap) {
+            HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
+                Text(model.label)
+                    .font(Typo.name)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if model.isAlwaysKept { AlwaysKeptTag() }
+            }
+            Text(model.statusLine)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.text3)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -159,8 +183,8 @@ struct AccountSettingsRow: View {
             limitsSwitch
             actions
         }
-        // Under the name: the 8 pt dot and its 10 pt gap.
-        .padding(.leading, 8 + Sp.leadGap)
+        // Under the name: the 8 pt dot and its 10 pt gap (no indent when the row has no dot).
+        .padding(.leading, model.showsAccountChoice ? 8 + Sp.leadGap : 0)
     }
 
     /// The only place an account is renamed: the field and the three colour dots.
@@ -175,6 +199,11 @@ struct AccountSettingsRow: View {
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
                 .onSubmit { commitName() }
+                // Esc cancels the typing: the name goes back and the field lets go, so nothing half-typed is saved.
+                .onExitCommand {
+                    draft = draftBase
+                    labelFocused = false
+                }
                 // Focus left the field (a click elsewhere, or the panel closing): keep what was typed.
                 // The work hops to the main actor: renaming changes published state, and with older
                 // SDKs this task runs off the main thread.
@@ -193,7 +222,8 @@ struct AccountSettingsRow: View {
                     }
                 }
                 .onDisappear { commitName() }
-            colorPicker
+            // The colour only tells accounts apart: with one account there is nothing to tell apart.
+            if model.showsAccountChoice { colorPicker }
         }
     }
 
@@ -290,5 +320,26 @@ struct AccountSettingsRow: View {
         var text = "Colour: " + (index >= 0 && index < names.count ? names[index] : "grey")
         if model.colorIndex == index { text += ", selected" }
         return text
+    }
+}
+
+/// "Always kept" after ~/.claude's account name (Settings row, the dropdown, the setup): a lock and the words, so it is
+/// not colour only. The help text is the one sentence that explains it.
+struct AlwaysKeptTag: View {
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 8, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(AccountText.alwaysKeptTag)
+                .font(Typo.caption)
+                .lineLimit(1)
+        }
+        .foregroundStyle(Tk.text2)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(Tk.raise2))
+        .fixedSize()
+        .help(AccountText.alwaysKeptLine)
     }
 }

@@ -1,7 +1,9 @@
 // AccountsAdvancedSection.swift
 // Layer: UI (SwiftUI). The account parts of Settings > Advanced: Apps opened from the Dock, which terminal
 // app to open, the exact shell line with Copy line, and each account's Codex folder. SettingsView draws it
-// inside the Advanced disclosure. Pure rendering of AccountsSettingsModel (AccountRows.swift).
+// inside the Advanced disclosure. Pure rendering of AccountsSettingsModel (AccountRows.swift). With one account the
+// switching parts (the Dock switch, the shell line, the footnote) are left out unless they are on: there is nothing
+// to switch between.
 import SwiftUI
 
 /// The account parts of Settings > Advanced: Apps opened from the Dock, the terminal app, the exact shell
@@ -22,18 +24,22 @@ struct AccountsAdvancedSection: View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Terminals and apps")
             RowGroup {
-                SettingRow(title: "Apps opened from the Dock use the selected account too",
-                           caption: model.appsFollowCaption) {
-                    Switch(isOn: model.appsFollowSwitch, label: "Apps opened from the Dock use the selected account too", onChange: { vm.setAppsFollowSwitch($0) })
+                if model.showsTerminalsSwitch || model.appsFollowSwitch {
+                    SettingRow(title: "Apps opened from the Dock use the selected account too",
+                               caption: model.appsFollowCaption) {
+                        Switch(isOn: model.appsFollowSwitch, label: "Apps opened from the Dock use the selected account too", onChange: { vm.setAppsFollowSwitch($0) })
+                    }
+                    Hairline(inset: Sp.rowH)
                 }
-                Hairline(inset: Sp.rowH)
                 SettingBlock(title: "Open terminal in",
                              caption: "Automatic uses iTerm2 only when most of your sessions run there. The first time, macOS asks if Keel may control the terminal.") {
                     SegmentedChoice(choices: model.terminalChoices, style: .inset, fullWidth: true,
                                     onSelect: { vm.chooseTerminal($0) })
                 }
-                Hairline(inset: Sp.rowH)
-                shellLine(model.hook)
+                if model.showsTerminalsSwitch {
+                    Hairline(inset: Sp.rowH)
+                    shellLine(model.hook)
+                }
                 if let keep = model.keepConfigDir {
                     Hairline(inset: Sp.rowH)
                     SettingRow(title: keep.title, caption: keep.caption) {
@@ -41,12 +47,14 @@ struct AccountsAdvancedSection: View {
                     }
                 }
             }
-            Text("The selected account is the one new terminals use. Switching never touches a sign-in: Keel only sets CLAUDE_CONFIG_DIR and CODEX_HOME.")
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Sp.heading)
+            if model.showsTerminalsSwitch {
+                Text("The selected account is the one new terminals use. Switching never touches a sign-in: Keel only sets CLAUDE_CONFIG_DIR and CODEX_HOME.")
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text3)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Sp.heading)
+            }
         }
     }
 

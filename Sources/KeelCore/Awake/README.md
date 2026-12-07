@@ -20,11 +20,14 @@ explains the lid). The line is one of:
 - *Keeping your Mac awake while agents work · stops at 25% battery*
 - *Keeping your Mac awake while agents work · lid can close* (external display and power)
 - *Agent Awake is on · no agent is working* (switch on, nothing has worked for 10 minutes; the assertion is released)
-- *Agent Awake paused · Mac is hot*, *Agent Awake paused · battery at 22%*, *Agent Awake paused · 4-hour limit
-  reached* (the last one also turns the switch off and keeps its sentence visible)
+- *Agent Awake is waiting · the Mac is hot*, *Agent Awake is waiting · the battery is at 22%* (it goes on by
+  itself), *Agent Awake turned off after 4 hours* (the switch is off and the sentence stays visible). No line says
+  "paused": that word promised a comeback the time limit does not make. `letGoNotice` gives the notification for each.
 
 After the Mac wakes from a sleep that interrupted an agent: a notice "Your Mac slept while
-dunder · Claude Code was working", explaining clamshell mode.
+Claude Code in dunder was working" (the session named by `NoticeNames.session`). It explains clamshell mode only on
+a MacBook while Agent Awake was holding (`sleepInterruptedWork(hasLid:letGoReason:)`); a Mac without a lid gets
+`sleepNoticeBodyNoLid`, and an Agent Awake that had let go says why (`sleepNoticeBodyLetGo`).
 
 **Why.** Agents run for a long time with the screen untouched; an idle Mac sleeps and kills the run.
 Decisions from `docs/DECISIONS.md`:
@@ -71,7 +74,9 @@ bag, Keel asks for your password when a run starts, the same prompt adds one sma
 turns normal sleep back on if a run is cut short, and normal sleep comes back when agents have been idle
 for 10 minutes, the battery reaches N%, the Mac gets hot, Keel quits, or after N hours. The footer then
 reads "Keeping your Mac awake with the lid closed until 2:30 am · stops at 25% battery" while it runs (the clock is the 12-hour "h:mm am/pm" of `LidModeRules.clockText`), and
-"Lid can close · starts when an agent works" (`LidModeRules.armedLine`) while it waits for an agent. With the setting on, Agent Awake
+"Lid-closed mode is on · start it when an agent works" (`LidModeRules.armedLine`) while it waits for an agent. A run never
+starts by itself: once an agent works the footer offers "Start lid-closed mode" (`offerLine`, `offerButton`, the Later
+notification `offerNoticeTitle` / `offerNoticeBody`), and only that click opens the password prompt. With the setting on, Agent Awake
 starts on at every launch and its 4-hour limit starts over instead of switching it off; each run is capped by "Longest run". The whole section is left out on a Mac
 without a battery (no lid).
 

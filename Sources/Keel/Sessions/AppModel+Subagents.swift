@@ -54,9 +54,9 @@ extension AppModel {
         let all = reports.values.flatMap { $0 }
         let fresh = subagentEpisodes.step(all, announce: config.notifyStuck)
         for report in fresh {
-            platform.notify(id: SubagentText.notificationId(for: report),
-                            title: SubagentText.notificationTitle,
-                            body: SubagentText.notificationBody(report), cooldown: 0)
+            // Later (silent, summed up, held at night) through the one sending path; taken back once it is not stuck.
+            notice(id: SubagentText.notificationId(for: report), title: SubagentText.notificationTitle,
+                   body: SubagentText.notificationBody(report))
         }
     }
 

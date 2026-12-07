@@ -2,13 +2,18 @@
 // Layer: Features. The notifications the tick decides on: "needs you" (once per event), "finished"
 // (once per turn), the batched "idle for a while" notice (saved so a relaunch does not repeat it),
 // memory leaks, and the actions the notifications open (Review leftovers, Review idle, Review memory).
-// The state they keep (`announcedNeeds`, `idleNotified`, ...) is declared in AppModel.swift.
+// The state they keep (`announcedNeeds`, `idleNotified`, ...) is declared in AppModel.swift. How they go out
+// (Right away or Later, the summary, quiet hours, taking back what ended, the "Keel couldn't notify you" line, the
+// events folder watcher) is AppModel+NotificationsDelivery.swift.
 import Foundation
 import KeelCore
 
 extension AppModel {
 
     func sendNotifications(for r: TickResult) {
+        // A prompt that waits for the person refreshes at once (see ensureEventWatch); started here, on the first
+        // refresh, and again whenever the folder was replaced.
+        ensureEventWatch()
         // "Needs you" comes from a hook event (Claude Code) or from the rollout log (Codex). Each
         // event has its own name (AgentNoticeRules.needsYouKey), so a session is announced once per
         // event: a second prompt later is a new event and notifies again, while a session that
@@ -21,9 +26,12 @@ extension AppModel {
             liveKeys.insert(key)
 
             // Keel is asking about this session already ("Answer permission prompts in Keel"): one banner is
-            // enough. Never for a question the agent asks: Keel does not show those as a request.
+            // enough. Only for a permission prompt: a question, an MCP form or any other wait is never one of Keel's
+            // requests, and a banner held for it would never be sent (the request it waits on can be answered in
+            // Keel, which never releases it).
             let asking = AskRules.suppressesNeedsYou(sessionPid: session.pid, settingOn: config.answerPromptsInKeel,
                                                      pending: askRequests, isQuestion: session.asksQuestion)
+                && AgentNoticeRules.isPermissionPrompt(session)
             if AgentNoticeRules.shouldAnnounceNeedsYou(session, lastAnnouncedKey: announcedNeeds[key]),
                let eventKey = AgentNoticeRules.needsYouKey(session) {
                 announcedNeeds[key] = eventKey
@@ -61,9 +69,10 @@ extension AppModel {
                                                        lastNotified: finishedAt[key],
                                                        enabled: config.notifyFinished, now: r.now) {
                 finishedAt[key] = r.now
-                platform.notify(id: "finished:\(session.pid):\(session.startSec)",
-                                title: AgentNoticeRules.finishedTitle(session),
-                                body: AgentNoticeRules.finishedBody, cooldown: 0)
+                notice(id: "finished:\(session.pid):\(session.startSec)",
+                       title: AgentNoticeRules.finishedTitle(session, name: sessionDetails[key]?.title,
+                                                             account: accountName(of: session)),
+                       body: AgentNoticeRules.finishedBody)
             }
             if let token = session.finishedToken { finishedTokens[key] = token }
             lastStatus[key] = session.status
@@ -87,26 +96,35 @@ extension AppModel {
                                                         now: r.now)
             lastIdleNotice = r.now
             saveIdleNotices()
-            platform.notifyIdle(id: "idle", title: notice.title, body: notice.body, cooldown: 0)
+            self.notice(id: "idle", title: notice.title, body: notice.body, category: .idle)
         }
-        for alert in r.leaks {
-            platform.notify(id: "leak:\(alert.pid)",
-                            title: "\(alert.name) is using \(Fmt.bytes(alert.currentBytes))",
-                            body: "It grew by \(Fmt.bytes(alert.growthBytes)) in \(LeakDetector.windowPhrase). \(LeakAdvice.forKind(alert.kind).sentence)",
-                            cooldown: NotificationCooldown.leak)
+        // "Something grows fast" off: no notification; the Memory tab's card and the menu bar mark stay.
+        for alert in r.leaks where config.notifyLeak {
+            noticeRuntime.leakPids.insert(alert.pid)
+            notice(id: "leak:\(alert.pid)",
+                   title: "\(alert.name) is using \(Fmt.bytes(alert.currentBytes))",
+                   body: "It grew by \(Fmt.bytes(alert.growthBytes)) in \(LeakDetector.windowPhrase). \(LeakAdvice.forKind(alert.kind).sentence)",
+                   cooldown: NotificationCooldown.leak)
         }
+        // Last: take back what ended, send the Later summary when it is due, keep the problem line current.
+        reconcileNotices(r)
     }
 
-    /// One "needs you" banner: "orbit needs you" over the agent's message, or for a question "Claude Code in
-    /// orbit is asking you a question" over its one-line message (AgentNoticeRules). The id names the session
+    /// One "needs you" banner: "Claude Code in orbit needs you" over the agent's message, or for a question "Claude
+    /// Code in orbit is asking you a question" over its one-line message (AgentNoticeRules; the session is named by
+    /// its tab title when Keel has read one, as on its Now row). Right away. The id names the session
     /// (pid + start time), not the folder, so two sessions in one folder get separate banners. A later event of
     /// the same session is a new banner (the Notifier gives every event a fresh identifier, `NotificationIds`, so
     /// macOS cannot swap it in silently) and the earlier one leaves Notification Center. Time-sensitive with sound
     /// (`NotificationUrgency`). No cooldown: the per-event check is the limiter.
+    /// The account is named by the one naming rule (`accountName(of:)`, NoticeNames.accountName): with two or more
+    /// accounts the session's account ("… needs you (Work)"), with one account nothing, and a folder no account owns
+    /// by its own name, as on the Now tab and in the menu bar's tooltip.
     private func sendNeedsYou(_ session: AgentSession) {
-        platform.notify(id: "needs:\(session.pid):\(session.startSec)",
-                        title: AgentNoticeRules.needsYouTitle(session),
-                        body: AgentNoticeRules.needsYouBody(session), cooldown: 0)
+        let name = sessionDetails[SessionActivity.key(pid: session.pid, startSec: session.startSec)]?.title
+        notice(id: "needs:\(session.pid):\(session.startSec)",
+               title: AgentNoticeRules.needsYouTitle(session, name: name, account: accountName(of: session)),
+               body: AgentNoticeRules.needsYouBody(session))
     }
 
     /// Reads the idle notices that were already sent (see `idleNotified`). Called once, from `init`.

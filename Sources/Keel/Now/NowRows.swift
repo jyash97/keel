@@ -162,16 +162,17 @@ struct LidCheckCard: View {
 
 /// A permission request: who asks and what for, the command in full (monospaced, never clipped), and three
 /// choices. Allow is primary, Deny secondary, "Answer in terminal" a text button (it also jumps to the terminal).
-/// Allow is there only when ALL of it is on screen (KeelCore `AskRules.visibility(detail:)`): a command cut at 300
-/// characters or with more lines than shown, or with hidden characters (shown as "<U+202E>" markers), gets a line
-/// that says why and only Deny and "Answer in terminal". `answerAsk` refuses such an Allow as well.
+/// Allow is there only when ALL of it is on screen (KeelCore `AskRules.visibility(of:)`, carried in the model): a
+/// command cut at 300 characters or with more lines than shown, hidden characters (shown as "<U+202E>" markers), or a
+/// request Keel shows only in part (a file edit, a web fetch, an MCP tool: decision 10) gets a line that says why, and
+/// then "Answer in terminal" is the primary button, with Deny. `answerAsk` refuses such an Allow as well.
 struct AskRowView: View {
     let model: AskRowModel
     let onAllow: () -> Void
     let onDeny: () -> Void
     let onTerminal: () -> Void
 
-    private var visibility: AskVisibility { AskRules.visibility(detail: model.detail) }
+    private var visibility: AskVisibility { model.visibility }
     private var canAllow: Bool { visibility == .whole }
 
     var body: some View {
@@ -197,7 +198,7 @@ struct AskRowView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let caption = AskRules.caption(for: visibility, isCommand: model.monospaced) {
+                    if let caption = model.caption {
                         Text(caption)
                             .font(Typo.meta)
                             .foregroundStyle(Tk.text2)
@@ -207,14 +208,59 @@ struct AskRowView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                TextButton(title: AskText.answerInTerminal, action: onTerminal)
+                if canAllow {
+                    TextButton(title: AskText.answerInTerminal, action: onTerminal)
+                }
                 Spacer(minLength: 0)
                 Button(AskText.deny, action: onDeny)
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
                 if canAllow {
                     Button(AskText.allow, action: onAllow)
                         .buttonStyle(KeelButtonStyle(kind: .primary))
+                } else {
+                    // Keel can't show all of it, so the answer belongs where all of it is (decision 10).
+                    Button(AskText.answerInTerminal, action: onTerminal)
+                        .buttonStyle(KeelButtonStyle(kind: .primary))
                 }
+            }
+        }
+        .padding(Sp.rowH)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One line about what keeps Keel from telling the person an agent needs them: a warning symbol, what is wrong in one
+/// short title, why in one sentence, the fix as a text button, and (for the notifications line only) a close button.
+/// Amber words, as every warning in Keel: the symbol is hidden from VoiceOver, the words say it all.
+struct NoticeLineView: View {
+    let model: NowNoticeLineModel
+    let onAction: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(Typo.caption)
+                .foregroundStyle(Tk.textColor(.warn))
+                .padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.title)
+                    .font(Typo.name)
+                    .foregroundStyle(Tk.textColor(.warn))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(model.message)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let title = model.buttonTitle {
+                    TextButton(title: title, action: onAction)
+                }
+            }
+            Spacer(minLength: 0)
+            if model.canDismiss {
+                IconButton(systemName: "xmark", help: "Don't show this again", isDestructive: false, action: onDismiss)
             }
         }
         .padding(Sp.rowH)

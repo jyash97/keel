@@ -206,8 +206,15 @@ final class SessionLimitNoticesTests: XCTestCase {
         XCTAssertEqual(SessionLimitNotices.notificationId(for: p), "limitpause:codex:/Users/me/.codex")
         XCTAssertEqual(SessionLimitNotices.body(for: p), p.reason)
         // Codex only obeys a hook the user trusted, so Keel does not claim it paused it.
-        XCTAssertEqual(SessionLimitNotices.title(for: p), "Keel asked Codex to stop")
+        XCTAssertEqual(SessionLimitNotices.title(for: p), "Keel asked Codex to pause")
         XCTAssertEqual(SessionLimitNotices.title(for: pause("k")), "Claude Code paused by Keel")
+        // Two or more accounts: the account is named as in every notification.
+        XCTAssertEqual(SessionLimitNotices.title(for: pause("k"), accountLabel: "Work", accountCount: 2),
+                       "Claude \u{00B7} Work paused by Keel")
+        XCTAssertEqual(SessionLimitNotices.title(for: p, accountLabel: "Work", accountCount: 2),
+                       "Keel asked Codex \u{00B7} Work to pause")
+        XCTAssertEqual(SessionLimitNotices.title(for: pause("k"), accountLabel: "Work", accountCount: 1),
+                       "Claude Code paused by Keel", "one account: no account name")
     }
 
     func testCodexFolders() {

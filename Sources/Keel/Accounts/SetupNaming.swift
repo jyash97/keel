@@ -7,8 +7,10 @@
 // as an account with that name; no folder is created, moved or touched. The email Keel reads for the chips
 // is used for the organisation chip and the "Last signed in as" line above the card, and is never saved.
 //
-// Drawn in one place: under the folder in "Found on this Mac" after its "Add" (AccountsViewModel). An account
-// that already exists is renamed in its open row in Settings. In React terms: a small custom hook.
+// Drawn in one place: under the folder in "Other Claude folders" after "Separate account" (AccountsViewModel). An
+// account that already exists is renamed in its open row in Settings. While there is one account the folder becomes
+// the second, so the card asks for the current account's name too (adding the second account names both). In React
+// terms: a small custom hook.
 import Foundation
 import KeelCore
 
@@ -34,6 +36,8 @@ struct SetupNaming {
         if automatic.isEmpty {
             automatic = AccountRules.automaticLabel(claudeDir: info.dir, isDefault: info.dir == home + "/.claude")
         }
+        // The second account names both.
+        let only = app.accounts.count == 1 ? app.accounts.first : nil
         // Work, Personal, the organisation, the current name; a name another account already has is left
         // out (saving it would be refused).
         let chips = AccountRules.nameSuggestions(email: email, currentLabel: automatic)
@@ -45,12 +49,16 @@ struct SetupNaming {
             chips: chips,
             prefill: AccountRules.uniqueLabel(automatic, accounts: app.accounts),
             saveLabel: "Save",
-            dismissLabel: "Cancel")
+            dismissLabel: "Cancel",
+            currentName: only.map { AccountText.displayName($0) },
+            currentNameLabel: AccountText.currentNameOnCard)
     }
 
     // MARK: - Taps
 
     func requestFound(dir: String) { app.requestNameFoundProfile(dir: dir) }
-    func saveFound(dir: String, name: String) { app.saveFoundName(dir: dir, name: name) }
+    func saveFound(dir: String, name: String, currentName: String? = nil) {
+        app.saveFoundName(dir: dir, name: name, currentName: currentName)
+    }
     func cancelFound() { app.cancelFoundNaming() }
 }

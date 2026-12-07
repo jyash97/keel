@@ -21,7 +21,7 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    64 GB used". It is the `overview` scroll target (the Now tab's "grew ... in 10 min" line), with the leak
    cards right below.
 2. **"Protect your Mac: pause agents when memory is tight · Turn on"**, only while that setting is Off
-   (opens Settings > Pause agents).
+   (opens Settings > Memory, at "Pause agents when memory is").
 3. **Leak cards**: "<agent> grew by 2.3 GB in about 11 minutes" (`LeakDetector.windowPhrase`) with the command to resume it.
 4. **Left running by agents** ("Processes an agent or terminal started that are idle and no longer needed."):
    groups by origin, titled by the folder first ("dunder" over "Claude Code · 2 processes"; "Terminal" alone;
@@ -139,7 +139,7 @@ files are the thunks that talk to services and then toast.
 | --- | --- |
 | `MemoryWords.swift` | Plain-language words for display only: `plainKind` (maps the engine's labels, "MCP server" becomes "Connected tool"), `processes(_:)`, `connectedTools(_:)`, `quietFor(seconds:)` and the sentence about how a stop works (`stopMechanics`, last line of Details). The engine's own labels are unchanged because tests assert them. |
 | `MemoryRows.swift` | The display structs, plain values with every string and tone already decided: `Swatch`, `OwnerSegmentModel`, `OverviewModel`, `GroupModel`, `ProcessRowModel`, the leftovers section, and so on. No SwiftUI. |
-| `MemoryViewModel.swift` | The class: `overview` (frozen legend order), `leakCards`, `agentGroups` (subtitle parts: folder if named, kind, profile, model, host, branch, age, MCP count), `aiAppGroups` / `otherAppGroups` (frozen order, the 5 biggest others), the Codex service line and help, `canQuit` (not a system path), `sizeTone` / `sizeFlag` (2 GB amber, 4 GB red, with words). The expanded set is stored in `PanelUIState`. |
+| `MemoryViewModel.swift` | The class: `overview` (frozen legend order), `leakCards`, `agentGroups` (subtitle parts: folder if named, kind, account (named as on the Now tab, `AppModel.claudeAccountName`: left out with one account), model, host, branch, age, MCP count), `aiAppGroups` / `otherAppGroups` (frozen order, the 5 biggest others), the Codex service line and help, `canQuit` (not a system path), `sizeTone` / `sizeFlag` (2 GB amber, 4 GB red, with words). The expanded set is stored in `PanelUIState`. |
 | `MemoryViewModel+Rows.swift` | `memberRow`, `leftoverRow`, `leftovers` (the whole section) and `stopAllAction`. |
 | `MemoryViewModel+Intents.swift` | The click handlers: `requestStopProcess`, `requestGroupAction`, `requestCleanUpAll`, `requestQuit`, `present(targets:notes:)` (builds the confirm card, with the notes about protected or changed processes), jump and show-terminal helpers. |
 | `MemoryViewModel+Idle.swift` | `idleSection` and `requestStopIdle`. |

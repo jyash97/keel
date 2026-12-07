@@ -11,8 +11,11 @@ public enum AskText {
     public static let settingCaption = "Allow or deny what an agent wants to run from Keel or its notification. Without an answer, the agent asks in its terminal as usual."
     /// Under the switch while it is on and Keel cannot reach any agent yet.
     public static let settingNoTarget = "No agent has the check yet. It needs Show limits and status for Claude Code."
-    /// The one-time Codex step, as it is worded for the pause features too.
-    public static let codexTrustHint = "One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel. Until then Codex asks in its terminal."
+    /// The one-time Codex step. Worded so it stays true once the person did it (Keel cannot see Codex's trust; it
+    /// hides the line once a Codex request reached it: `AppModel.showsCodexTrustHint`).
+    public static let codexTrustHint = "If Codex still asks in its terminal: in a Codex session, type /hooks and choose Trust for Keel."
+    /// The same step on the confirm card, before anything is added.
+    public static let codexTrustCardLine = "Codex runs the check only once you trust it: in a Codex session, type /hooks and choose Trust for Keel."
     /// The line under the setting's Details.
     public static let settingDetail = "Keel only passes your answer on. It never allows anything by itself, and a prompt nobody answers is asked in the terminal after \(AskRules.defaultCapSeconds / 60) minutes. KEEL_ASK_OFF=1 skips it for one run."
 
@@ -24,7 +27,7 @@ public enum AskText {
         "Nothing is sent anywhere.",
         "When an agent asks for permission, Keel shows it on the Now tab and in a notification. You choose Allow or Deny, or Answer in terminal.",
         "Keel never allows anything by itself. With no answer within \(AskRules.defaultCapSeconds / 60) minutes, or while Keel is not running, the agent asks in its terminal as usual.",
-        "Allow is offered only for what Keel can show in full. A command that is too long, or has hidden characters, is answered in the terminal.",
+        "Allow is offered only for what Keel can show in full: a shell command or a web search. A file edit, a web fetch or a tool of an MCP server is answered in the terminal, where you see all of it. So is a command that is too long or has hidden characters.",
         "Commands and file names wait in a private folder of Keel until they are answered, then they are deleted. They are never logged or sent.",
         "Questions an agent asks you (not permissions) are not answered from Keel."
     ]
@@ -55,6 +58,12 @@ public enum AskText {
     /// text-direction characters ...), which Keel shows as markers such as <U+202E>. There is no Allow then.
     public static let hiddenCaption = "This command has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal."
     public static let hiddenCaptionRequest = "This request has hidden characters, shown as <U+\u{2026}>. Answer it in the terminal."
+    /// Under a request Keel shows only part of (AskSummary.partial). There is no Allow then: only Deny and Answer in
+    /// terminal. One line per kind, and a plain one for the rest.
+    public static let partialCaption = "Keel shows only part of this request. Answer it in the terminal to see all of it."
+    public static let partialCaptionEdit = "Keel shows the file, not the change. Answer it in the terminal to see the change."
+    public static let partialCaptionFetch = "Keel shows the site, not the whole address. Answer it in the terminal to see all of it."
+    public static let partialCaptionTool = "Keel shows the tool, not what it is given. Answer it in the terminal to see all of it."
 
     // MARK: Cards and toasts
 

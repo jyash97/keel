@@ -106,10 +106,10 @@ extension AppModel {
     func globalSkillsInput() -> GlobalSkillsInput {
         let home = paths.home
         var accounts = config.accounts.map { (account: Account) -> SkillAccountRef in
-            SkillAccountRef(label: account.label, claudeDir: account.claudeDir)
+            SkillAccountRef(label: AccountText.displayName(account), claudeDir: account.claudeDir)
         }
         if accounts.isEmpty {
-            accounts = [SkillAccountRef(label: "Default", claudeDir: paths.defaultClaudeDir)]
+            accounts = [SkillAccountRef(label: AccountRules.fallbackDefaultName, claudeDir: paths.defaultClaudeDir)]
         }
         let refs = self.worktrees.worktrees.map { (worktree: Worktree) -> SkillWorktreeRef in
             SkillWorktreeRef(path: worktree.path, repoPath: worktree.repoPath)
@@ -118,7 +118,7 @@ extension AppModel {
         var homes: [String] = [paths.defaultCodexDir]
         for account in config.accounts {
             guard let codex = account.codexHome else { continue }
-            labels[LibraryPathRules.profileKey(dir: codex, home: home)] = account.label
+            labels[LibraryPathRules.profileKey(dir: codex, home: home)] = AccountText.displayName(account)
             if !homes.contains(codex) { homes.append(codex) }
         }
         return GlobalSkillsInput(accounts: accounts, worktrees: refs, codexLabels: labels, codexHomes: homes)
@@ -442,7 +442,7 @@ extension AppModel {
     /// toast ("" when nothing was linked).
     func linkGlobalSkills(intoNewAccount account: Account, done: @escaping (String) -> Void) {
         let service = globalSkillsService
-        let ref = SkillAccountRef(label: account.label, claudeDir: account.claudeDir)
+        let ref = SkillAccountRef(label: AccountText.displayName(account), claudeDir: account.claudeDir)
         // Names with a critical finding (or held back) are never linked on their own.
         func heldNames(_ inventory: SkillInventory) -> Set<String> {
             Set(inventory.entries.filter { (entry: GlobalSkillEntry) -> Bool in

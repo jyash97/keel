@@ -26,6 +26,7 @@ extension AppModel {
     func startAsk() {
         let rt = askRuntime
         rt.installed = Set(UserDefaults.standard.stringArray(forKey: AskRuntime.installedKey) ?? [])
+        rt.codexRequestSeen = UserDefaults.standard.bool(forKey: AskRuntime.codexRequestSeenKey)
         rt.deliver = { [weak self] requests, now in
             DispatchQueue.main.async { self?.applyAsk(requests, now: now) }
         }
@@ -34,6 +35,10 @@ extension AppModel {
             rt.folder.removeAll()
             if wanted { rt.active = true } else { rt.folder.removeEverything() }
         }
+        // The setting is off but Keel's entry is still remembered in some file: taking it out failed earlier (a
+        // read-only file, another copy of Keel holding the edit lock, Keel quit in the middle). Tried again once per
+        // launch, so turning it off really leaves the files without it. A file without the entry is only read.
+        if !wanted && !rt.installed.isEmpty { removeAskHooks() }
     }
 
     /// Called from `shutdown()`: no heartbeat, no request, no answer survives Keel (the hook then does nothing).
@@ -68,6 +73,11 @@ extension AppModel {
         let alive = AskRules.live(requests, now: now, pidAlive: AppModel.isProcessAlive)
         let open = alive.filter { !rt.answered.contains($0.id) }
         let pending = AskRules.pending(open, sessions: sessions)
+        // A request from Codex means Codex runs Keel's hook: the person trusted it, so the /hooks hint can go.
+        if !rt.codexRequestSeen, requests.contains(where: { $0.agent == .codex }) {
+            rt.codexRequestSeen = true
+            UserDefaults.standard.set(true, forKey: AskRuntime.codexRequestSeenKey)
+        }
 
         var current: [String: AskPending] = [:]
         for item in pending { current[item.id] = item }
@@ -107,12 +117,17 @@ extension AppModel {
         let rt = askRuntime
         let pending = rt.known[id]
         // Allow is only ever given for a request Keel is showing, never for one it cannot show whole (cut, more lines
-        // than the panel shows, hidden characters: those are answered in the terminal), and from a banner only
-        // when the whole command is in the banner (a long one is reviewed in the panel).
+        // than the panel shows, hidden characters, or only part of it: a file edit, a web fetch, a tool's input; those
+        // are answered in the terminal), and from a banner only when the whole command is in the banner (a long one
+        // is reviewed in the panel). A refused Allow writes nothing: the request stays, and the person is told why.
         if answer == .allow {
-            guard let shown = pending,
-                  AskRules.mayAllow(summary: shown.request.summary, fromNotification: place == .notification)
-            else { return }
+            guard let shown = pending else { return }
+            guard AskRules.mayAllow(summary: shown.request.summary, fromNotification: place == .notification) else {
+                if place == .panel {
+                    showToast(AskRules.caption(for: shown.request.summary) ?? AskText.reviewHint)
+                }
+                return
+            }
         }
         rt.answered.insert(id)
         rt.known[id] = nil
@@ -164,8 +179,8 @@ extension AppModel {
         for folder in codex {
             details.append("Codex: adds one hook to \(accountDisplayPath(folder))/hooks.json (the file is created if it is missing).")
         }
-        details.append("Backups are kept next to each file as .keel-backup, or in Keel's folder when the file is reached through a link.")
-        if !codex.isEmpty { details.append(AskText.codexTrustHint) }
+        details.append("Backups are kept next to each file as .keel-backup, or in Keel's folder (without secret values) when the file is reached through a link. Only Keel's entry changes; the rest of each file stays as you wrote it.")
+        if !codex.isEmpty { details.append(AskText.codexTrustCardLine) }
         details.append("To skip the check for one run, start the agent with KEEL_ASK_OFF=1.")
         requestConfirm(ConfirmRequest(
             title: AskText.cardTitle,
@@ -180,9 +195,16 @@ extension AppModel {
         profiles.contains { $0.isConnected } || !askCodexFolders().isEmpty
     }
 
-    /// True once Keel has put its entry into a Codex folder (the /hooks trust hint is shown then).
+    /// True once Keel has put its entry into a Codex folder.
     var askCodexInstalled: Bool {
         askRuntime.installed.contains { $0.hasPrefix("codex:") }
+    }
+
+    /// True while the Codex /hooks hint (`AskText.codexTrustHint`) is worth showing: Keel's entry is in a Codex folder
+    /// and no request from Codex has reached Keel since it was added there (Keel cannot see Codex's trust itself; a
+    /// request that arrives proves it). Settings shows the hint only while this is true.
+    var showsCodexTrustHint: Bool {
+        askCodexInstalled && !askRuntime.codexRequestSeen
     }
 
     private func askCodexFolders() -> [String] {
@@ -321,6 +343,13 @@ extension AppModel {
     /// folder that stops being Keel's can still be cleaned after a relaunch) and shows any problem in Settings.
     private func finishAskEdit(installed: Set<String>, problems: [String]) {
         askBusy = false
+        // A Codex folder that has Keel's entry for the first time: Codex asks the person to trust it there, so the
+        // /hooks hint comes back until a request from Codex shows it was done.
+        let newCodex = installed.contains { $0.hasPrefix("codex:") && !askRuntime.installed.contains($0) }
+        if newCodex && askRuntime.codexRequestSeen {
+            askRuntime.codexRequestSeen = false
+            UserDefaults.standard.set(false, forKey: AskRuntime.codexRequestSeenKey)
+        }
         askRuntime.installed = installed
         UserDefaults.standard.set(Array(installed).sorted(), forKey: AskRuntime.installedKey)
         if !problems.isEmpty { settingsError = problems.joined(separator: "\n") }

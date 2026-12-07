@@ -563,9 +563,10 @@ public enum AccountRules {
     /// lists one under the accounts when Keel finds it). The fix is a button per account (`sharedLoginFixTargets`).
     public static func sharedLoginWarning(labels: [String]) -> String {
         let names = labels.count <= 1 ? (labels.first ?? "Two accounts") : AccountCopyReport.join(labels)
-        return names + " are signed in to the same Claude account. This usually happens when the browser was already"
-            + " signed in to that account. Sign out of claude.ai in your browser, or use a private window, then press"
-            + " Sign in again. A variable set for every terminal can also cause it (listed below if Keel found one)."
+        return names + " are signed in to the same Claude account. If you use these folders with one login on purpose,"
+            + " count them as one account. If not, the browser was probably still signed in to that account: sign out"
+            + " of claude.ai in your browser, or use a private window, then press Sign in again. A variable set for"
+            + " every terminal can also cause it (listed below if Keel found one)."
     }
 
     /// The accounts of a shared-login group that get a "Sign in again in <account>" button: all but the one that

@@ -4,12 +4,14 @@
 // or a CLAUDE_CONFIG_DIR seen in a running process), it asks how to use each one before the plan screen:
 //
 //   Separate account   the folder becomes a Keel account with its own name and its own limits
-//   Same as Default    no account: Keel counts the folder as part of the Default account (one card, one set of limits)
-//   Ignore             Keel leaves it alone (it waits under Settings > Accounts > Found on this Mac)
+//   Part of <account>  no account of its own: Keel counts the folder as part of that account (one card, one set of
+//                      limits). One Claude login is one account in Keel.
+//   Ignore             Keel leaves it alone (`Config.ignoredFolders`; it stays listed under Settings > Accounts)
 //
-// ~/.claude is always the Default account and has no choice. Settings > Accounts > Found on this Mac offers the same
-// three choices later (`ClaudeFolderChoice`, `ClaudeFolderLinks`). A choice never creates, moves or touches a folder:
-// "Separate account" adds a line to Keel's account list, "Same as" adds one entry to `Config.linkedFolders`.
+// ~/.claude is always an account (named from its login, "Always kept") and has no choice. Settings > Accounts > Other
+// Claude folders offers the same three choices later (`ClaudeFolderChoice`, `ClaudeFolderLinks`, FolderRoles.swift). A
+// choice never creates, moves or touches a folder: "Separate account" adds a line to Keel's account list, "Part of"
+// adds one entry to `Config.linkedFolders`, "Ignore" one entry to `Config.ignoredFolders`.
 //
 // Why this step exists: a friend had ~/.claude and ~/.claude-personal signed in to the SAME Claude login and Keel
 // showed two accounts with the same limits. Who a folder is signed in to decides the choice Keel ticks at first
@@ -18,10 +20,13 @@ import Foundation
 
 // MARK: - The three choices
 
-/// How Keel uses a Claude folder that is not ~/.claude. The raw value is the id of the choice's segment.
+/// How Keel uses a Claude folder that is not ~/.claude. The raw value is the id of the choice's segment ("same" is
+/// kept from the time this choice was "Same as Default", so a segment id never changes meaning).
 public enum ClaudeFolderChoice: String, CaseIterable, Equatable, Hashable {
     case separate
-    case sameAsDefault = "same"
+    /// Part of an account: the folder counts as that account (Config.linkedFolders). In the setup the account is
+    /// ~/.claude's; in Settings it can be any account (the one signed in to the same Claude login).
+    case partOf = "same"
     case ignore
 }
 
@@ -92,14 +97,28 @@ public enum OnboardingFolders {
     // MARK: Words
 
     public static let title = "Keel found more Claude folders"
-    public static let subtitle = "Pick how Keel uses each one. Nothing in the folders changes."
+    public static let subtitle = "Pick how Keel uses each one. One Claude login is one account. No folder is moved or deleted."
     public static let continueWord = "Continue"
+
+    /// The one-time review for people upgrading from Keel 1.0.0, which made every Claude folder an account: two of
+    /// them are signed in to one Claude login (`AccountRules.partOfSuggestions`).
+    public static let reviewTitle = "One login, one account"
+    public static let reviewSubtitle = "Some of your accounts in Keel use the same Claude login. Keel can count them as one account: one card, one set of limits. Nothing in your folders changes."
+    public static let reviewDoneWord = "Done"
+    /// The row of an account that shares its login with `into`.
+    public static func sameLoginLine(as into: String) -> String { "Same Claude login as \(into)" }
+    /// The row once the person counted it as part of `into` (behind its confirm card).
+    public static func countedLine(into: String) -> String { "Counted as part of \(into). Its folder was not touched." }
+    /// The row of an account the person kept on its own (or that no longer shares a login).
+    public static let keptSeparateLine = "Stays its own account."
 
     /// The Default row (and, when only ~/.claude exists, a small block on screen 1).
     public static func defaultFoundLine(path: String) -> String { "Keel found your Claude Code folder: \(path)" }
     /// The Default row when ~/.claude does not exist yet (Claude Code makes it on first use).
     public static func defaultNotYetLine(path: String) -> String { "Claude Code\u{2019}s own folder: \(path)" }
-    public static let defaultStaysLine = "This is Claude Code\u{2019}s own folder, so it always stays in Keel. You can rename it any time."
+    /// Why the Default row has no choice: ~/.claude is permanent in Keel, and Keel never moves or deletes what the person
+    /// made in it (Remove is not offered for it anywhere). The one sentence every screen uses (`AccountText.alwaysKeptLine`).
+    public static let defaultStaysLine = AccountText.alwaysKeptLine
     /// A folder that is already an account (a replay).
     public static let alreadyAccountLine = "Already an account in Keel. Remove it in Settings > Accounts."
     /// The row of the folder the person's shell sets CLAUDE_CONFIG_DIR to.
@@ -132,29 +151,36 @@ public enum OnboardingFolders {
         return "\(count) session\(count == 1 ? "" : "s") running"
     }
 
-    /// A segment's words. A long Default name is cut so the three segments fit the panel's width.
+    /// A segment's words. A long account name is cut so the three segments fit the panel's width.
+    /// - defaultLabel: the account a "Part of" folder counts as.
     public static func choiceTitle(_ choice: ClaudeFolderChoice, defaultLabel: String) -> String {
         switch choice {
         case .separate: return "Separate account"
-        case .sameAsDefault: return "Same as \(shortName(defaultLabel))"
+        case .partOf: return "Part of \(shortName(defaultLabel))"
         case .ignore: return "Ignore"
         }
     }
 
     /// The quiet line under the segments: what the chosen one means.
-    public static func choiceCaption(_ choice: ClaudeFolderChoice, label: String, defaultLabel: String) -> String {
+    /// - inSettings: Settings has no "later in Settings" to point at.
+    public static func choiceCaption(_ choice: ClaudeFolderChoice, label: String, defaultLabel: String,
+                                     inSettings: Bool = false) -> String {
         switch choice {
         case .separate: return "\(label) becomes its own account in Keel, with its own limits."
-        case .sameAsDefault: return "Keel shows \(label) as part of \(defaultLabel): one account, one set of limits."
-        case .ignore: return "Keel leaves \(label) alone. You can choose later in Settings > Accounts."
+        case .partOf: return "Keel counts \(label) as part of \(defaultLabel): one account, one set of limits."
+        case .ignore:
+            return inSettings ? "Keel leaves \(label) alone." : "Keel leaves \(label) alone. You can choose later in Settings > Accounts."
         }
     }
+
+    /// The line under a folder in Settings nobody has chosen for yet (no segment is selected).
+    public static let notChosenCaption = "Not chosen yet. Nothing changes until you pick one."
 
     /// The toast after a choice made in Settings (a separate account has its own "Added ... to Keel.").
     public static func choiceToast(_ choice: ClaudeFolderChoice, label: String, defaultLabel: String) -> String? {
         switch choice {
         case .separate: return nil
-        case .sameAsDefault: return "Keel now counts \(label) as part of \(defaultLabel)."
+        case .partOf: return "Keel now counts \(label) as part of \(defaultLabel)."
         case .ignore: return "Keel leaves \(label) alone."
         }
     }
@@ -198,11 +224,21 @@ public enum OnboardingFolders {
         return a.lowercased() == b.lowercased()
     }
 
+    /// True when the setup may run `claude auth status` for a folder (it never has to: the email in `.claude.json`
+    /// stands in, see `login`). Only on a Claude Code known to be 2.1.317 or later (`ClaudeLoginRules.timedChecksAllowed`,
+    /// the rule of the checks Keel runs on its own in Settings: older versions could exit before a slow token refresh
+    /// was saved, which signed the folder out), and never while a Claude Code session runs in that folder (it may be
+    /// refreshing the same sign-in). The setup opens by itself at the first launch, often with agents running, so it
+    /// keeps the same promise as Settings: Keel's own check never signs anyone out.
+    public static func mayAskClaude(versionOutput: String?, sessionsRunning: Int) -> Bool {
+        sessionsRunning <= 0 && ClaudeLoginRules.timedChecksAllowed(versionOutput: versionOutput)
+    }
+
     // MARK: The choice ticked at first
 
     /// The choice a row starts with. It decides only until the person picks one (`OnboardingFlowState.folderChoice`).
     ///
-    /// - Already linked ("Same as" chosen before): stays "Same as" (a replay never changes a choice by itself).
+    /// - Already linked ("Part of" chosen before): stays "Part of" (a replay never changes a choice by itself).
     /// - A replay, not linked: "Ignore", what it is now. A replay never adds an account by itself.
     /// - The folder the person's own shell sets CLAUDE_CONFIG_DIR to (`usedByShell`): "Separate account". Their
     ///   terminals work in it today (its CLAUDE.md, skills, MCP servers and sign-in), so it must be an account Keel
@@ -210,7 +246,7 @@ public enum OnboardingFolders {
     ///   account in use by itself: switching stays the person's choice.
     /// - A name that looks like a copy (`looksLikeCopy`: ~/.claude-backup, ~/.claude-old ...): "Ignore". Keel must not
     ///   put its status line and hooks into the person's own backup, whatever its login.
-    /// - Signed in to the SAME login as ~/.claude: "Same as Default". This is the friend's case: two folders, one
+    /// - Signed in to the SAME login as ~/.claude: "Part of" ~/.claude's account. This is the friend's case: two folders, one
     ///   login, one set of limits. Two accounts would show the same numbers twice and look like two allowances.
     /// - Signed in to a DIFFERENT login than ~/.claude (both emails known and different, or ~/.claude is known to be
     ///   signed out while this folder is signed in): "Separate account". Its limits are its own, so folding it into
@@ -223,11 +259,11 @@ public enum OnboardingFolders {
     public static func defaultChoice(login: OnboardingFolderLogin, defaultLogin: OnboardingFolderLogin,
                                      linked: Bool, isReplay: Bool, usedByShell: Bool = false,
                                      looksLikeCopy: Bool = false) -> ClaudeFolderChoice {
-        if linked { return .sameAsDefault }
+        if linked { return .partOf }
         if isReplay { return .ignore }
         if usedByShell { return .separate }
         if looksLikeCopy { return .ignore }
-        if let same = sameLogin(login, defaultLogin) { return same ? .sameAsDefault : .separate }
+        if let same = sameLogin(login, defaultLogin) { return same ? .partOf : .separate }
         if login.email != nil && defaultLogin == .notSignedIn { return .separate }
         return .ignore
     }
@@ -275,7 +311,7 @@ extension OnboardingFolders {
     }
 }
 
-// MARK: - Linked folders ("Same as"), shared with Settings and the Now tab
+// MARK: - Linked folders ("Part of"), shared with Settings and the Now tab
 
 /// `Config.linkedFolders`: a Claude folder (as Keel found it) -> the id of the account it counts as. Lookups match
 /// folders by `ProfileDiscovery.matchKey`, so "/Users/me/.claude-x/" and "/Users/me/.claude-x" are one folder.
@@ -288,13 +324,14 @@ public enum ClaudeFolderLinks {
         return nil
     }
 
-    /// What a found folder is now: its own account (Separate), linked to an account that exists (Same as), or neither
-    /// (Ignore). A link to an account that was removed counts as Ignore.
+    /// What a found folder is now: its own account (Separate), linked to an account that exists (Part of), or neither
+    /// (Ignore). A link to an account that was removed counts as Ignore. This does not tell "Ignore" from "not chosen
+    /// yet"; `FolderRoles.role` does (it reads `Config.ignoredFolders` too).
     public static func currentChoice(dir: String, accounts: [Account], linked: [String: String]) -> ClaudeFolderChoice {
         let key = ProfileDiscovery.matchKey(dir)
         if accounts.contains(where: { ProfileDiscovery.matchKey($0.claudeDir) == key }) { return .separate }
         if let id = linkedAccountId(dir: dir, linked: linked), accounts.contains(where: { $0.id == id }) {
-            return .sameAsDefault
+            return .partOf
         }
         return .ignore
     }
@@ -312,13 +349,13 @@ public enum ClaudeFolderLinks {
         return result
     }
 
-    /// The map after one choice for `dir`: "Same as" links it to `accountId`; "Separate account" and "Ignore" remove
+    /// The map after one choice for `dir`: "Part of" links it to `accountId`; "Separate account" and "Ignore" remove
     /// the link (an account owns the folder now, or Keel leaves it alone). Every spelling of the folder is replaced.
     public static func applying(_ choice: ClaudeFolderChoice, dir: String, accountId: String,
                                 to linked: [String: String]) -> [String: String] {
         let wanted = ProfileDiscovery.matchKey(dir)
         var result = linked.filter { ProfileDiscovery.matchKey($0.key) != wanted }
-        if choice == .sameAsDefault && !accountId.isEmpty {
+        if choice == .partOf && !accountId.isEmpty {
             result[ProfileDiscovery.normalize(dir)] = accountId
         }
         return result

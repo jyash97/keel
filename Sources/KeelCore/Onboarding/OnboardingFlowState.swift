@@ -11,6 +11,9 @@ public struct OnboardingFlowState: Equatable {
     /// "Play introduction" from Settings: the screens again. Nothing is ticked at first, and "Open at login"
     /// shows what it is now, so replaying never turns anything on by itself.
     public var isReplay: Bool
+    /// The one-time folders review for people upgrading from Keel 1.0.0 (`Config.foldersReviewed`): only the folders
+    /// step, with "Count <account> as part of <account>" for accounts on one Claude login, and Done. Memory only.
+    public var isReview: Bool
     /// What the person ticked or unticked by hand. A goal not in here follows the default.
     public var choices: [OnboardingGoal: Bool]
     /// The goals being set up right now (their rows say "Setting up...").
@@ -32,10 +35,19 @@ public struct OnboardingFlowState: Equatable {
     /// The folder the person's shell sets CLAUDE_CONFIG_DIR to, once the shell files were read (nil: none, or not
     /// read yet). That folder starts as "Separate account".
     public var shellFolder: OnboardingShellFolder?
+    /// The folders (as `ProfileDiscovery.matchKey`) that had a row with a choice on the folders step when the person
+    /// pressed Continue. Only these get their choice applied and "Show limits and status": a folder Keel found after
+    /// that was never seen, so nothing is written for it (it waits under Settings > Accounts > Found on this Mac).
+    public var foldersSeen: Set<String>
+    /// The folders step or the Default name changed Keel's account list (an account added or renamed, a folder
+    /// linked), so the last screen does not say "Nothing was changed".
+    public var accountsChanged: Bool
 
-    public init(isReplay: Bool = false) {
-        self.screen = .goals
+    public init(isReplay: Bool = false, isReview: Bool = false) {
+        // The review is the folders step alone.
+        self.screen = isReview ? .folders : .goals
         self.isReplay = isReplay
+        self.isReview = isReview
         self.choices = [:]
         self.applying = []
         self.results = []
@@ -45,6 +57,8 @@ public struct OnboardingFlowState: Equatable {
         self.folderLogins = [:]
         self.defaultName = nil
         self.shellFolder = nil
+        self.foldersSeen = []
+        self.accountsChanged = false
     }
 
     // MARK: - The folders step
@@ -54,9 +68,14 @@ public struct OnboardingFlowState: Equatable {
         folderLogins[dir] ?? .checking
     }
 
+    /// True when the folder's row was on the folders step when the person pressed Continue (`foldersSeen`).
+    public func sawFolder(_ dir: String) -> Bool {
+        foldersSeen.contains(ProfileDiscovery.matchKey(dir))
+    }
+
     /// The choice of one row: what the person picked, else the default for what Keel knows (see
     /// `OnboardingFolders.defaultChoice`). `defaultDir` is ~/.claude, whose login the others are compared with.
-    /// `linked`: the folder is already "Same as" in Config (a replay).
+    /// `linked`: the folder is already "Part of" an account in Config (a replay).
     public func folderChoice(_ folder: OnboardingFolder, defaultDir: String, linked: Bool) -> ClaudeFolderChoice {
         if let picked = folderChoices[folder.dir] { return picked }
         let usedByShell = shellFolder.map { ProfileDiscovery.matchKey($0.dir) == ProfileDiscovery.matchKey(folder.dir) }

@@ -41,7 +41,7 @@ notification for that version.
 | --- | --- |
 | `AppModel+Updates.swift` | `loadUpdates`, `updateTick` (records the attempt before the request), `updateFetchFinished`, `setCheckForUpdates`, `downloadUpdate`. |
 | `UpdatesViewModel.swift` | Everything the views read and call: the headline, the notes, Download, the switch and its caption, the footer line. Picks sentences from `UpdateText`; adds none of its own. |
-| `UpdatesSettingsSection.swift` | `UpdateBanner` (the "Keel X is out" line at the top of Settings, drawn only when an update exists) and `UpdateCheckSection` (the "Check for updates" switch, in Advanced). |
+| `UpdatesSettingsSection.swift` | `UpdateBanner` (the "Keel X is out" line at the top of Settings, drawn only when an update exists) and `UpdateCheckSection` (the "Check for updates" switch, in Advanced; not drawn in a build without an update address, `showsCheckSection`). The update notification is a Later notice through `notice(...)` (decision 5): silent, in the next summary, held in quiet hours, taken back once that version runs. |
 | `UpdateFooterStrip.swift` | The "Update available" line in the panel footer. |
 
 Elsewhere: the stored properties and `init` in `Store/AppModel.swift`, `openFromNotification` in

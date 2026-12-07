@@ -34,7 +34,7 @@ public enum BurnText {
 
     /// The notification for a red flag (`BurnEvent.runningOutSoon`): "api is using your 5-hour limit fast" / "18% in
     /// the last 15 min, 70% of your use. At this pace it runs out around 3:40 pm; resets 5:10 pm."
-    /// - sessionLabel: the row's name (tab title or folder).
+    /// - sessionLabel: the session's name as every notification says it ("Claude Code in api", `NoticeNames.session`).
     public static func notice(_ flag: BurnFlag, sessionLabel: String, now: Date, calendar: Calendar) -> SpendNotice {
         let name = sessionLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (name.isEmpty ? "A session" : name) + " is using your 5-hour limit fast"

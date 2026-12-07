@@ -99,6 +99,11 @@ final class PanelViewModel: ObservableObject {
 
     func setAwake(_ on: Bool) { app.setAwake(on) }
 
+    /// The footer's "Start lid-closed mode" while a lid-closed run could start (the only way the password prompt
+    /// opens), nil otherwise.
+    var lidOfferTitle: String? { app.lidOfferTitle }
+    func startLidRunNow() { app.startLidRunNow() }
+
     // MARK: - Leftover sleep state (lid-closed mode)
 
     /// True while sleep is turned off on this Mac and no Keel watchdog manages it (and, for the soft
@@ -114,6 +119,19 @@ final class PanelViewModel: ObservableObject {
     var lidRestoreBusy: Bool { app.lidRestoreBusy }
     func restoreLeftoverSleep() { app.restoreLeftoverSleep() }
     func dismissLidLeftover() { app.dismissLidLeftover() }
+
+    /// The soft card about a lid-closed startup file left in /Library/LaunchDaemons (sleep is normal).
+    var lidStartupFileVisible: Bool { app.lidStartupFileShown }
+    func removeLidStartupFile() { app.removeLidStartupFile() }
+    func dismissLidStartupFile() { app.dismissLidStartupFile() }
+
+    // MARK: - Move Keel to Applications (Settings/AppModel+AppMove.swift)
+
+    /// The card, nil when none is up. Drawn like the confirm card, never at the same time as it.
+    var appMoveCard: AppMoveCardModel? { app.confirm == nil ? app.appMoveCard : nil }
+    var appMoveBusy: Bool { app.appMoveBusy }
+    func acceptAppMove() { app.acceptAppMove() }
+    func declineAppMove() { app.declineAppMove() }
 
     // MARK: - Overlays
 
@@ -137,6 +155,13 @@ final class PanelViewModel: ObservableObject {
     var globalSkillsCard: GlobalSkillsCardModel? {
         guard let draft = app.globalSkillsDraft, app.confirm == nil else { return nil }
         return GlobalSkillsContentBuilder.card(draft: draft)
+    }
+
+    /// A card that asks something is up (the confirm card, Add account, Compare, Use everywhere, Move to
+    /// Applications): what is behind it takes no keys, so Return and Tab belong to the card.
+    var modalCardShown: Bool {
+        app.confirm != nil || app.addAccountDraft != nil || app.libraryCompare != nil || globalSkillsCard != nil
+            || app.appMoveCard != nil
     }
 
     func acceptConfirm() { app.acceptConfirm() }

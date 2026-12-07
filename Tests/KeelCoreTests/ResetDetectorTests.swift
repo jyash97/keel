@@ -424,7 +424,7 @@ final class ResetDetectorTests: XCTestCase {
                          since: day(20, 13, 5), due: day(22, 9, 0))
         let notices = ResetNotice.make(from: [five, week], includeScheduled: false, timeZone: utc)
         XCTAssertEqual(notices.count, 1)
-        XCTAssertEqual(notices.first?.title, "Codex (Work) limits were reset early")
+        XCTAssertEqual(notices.first?.title, "Codex \u{00B7} Work limits were reset early")
         let lines = (notices.first?.body ?? "").components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 2)
         XCTAssertTrue(lines[0].hasPrefix("5-hour: 61% \u{2192} 0%. It was due Tue 6:00 pm."))
@@ -454,7 +454,7 @@ final class ResetDetectorTests: XCTestCase {
         XCTAssertEqual(ResetText.historyLine(early, timeZone: utc), "Codex \u{00B7} Weekly \u{00B7} reset early \u{00B7} Oct 20 4:40 pm \u{00B7} 72% \u{2192} 0%")
         let work = event(window: .fiveHour, kind: .scheduled, until: day(20, 16, 40), label: "Work", from: 90, to: 4)
         XCTAssertEqual(ResetText.historyLine(work, timeZone: utc),
-                       "Codex (Work) \u{00B7} 5-hour \u{00B7} reset on schedule \u{00B7} Oct 20 4:40 pm \u{00B7} 90% \u{2192} 4%")
+                       "Codex \u{00B7} Work \u{00B7} 5-hour \u{00B7} reset on schedule \u{00B7} Oct 20 4:40 pm \u{00B7} 90% \u{2192} 4%")
         XCTAssertEqual(ResetText.noteLine(early, now: day(20, 18, 0), timeZone: utc), "Reset early \u{00B7} today 4:40 pm")
         XCTAssertEqual(ResetText.noteLine(early, now: day(21, 9, 0), timeZone: utc), "Reset early \u{00B7} yesterday 4:40 pm")
     }

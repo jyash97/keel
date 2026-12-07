@@ -26,7 +26,7 @@ Keel is free and open source under the [GNU GPL v3](LICENSE).
 - **Needs you** - Keel tells you when an agent waits for a permission or asks a question, so you do not have to
   watch the terminal. Settings > Alerts and prompts shows whether macOS lets Keel's notifications through and
   has a **Send test** button.
-- **Memory** - memory pressure, agents with their MCP servers, leak alerts (a process that grows fast), Docker
+- **Memory** - memory pressure, agents with their MCP servers, leak alerts (an agent session whose memory grows fast), Docker
   containers, and **leftovers**: dev servers, test workers and language servers that are idle *and* abandoned
   by the agent or terminal that started them. Nothing is ever stopped without a confirm card.
 - **Cleanup** - finds git worktrees (extra copies of a project that agents make) in your code folders and
@@ -38,8 +38,9 @@ Keel is free and open source under the [GNU GPL v3](LICENSE).
 - **Skills** - every skill, MCP server, plugin, command, hook and instruction file across Claude Code, Codex,
   Gemini CLI and Cursor, in one section for each kind. It has a security check, an exportable lockfile, and a
   **Use everywhere** switch that shares a skill with every agent and account as links.
-- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch, and each account's
-  menu bar badge takes its colour. Each folder keeps its own sign-in; Keel checks it with `claude auth status`, says
+- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch once you turn that on,
+  and each account's menu bar badge takes its colour. `~/.claude` is always the Default account; other Claude folders
+  Keel finds become a separate account, count as the same login as Default, or are ignored, as you choose. Each folder keeps its own sign-in; Keel checks it with `claude auth status`, says
   when a variable such as `ANTHROPIC_API_KEY` makes every account use one sign-in, and offers "Sign in again" when two
   accounts share one. Managed settings (`forceLoginOrgUUID`, `apiKeyHelper`) apply to every folder, and the Claude
   desktop app keeps its own sign-in and ignores Keel.
@@ -62,8 +63,8 @@ Keel is free and open source under the [GNU GPL v3](LICENSE).
   notification. Keel never allows anything itself; unanswered prompts are asked in the terminal as usual.
 - **Stuck subagents** - Keel tells you when a subagent has made no progress for a while (5, 10, 20 or 30
   minutes, you choose). It says "may be stuck", never that it is.
-- **Setup** - the first time you open the panel, three short screens ask what you want Keel to do and show
-  exactly what will change before anything is written.
+- **Setup** - the first time Keel opens, three short screens ask what you want Keel to do and show exactly what will
+  change before anything is written (a fourth asks how to use any Claude folders besides `~/.claude`).
 
 ## Install
 
@@ -107,8 +108,8 @@ swift test                  # unit tests (KeelCore and the app's builders)
 ./scripts/make-dmg.sh       # build/Keel.app -> dist/Keel-<version>.dmg (+ .sha256)
 ```
 
-Optional build settings live in `.env` (copy `.env.example`): the update-check address and the two Support
-links. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_IDENTITY` (a Developer ID) and
+Optional build settings live in `.env` (copy `.env.example`): the update-check address, the repository address
+behind **Star on GitHub**, and the PostHog key and host for opt-in usage stats. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_IDENTITY` (a Developer ID) and
 `NOTARY_PROFILE` set, the app and disk image are signed with the hardened runtime and notarized.
 
 ## Releasing

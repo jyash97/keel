@@ -166,6 +166,20 @@ final class GuardFilesTests: XCTestCase {
         XCTAssertEqual(after, marker)
     }
 
+    func testAFileDeletedBehindKeelsBackIsWrittenAgainAtTheNextSync() throws {
+        // A second copy of Keel clears the guard folder when it starts or quits: the pause must hold again at once.
+        let files = GuardFiles(paths: paths)
+        let p = pause(.claudeProfile("/c"))
+        files.sync([p], now: now)
+        try fm.removeItem(atPath: paths.guardDir + "/claude-_sc")
+        files.sync([p], now: now.addingTimeInterval(15))
+        XCTAssertEqual(files.currentNames(), ["claude-_sc"])
+        // The whole folder gone: made again too.
+        try fm.removeItem(atPath: paths.guardDir)
+        files.sync([p], now: now.addingTimeInterval(30))
+        XCTAssertEqual(files.currentNames(), ["claude-_sc"])
+    }
+
     func testAFileNearItsExpiryIsRenewed() {
         let files = GuardFiles(paths: paths)
         let p = pause(.claudeProfile("/c"), resetsIn: nil)

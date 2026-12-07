@@ -80,8 +80,16 @@ extension AppModel {
             if let kept = integration.refreshScriptsIfInstalled() { self.tellEditedStatusLineKept(kept) }
             // ... and the hook entries of the Connected profiles (the question entry, PreToolUse with the
             // matcher AskUserQuestion, came with a later version). Only Keel's own missing entries are added.
-            // A file Keel cannot read stays as it is (Connect shows the problem when it is pressed).
-            for dir in claudeDirs { _ = try? integration.refreshHooks(profileDir: dir) }
+            // A file Keel cannot read stays as it is, and is never silent: without the question entry a question is
+            // seen only ~6 s later, through Claude's own notification (AppModel.questionHookProblems; the Now tab says so).
+            for dir in claudeDirs {
+                do {
+                    _ = try integration.refreshHooks(profileDir: dir)
+                    self.noteQuestionHook(profileDir: dir, problem: nil)
+                } catch {
+                    self.noteQuestionHook(profileDir: dir, problem: error.localizedDescription)
+                }
+            }
             // Codex folders Keel already manages (guard or ask entry) get the two subagent entries too. A folder
             // or file that Keel does not manage is never created or changed.
             for home in homes { _ = try? codex.syncSubagent(codexHome: home) }
@@ -153,13 +161,17 @@ extension AppModel {
     /// Asks (with the usual confirm card) whether to quit the old Tend app and move it to the Trash.
     /// - Running: asked at most once per launch, whenever the panel is open and no other question is.
     /// - Only installed: asked once, ever (`legacyAppOffered.v1`).
+    /// It runs at every panel open, on the main thread, so it returns before the LaunchServices query when nothing can
+    /// be asked (fresh-7 B4): once it asked this launch, or once the installed-only offer was made and the old app is
+    /// not running (the launch/quit watch keeps `legacyAppRunning` current).
     func offerToRemoveLegacyApp() {
         guard confirm == nil else { return }
+        let defaults = UserDefaults.standard
+        let offeredKey = "legacyAppOffered.v1"
+        if legacyAppAskedThisLaunch || (!legacyAppRunning && defaults.bool(forKey: offeredKey)) { return }
         let found = platform.legacyAppInstances()
         guard let plan = MigrationRules.legacyAppPlan(running: found.running, installed: found.installed,
                                                       ownBundlePath: Bundle.main.bundlePath) else { return }
-        let defaults = UserDefaults.standard
-        let offeredKey = "legacyAppOffered.v1"
         if plan.quit.isEmpty {
             guard !defaults.bool(forKey: offeredKey) else { return }
         } else {
@@ -171,7 +183,8 @@ extension AppModel {
         var details: [String] = []
         for instance in plan.quit { details.append("Quits Tend (PID \(instance.pid)) the normal way, like \u{2318}Q.") }
         for path in plan.trash { details.append("Moves \(path) to the Trash.") }
-        if !platform.loginItemStatus.isOn {
+        // The status Keel last read off the main thread (`refreshSystemStatus`), not a ServiceManagement call here.
+        if !loginItemStatus.isOn {
             details.append("Open at login belongs to Tend's app id. Turn it on for Keel in Settings if you want it.")
         }
         requestConfirm(ConfirmRequest(
@@ -219,7 +232,7 @@ extension AppModel {
         if !legacyAppRunning { migrateIntegrationsThenRefreshScripts() }
         if failed.isEmpty {
             var text = "Tend is in the Trash."
-            if !platform.loginItemStatus.isOn { text += " Turn on Open at login for Keel in Settings if you want it." }
+            if !loginItemStatus.isOn { text += " Turn on Open at login for Keel in Settings if you want it." }
             showToast(text)
         } else {
             showToast("Could not move \(failed.joined(separator: ", ")) to the Trash. Delete it by hand.", isError: true)

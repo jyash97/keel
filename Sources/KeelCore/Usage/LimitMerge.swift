@@ -37,4 +37,40 @@ public enum LimitMerge {
         guard let x = a?.resetsAt, let y = b?.resetsAt else { return false }
         return abs(x.timeIntervalSince(y)) <= ResetDetector.margin
     }
+
+    /// The Claude readings the menu bar and the Now tab show: one per account.
+    ///
+    /// Why: Keel keeps the newest reading of every folder for ever (so the bars survive a quiet day). A "Part of"
+    /// folder (`linked`: folder -> the Claude folder of the account it counts as, both cleaned) is the same login as
+    /// its account, so the two readings are one account: the newer one's time and windows count, each window the
+    /// highest of the group as within one folder (`window`). Before, the account's own reading always won, so a
+    /// folder used for days showed days-old numbers ("0%, reset since ...") while the work went on in the linked one.
+    /// The account's own folder keeps naming the reading; a linked folder stands in only while it has none.
+    ///
+    /// A folder that is no account's and no link's (an account removed from Keel, a folder set to Ignore) is shown
+    /// only while a Claude Code session runs in it (`runningDirs`), so a removed account does not keep a badge and a
+    /// card for ever. With no account at all (before the first setup) nothing is left out.
+    /// Order: as given (the caller sorts).
+    public static func shownClaudeReadings(_ readings: [ProfileLimits], linked: [String: String],
+                                           accountDirs: [String], runningDirs: [String]) -> [ProfileLimits] {
+        let wanted = Set((accountDirs + runningDirs + Array(linked.keys)).map { ProfileDiscovery.matchKey($0) })
+        var groups: [String: [ProfileLimits]] = [:]
+        var order: [String] = []
+        for reading in readings {
+            let own = ProfileDiscovery.normalize(reading.profileDir)
+            if !accountDirs.isEmpty && !wanted.contains(ProfileDiscovery.matchKey(own)) { continue }
+            let key = ProfileDiscovery.matchKey(linked[own] ?? own)
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(reading)
+        }
+        return order.compactMap { key -> ProfileLimits? in
+            guard let all = groups[key], let newest = all.max(by: { $0.asOf < $1.asOf }) else { return nil }
+            if all.count == 1 { return newest }
+            let named = all.first { ProfileDiscovery.matchKey($0.profileDir) == key } ?? newest
+            return ProfileLimits(profileDir: named.profileDir,
+                                 fiveHour: window(base: newest.fiveHour, others: all.compactMap { $0.fiveHour }),
+                                 weekly: window(base: newest.weekly, others: all.compactMap { $0.weekly }),
+                                 asOf: newest.asOf, spendLimit: newest.spendLimit)
+        }
+    }
 }

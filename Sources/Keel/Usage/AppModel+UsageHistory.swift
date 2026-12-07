@@ -170,17 +170,16 @@ extension AppModel {
     private func usageFallbackName(provider: LimitProvider, folder: String) -> String {
         switch provider {
         case .claude:
-            return "Claude \u{00B7} \(claudeAccountLabel(forFolder: folder))"
+            return claudeName(forFolder: folder)
         case .codex:
             guard let label = codexAccountLabel(forFolder: folder) else { return "Codex" }
             return "Codex \u{00B7} \(label)"
         }
     }
 
+    /// The account's colour, only while there are two or more accounts to tell apart (like the cards).
     private func usageFallbackColor(folder: String) -> Int? {
-        let account = AccountRules.account(forClaudeDir: folder, accounts: config.accounts,
-                                           defaultClaudeDir: paths.defaultClaudeDir)
-        let profile = profiles.first(where: { $0.dir == folder })
-        return account?.colorIndex ?? profile?.colorIndex
+        guard showsAccountUI else { return nil }
+        return owningAccount(ofClaudeFolder: folder)?.colorIndex
     }
 }

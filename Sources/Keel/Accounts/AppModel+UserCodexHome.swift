@@ -43,7 +43,7 @@ extension AppModel {
 
     /// The confirm card's line for `found` ("~/.zshrc sets CODEX_HOME to ~/.config/codex. Default keeps ...").
     func userCodexHomeDetail(_ found: UserCodexHomeSetting) -> String {
-        let name = config.accounts.first(where: { $0.isDefault })?.label ?? "Default"
+        let name = mainAccount.map { AccountText.displayName($0) } ?? AccountRules.fallbackDefaultName
         return UserCodexHomeRules.keptDetail(source: found.source, value: accountDisplayPath(found.value),
                                              defaultName: name)
     }

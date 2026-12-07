@@ -47,6 +47,14 @@ final class OnboardingModelTests: XCTestCase {
         }
     }
 
+    func testTheLastScreenNeverSaysNothingChangedAfterAnAccountChange() {
+        XCTAssertEqual(M.doneSubtitle(goalsShown: true, accountsChanged: false), M.doneSubtitleSomething)
+        XCTAssertEqual(M.doneSubtitle(goalsShown: true, accountsChanged: true), M.doneSubtitleSomething)
+        XCTAssertEqual(M.doneSubtitle(goalsShown: false, accountsChanged: false), M.doneSubtitleNothing)
+        XCTAssertEqual(M.doneSubtitle(goalsShown: false, accountsChanged: true), M.doneSubtitleAccountsOnly)
+        XCTAssertFalse(M.doneSubtitleAccountsOnly.contains("!"))
+    }
+
     func testTheStatsSwitchIsOnTheLastScreenOnly() {
         XCTAssertTrue(M.showsStatsSwitch(screen: .done, hasAnalytics: true))
         XCTAssertFalse(M.showsStatsSwitch(screen: .done, hasAnalytics: false))

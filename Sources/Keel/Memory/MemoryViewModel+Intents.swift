@@ -98,7 +98,7 @@ extension MemoryViewModel {
         } else if groupId.hasPrefix("origin:") {
             let origin = String(groupId.dropFirst(7))
             // Same set as the header icon offers: not zombies.
-            let list = report.leftovers.filter { $0.origin == origin && !$0.isZombie }
+            let list = report.leftovers.filter { $0.origin == origin && !$0.isZombie && $0.isIdle }
             guard !list.isEmpty else { return }
             present(targets: list.map { StopTarget($0) }, notes: [], scope: .origin)
         }

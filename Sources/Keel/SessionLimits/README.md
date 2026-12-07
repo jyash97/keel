@@ -25,7 +25,8 @@ notification centre and the confirm card. Decisions are in `docs/DECISIONS.md`, 
 
 ```
 launch   AppModel.init -> loadSessionLimits (resumes, announced keys, guarded folders from UserDefaults)
-         AppModel.start -> startSessionLimits (delete every guard file, async on workQueue)
+         AppModel.start -> startSessionLimits (delete every guard file, async on workQueue; with every pause off
+                           but `guardInstalled` not empty, a removal that failed earlier is tried again: removeGuards)
 tick     workQueue: evaluateSessionLimits(...) -> makeLimitInputs -> pruned + evaluate -> GuardFiles.sync
          TickResult.limitPauses -> main: applySessionLimits (publish, notify), then maintainGuards
 resume   resumeLimitPause(id:)  main: card removed;  workQueue: save resume, evaluate again, sync files
@@ -63,7 +64,10 @@ Details worth knowing:
   the last `refreshGuardStatus`. A running `CODEX_HOME` that is not an account (or whose edit failed) is
   therefore never paused, and its `hooks.json` is never touched.
 - `applySessionLimits` ignores pauses that arrive after the switch was turned off, and the notified key of a
-  pause that still holds is kept past 24 hours. A click on the notification opens the Now tab.
+  pause that still holds is kept past 24 hours. A click on the notification opens the Now tab. It goes out through
+  `notice(...)` (Right away, taken back when the pause lifts), titled by `limitPauseTitle`: "Claude · Work paused by
+  Keel" with two or more accounts, "Claude Code paused by Keel" with one (the one naming rule,
+  `claudeAccountName` / `codexAccountLabel`); the menu bar tooltip lists the same title while the pause holds.
 - The Settings control is **Off / At 90% / Custom**, derived from the saved values (no new config key). `applyNearLimitPreset()` sets the 5-hour and weekly limits to 90 and both budgets off; from Off, the preset is applied inside the confirm card's `onConfirm`, so cancelling leaves the values alone (`turnOnSessionLimits(applyingPreset:)`). Custom shows the four pickers.
 - Turning it off takes the guard out of the files at once, deletes all guard files, clears the resumes and
   hides the block.

@@ -111,6 +111,10 @@ struct ConfirmCard: View {
     /// card never lets Return confirm, and with this Return also closes it without doing anything. Ignored on a card
     /// that is not destructive, where Return confirms as usual.
     var cancelIsDefault = false
+    /// The word on the button that says no ("Cancel"; "Not now" on the Move Keel to Applications card).
+    var cancelLabel = "Cancel"
+    /// False while the work runs (the card stays, the button says so and does nothing).
+    var confirmEnabled = true
     let onCancel: () -> Void
     let onConfirm: () -> Void
     var onAlternate: () -> Void = {}
@@ -128,6 +132,10 @@ struct ConfirmCard: View {
 
     /// VoiceOver lands on the title when the card opens (see `body`).
     @AccessibilityFocusState private var titleFocused: Bool
+    /// The button keyboard focus moves to when the card opens (ux-6 #2): the safest one. Cancel on a destructive card,
+    /// the confirm button otherwise (Return confirms there anyway). Only seen with keyboard navigation on.
+    @FocusState private var focusedButton: CardButton?
+    private enum CardButton: Hashable { case cancel, confirm }
     /// False for the first frame: the card starts 6 pt low and rises into place while the whole card fades in.
     @State private var settled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -135,6 +143,7 @@ struct ConfirmCard: View {
     // Explicit init: the private focus state would make the memberwise init private.
     init(title: String, message: String, details: [String], confirmLabel: String, isDestructive: Bool = false,
          isPermanent: Bool = false, alternateLabel: String? = nil, cancelIsDefault: Bool = false,
+         cancelLabel: String = "Cancel", confirmEnabled: Bool = true,
          onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void, onAlternate: @escaping () -> Void = {}) {
         self.title = title
         self.message = message
@@ -144,6 +153,8 @@ struct ConfirmCard: View {
         self.isPermanent = isPermanent
         self.alternateLabel = alternateLabel
         self.cancelIsDefault = cancelIsDefault
+        self.cancelLabel = cancelLabel
+        self.confirmEnabled = confirmEnabled
         self.onCancel = onCancel
         self.onConfirm = onConfirm
         self.onAlternate = onAlternate
@@ -160,12 +171,16 @@ struct ConfirmCard: View {
             card
                 // Only the card rises; the scrim behind it just fades (PanelView's transition).
                 .offset(y: settled || reduceMotion ? 0 : Motion.riseDistance)
+                // Tab moves between the card's own buttons first.
+                .focusSection()
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
         }
         .onAppear {
             // Moves the VoiceOver cursor to the card's title once it is on screen (no-op when VoiceOver is off).
             titleFocused = true
+            // And keyboard focus to the safest button, off the control behind the scrim.
+            focusedButton = isDestructive ? .cancel : .confirm
             if reduceMotion {
                 settled = true
             } else {
@@ -241,9 +256,10 @@ struct ConfirmCard: View {
     /// unless `cancelIsDefault` gives Return to Cancel.
     @ViewBuilder
     private var cancelButton: some View {
-        let button = Button("Cancel", action: onCancel)
+        let button = Button(cancelLabel, action: onCancel)
             .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
             .keyboardShortcut(.cancelAction)
+            .focused($focusedButton, equals: .cancel)
         if isDestructive && cancelIsDefault {
             // Return as well as Esc. A view takes one shortcut, so Return goes on a hidden twin of the button.
             button.background(
@@ -262,12 +278,18 @@ struct ConfirmCard: View {
             .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
     }
 
+    /// Return confirms a card that is not destructive. A destructive one confirms with Command-Delete (the Finder's
+    /// "this deletes" keys), never with Return, so a keyboard user does not have to Tab through the panel to reach it.
     @ViewBuilder
     private var confirmButton: some View {
         let button = Button(confirmLabel, action: onConfirm)
             .buttonStyle(KeelButtonStyle(kind: isDestructive ? .destructive : .primary, large: true))
+            .disabled(!confirmEnabled)
+            .focused($focusedButton, equals: .confirm)
         if isDestructive {
             button
+                .keyboardShortcut(.delete, modifiers: .command)
+                .help("\u{2318}\u{232B}")
         } else {
             button.keyboardShortcut(.defaultAction)
         }
@@ -367,6 +389,23 @@ extension View {
             .clipShape(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Rad.sheet, style: .continuous).stroke(Tk.line, lineWidth: 1))
             .shadow(color: Tk.shadow, radius: 24, x: 0, y: 12)   // floating surface
+    }
+}
+
+extension View {
+    /// The keyboard contract of a card drawn by another folder (Add account, Compare, Use everywhere) that has no
+    /// keys of its own (ux-6 #2): Tab stays inside the card first (`.focusSection()`), and Return presses its main
+    /// button while `returnEnabled` (a hidden twin of that button carries the key, as ConfirmCard does for Cancel).
+    /// Esc is the panel's (StatusItemController cancels each card). Never on a destructive card.
+    func cardKeys(returnEnabled: Bool = true, onReturn: @escaping () -> Void) -> some View {
+        focusSection()
+            .background(
+                Button("", action: onReturn)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!returnEnabled)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            )
     }
 }
 

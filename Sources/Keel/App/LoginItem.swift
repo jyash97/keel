@@ -74,12 +74,21 @@ enum LoginItem {
     /// ad-hoc build the agent file is that thing, whatever macOS says about its own (possibly stale) record.
     static var status: LoginItemStatus {
         let agentInstalled = agent.isInstalled
-        if LoginItemRules.prefersLaunchAgent(signing) && agentInstalled { return .launchAgent }
+        if LoginItemRules.prefersLaunchAgent(signing) && agentInstalled { return agentStatus }
         switch systemStatus {
         case .enabled: return .enabled
         case .requiresApproval: return .needsApproval
-        case .notRegistered, .notFound: return agentInstalled ? .launchAgent : .off
+        case .notRegistered, .notFound: return agentInstalled ? agentStatus : .off
         }
+    }
+
+    /// The launch agent file is there, but macOS may have it switched off (System Settings > Login Items, "Allow in
+    /// the Background"): then nothing opens Keel at login, and the switch must not say on. macOS's answer for a file
+    /// in ~/Library/LaunchAgents; only an explicit "needs approval" counts, so a file macOS has not looked at yet
+    /// (just written) still reads as on.
+    private static var agentStatus: LoginItemStatus {
+        let url = URL(fileURLWithPath: agent.path)
+        return SMAppService.statusForLegacyPlist(at: url) == .requiresApproval ? .needsApproval : .launchAgent
     }
 
     /// Turns Open at login on the way that suits this build, then reads the state back. A copy that cannot be
@@ -102,7 +111,8 @@ enum LoginItem {
         do {
             if agent.state(bundleId: bundleId) != .current { try agent.install(bundleId: bundleId) }
             if before == .enabled { try? SMAppService.mainApp.unregister() }
-            return LoginItemResult(status: .launchAgent, error: nil)
+            // Switched off in System Settings earlier: the switch shows the "Allow Keel" line, not on.
+            return LoginItemResult(status: agentStatus, error: nil)
         } catch {
             let agentReason = error.localizedDescription
             try? SMAppService.mainApp.register()

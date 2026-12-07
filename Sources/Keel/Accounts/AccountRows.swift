@@ -4,7 +4,7 @@
 // the SwiftUI views only render them. In React terms they are the props of the components.
 import Foundation
 
-/// The header pill next to "Keel": the active account's colour dot and name.
+/// The header pill next to "Keel": the active account's colour dot and name. Only while there are two or more accounts.
 struct AccountPillModel: Equatable {
     var label: String
     var colorIndex: Int
@@ -19,7 +19,7 @@ struct AccountRowModel: Identifiable, Equatable {
     var isCurrent: Bool
     /// "Claude signed in · Codex signed in", "Claude not signed in".
     var statusLine: String
-    /// The Default account (~/.claude): it can never be removed from Keel's list.
+    /// ~/.claude's account: it can never be removed from Keel's list, and its row carries the "Always kept" tag.
     var isDefault: Bool = false
 }
 
@@ -55,15 +55,22 @@ struct AccountSettingsRowModel: Identifiable, Equatable {
     var claudeLoginLine: String? = nil
     /// "Not signed in": a "Sign in" button follows the line.
     var offersClaudeSignIn = false
+    /// Two or more accounts: "Current" / "Use" and the colour dots show. With one account there is nothing to pick.
+    var showsAccountChoice = true
+    /// ~/.claude's account: the "Always kept" tag after its name.
+    var isAlwaysKept = false
 }
 
-/// The shared-login warning for one group of accounts, with a "Sign in again in <account>" button per account that
-/// should get its own login.
+/// The shared-login warning for one group of accounts: a "Count <account> as part of <account>" button per account
+/// that can be counted as one with the account keeping the login (one login, one account), and a "Sign in again in
+/// <account>" button per account that should get its own login.
 struct SharedLoginWarningModel: Identifiable, Equatable {
     /// The ids of the group, joined (stable while the group is the same).
     var id: String
     var text: String
     var fixes: [SharedLoginFixModel]
+    /// "Count Personal as part of Default" (the id is the account counted as part).
+    var merges: [SharedLoginFixModel] = []
 }
 
 struct SharedLoginFixModel: Identifiable, Equatable {
@@ -90,11 +97,14 @@ struct AccountCodexFolderModel: Identifiable, Equatable {
     var choices: [CodexChoiceModel]
 }
 
-/// A Claude folder Keel found on this Mac that no account uses yet.
+/// A Claude folder Keel found on this Mac that is not an account's own folder: part of an account, ignored, or not
+/// chosen yet.
 struct FoundProfileModel: Identifiable, Equatable {
-    /// The folder path (shown only as a tooltip).
+    /// The folder path.
     var id: String
     var label: String
+    /// "~/.claude-backup", shown under the name.
+    var path: String = ""
     /// Keel's Claude hooks are connected in this folder, so Settings offers "Stop showing limits" without
     /// adding the folder as an account first.
     var hooksConnected: Bool
@@ -105,8 +115,11 @@ struct FoundProfileModel: Identifiable, Equatable {
     var lastSignedInAs: String? = nil
     /// That email is the one an account Keel lists is signed in to: the warning above the naming card. nil otherwise.
     var sameLoginWarning: String? = nil
-    /// "Same as Default" goes with the warning: the account with the same login is the one a "Same as" folder counts as.
-    var sameAsDefaultTitle: String? = nil
+    /// "Part of Work" goes with the warning: the account with the same login (any account) is the one the folder counts
+    /// as. nil when no account has that login.
+    var partOfTitle: String? = nil
+    /// That account's id.
+    var partOfAccountId: String? = nil
 }
 
 /// The "Name this account" card: one sentence, the name chips and the text the field starts with.
@@ -125,6 +138,11 @@ struct NameSetupCardModel: Equatable {
     var saveLabel: String
     /// "Cancel".
     var dismissLabel: String
+    /// While there is one account, the folder becomes the second: the card asks for the current account's name too,
+    /// starting from this. nil with two or more accounts.
+    var currentName: String? = nil
+    /// "And your current account is called".
+    var currentNameLabel: String = ""
 }
 
 /// One checkbox of the "Copy from <account>" list (inside the card's Details).
@@ -202,7 +220,7 @@ struct ShellHookModel: Equatable {
 /// Everything the Accounts part of Settings draws.
 struct AccountsSettingsModel {
     var rows: [AccountSettingsRowModel]
-    /// "Found 2 more Claude accounts on this Mac"; nil when there are none.
+    /// "Found 2 more Claude folders on this Mac"; nil when there are none.
     var foundTitle: String?
     var foundExpanded: Bool
     var found: [FoundProfileModel]
@@ -226,6 +244,14 @@ struct AccountsSettingsModel {
     /// `Adding "Personal"…` while an account is being made; nil otherwise. The Add form shows it in
     /// place of its caption and waits.
     var addingCaption: String?
+    /// "New terminals use the selected account" shows: two or more accounts, or it is on (so it can be turned off), or
+    /// it has something to say (a damaged block).
+    var showsTerminalsSwitch: Bool = true
+    /// While there is one account: the current account's name, for the Add form's second field (adding the second
+    /// account names both). nil with two or more accounts.
+    var currentName: String? = nil
+    /// The quiet line under the Add form while there is one account: what a second account is for.
+    var addCaption: String? = nil
 }
 
 /// One "Restart Cursor" button.

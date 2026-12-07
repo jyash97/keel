@@ -172,6 +172,9 @@ public struct LeftoverEngine {
                 if !underCodexService, let link = agentLinks[key], !aliveKeys.contains(link.root) {
                     exitedLabel = link.label
                 }
+                // What a launchd job started (a LaunchAgent's `zsh -lc "npm run dev"`) is that job's, like the
+                // job itself (AbandonRules): never a leftover, unless Keel saw it under an agent that closed.
+                if exitedLabel == nil, Self.belowLaunchdJob(chain) { continue }
                 var parentBusy = false
                 if p.ppid > 1, let parent = byPid[p.ppid] {
                     parentBusy = IdleTracker.wasBusyRecently(idle[parent.key], now: now)
@@ -320,6 +323,14 @@ public struct LeftoverEngine {
         (quietSeconds(procs, threshold: threshold, now: now) ?? .infinity) >= threshold
     }
 
+    /// True when the farthest parent Keel can see is a launchd job: parent launchd, no terminal, leads its own
+    /// session (how launchd starts a LaunchAgent or a `brew services` service), and not an app (Dock and
+    /// Finder start apps the same way; what an app or a terminal tab started is judged as usual).
+    static func belowLaunchdJob(_ chain: [ProcInfo]) -> Bool {
+        guard let top = chain.last else { return false }
+        return top.ppid == 1 && !top.hasTTY && top.isSessionLeader && top.bundleName == nil && !top.kind.isAgent
+    }
+
     /// An orphan (ppid 1) whose terminal a tab still uses (see `AbandonRules.terminalsInUse`).
     private static func inOpenTerminal(_ p: ProcInfo, _ openTerminals: Set<UInt32>) -> Bool {
         p.ppid == 1 && (p.ttyDev.map { openTerminals.contains($0) } ?? false)
@@ -366,6 +377,8 @@ public struct LeftoverEngine {
             else { continue }
             let chain = ProcessChain.ancestors(of: p, byPid: byPid)
             if OriginResolver.agentRoot(in: chain) != nil { continue }
+            // A LaunchAgent's own work is the user's on purpose (see `belowLaunchdJob`).
+            if Self.belowLaunchdJob(chain) { continue }
             // What the Codex background service started is counted in the service's own row.
             if chain.contains(where: { $0.kind == .codexAppServer }) { continue }
             if LeftoverGuards.reason(for: p, ancestors: chain, ownPid: ownPid) != nil { continue }

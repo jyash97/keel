@@ -67,9 +67,10 @@ public enum ResetText {
     /// An early reset noted on a usage row stays for this long.
     public static let noteDuration: TimeInterval = 24 * 3600
 
-    /// "Codex", or "Codex (Work)" when the account has a label.
+    /// "Codex", or "Codex · Work" when the account has a label: named the way every notification names an account
+    /// (`NoticeNames.account`). The label is "" when there is nothing to tell apart (one account).
     public static func accountName(provider: LimitProvider, label: String) -> String {
-        label.isEmpty ? provider.displayName : "\(provider.displayName) (\(label))"
+        NoticeNames.account(provider: provider.displayName, name: label)
     }
 
     /// "72%" (rounded, kept between 0 and 999, so an odd number can never trap or print "-0").

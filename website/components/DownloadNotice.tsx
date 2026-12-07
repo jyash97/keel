@@ -1,8 +1,9 @@
 'use client';
 // DownloadNotice.tsx: when someone clicks any link to the disk image (the header's Download, the hero, the end of
-// the story, the Download section), the download starts as usual and a small popover opens next to that link: the
-// first time Keel opens, macOS says it can't verify it, because Apple only drops that warning for notarized apps
-// and Keel isn't notarized yet; then the one-time way through and a link to the full steps (#first-open).
+// the story, the Download section), the download starts as usual and a small popover opens next to that link: drag
+// Keel to Applications and open it there; the first time, macOS says it can't verify it, because Apple only drops
+// that warning for notarized apps and Keel isn't notarized yet; then the one-time way through (macOS 15, then 13
+// and 14) and a link to the full steps (#first-open).
 //
 // One document listener, so links drawn by the scene are covered too. It never stops the click (no
 // preventDefault). Placement: under the link (above it when there is no room); on a narrow screen, a sheet at the
@@ -33,8 +34,8 @@ function placeFor(link: HTMLElement): Place {
   const fixed = inFixedBar(link);
   const width = Math.min(WIDTH, window.innerWidth - EDGE * 2);
   const left = Math.min(Math.max(EDGE, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - EDGE);
-  // About 220 px tall: under the link when it fits, otherwise above it.
-  const above = rect.bottom + GAP + 220 > window.innerHeight && rect.top - GAP - 220 > 0;
+  // About 280 px tall: under the link when it fits, otherwise above it.
+  const above = rect.bottom + GAP + 280 > window.innerHeight && rect.top - GAP - 280 > 0;
   const top = above ? rect.top - GAP : rect.bottom + GAP;
   const scrollY = fixed ? 0 : window.scrollY;
   const scrollX = fixed ? 0 : window.scrollX;
@@ -91,13 +92,16 @@ export function DownloadNotice(): ReactElement | null {
         </button>
       </div>
       <p>
-        The first time you open Keel, macOS will say it can’t verify it. Apple only removes that warning for apps that
-        are notarized, and Keel isn’t yet.
+        Open the disk image and drag Keel to <span className="dn-key">Applications</span>. Open it from there.
+      </p>
+      <p>
+        The first time, macOS will say it can’t verify Keel. Apple only removes that warning for apps that are
+        notarized, and Keel isn’t yet.
       </p>
       <p>
         Click <span className="dn-key">Done</span>, then open <span className="dn-key">System Settings</span> ›{' '}
         <span className="dn-key">Privacy &amp; Security</span> and click <span className="dn-key">Open Anyway</span>.
-        Only once.
+        Only once. On macOS 13 or 14, right-click Keel and choose <span className="dn-key">Open</span>.
       </p>
       <a className="dn-link" href="/#first-open" data-analytics="first_open_steps" onClick={() => setPlace(null)}>
         See the steps

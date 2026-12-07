@@ -25,21 +25,21 @@ final class AwakeRulesTests: XCTestCase {
         let d = decide(enabledAgo: 4 * 3_600 + 1)
         XCTAssertFalse(d.hold)
         XCTAssertTrue(d.autoDisable)
-        XCTAssertEqual(d.line, "Agent Awake paused · 4-hour limit reached")
+        XCTAssertEqual(d.line, "Agent Awake turned off after 4 hours")
         XCTAssertNotNil(d.safetyReason)
     }
 
     func testHot() {
         let d = decide(thermal: 2)
         XCTAssertFalse(d.hold)
-        XCTAssertEqual(d.line, "Agent Awake paused · Mac is hot")
+        XCTAssertEqual(d.line, "Agent Awake is waiting · the Mac is hot")
         XCTAssertFalse(d.autoDisable)
     }
 
     func testLowBatteryOnBattery() {
         let d = decide(onAC: false, battery: 20)
         XCTAssertFalse(d.hold)
-        XCTAssertEqual(d.line, "Agent Awake paused · battery at 20%")
+        XCTAssertEqual(d.line, "Agent Awake is waiting · the battery is at 20%")
     }
 
     func testLowBatteryOnACIsFine() {
@@ -77,8 +77,8 @@ final class AwakeRulesTests: XCTestCase {
     func testTheClamshellHintIsNotAddedWhenOffOrPaused() {
         XCTAssertEqual(decide(enabled: false, clamshell: true).line,
                        "Agent Awake is off")
-        XCTAssertEqual(decide(thermal: 2, clamshell: true).line, "Agent Awake paused · Mac is hot")
-        XCTAssertEqual(decide(onAC: false, battery: 20, clamshell: true).line, "Agent Awake paused · battery at 20%")
+        XCTAssertEqual(decide(thermal: 2, clamshell: true).line, "Agent Awake is waiting · the Mac is hot")
+        XCTAssertEqual(decide(onAC: false, battery: 20, clamshell: true).line, "Agent Awake is waiting · the battery is at 20%")
     }
 
     func testClamshellNeedsPowerAndAnExternalDisplay() {
@@ -89,13 +89,35 @@ final class AwakeRulesTests: XCTestCase {
     }
 
     func testSleepNoticeNamesTheWorkingSession() {
-        let notice = AwakeRules.sleepInterruptedWork(wasOn: true, workingName: "dunder · Claude Code")
-        XCTAssertEqual(notice?.title, "Your Mac slept while dunder · Claude Code was working")
+        let notice = AwakeRules.sleepInterruptedWork(wasOn: true, workingName: "Claude Code in dunder")
+        XCTAssertEqual(notice?.title, "Your Mac slept while Claude Code in dunder was working")
         XCTAssertEqual(notice?.body, "Closing the lid sleeps a MacBook even with Agent Awake on. To keep agents running with the lid closed, turn on lid-closed mode, or use clamshell mode: power adapter, external display and keyboard or mouse.")
     }
 
+    func testTheSleepNoticeBlamesTheLidOnlyWhenItCanBeTheCause() {
+        // A Mac mini or an iMac has no lid.
+        let noLid = AwakeRules.sleepInterruptedWork(wasOn: true, workingName: "Codex in api", hasLid: false)
+        XCTAssertEqual(noLid?.body, AwakeRules.sleepNoticeBodyNoLid)
+        XCTAssertFalse(noLid?.body.contains("lid") ?? true)
+        // Agent Awake had let go already: that is the reason, not the lid.
+        let letGo = AwakeRules.sleepInterruptedWork(wasOn: true, workingName: "Codex in api", hasLid: true,
+                                                    letGoReason: "the battery is at 18%")
+        XCTAssertEqual(letGo?.body, "Agent Awake had stopped keeping it awake because the battery is at 18%.")
+    }
+
+    func testTheLetGoNotificationSaysTurnedOffOrWaiting() {
+        let off = AwakeRules.letGoNotice(decide(enabledAgo: 4 * 3_600 + 1))
+        XCTAssertEqual(off?.title, "Agent Awake turned off")
+        XCTAssertTrue(off?.body.contains("Turn it on in the panel footer") ?? false)
+        XCTAssertFalse(off?.body.contains("paused") ?? true)
+        let hot = AwakeRules.letGoNotice(decide(thermal: 2))
+        XCTAssertEqual(hot?.title, "Agent Awake is waiting")
+        XCTAssertEqual(hot?.body, "Keel stopped keeping your Mac awake because the Mac is hot. It goes on by itself when that changes.")
+        XCTAssertNil(AwakeRules.letGoNotice(decide(lastWork: 30)), "holding: nothing to say")
+    }
+
     func testNoSleepNoticeWhenAwakeWasOffOrNothingWasWorking() {
-        XCTAssertNil(AwakeRules.sleepInterruptedWork(wasOn: false, workingName: "dunder · Claude Code"))
+        XCTAssertNil(AwakeRules.sleepInterruptedWork(wasOn: false, workingName: "Claude Code in dunder"))
         XCTAssertNil(AwakeRules.sleepInterruptedWork(wasOn: true, workingName: nil))
         XCTAssertNil(AwakeRules.sleepInterruptedWork(wasOn: true, workingName: ""))
         XCTAssertNil(AwakeRules.sleepInterruptedWork(wasOn: false, workingName: nil))

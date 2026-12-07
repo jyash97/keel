@@ -319,8 +319,9 @@ function ResetArt() {
   );
 }
 
-/** The menu bar with each account's badge in its colour (W, P), and the list of accounts under it. */
-function AccountColoursArt() {
+/** The menu bar with the badge of the account in use (W, in its colour) and an amber mark because another account
+ * needs you; the list of accounts under it says which. */
+function AccountInUseArt() {
   return (
     <>
       <div className="ak-mb">
@@ -334,10 +335,7 @@ function AccountColoursArt() {
             <b className="ak-badge ak-badge-w ak-acc">W</b>
             41%
           </span>
-          <span className="ak-mb-acct">
-            <b className="ak-badge ak-badge-p">P</b>
-            12%
-          </span>
+          <i className="ak-mb-need" />
         </span>
       </div>
       <div className="ak-drop ak-drop-accts">
@@ -348,29 +346,29 @@ function AccountColoursArt() {
         <span className="ak-row m-dl">
           <Dot color={PERSONAL} />
           <span className="ak-grow">Personal</span>
+          <i className="ak-need-dot" />
         </span>
       </div>
     </>
   );
 }
 
-/** Two accounts signed in to the same Claude account: the amber note, and Sign in again on the second one. */
-function SharedSignInArt() {
+/** Two Claude folders signed in to one login: one account, Work, with both folders under it; the second is tagged
+ * "Same login". */
+function OneLoginArt() {
   return (
     <div className="ak-card ak-pad">
-      <div className="ak-row ak-head">
-        <span className="ak-tag ak-tag-warn ak-acc">Same sign-in</span>
-      </div>
-      <div className="ak-row m-dl ak-gap">
+      <div className="ak-row m-dl">
         <Dot color={WORK} />
-        <span className="ak-grow">Work</span>
-        <span className="ak-t3">Signed in</span>
+        <span className="ak-b ak-grow">Work</span>
+        <span className="ak-t3 ak-wide">Signed in</span>
       </div>
-      <div className="ak-row m-dl ak-gap">
-        <Dot color={PERSONAL} />
-        <span className="ak-grow">Personal</span>
-        <span className="ak-t3 ak-narrow">Signed in</span>
-        <span className="ak-pill ak-pill-sm ak-wide">Sign in again</span>
+      <div className="ak-row ak-kid ak-gap">
+        <span className="ak-grow">~/.claude</span>
+      </div>
+      <div className="ak-row ak-kid ak-gap">
+        <span className="ak-grow">~/.claude-2</span>
+        <span className="ak-tag ak-acc">Same login</span>
       </div>
     </div>
   );
@@ -558,12 +556,17 @@ const items: Item[] = [
   { term: 'Early resets', v: 'reset', text: 'Says when a limit resets early.', art: <ResetArt /> },
   // Accounts and alerts
   {
-    term: 'Account colours',
+    term: 'Account in use',
     v: 'accounts',
-    text: 'Colours each account’s badge in the menu bar.',
-    art: <AccountColoursArt />,
+    text: 'The menu bar shows only the account you use, and marks when another needs you.',
+    art: <AccountInUseArt />,
   },
-  { term: 'Shared sign-in', v: 'shared', text: 'Warns when two accounts share one sign-in.', art: <SharedSignInArt /> },
+  {
+    term: 'One login, one account',
+    v: 'onelogin',
+    text: 'Two Claude folders on the same login count as one account.',
+    art: <OneLoginArt />,
+  },
   { term: 'Finished turns', v: 'finished', text: 'Notifies you when an agent finishes.', art: <FinishedArt /> },
   { term: 'Notification check', v: 'notify', text: 'Tells you if macOS blocks Keel’s alerts.', art: <NotifyArt /> },
   // Memory and disk

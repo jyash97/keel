@@ -4,10 +4,13 @@
 // to say are left out.
 // Pure rendering: all text comes from NowViewModel; taps call its intent methods. This file is the tab's order of
 // blocks; one account card is in NowAccountCard.swift, the rows and small cards in NowRows.swift.
-// Order: what needs you first (permission requests, paused for memory, then ONE notice slot: the lid check wins
-// over "your Mac slept"), then "Your accounts" (one card each: meters, pause level and budget, daily usage and the
-// account's own sessions), "Other sessions" (no known account), at most one question card (the usage stats
-// question), and "Worth a look" (memory and cleanup, amount first).
+// Order: what keeps Keel from telling you (notifications off, a folder Keel can't hear from, a missing question
+// entry), then what needs you ("Waiting for you": every session that needs you, from every account, and the
+// permission requests; paused for memory; then ONE notice slot: the lid check wins over "your Mac slept"), then
+// "Your accounts" ("Limits and sessions" with one account; one card each: meters, pause level and budget, daily usage,
+// the account's working and idle sessions and a count of the ones waiting above), "Other sessions" (no known
+// account), at most one question card (the usage stats question), and "Worth a look" (memory and cleanup, amount
+// first).
 // Look (from the design spec): every block is a heading over one raised row group; numbers lead each row; bars
 // are neutral until 70 % / 90 %; a state colour always has a word next to it; no GeometryReader.
 // Motion (DesignSystem/Motion.swift): only when the rows themselves change (a session starts, ends or changes
@@ -32,7 +35,8 @@ struct NowView: View {
                 // What needs you now comes first. One Group (its children are still separate rows of this
                 // stack) keeps the builder small.
                 Group {
-                    askSection(asks)
+                    noticeLinesSection
+                    waitingSection(asks: asks, sessions: accounts.waiting)
                     memoryPauseSection
                     noticeSection
                 }
@@ -51,6 +55,7 @@ struct NowView: View {
     /// changes when a row arrives, leaves or moves to another list, and not when only a number or a word changes.
     private func rowKey(_ accounts: NowAccountsModel, asks: [AskRowModel]) -> [String] {
         var key = asks.map { "ask:" + $0.id }
+        key += accounts.waiting.map { row -> String in "w:\(row.id)" }
         // The memory hold block arrives and leaves like the other blocks.
         if vm.memoryPauseRow != nil { key.append("pause") }
         for card in accounts.cards {
@@ -76,31 +81,59 @@ struct NowView: View {
         }
     }
 
+    // MARK: - What keeps Keel from telling you
+
+    /// One line each, above everything else: they are why a "needs you" may never reach the person.
+    @ViewBuilder
+    private var noticeLinesSection: some View {
+        let lines = vm.noticeLines
+        if !lines.isEmpty {
+            RowGroup {
+                DividedList(items: lines) { line in
+                    NoticeLineView(model: line, onAction: { vm.performNoticeLine(line) },
+                                   onDismiss: { vm.dismissNoticeLine(line) })
+                }
+            }
+            .keelTransition(.reveal)
+        }
+    }
+
     // MARK: - Waiting for you
 
-    /// One row per permission request an agent is waiting on (only with "Answer permission prompts in Keel").
-    /// Allow is the one primary button; nothing here answers by itself and no key is bound to it.
-    /// The block arrives with a small drop and fade; an answered row fades out (the body's row animation).
+    /// Everything that waits for the person, from every account (owner's decision 4): one row per permission request
+    /// (only with "Answer permission prompts in Keel"; Allow is the one primary button there, nothing answers by itself
+    /// and no key is bound to it), then every session that needs them (a question, a permission prompt in the terminal,
+    /// a subagent that may be stuck), each with Jump. The block arrives with a small drop and fade; an answered row
+    /// fades out (the body's row animation).
     @ViewBuilder
-    private func askSection(_ rows: [AskRowModel]) -> some View {
-        if !rows.isEmpty {
+    private func waitingSection(asks: [AskRowModel], sessions: [SessionRowModel]) -> some View {
+        if !asks.isEmpty || !sessions.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: vm.askHeading)
                 RowGroup {
-                    DividedList(items: rows) { row in
-                        AskRowView(model: row,
-                                   onAllow: { vm.allowAsk(id: row.id) },
-                                   onDeny: { vm.denyAsk(id: row.id) },
-                                   onTerminal: { vm.answerAskInTerminal(id: row.id) })
-                            .keelTransition(.listItem)
+                    VStack(spacing: 0) {
+                        DividedList(items: asks) { row in
+                            AskRowView(model: row,
+                                       onAllow: { vm.allowAsk(id: row.id) },
+                                       onDeny: { vm.denyAsk(id: row.id) },
+                                       onTerminal: { vm.answerAskInTerminal(id: row.id) })
+                                .keelTransition(.listItem)
+                        }
+                        if !asks.isEmpty && !sessions.isEmpty { Hairline() }
+                        DividedList(items: sessions) { row in
+                            SessionRowView(model: row, vm: vm)
+                                .keelTransition(.listItem)
+                        }
                     }
                 }
-                Text(vm.askHint)
-                    .font(Typo.meta)
-                    .foregroundStyle(Tk.text2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Sp.heading)
+                if !asks.isEmpty {
+                    Text(vm.askHint)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Sp.heading)
+                }
             }
             .keelTransition(.reveal)
         }
@@ -138,13 +171,14 @@ struct NowView: View {
     private func accountsSection(_ accounts: NowAccountsModel) -> some View {
         if !accounts.cards.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Your accounts", trailing: accounts.summary)
+                SectionHeader(title: accounts.heading, trailing: accounts.summary)
                 VStack(alignment: .leading, spacing: Sp.heading) {
                     ForEach(accounts.cards) { card in
                         AccountCardView(model: card, vm: vm)
                             .keelTransition(.listItem)
                     }
-                    // The accounts not in use: one quiet line each (switch with the pill to see one in full).
+                    // The accounts not in use: one quiet line each (switch with the pill to see one in full). What
+                    // needs you there is already in "Waiting for you" above.
                     if !accounts.otherAccounts.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Other accounts")
@@ -165,7 +199,7 @@ struct NowView: View {
             }
         } else if !accounts.hasSessions {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Your accounts")
+                SectionHeader(title: "Agents")
                 RowGroup {
                     EmptyNote(icon: "terminal", title: "No agents running",
                               subtitle: "Start Claude Code or Codex in a terminal and it shows up here.")

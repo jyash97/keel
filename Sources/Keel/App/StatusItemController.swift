@@ -177,7 +177,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// The standard menu bar app menu: Open, Account (switch), Open terminal as, Settings, Quit.
+    /// The standard menu bar app menu: Open, Use account (switch) and Open terminal as (two or more accounts only),
+    /// Settings, Quit.
     /// Attached only while it is shown, so a normal left click still opens the panel.
     private func showContextMenu() {
         // The menu is about to take focus itself, so the panel must not hand it back to another app.
@@ -199,23 +200,25 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         statusItem.menu = nil                  // detach so the next left click opens the panel again
     }
 
-    /// "Account" (a checkmark on the active one; choosing another switches) and "Open terminal as"
-    /// (a new terminal for that account, without switching). Left out until the accounts exist.
+    /// "Use account" (a checkmark on the active one; choosing another switches) and "Open terminal as"
+    /// (a new terminal for that account, without switching). Left out until there are two accounts
+    /// (`showsAccountUI`): with one there is nothing to switch to, and "Open terminal as" would be a plain terminal.
     private func addAccountItems(to menu: NSMenu) {
+        if !model.showsAccountUI { return }
         let accounts = model.config.accounts
-        if accounts.isEmpty { return }
         let activeId = model.config.activeAccount?.id
-        let switchItem = NSMenuItem(title: "Account", action: nil, keyEquivalent: "")
-        let switchMenu = NSMenu(title: "Account")
+        let switchItem = NSMenuItem(title: "Use account", action: nil, keyEquivalent: "")
+        let switchMenu = NSMenu(title: "Use account")
         let terminalItem = NSMenuItem(title: "Open terminal as", action: nil, keyEquivalent: "")
         let terminalMenu = NSMenu(title: "Open terminal as")
         for account in accounts {
-            let choose = NSMenuItem(title: account.label, action: #selector(switchAccountFromMenu(_:)), keyEquivalent: "")
+            let name = AccountText.displayName(account)
+            let choose = NSMenuItem(title: name, action: #selector(switchAccountFromMenu(_:)), keyEquivalent: "")
             choose.target = self
             choose.representedObject = account.id
             choose.state = account.id == activeId ? .on : .off
             switchMenu.addItem(choose)
-            let terminal = NSMenuItem(title: account.label, action: #selector(openTerminalFromMenu(_:)), keyEquivalent: "")
+            let terminal = NSMenuItem(title: name, action: #selector(openTerminalFromMenu(_:)), keyEquivalent: "")
             terminal.target = self
             terminal.representedObject = account.id
             terminalMenu.addItem(terminal)
@@ -302,12 +305,12 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    /// A question card is up (confirm, Add account, Library comparison, Make skills global) or a dialog (the folder
-    /// picker). The screen under it must not change while it waits for an answer, so Command-, and Command-1 ... 4
-    /// do nothing then.
+    /// A question card is up (confirm, Move to Applications, Add account, Library comparison, Make skills global) or a
+    /// dialog (the folder picker). The screen under it must not change while it waits for an answer, so Command-, and
+    /// Command-1 ... 4 do nothing then.
     private var cardIsOpen: Bool {
         model.confirm != nil || model.addAccountDraft != nil || model.libraryCompare != nil
-            || model.globalSkillsDraft != nil || NSApp.modalWindow != nil
+            || model.globalSkillsDraft != nil || model.appMoveCard != nil || NSApp.modalWindow != nil
     }
 
     /// Command-, : Settings on or off while the panel is open; with the panel closed it opens on Settings.
@@ -422,14 +425,48 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             self.closePopover(handBackFocus: false)
         }
         // Esc peels one layer at a time: it never reaches a dialog (the folder picker), it cancels a
-        // pending confirm card, the Add account card, Library comparison card or Make all skills global card first, then closes the account dropdown,
+        // pending confirm card first, then answers Not now on the Move to Applications card, then undoes the typing
+        // in a text field (the field's own Esc, `.onExitCommand`, puts the old text back; focus then leaves the
+        // field), then steps back in the setup (or finishes it on its last screen), then cancels the Add
+        // account card, Library comparison card or Make all skills global card, then closes the account dropdown,
         // then (when Settings is open) goes back to the tabs, and only then closes the panel.
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, event.keyCode == 53, self.popover.isShown else { return event }   // 53 = Esc
             if NSApp.modalWindow != nil { return event }
-            if event.window !== self.popover.contentViewController?.view.window { return event }
+            guard let window = self.popover.contentViewController?.view.window, event.window === window else {
+                return event
+            }
             if self.model.confirm != nil {
                 self.model.cancelConfirm()
+                return nil
+            }
+            // "Move Keel to Applications?" is drawn over everything, the setup included: Esc is its Not now / Close,
+            // never the setup's Skip under it.
+            if self.model.appMoveCard != nil {
+                self.model.declineAppMove()
+                return nil
+            }
+            // A field is being typed in: Esc is the field's (macOS: Esc in a field undoes the typing), never "close".
+            // Focus leaves the field right after, so the next Esc peels the next layer instead of landing there again.
+            if window.firstResponder is NSText {
+                DispatchQueue.main.async { [weak window] in window?.makeFirstResponder(nil) }
+                return event
+            }
+            // The setup has its own Esc (ux-6): Skip on the first screen, Back on the folders step and the consent
+            // screen. On the last screen Esc goes on to the screen itself, whose hidden Esc twin of "Open Keel"
+            // finishes the setup. In the one-time folders review Esc does nothing: it is left with its own button.
+            if self.model.showsOnboarding {
+                let flow = self.model.onboardingFlow
+                if !flow.isReview {
+                    switch flow.screen {
+                    case .goals:
+                        self.model.completeOnboarding(statsOn: nil, skippedAtStep: OnboardingModel.number(.goals))
+                    case .folders, .changes:
+                        self.model.backOnboardingToGoals()
+                    case .done:
+                        return event
+                    }
+                }
                 return nil
             }
             if self.model.addAccountDraft != nil {

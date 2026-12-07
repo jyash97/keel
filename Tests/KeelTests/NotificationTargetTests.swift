@@ -82,11 +82,13 @@ final class NotificationIdAgreementTests: XCTestCase {
 
     func testEveryKindThatNeedsThePersonNowIsTimeSensitive() {
         XCTAssertEqual(NotificationUrgency.forId(AskRules.notificationId(for: "abc")), .timeSensitive)
-        XCTAssertTrue(NotificationUrgency.timeSensitivePrefixes.contains(SubagentText.notificationPrefix))
+        XCTAssertTrue(NoticeLevels.rightAwayPrefixes.contains(AskRules.notificationPrefix))
+        XCTAssertTrue(NoticeLevels.rightAwayPrefixes.contains(Notifier.limitPausePrefix))
         XCTAssertEqual(NotificationUrgency.forId(AppModel.pressureNotificationId(critical: true)), .timeSensitive)
         XCTAssertEqual(NotificationUrgency.forId(AppModel.pressureNotificationId(critical: false)), .active)
-        // Only the red level of "using tokens fast" is ever announced: time-sensitive. Credits are a normal banner.
-        XCTAssertEqual(NotificationUrgency.forId(SpendWords.burnNotificationId(pid: 12, startSec: 345)), .timeSensitive)
+        // Decision 5 (2026-12-07): a stuck subagent, "using tokens fast" and credits are Later: a silent banner.
+        XCTAssertEqual(NotificationUrgency.forId(SubagentText.notificationPrefix + "12:345:ab12"), .active)
+        XCTAssertEqual(NotificationUrgency.forId(SpendWords.burnNotificationId(pid: 12, startSec: 345)), .active)
         XCTAssertEqual(NotificationUrgency.forId(SpendWords.creditsNotificationId(
             accountKey: "codex:/Users/me/.codex", windowStart: Date(timeIntervalSince1970: 1_700_000_000))), .active)
     }
@@ -128,7 +130,7 @@ final class UsageProviderTests: XCTestCase {
         let p = provider(five: LimitWindow(usedPercent: 99, resetsAt: now.addingTimeInterval(-1)),
                          week: LimitWindow(usedPercent: 40, resetsAt: now.addingTimeInterval(3_600)))
         XCTAssertEqual(p.headlinePercent(now: now), 40)
-        XCTAssertEqual(p.summary(now: now), "Claude Code \u{00B7} Work: 5 h 0%, week 40%")
+        XCTAssertEqual(p.summary(now: now), "Claude Code \u{00B7} Work: 5-hour 0%, week 40%")
     }
 
     func testOutOfRangeNumbersAreClamped() {
