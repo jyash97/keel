@@ -91,3 +91,98 @@ summary:focus-visible {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ==== The note after a download click (components/DownloadNotice.tsx) ====
+   A small raised card under (or above) the link that was clicked; a sheet at the bottom on a narrow screen. */
+.dn {
+  position: absolute;
+  z-index: 60;
+  box-sizing: border-box;
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: var(--raise);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.18);
+  /* Outside the page's .keel wrapper, so it sets the site's font itself. */
+  font-family:
+    var(--font-geist),
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text2);
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.dn[data-fixed] {
+  position: fixed;
+}
+.dn[data-above] {
+  translate: 0 -100%;
+}
+.dn[data-sheet] {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dn {
+    animation: dn-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+@keyframes dn-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.dn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.dn-head b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.dn-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text3);
+  cursor: pointer;
+}
+.dn-close:hover {
+  background: var(--raise2);
+  color: var(--text);
+}
+.dn p {
+  margin: 0 0 8px;
+  text-wrap: pretty;
+}
+.dn-key {
+  white-space: nowrap;
+  color: var(--text);
+}
+.dn-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
