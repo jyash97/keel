@@ -696,7 +696,9 @@ final class SubagentFilesTests: XCTestCase {
     private func json(sid: String = "s", aid: String = "a", last: TimeInterval = 0, pid: Int = 10, tfile: String = "") -> String {
         let t = Int(now.timeIntervalSince1970)
         let log = tfile.isEmpty ? "" : #","tfile":"\#(tfile)""#
-        return #"{"v":1,"src":"claude","sid":"\#(sid)","aid":"\#(aid)","type":"Explore","pid":\#(pid),"gpid":0,"started":\#(t - 600),"last":\#(t - Int(last)),"tool":"","tid":"","since":0,"cmd":""\#(log)}"#
+        // Started 10 minutes before its last event: the parser never puts the last event before the start.
+        let started = t - Int(last) - 600
+        return #"{"v":1,"src":"claude","sid":"\#(sid)","aid":"\#(aid)","type":"Explore","pid":\#(pid),"gpid":0,"started":\#(started),"last":\#(t - Int(last)),"tool":"","tid":"","since":0,"cmd":""\#(log)}"#
     }
 
     func testTheFolderIsMadeWithTheSupportFolders() {
