@@ -1,5 +1,6 @@
 {
-  "version": "0.10.0",
-  "url": "https://github.com/jyash97/keel/releases/latest",
-  "minimumMacOS": "13.0"
+  "version": "1.0.0",
+  "url": "https://github.com/jyash97/keel/releases/download/v1.0.0/Keel-1.0.0.dmg",
+  "minimumMacOS": "13.0",
+  "notes": "Removing an old worktree keeps its branch. Cleanup now only removes the folder (and git's record of it). To"
 }
