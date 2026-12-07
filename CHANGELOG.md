@@ -25,9 +25,16 @@ Keel was called Tend before v0.9.0.
   on its last screen. Switching tabs or opening Settings starts at the top.
 - Open at login waiting for your approval reads on, with Open Login Items under it; from the disk image it is off and
   dimmed, in Settings and on the setup's last screen. Esc on the Move to Applications card is Not now. "Show in Finder" for a temporary copy shows the copy you opened.
+- **Each account shows only its own usage.** Numbers, reset times, the 14-day chart, the credits line and pauses come
+  from the account's own Claude folder and the folders you counted as part of it, never from another account that
+  only seems signed in to the same login (that now only warns, in Settings). Two such accounts get two cards, and a
+  pause from one account's numbers no longer pauses the other. An account whose status line is not on shows no
+  numbers: its card says "Keel can't see Personal's usage yet. Turn on to show its limits." with one **Turn on** for
+  that account (and "usage not on" when it is folded under Other accounts). Usage recorded earlier under one merged
+  account stays with the first account.
 - **One Claude login is one account.** A second Claude folder signed in to the same login is now *part of* that
-  account everywhere (switcher, menu bar, Now, Memory, Skills, pauses), and **Part of** can name any account, not only
-  the first one. If an older Keel made two accounts from one login, Settings and a one-time review after updating offer
+  account everywhere (switcher, menu bar, Now, Memory, Skills, pauses) once you say so, and **Part of** can name any
+  account, not only the first one. If an older Keel made two accounts from one login, Settings and a one-time review after updating offer
   **Count Personal as part of Default** (a confirm card; only Keel's list changes, no folder or sign-in is touched).
   **Show limits and status** on an account now covers its part-of folders too. **Ignore** is remembered, so the list
   of other Claude folders counts only the ones still to choose, and shows each folder's path.

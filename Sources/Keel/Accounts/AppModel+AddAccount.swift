@@ -376,9 +376,8 @@ extension AppModel {
             c.linkedFolders = lists.linked
             c.ignoredFolders = lists.ignored
         }
-        // The pause groups and the menu bar badges change now, not at the next refresh: a folder that was part of
-        // another account no longer pauses with it, and it gets a badge of its own.
-        pushSharedClaudeGroups()
+        // The menu bar badges change now, not at the next refresh: a folder that was part of another account gets a
+        // badge of its own. (The pause groups follow the config on the work queue: `FolderRoles.folderGroups`.)
         updateMenuBar(now: Date())
         refreshAccountDetails(full: true, forceCodex: true)
         let message = AccountText.addedToKeel(label: added.label)
@@ -445,8 +444,8 @@ extension AppModel {
                     c.ignoredFolders = lists.ignored
                 }
                 if linksChanged {
-                    // A pause near a limit holds every folder of one login, and the menu bar shows one badge for it.
-                    pushSharedClaudeGroups()
+                    // The menu bar shows one badge for the account and its parts (a pause near a limit holds every
+                    // folder of the account: the work queue reads the links from its config copy).
                     updateMenuBar(now: Date())
                 }
             }

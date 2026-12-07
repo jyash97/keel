@@ -152,7 +152,6 @@ extension AppModel {
         codexStates.removeValue(forKey: id)
         claudeAuthStates.removeValue(forKey: id)
         lastClaudeAuthCheck.removeValue(forKey: id)
-        pushSharedClaudeGroups()
         if newAccountId == id { newAccountId = nil }
         updateMenuBar(now: Date())
         if wasActive, let next = config.activeAccount {
@@ -271,12 +270,20 @@ extension AppModel {
     }
 
     /// The "Turn on" button next to a hint about Show limits and status (Now tab, Settings > Limits): the same
-    /// confirm card as the switch in the account's row. Without a folder it takes the current account's, or
-    /// else the first Claude folder that is not on yet. Does nothing when everything is already on.
+    /// confirm card as the switch in the account's row. With a folder, only that folder: one Keel has not listed yet
+    /// (an account's folder in its first moments) is turned on as it is, never another folder in its place; a folder
+    /// that belongs to no account is left alone. Without a folder it takes the current account's, or else the first
+    /// Claude folder that is not on yet. Does nothing when everything is already on.
     func requestTurnOnLimitsAndStatus(profileDir: String? = nil) {
         if let dir = profileDir {
-            if let profile = profiles.first(where: { $0.dir == dir }), !profile.isConnected {
-                requestToggleClaudeConnection(profile: profile)
+            let key = ProfileDiscovery.matchKey(dir)
+            if let profile = profiles.first(where: { ProfileDiscovery.matchKey($0.dir) == key }) {
+                if !profile.isConnected { requestToggleClaudeConnection(profile: profile) }
+            } else if let owner = owningAccount(ofClaudeFolder: dir) {
+                let folder = ProfileDiscovery.normalize(dir)
+                requestToggleClaudeConnection(profile: ClaudeProfile(
+                    dir: folder, label: folderDisplayName(folder), colorIndex: owner.colorIndex, isConnected: false,
+                    isDefault: key == ProfileDiscovery.matchKey(paths.defaultClaudeDir)))
             }
             return
         }
@@ -446,10 +453,10 @@ extension AppModel {
     }
 
     /// The Claude login of every account, read once soon after launch even while the panel stays closed (the
-    /// periodic refresh above runs only while it is open): the usage history and the credits and burn steps must know
-    /// which folders share one login before they key anything (`accountIdentitiesLoaded`), and ~/.claude's account is
-    /// named from its login. Only `.claude.json` (cached by size and date), no `codex` process. Read with one account
-    /// too: that account's name comes from its login.
+    /// periodic refresh above runs only while it is open; `apply` asks every tick until it is done): ~/.claude's
+    /// account is named from its login, and the shared-login warning and the one-time folders review need it
+    /// (`accountIdentitiesLoaded`). No usage number waits for it. Only `.claude.json` (cached by size and date), no
+    /// `codex` process. Read with one account too: that account's name comes from its login.
     func loadAccountIdentitiesIfNeeded() {
         if accountIdentitiesLoaded || accountRefreshBusy { return }
         let list = config.accounts
@@ -512,9 +519,6 @@ extension AppModel {
             // A login that changed (a new email, or one that appeared or went) is checked with Claude Code again soon.
             for id in ids where keptIdentities[id] != accountIdentities[id] { lastClaudeAuthCheck[id] = nil }
             accountIdentities = keptIdentities
-            pushSharedClaudeGroups()
-        } else if !accountIdentitiesLoaded {
-            pushSharedClaudeGroups()
         }
         accountIdentitiesLoaded = true
         // ~/.claude's account is named from its login while Keel chose its name; then the one-time folders review, now

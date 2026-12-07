@@ -3,7 +3,7 @@
 // Turns the weekly and 5-hour used percent Keel reads every tick into a daily history, and says how the
 // week is going.
 //
-//   record   adds one tick: per account (one login counts once), per local calendar day, the points of
+//   record   adds one tick: per account (its folders count once), per local calendar day, the points of
 //            the weekly limit used (the sum of the positive changes of the weekly percent inside one
 //            window), the first and last weekly percent, and how often the 5-hour percent crossed 90.
 //   pace     for the current weekly window: used percent, days left, the even pace for the rest of it,
@@ -13,7 +13,9 @@
 //   - What Keel does not see, it does not count: a day Keel was closed has no bar; the first reading
 //     of an account has nothing to compare with, so it counts 0; usage between two readings that
 //     straddle midnight lands on the day of the later reading.
-//   - Folders that share one login are one account (`sharedFolders`); the caller maps them before `record`.
+//   - An account is its own folder plus the folders the person counted as part of it (`ClaudeFolderLinks.targets`);
+//     the caller maps those before `record`. Two accounts that only SEEM to share a login (the same email) keep two
+//     histories: a guess never merges data.
 //   - A weekly window counts as restarted when its reset time moved by more than `ResetDetector.margin`,
 //     or the percent fell by `ResetDetector.minimumDrop` (10) points or more, or to under 2%: the new value
 //     then counts from 0 (an early reset is handled the same way). A smaller fall with the same reset time is
@@ -42,29 +44,18 @@ public enum UsageHistoryRules {
     // MARK: - Keys
 
     /// The key of an account: the provider and the folder the numbers were read from ("claude:/Users/me/.claude").
-    /// Folders that share one login must be mapped to ONE folder first (`sharedFolders`).
+    /// A folder that is part of an account must be mapped to the account's folder first (`accountKey(...shared:)`).
     public static func accountKey(provider: LimitProvider, folder: String) -> String {
         "\(provider.rawValue):\(folder)"
     }
 
-    /// The key of an account with the folders that share one login mapped first (`shared`, from `sharedFolders`).
-    /// The one place the app's charts and the Now tab's cards build the key, so the two can never drift apart. Only
-    /// Claude folders are ever shared; a Codex home is its own account.
+    /// The key of an account with the folders that are part of an account mapped first (`shared`: each such folder ->
+    /// its account's Claude folder, `ClaudeFolderLinks.targets`; nothing else is ever in it). The one place the app's
+    /// charts and the Now tab's cards build the key, so the two can never drift apart. Only Claude folders are ever
+    /// mapped; a Codex home is its own account.
     public static func accountKey(provider: LimitProvider, folder: String, shared: [String: String]) -> String {
         let account = provider == .claude ? (shared[folder] ?? folder) : folder
         return accountKey(provider: provider, folder: account)
-    }
-
-    /// For groups of Claude folders that are signed in to one account (the groups
-    /// `AccountRules.sharedLoginGroups` finds, as folder paths): each folder to the group's first folder, so
-    /// the group counts as one account and its usage is not added twice. Folders in no group are absent.
-    public static func sharedFolders(groups: [[String]]) -> [String: String] {
-        var map: [String: String] = [:]
-        for group in groups {
-            guard let first = group.first, group.count >= 2 else { continue }
-            for folder in group where map[folder] == nil { map[folder] = first }
-        }
-        return map
     }
 
     /// "2026-11-16" for a date, in the calendar's time zone. Sorts the same as the dates do.

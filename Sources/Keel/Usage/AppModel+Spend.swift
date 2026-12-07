@@ -12,7 +12,7 @@
 // Tick     tick (work queue) -> spendSources: the status snapshots, the stop events, the Codex conversations with
 //          their rollout times, the Codex folder read, whether Claude folders without rate limits have a Claude login
 //          -> TickResult.spend
-//          apply (main) -> observeSpend (only once the accounts' logins are known: `usageKeysReady`):
+//          apply (main) -> observeSpend (each account keyed by its own folders: `usagePartOfFolders`):
 //                          SpendInputBuilder.build -> SpendRules.observe (with the accounts Keel itself pauses)
 //                          -> planStates, notices, save -> BurnRules.observe -> burnFlags, notices
 // Saved    spendState.v1 (SpendStore, UserDefaults): at launch, when it changed (at once when it announced something,
@@ -93,15 +93,11 @@ extension AppModel {
 
     // MARK: - Every tick: the main thread's part
 
-    /// Called from `apply` on the main thread, after the usage history. Waits until the accounts' logins are known
-    /// (`usageKeysReady`): before that, a second folder on one login would be keyed as an account of its own.
+    /// Called from `apply` on the main thread, after the usage history. Keyed like it: each account by its own folders
+    /// (`usagePartOfFolders`).
     func observeSpend(_ r: TickResult) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard usageKeysReady else {
-            loadAccountIdentitiesIfNeeded()
-            return
-        }
-        let shared = usageSharedFolders()
+        let shared = usagePartOfFolders()
         let inputs = SpendInputBuilder.build(sources: r.spend, claudeLimits: r.claudeLimits, codexReading: r.codexReading,
                                              sessions: r.sessions, defaultClaudeDir: paths.defaultClaudeDir,
                                              shared: shared,
@@ -228,9 +224,9 @@ extension AppModel {
     // MARK: - What the screens show
 
     /// The menu bar tooltip lines of the accounts on credits ("Claude · Work: on usage credits (≈ $4.20)"), one per
-    /// account (two rows on one login say it once).
+    /// account (a folder that is part of an account says it once, with its account).
     func creditsTooltipLines(_ providers: [UsageProvider]) -> [String] {
-        let shared = usageSharedFolders()
+        let shared = usagePartOfFolders()
         var seen = Set<String>()
         var lines: [String] = []
         for provider in providers {

@@ -1,6 +1,6 @@
 // SpendModels.swift
 // Layer: KeelCore / Usage / models (plain values, no I/O).
-// What "past the limit" looks like for one account (one login): still on the plan, near a limit, carrying on with
+// What "past the limit" looks like for one account (its own folders): still on the plan, near a limit, carrying on with
 // usage credits, or stopped. The rules are in SpendRules, the words in SpendText.
 //
 //   PlanState            the verdict for one account right now (.plan, .nearLimit, .onCredits, .blocked)
@@ -205,7 +205,7 @@ public struct SpendStopSignal: Equatable {
     }
 }
 
-/// What one tick knows about one account (one login: Claude folders that share a login are one account).
+/// What one tick knows about one account (its own Claude folder and the folders counted as part of it).
 public struct SpendAccountInput: Equatable {
     /// `UsageHistoryRules.accountKey(provider:folder:shared:)`, so every feature names an account the same way.
     public var key: String

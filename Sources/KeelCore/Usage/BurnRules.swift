@@ -3,8 +3,8 @@
 // "This session is using tokens fast": which live session is eating the account's 5-hour limit, and whether, at
 // the current pace, the limit runs out before it resets.
 //
-// Inputs per account (one login; the app builds one BurnAccountInput per account key, with the LIVE sessions of
-// every folder of that login):
+// Inputs per account (its own folders; the app builds one BurnAccountInput per account key, with the LIVE sessions of
+// every folder of that account):
 //   - the account's 5-hour used percent and when it was true (a short history is kept here: 15 minutes);
 //   - per session a cumulative weight: Claude Code, `cost.total_cost_usd`; Codex, CodexTokenUsage.weight
 //     (new input + 0.05 x cached + 5 x output, from `total_token_usage`), and a cumulative amount for accounts

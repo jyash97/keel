@@ -24,7 +24,7 @@ struct UsageDayBar: Equatable, Identifiable {
 
 /// One account's chart.
 struct UsageChartModel: Equatable, Identifiable {
-    /// The account key (stable; the same for folders that share one login).
+    /// The account key (stable; the same for an account's own folder and the folders counted as part of it).
     let id: String
     /// "Claude · Work", "Codex": the name the Now limit rows use.
     let accountName: String

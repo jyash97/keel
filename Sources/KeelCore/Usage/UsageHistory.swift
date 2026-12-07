@@ -78,8 +78,8 @@ public struct UsageDay: Equatable, Codable {
     }
 }
 
-/// One account (one login) with its days. The label and colour are not kept: they are looked up when
-/// the chart is drawn, so renaming an account renames its history.
+/// One account (its own folder and the folders counted as part of it) with its days. The label and colour are not
+/// kept: they are looked up when the chart is drawn, so renaming an account renames its history.
 public struct AccountUsage: Equatable, Codable {
     public var provider: LimitProvider
     /// The newest weekly numbers seen: the base for the next difference, and for the pace.
@@ -198,7 +198,7 @@ public struct UsageSampleAccount: Equatable {
     }
 }
 
-/// Everything one tick reported. Several entries with one key (two folders on one login) count once.
+/// Everything one tick reported. Several entries with one key (two folders of one account) count once.
 public struct UsageSample: Equatable {
     public var accounts: [UsageSampleAccount]
 

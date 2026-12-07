@@ -153,13 +153,15 @@ extension AppModel {
     }
 
     /// The one decision step the tick and Resume share (work queue): the engine's pauses for these inputs and the
-    /// saved resumes, plus a copy for every other guarded folder signed in to the same account (Claude folders on one
-    /// login share one limit; a copy is announced once with its original), and the guard files brought in line.
+    /// saved resumes, plus a copy for every other guarded folder of the same account (its own folder and the folders
+    /// counted as part of it share one limit; a copy is announced once with its original), and the guard files brought
+    /// in line. Never another account's folder: each account pauses from its own numbers.
     private func decideAndSyncPauses(_ inputs: SessionLimitInputs, config cfg: Config, now: Date) -> [LimitPause] {
         let decided = SessionLimitRules.evaluate(settings: cfg.sessionLimits, limits: inputs.limits,
                                                  conversations: inputs.conversations, resumes: workResumes, now: now,
                                                  pauseBeforeCredits: cfg.pauseBeforeCredits)
-        let pauses = SessionLimitRules.expandingSharedLogins(decided, groups: workSharedClaudeGroups, guarded: workGuarded)
+        let groups = FolderRoles.folderGroups(accounts: cfg.accounts, linked: cfg.linkedFolders)
+        let pauses = SessionLimitRules.expandingAccountFolders(decided, groups: groups, guarded: workGuarded)
         guardFiles.sync(pauses, now: now)
         return pauses
     }
@@ -307,8 +309,8 @@ extension AppModel {
     /// turn: the user sends it a message to continue).
     func resumeLimitPause(id: String) {
         guard let shown = limitPauses.first(where: { $0.id == id }) else { return }
-        // A copy made for a folder signed in to the same account resumes the pause it came from (one limit), and
-        // with it every copy of that pause.
+        // A copy made for another folder of the same account resumes the pause it came from (one limit), and with it
+        // every copy of that pause.
         let all = limitPauses
         let pause = SessionLimitRules.resumeSource(for: shown, in: all)
         limitPauses.removeAll { $0.id == id || $0.id == pause.id || $0.sharedFrom == pause.target }
@@ -316,9 +318,11 @@ extension AppModel {
         let now = Date()
         workQueue.async { [weak self] in
             guard let self = self, !self.workShuttingDown else { return }
-            // Another folder of the same login that is over the line on its own is the same limit: it is resumed too
-            // (the groups are work-queue state, so the decision is made here; the next apply redraws the card).
-            for source in SessionLimitRules.resumeSources(for: shown, in: all, groups: self.workSharedClaudeGroups) {
+            // Another folder of the same account that is over the line on its own is the same limit: it is resumed
+            // too (from the work queue's config copy; the next apply redraws the card). Another account is not.
+            let cfg = self.workConfig
+            let groups = FolderRoles.folderGroups(accounts: cfg.accounts, linked: cfg.linkedFolders)
+            for source in SessionLimitRules.resumeSources(for: shown, in: all, groups: groups) {
                 self.workResumes = self.workResumes.resuming(source, now: now)
             }
             self.sessionLimitStore.saveResumes(self.workResumes)

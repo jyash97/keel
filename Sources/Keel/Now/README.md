@@ -55,8 +55,10 @@ line says what the tab is for: "What your agents are doing and how much of your 
      tokens a chat"; Off and the existing choice lists). They change the GLOBAL `SessionLimitSettings`: the tooltips say
      "Applies to all accounts". With the feature off, the first choice goes through the same confirm card as Settings and
      is then the only trigger that is on (`AppModel.setPauseAt` / `setChatBudget`, see below). A Claude account whose
-     "Show limits and status" is off shows "Claude limits are not shown yet." and **Turn on** instead of meters and
-     controls; one that is connected but has no numbers yet says "Limits appear after Claude's next reply."
+     "Show limits and status" is off shows "Keel can't see Personal's usage yet. Turn on to show its limits."
+     (`StatusLineText.usageOff`; no name with one account) and **Turn on** for that card's own folder instead of
+     meters, chart and controls, never another account's numbers; folded under Other accounts its line says "usage not
+     on". One that is connected but has no numbers yet says "Limits appear after Claude's next reply."
      When Keel's status line does not reach Keel for the folder (`AppModel.statusLineProblems`, see "Status line check"
      below), the hint says where and why instead, in amber words with a warning symbol, also under numbers older than 10
      minutes: "Keel's status line isn't running in api. Its .claude/settings.json sets its own status line, which replaces
@@ -157,7 +159,7 @@ with the panel and dropped when it closes.
 
 - A very long Needs you message is shortened; the full text is in the terminal.
 - The pause level and the budget are global (see above).
-- One login shared by several Claude folders is one account in the usage history, so those cards show the same chart. A card finds its chart by `NowGrouping.usageKey` (`UsageHistoryRules.accountKey` with the same shared-folder grouping `AppModel.usageChartModels` uses), then by name. If that grouping changes, change `usageKey` with it.
+- Every account is its own card, with its own numbers, chart, credits line and pause, even when two accounts seem signed in to one Claude login (Settings warns about that; DECISIONS: "Data per account only; guesses only warn"). A folder counted as part of an account has no card: its sessions and numbers are on the account's. A card finds its chart by `NowGrouping.usageKey` (`UsageHistoryRules.accountKey` with the part-of map `AppModel.usagePartOfFolders`, the one `AppModel.usageChartModels` uses), then by name. If that map changes, change `usageKey` with it.
 - "Worth a look" shows only the best memory issue; the Memory tab lists all of them.
 - Checks that need a Mac (the hint with two accounts, a tab title on the first line): [Manual tests](../../../docs/MANUAL_TESTS.md#now-tab).
 
@@ -176,7 +178,7 @@ view model itself needs a live `AppModel` and has no unit tests. The rules behin
 (`BadgeLetterTests`).
 
 ```
-swift test --filter 'NowGroupingTests|NowCardBuilderTests|NowCardMergeTests|NowAccountFoldTests'
+swift test --filter 'NowGroupingTests|NowCardBuilderTests|NowCardPerAccountTests|NowAccountFoldTests'
 swift test --filter StatusLineCheckTests
 swift test --filter SessionLabelTests
 swift test --filter IdleReportRulesTests
@@ -245,7 +247,7 @@ another folder (that folder has its own card).
 ## Two or more accounts
 
 With two or more accounts the tab shows the account in use (`NowViewModel.foldOtherAccounts`, pure, tested in
-`NowAccountFoldTests`): its Claude card (and any folder on the same login) and the card of the Codex folder it OWNS,
+`NowAccountFoldTests`): its Claude card (and any folder counted as part of it) and the card of the Codex folder it OWNS,
 first. A folder two accounts use (an account without a Codex folder of its own uses `~/.codex`) belongs to the default
 account, then the first in the list, as in `AccountRules.codexSharedWith`; so Personal sharing Default's Codex has no
 Codex card of its own, but the card of the Codex folder the account in use USES (its own, or `~/.codex` it shares) is

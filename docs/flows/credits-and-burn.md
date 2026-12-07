@@ -8,7 +8,7 @@ Session limits guard.
 
 ```
 work queue (tick)                                    main (apply)
-files.statuses, files.events     \                   observeSpend (Usage/AppModel+Spend.swift; waits for usageKeysReady)
+files.statuses, files.events     \                   observeSpend (Usage/AppModel+Spend.swift; keys: usagePartOfFolders)
 workCodexConversations            -> spendSources ->   SpendInputBuilder.build -> [SpendAccountInput], [BurnAccountInput]
 workCodexRolloutTimes            /   TickResult.spend   SpendRules.observe(paused:) -> spendBook, events -> planStates
 codexCache (CodexUsageReading)  /                       SpendRules.planState per account          (Now card, menu bar)
@@ -45,8 +45,9 @@ to 3 other rollouts written within 15 minutes of the newest one (same bucket and
 
 ## 2. Inputs per account (main)
 
-`SpendInputBuilder.build` (pure, `Usage/SpendInputBuilder.swift`). One account is one login, keyed like the usage history
-(`UsageHistoryRules.accountKey`, with `usageSharedFolders()`), so the Now card finds its verdict by its `usageKey`.
+`SpendInputBuilder.build` (pure, `Usage/SpendInputBuilder.swift`). One account is its own Claude folder plus the folders
+the person counted as part of it, keyed like the usage history (`UsageHistoryRules.accountKey`, with
+`usagePartOfFolders()`), so the Now card finds its verdict by its `usageKey`. Never grouped by a guessed login.
 
 - **Claude.** The newest `ProfileLimits` of the account's folders (windows and `asOf`); a gateway profile with no window
   uses `ClaudeStatusParser.spendLimits(from:)`. Conversations: `SpendInputs.claudeSessions` (every status file of the
@@ -62,9 +63,9 @@ to 3 other rollouts written within 15 minutes of the newest one (same bucket and
   folder or of another bucket says nothing about this one), the folder never had windows, and its conversations count
   tokens. Keel never opens auth.json, so it does not know the login mode itself.
 
-Nothing is built until the accounts' logins have been read once (`usageKeysReady`: fewer than two accounts, or
-`accountIdentitiesLoaded`, read at launch by `loadAccountIdentitiesIfNeeded` even with the panel closed). Before that,
-a second folder on one login would be keyed on its own and leave an orphan entry. The usage history waits the same way.
+Nothing waits for the accounts' logins: the keys come from Keel's own list (the accounts' folders and the "Part of"
+links), so two accounts that seem signed in to one login keep their own credits and burn, like their usage history
+(DECISIONS: "Data per account only; guesses only warn").
 
 ## 3. Credits (main)
 

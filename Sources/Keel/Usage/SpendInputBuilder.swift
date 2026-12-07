@@ -4,9 +4,9 @@
 // per account), and holds the few words the app adds around them (`SpendWords`). AppModel+Spend.swift calls it on the
 // main thread; the tests call it with plain values.
 //
-// One account is one login, keyed like the usage history (`UsageHistoryRules.accountKey`): Claude folders that share a
-// login (`shared`) are one account, so their conversations are counted once. Codex is keyed by the folder Keel reads
-// the limits of.
+// Keyed like the usage history (`UsageHistoryRules.accountKey`): an account is its own Claude folder plus the folders
+// the person counted as part of it (`shared`), so their conversations are counted once. Two accounts that only seem
+// signed in to one login stay two. Codex is keyed by the folder Keel reads the limits of.
 //
 //   Claude  windows + asOf: the newest `ProfileLimits` of the account's folders; a gateway profile that sends only
 //           `spend_limit` uses `ClaudeStatusParser.spendLimits(from:)`. Conversations: `SpendInputs.claudeSessions`

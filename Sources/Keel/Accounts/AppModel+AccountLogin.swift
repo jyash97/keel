@@ -10,8 +10,10 @@
 //   - the environment scan (AccountEnvironmentScanner): credential variables in the shell files and launchd, an
 //     apiKeyHelper in an account's settings.json, and the user's own CLAUDE_CONFIG_DIR set to the default folder
 //     (the shell hook's confirm card warns about it and offers "Turn on and keep it");
-//   - the Claude folders signed in to one account, handed to the work queue so a limit pause holds all of them.
 //
+// What a login check decides: only the shared-login WARNING in Settings and the "Signed in as" line of each account
+// (its own folder's answer). Never usage, limits or pauses: those come from each account's own folders (DECISIONS:
+// "Data per account only; guesses only warn").
 // Processes run on `accountCheckQueue` (the queue of `codex login status`), never on the main thread and never on
 // `accountQueue`, so a slow `claude` or `launchctl` cannot delay a switch. Results come back on the main thread.
 // Nothing here unsets a variable, edits a file of the user's or keeps a token or the value of a credential variable.
@@ -80,11 +82,7 @@ extension AppModel {
             // An answer that was not understood (or a timeout) is "can't tell": the old answer goes, quietly.
             if let answer = answers[id] { merged[id] = answer } else { merged.removeValue(forKey: id) }
         }
-        if merged != claudeAuthStates {
-            claudeAuthStates = merged
-            // A folder signed out or in to another account changes which folders share one login.
-            pushSharedClaudeGroups()
-        }
+        if merged != claudeAuthStates { claudeAuthStates = merged }
         if readVersion && version != claudeVersionOutput { claudeVersionOutput = version }
     }
 
@@ -156,28 +154,6 @@ extension AppModel {
         if let id = config.accounts.first(where: { $0.isDefault })?.id {
             lastClaudeAuthCheck[id] = nil
             refreshClaudeLogins(forcing: id)
-        }
-    }
-
-    // MARK: - Folders signed in to one account
-
-    /// Hands the shared-login groups (as Claude folders) to the work queue, where the limit pauses are decided.
-    func pushSharedClaudeGroups() {
-        // `.claude.json` names who signed in last; `claude auth status` (when it answered) corrects it.
-        let identities = AccountRules.loginIdentities(fileIdentities: accountIdentities, authStatuses: claudeAuthStates)
-        var groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: identities)
-            .map { group in group.map { ProfileDiscovery.normalize($0.claudeDir) } }
-        // A "Same as <account>" folder (Config.linkedFolders) is on that account's login: a pause holds both folders.
-        for (folder, target) in linkedFolderTargets() {
-            if let index = groups.firstIndex(where: { $0.contains(target) }) {
-                if !groups[index].contains(folder) { groups[index].append(folder) }
-            } else {
-                groups.append([target, folder])
-            }
-        }
-        let shared = groups
-        workQueue.async { [weak self] in
-            self?.workSharedClaudeGroups = shared
         }
     }
 }

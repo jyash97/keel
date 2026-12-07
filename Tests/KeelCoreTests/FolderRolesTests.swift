@@ -49,6 +49,16 @@ final class FolderRolesTests: XCTestCase {
                        [home + "/.claude-work", home + "/.claude-x"])
     }
 
+    /// The only grouping for usage, limits and pauses: each account with its parts. An account with no part is no
+    /// group, and a link to another account's own folder never joins two accounts.
+    func testFolderGroupsAreEachAccountWithItsPartsOnly() {
+        let accounts = [main, work]
+        XCTAssertTrue(FolderRoles.folderGroups(accounts: accounts, linked: [:]).isEmpty)
+        let linked = [home + "/.claude-max": "default", home + "/.claude-work": "default"]
+        XCTAssertEqual(FolderRoles.folderGroups(accounts: accounts, linked: linked),
+                       [[home + "/.claude", home + "/.claude-max"]])
+    }
+
     func testAChoiceMovesTheFolderBetweenTheTwoListsAndNeverKeepsItInBoth() {
         var lists = FolderRoles.applying(.ignore, dir: home + "/.claude-old/", accountId: "default",
                                          linked: [home + "/.claude-old": "default"], ignored: [])

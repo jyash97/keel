@@ -29,8 +29,7 @@
             opens, only where .claude.json exists; claude --version once) on accountCheckQueue -> claudeAuthStates
             AccountEnvironmentScanner (shell files, launchctl getenv, apiKeyHelper; panel open, at most 1 per
             minute) on accountCheckQueue -> accountEnvironment (one note; the hook card's "keep it" warning)
- shared     identities -> AccountRules.sharedLoginGroups -> workSharedClaudeGroups (work queue) ->
-            SessionLimitRules.expandingSharedLogins: a limit pause holds every guarded folder of one login
+ shared     identities -> AccountRules.sharedLoginGroups -> a WARNING only (never data, limits or pauses):
             Settings > Accounts: AccountsViewModel.sharedLoginWarnings (AccountRules.sharedLoginWarning) ->
             warning card -> "Sign in again in <account>" -> openTerminal(forAccount:signInAgain:) ->
             TerminalCommandRules.claudeReloginCommand (logout and login in that folder only, and only when the

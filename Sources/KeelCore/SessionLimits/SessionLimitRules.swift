@@ -237,22 +237,24 @@ public enum SessionLimitRules {
     }
 }
 
-// MARK: - Folders signed in to one account
+// MARK: - The folders of one account
 
 extension SessionLimitRules {
 
-    /// Claude folders signed in to the same account share ONE usage limit (`AccountRules.sharedLoginGroups`), so a
-    /// window pause (near the limit, or before credits) of one folder holds every folder of its group. `pauses` plus,
-    /// for each Claude folder pause, a copy for every other folder of its group that has no pause of its own and
-    /// whose settings file has the guard (`guarded`, target ids such as "claude:/Users/me/.claude-work"; a pause
-    /// nothing can enforce is never made). A copy has the other folder as its target, `sharedFrom` set to the
-    /// original's target and the original's notification key (one limit is announced once); when several folders of one
-    /// login are paused on their own, they share the first one's key too (`sharingNotifyKeys`). Budget pauses belong
-    /// to one conversation and Codex folders have no shared login, so neither is copied. Folders are matched by
-    /// `ProfileDiscovery.matchKey`; a copy's target is the folder as `groups` spells it, without trailing slashes.
-    /// Sorted like `evaluate` (by target id).
-    public static func expandingSharedLogins(_ pauses: [LimitPause], groups: [[String]],
-                                             guarded: Set<String>) -> [LimitPause] {
+    /// The Claude folders of one account (its own folder and the folders the person counted as part of it:
+    /// `FolderRoles.folderGroups`) share ONE usage limit, so a window pause (near the limit, or before credits) of one
+    /// folder holds every folder of its account. Never a folder of another account, even one that seems signed in to
+    /// the same login: each account's own status line reports its own numbers, so such an account pauses from its own
+    /// reading. `pauses` plus, for each Claude folder pause, a copy for every other folder of its group that has no
+    /// pause of its own and whose settings file has the guard (`guarded`, target ids such as
+    /// "claude:/Users/me/.claude-work"; a pause nothing can enforce is never made). A copy has the other folder as its
+    /// target, `sharedFrom` set to the original's target and the original's notification key (one limit is announced
+    /// once); when several folders of one account are paused on their own, they share the first one's key too
+    /// (`sharingNotifyKeys`). Budget pauses belong to one conversation and Codex folders are never grouped, so neither
+    /// is copied. Folders are matched by `ProfileDiscovery.matchKey`; a copy's target is the folder as `groups` spells
+    /// it, without trailing slashes. Sorted like `evaluate` (by target id).
+    public static func expandingAccountFolders(_ pauses: [LimitPause], groups: [[String]],
+                                               guarded: Set<String>) -> [LimitPause] {
         let multi = groups.filter { $0.count >= 2 }
         if multi.isEmpty { return pauses }
         var result = sharingNotifyKeys(pauses, groups: multi)
@@ -265,7 +267,7 @@ extension SessionLimitRules {
         })
         for pause in Array(result) where pause.kind != .budget && pause.sharedFrom == nil {
             guard case .claudeProfile(let dir) = pause.target,
-                  let group = loginGroup(ofFolder: dir, in: multi) else { continue }
+                  let group = folderGroup(ofFolder: dir, in: multi) else { continue }
             for other in group {
                 let otherKey = ProfileDiscovery.matchKey(other)
                 guard guardedKeys.contains(otherKey), taken.insert(otherKey).inserted else { continue }
@@ -278,8 +280,9 @@ extension SessionLimitRules {
         return result.sorted { $0.id < $1.id }
     }
 
-    /// The pause Resume really acts on: for a copy made for a shared login, the pause it was copied from (in
-    /// `pauses`; when that one is not listed, the copy with its original target put back). Otherwise the pause itself.
+    /// The pause Resume really acts on: for a copy made for another folder of the same account, the pause it was copied
+    /// from (in `pauses`; when that one is not listed, the copy with its original target put back). Otherwise the pause
+    /// itself.
     public static func resumeSource(for pause: LimitPause, in pauses: [LimitPause]) -> LimitPause {
         guard let origin = pause.sharedFrom else { return pause }
         if let found = pauses.first(where: { $0.target == origin && $0.sharedFrom == nil }) { return found }
@@ -290,13 +293,14 @@ extension SessionLimitRules {
     }
 
     /// Every pause one Resume lifts: `resumeSource(for:in:)`, plus the own window pause of every other folder of the
-    /// same login. Two folders on one Claude login can each read numbers over the line (both were used lately); they
-    /// are one limit and one card, so one Resume must let both go, not leave the other folder holding (its pause would
-    /// even be copied straight back onto the resumed folder). Budget pauses and Codex folders stand alone.
+    /// same account (`groups`, as for `expandingAccountFolders`). Two folders of one account can each read numbers over
+    /// the line (both were used lately); they are one limit and one card, so one Resume must let both go, not leave the
+    /// other folder holding (its pause would even be copied straight back onto the resumed folder). Another account's
+    /// pause is never lifted with it. Budget pauses and Codex folders stand alone.
     public static func resumeSources(for pause: LimitPause, in pauses: [LimitPause], groups: [[String]]) -> [LimitPause] {
         let source = resumeSource(for: pause, in: pauses)
         guard source.kind != .budget, case .claudeProfile(let dir) = source.target,
-              let group = loginGroup(ofFolder: dir, in: groups.filter { $0.count >= 2 }) else { return [source] }
+              let group = folderGroup(ofFolder: dir, in: groups.filter { $0.count >= 2 }) else { return [source] }
         let members = Set(group.map { ProfileDiscovery.matchKey($0) })
         var result = [source]
         for other in pauses where other.sharedFrom == nil && other.kind != .budget && other.target != source.target {
@@ -308,19 +312,19 @@ extension SessionLimitRules {
     }
 
     /// The group (of two or more folders) that holds `folder`, matched by `ProfileDiscovery.matchKey`.
-    static func loginGroup(ofFolder folder: String, in groups: [[String]]) -> [String]? {
+    static func folderGroup(ofFolder folder: String, in groups: [[String]]) -> [String]? {
         let key = ProfileDiscovery.matchKey(folder)
         return groups.first { members in members.contains { ProfileDiscovery.matchKey($0) == key } }
     }
 
-    /// `pauses` where the own window pauses of several folders of one login carry ONE notification key (the first's,
-    /// in the given order), so that login's limit is announced once, like a copy. Every other pause is unchanged.
+    /// `pauses` where the own window pauses of several folders of one account carry ONE notification key (the first's,
+    /// in the given order), so that account's limit is announced once, like a copy. Every other pause is unchanged.
     static func sharingNotifyKeys(_ pauses: [LimitPause], groups: [[String]]) -> [LimitPause] {
         var result = pauses
         var firstKey: [String: String] = [:]      // group (its first member's match key) -> notification key
         for index in result.indices where result[index].kind != .budget && result[index].sharedFrom == nil {
             guard case .claudeProfile(let dir) = result[index].target,
-                  let group = loginGroup(ofFolder: dir, in: groups), let first = group.first else { continue }
+                  let group = folderGroup(ofFolder: dir, in: groups), let first = group.first else { continue }
             let groupKey = ProfileDiscovery.matchKey(first)
             if let key = firstKey[groupKey] {
                 result[index].notifyKey = key

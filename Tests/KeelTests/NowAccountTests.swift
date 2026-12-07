@@ -59,11 +59,12 @@ final class NowGroupingTests: XCTestCase {
         XCTAssertEqual(noCard.other, [1, 3, 2])
     }
 
-    func testTheUsageKeyFollowsTheHistoryAndSharedLogins() {
+    func testTheUsageKeyFollowsTheHistoryAndPartOfLinks() {
         let work = NowGrouping.claudeCardId(dir: "/Users/me/.claude-work")
         let shared = ["/Users/me/.claude-work": "/Users/me/.claude"]
         XCTAssertEqual(NowGrouping.usageKey(cardId: work, shared: [:]), "claude:/Users/me/.claude-work")
-        XCTAssertEqual(NowGrouping.usageKey(cardId: work, shared: shared), "claude:/Users/me/.claude", "one login, one account")
+        XCTAssertEqual(NowGrouping.usageKey(cardId: work, shared: shared), "claude:/Users/me/.claude",
+                       "a folder counted as part of an account has the account's key")
         XCTAssertEqual(NowGrouping.usageKey(cardId: NowGrouping.codexCardId(home: "/Users/me/.codex"), shared: shared),
                        "codex:/Users/me/.codex")
     }
@@ -252,65 +253,44 @@ final class NowCardBuilderTests: XCTestCase {
     }
 }
 
-// MARK: - Two folders, one Claude login: one card
+// MARK: - Every account is its own card (DECISIONS: "Data per account only; guesses only warn")
 
-final class NowCardMergeTests: XCTestCase {
-    private func row(_ id: Int, idle: Bool = false) -> SessionRowModel {
-        SessionRowModel(id: Int32(id), pid: Int32(id), name: "s\(id)", subtitle: "", help: "", dot: idle ? .idle : .working,
-                        statusWord: idle ? "Idle" : "Working", contextText: nil, contextFraction: nil,
-                        contextTone: .neutral, amountText: nil, amountFraction: nil, budgetPauseId: nil,
-                        subagentLine: nil, subagentStuck: false, burnLine: nil, burnTone: nil)
+final class NowCardPerAccountTests: XCTestCase {
+    private let home = "/Users/me"
+
+    /// Personal and Default seem signed in to one login (the same email in each `.claude.json`): the keys come from the
+    /// accounts' folders and the person's "Part of" links only, so they stay two accounts with two keys (two cards,
+    /// two charts, two credits lines), and a folder counted as part of Personal joins Personal's key.
+    func testTwoAccountsOnOneLoginKeepTwoKeysAndAPartOfFolderJoinsItsAccount() {
+        let defaultClaude = home + "/.claude"
+        let personalDir = home + "/.claude-personal"
+        let extraDir = home + "/.claude-extra"
+        let accounts = [
+            Account(id: "default", label: "Default", colorIndex: 0, claudeDir: defaultClaude, codexHome: nil,
+                    isDefault: true),
+            Account(id: "personal", label: "Personal", colorIndex: 1, claudeDir: personalDir, codexHome: nil,
+                    isDefault: false)]
+        let shared = ClaudeFolderLinks.targets(linked: [extraDir: "personal"], accounts: accounts)
+        let keys = NowViewModel.accountCardKeys(accounts, shared: shared, defaultCodexHome: home + "/.codex")
+        let defaultKey = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: defaultClaude), shared: shared)
+        let personalKey = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: personalDir), shared: shared)
+        XCTAssertNotEqual(defaultKey, personalKey)
+        XCTAssertEqual(keys.claude[defaultKey]?.id, "default")
+        XCTAssertEqual(keys.claude[personalKey]?.id, "personal")
+        XCTAssertEqual(NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: extraDir), shared: shared), personalKey)
     }
 
-    private func card(_ id: String, name: String, meters: Bool, active: [SessionRowModel] = [],
-                      idle: [SessionRowModel] = [], controls: Bool = false) -> AccountCardModel {
-        let meter = AccountMeterModel(id: "five", window: "5-hour", percentText: "100%", fraction: 1, tone: .neutral,
-                                      pauseAt: nil, resetText: "resets 12:50 pm", spoken: "5-hour: 100% used")
-        return AccountCardModel(id: id, isCodex: false, name: name, usageKey: "claude:/Users/me/.claude-personal",
-                                badge: AgentBadge(letter: "C", style: .filled), meters: meters ? [meter] : [],
-                                offersTurnOn: false, showsControls: controls, pauseLabel: "", pauseEntries: [],
-                                budgetLabel: "", budgetEntries: [], showsUsage: true, usageExpanded: false,
-                                activeRows: active, idleRows: idle, idleOpen: false, idleTitle: "\(idle.count) idle")
-    }
-
-    func testTheCardWithNumbersLeadsAndBothNamesAndAllSessionsAreKept() {
-        let personal = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true,
-                            idle: [row(1, idle: true)], controls: true)
-        let other = card("claude:default", name: "Claude \u{00B7} Default", meters: false,
-                         active: [row(2)], idle: [row(3, idle: true)])
-        let merged = NowViewModel.merged(personal, with: other, label: "Default")
-        XCTAssertEqual(merged.id, "claude:personal")
-        XCTAssertEqual(merged.name, "Claude \u{00B7} Personal & Default")
-        XCTAssertEqual(merged.meters.count, 1)
-        XCTAssertTrue(merged.showsControls)
-        XCTAssertEqual(merged.activeRows.map { $0.id }, [2])
-        XCTAssertEqual(merged.idleRows.map { $0.id }, [1, 3])
-        XCTAssertEqual(merged.idleTitle, "2 idle")
-    }
-
-    func testWhenOnlyTheSecondHasNumbersItLeadsButTheNamesKeepTheirOrder() {
-        let first = card("claude:default", name: "Claude \u{00B7} Default", meters: false, controls: true)
-        let second = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true)
-        let merged = NowViewModel.merged(first, with: second, label: "Personal")
-        XCTAssertEqual(merged.id, "claude:personal")
-        XCTAssertEqual(merged.meters.count, 1)
-        XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
-        XCTAssertTrue(merged.showsControls)
-    }
-
-    func testWhenOnlyTheSecondsNumbersAreFreshItLeads() {
-        var first = card("claude:default", name: "Claude \u{00B7} Default", meters: true, controls: true)
-        first.staleNote = "As of 3 days ago"
-        let second = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true)
-        let merged = NowViewModel.merged(first, with: second, label: "Personal")
-        XCTAssertEqual(merged.id, "claude:personal")
-        XCTAssertNil(merged.staleNote)
-        XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
-        XCTAssertTrue(merged.showsControls)
-        // Both stale, or both fresh: the first leads, as before.
-        var secondStale = second
-        secondStale.staleNote = "As of 2 days ago"
-        XCTAssertEqual(NowViewModel.merged(first, with: secondStale, label: "Personal").id, "claude:default")
+    /// An account whose usage is not on says so in words, also as a folded "Other accounts" line, and shows no number.
+    func testAnAccountWithoutItsStatusLineSaysItsUsageIsNotOn() {
+        let id = NowGrouping.claudeCardId(dir: home + "/.claude-personal")
+        let card = AccountCardModel(id: id, isCodex: false, name: "Claude \u{00B7} Personal", usageKey: id,
+                                    badge: AgentBadge(letter: "P", style: .filled), meters: [],
+                                    offersTurnOn: true, showsControls: false, pauseLabel: "", pauseEntries: [],
+                                    budgetLabel: "", budgetEntries: [], showsUsage: false, usageExpanded: false,
+                                    activeRows: [], idleRows: [], idleOpen: false, idleTitle: "")
+        XCTAssertEqual(NowViewModel.otherAccountLine(card), "Claude \u{00B7} Personal \u{00B7} usage not on")
+        XCTAssertEqual(StatusLineText.usageOff(account: "Personal"),
+                       "Keel can't see Personal's usage yet. Turn on to show its limits.")
     }
 }
 
@@ -449,22 +429,5 @@ final class NowAccountFoldTests: XCTestCase {
                                                   keys: keys, displayPath: path), "Codex \u{00B7} ~/.codex-lab")
         XCTAssertEqual(NowViewModel.codexCardName(home: defaultCodex, fallback: "Codex", accountCount: 1, keys: keys,
                                                   displayPath: path), "Codex")
-    }
-
-    func testAMergedCardKeepsAStatusLineWarningFromEitherFolder() {
-        var warned = card(work)
-        warned.hint = "Keel's status line isn't running in api, so limits can't be read."
-        warned.hintIsWarning = true
-        warned.hintDetail = "Fix it."
-        warned.turnOnTitle = "Turn on again"
-        warned.claudeDir = work
-        var plain = card(personal)
-        plain.hint = "Limits appear after Claude's next reply."
-        let merged = NowViewModel.merged(plain, with: warned, label: "Work")
-        XCTAssertTrue(merged.hintIsWarning)
-        XCTAssertEqual(merged.hint, warned.hint)
-        XCTAssertEqual(merged.hintDetail, "Fix it.")
-        XCTAssertEqual(merged.turnOnTitle, "Turn on again")
-        XCTAssertEqual(merged.claudeDir, work)
     }
 }

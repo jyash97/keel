@@ -16,8 +16,10 @@ or AppKit.
 **What.** An *account* is a Claude Code folder (`~/.claude`, `~/.claude-work`) plus the Codex folder
 that goes with it (`~/.codex`, `~/.codex-work`), a name and a colour. One account is *active*.
 
-**One login, one account.** A second Claude folder signed in to the same Claude login is never a second account: it
-is *part of* that account (`Config.linkedFolders`), and every screen counts it as that account. One rule says what a
+**One login, one account.** A second Claude folder signed in to the same Claude login should not be a second account:
+once the person counts it as *part of* that account (`Config.linkedFolders`), every screen counts it as that account.
+Keel only offers this (the shared-login warning, the setup's pick); until the person says so, the two stay two
+accounts with their own numbers, cards and pauses ("Data per account only; guesses only warn"). One rule says what a
 folder is, `FolderRoles.role` (`FolderRoles.swift`): `account(A)`, `partOf(A)`, `ignored` (`Config.ignoredFolders`) or
 `unchosen`. The app asks it through `AppModel.folderRole`, `owningAccount(ofClaudeFolder:)` and `claudeFolders(of:)`.
 With one account Keel shows no account UI at all (`AppModel.showsAccountUI`). `~/.claude`'s account is named from its
@@ -55,7 +57,7 @@ and can take it out again, and the readers are small async data sources.
 | File | What it is |
 | --- | --- |
 | `AccountText.swift` | Pure text: the toasts, confirm cards, Settings cards and status lines of Accounts, so the wording lives in one place. `displayName(_:)` is the one name every screen shows for an account ("Default" shows as "Personal"); `alwaysKeptTag` / `alwaysKeptLine` are ~/.claude's tag and sentence; the "Count <account> as part of <account>" card; the Add form's words for naming both accounts. |
-| `FolderRoles.swift` | Pure: `FolderRole` (`account`, `partOf`, `ignored`, `unchosen`, with `owner` and `choice`), `FolderRoles.role(of:accounts:linked:ignored:defaultClaudeDir:)` (an account's own folder wins over a link, a link over Ignore; an empty folder is `~/.claude`), `folders(of:)` (an account's own folder, then its parts), `applying` (a choice moves a folder between `linkedFolders` and `ignoredFolders`), `AccountMerge` and `partOfSuggestions` (accounts on one login, and the account that keeps it), `ensuringDefault` (`~/.claude` is always an account: an older Keel let it be removed), `loginName` / `loginRename` (`~/.claude` named from its login while Keel chose its name). |
+| `FolderRoles.swift` | Pure: `FolderRole` (`account`, `partOf`, `ignored`, `unchosen`, with `owner` and `choice`), `FolderRoles.role(of:accounts:linked:ignored:defaultClaudeDir:)` (an account's own folder wins over a link, a link over Ignore; an empty folder is `~/.claude`), `folders(of:)` (an account's own folder, then its parts), `folderGroups` (each account with its parts: the only grouping for usage, limits and pauses), `applying` (a choice moves a folder between `linkedFolders` and `ignoredFolders`), `AccountMerge` and `partOfSuggestions` (accounts that seem to be on one login, and the account that keeps it: an offer, never applied by itself), `ensuringDefault` (`~/.claude` is always an account: an older Keel let it be removed), `loginName` / `loginRename` (`~/.claude` named from its login while Keel chose its name). |
 | `AccountModels.swift` | `Account` (with a tolerant decoder), `ClaudeIdentity`, `CodexLoginState`, terminal and editor types, `ShellKind`, `AccountProposal`, `AccountError`, `Config.activeAccount`. |
 | `AccountRules.swift` | Pure rules: clean names, slugs and ids, which account is active, the first-run migration, the Codex pairing, what Add account proposes, which account a session belongs to, the environment an account stands for (with the user's kept `CLAUDE_CONFIG_DIR` for the default account), shared-login groups, their warning text and fix buttons, and which account shares another's Codex folder. Codex folders: `codexFolder(of:)` (an account with none uses `~/.codex`), `codexOwner(ofFolder:)` (whose sign-in a folder holds: Default first, then list order; nil for a folder no account uses), `codexMatchKey` (matching only: "//", a trailing "/" and symbolic links do not matter; never stored or exported, the one place these rules read the disk) and `activeCodexFolderToRead` (the active account's own folder, read too while Codex runs in another). |
 | `ShellHookRules.swift` | Pure text work for the shell hook: the marked block, detect / insert / remove (an exact inverse pair that keeps every line ending as it was), quoting for sh and fish, which files a shell really reads (bash: the login file order), a line the user added by hand. |
@@ -157,9 +159,10 @@ and can take it out again, and the readers are small async data sources.
   `AccountRules.sharedLoginWarning` with **Count <account> as part of <account>** (one login, one account) and a
   **Sign in again in <account>** button for every account of the group but the
   one that keeps the login (`sharedLoginFixTargets`: the default account, else the first; no button while
-  `claude --version` is older than 2.1.88, whose logout would sign every folder out). The usage history and
-  credits count that login once, and a limit pause of one of its folders holds the others too
-  (`SessionLimitRules.expandingSharedLogins`). Two accounts that list the same folder (a hand-edited `config.json`, or
+  `claude --version` is older than 2.1.88, whose logout would sign every folder out). The warning is all the guess
+  does: until the person counts one as part of the other, the two accounts keep their own usage history, credits,
+  cards and pauses (DECISIONS: "Data per account only; guesses only warn"). Two accounts that list the same folder
+  (a hand-edited `config.json`, or
   two spellings of one folder) are one login, not a shared one: no warning, and a session there belongs to the first.
 - **The real login.** `claude auth status --json` with the account's environment says whether it is signed in and how
   (`ClaudeAuthStatus.swift`); the email in `.claude.json` only stands in while Claude Code was not asked. Only where the

@@ -5,8 +5,8 @@
 // AppModel.owningAccount(ofClaudeFolder:) in the app) instead of each matching folders its own way.
 //
 //   account(A)   the folder is account A's own Claude folder
-//   partOf(A)    the folder counts as account A ("Part of A": Config.linkedFolders). One Claude login is one account:
-//                a second folder signed in to A's login is part of A, never a second account
+//   partOf(A)    the folder counts as account A ("Part of A": Config.linkedFolders), because the person said so. Keel
+//                never decides this from a guess (the email in .claude.json, `claude auth status`): a guess only warns
 //   ignored      the person chose Ignore (Config.ignoredFolders): Keel leaves it alone and counts it as no account
 //   unchosen     nobody decided yet (Settings lists it under Other Claude folders)
 //
@@ -58,6 +58,14 @@ public struct AccountMerge: Equatable {
 
 public enum FolderRoles {
 
+    /// The folders of each account that has two or more (its own folder first, then the folders that are part of
+    /// it: `folders(of:)`). The only grouping of Claude folders for usage, limits and pauses: a pause made from one
+    /// folder's numbers holds the other folders of the same account, and never a folder of another account, even one
+    /// that seems signed in to the same login (that is a warning in Settings, not data).
+    public static func folderGroups(accounts: [Account], linked: [String: String]) -> [[String]] {
+        accounts.map { folders(of: $0, accounts: accounts, linked: linked) }.filter { $0.count >= 2 }
+    }
+
     /// The role of one Claude folder (see the file header). `defaultClaudeDir` is ~/.claude, what an empty folder means.
     public static func role(of dir: String, accounts: [Account], linked: [String: String], ignored: [String],
                             defaultClaudeDir: String) -> FolderRole {
@@ -107,9 +115,10 @@ extension AccountRules {
 
     // MARK: - One login, one account
 
-    /// The accounts to offer "Count <account> as part of <into>" for: in each group of accounts signed in to one Claude
-    /// login (`sharedLoginGroups`), every account but the one that keeps the login (~/.claude's account when it is in
-    /// the group, else the first). ~/.claude's account is never offered: it is always an account.
+    /// The accounts to offer "Count <account> as part of <into>" for: in each group of accounts that seem signed in to
+    /// one Claude login (`sharedLoginGroups`, a guess), every account but the one that keeps the login (~/.claude's
+    /// account when it is in the group, else the first). ~/.claude's account is never offered: it is always an account.
+    /// Only an offer: nothing is grouped until the person confirms it.
     public static func partOfSuggestions(groups: [[Account]]) -> [AccountMerge] {
         var result: [AccountMerge] = []
         for group in groups where group.count >= 2 {

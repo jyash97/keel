@@ -196,9 +196,13 @@ of the Codex it uses. Another account never takes a badge; when one of its sessi
 amber mark and the tooltip names it ("Claude Code in api needs you (Work)"). The Codex badge and the numbers do not
 change colour for this (numbers still turn amber at 70% and red at 90%). To keep the badge in one colour, switch off
 **Settings > Appearance > Colour account badges in the menu bar**. With one account the badge is "C", in one colour. Limits are per account:
-switch on **Show limits and status** in each account's row (it edits only that folder's `settings.json`). Pausing near a
-limit pauses that account's folder, and every other folder signed in to the same Claude account (they share one
-limit); Resume on any of them resumes all of them.
+switch on **Show limits and status** in each account's row (it edits only that folder's `settings.json`). Each account
+shows only what its own folders report (its own folder and the folders you counted as part of it), never another
+account's numbers, even when the two seem signed in to the same Claude login. An account whose status line is not on
+shows no numbers: its card says "Keel can't see Personal's usage yet. Turn on to show its limits." with **Turn on**
+for that account, and its line under **Other accounts** says "usage not on". Pausing near a limit pauses that
+account's folders (its own and the ones counted as part of it), and Resume on any of them resumes all of them; another
+account pauses from its own numbers.
 
 **Who is really signed in.** Each account's row says what Claude Code itself reports (`claude auth status`, asked
 when you open the row and, with Claude Code 2.1.317 or later, at most every 30 minutes; never while a Claude session
@@ -240,10 +244,11 @@ under the header pill) takes an account off Keel's list only: no folder or sign-
 Keel switches to `~/.claude`'s. If Show limits and status was on, the card says Keel's status line and hooks stay in
 its settings.json until you turn that off first.
 
-**Two accounts on one login.** Claude folders signed in to the same Claude login are one account in Keel. If an older
-Keel made two accounts from one login (Settings warns "Acme and Personal are signed in to the same Claude account"),
-press **Count Personal as part of Acme**: after a confirm card, Personal leaves Keel's list and its folder counts as
-part of Acme (one card, one set of limits). No folder, sign-in or setting is touched; you can make it a separate
+**Two accounts on one login.** Keel never decides by itself that two accounts are one: until you say so, each keeps
+its own card, numbers, chart and pauses, and each row's "Signed in as" line is what its own folder says. When two
+accounts seem signed in to the same login (Settings warns "Acme and Personal are signed in to the same Claude account"),
+press **Count Personal as part of Acme** if you meant it: after a confirm card, Personal leaves Keel's list and its
+folder counts as part of Acme (one card, one set of limits). No folder, sign-in or setting is touched; you can make it a separate
 account again under Other Claude folders. After updating, Keel offers this once on its own ("One login, one
 account"), then **Done** leaves anything you did not count as one as it is. **Show limits and status** on an account
 covers the folders that are part of it too. Renaming keeps the account's id and folders, and rewrites `KEEL_ACCOUNT` for new

@@ -92,12 +92,16 @@ extension AppModel {
     }
 
     /// No numbers for the account in use yet, said as what to expect: the numbers come with Claude's next reply, or never while
-    /// Show limits and status is off everywhere.
+    /// Show limits and status is off for that account (its own folders; another account's numbers never stand in).
     private var noLimitsTooltipLine: String {
-        if !profiles.isEmpty && !profiles.contains(where: { $0.isConnected }) {
-            return "No limits yet: Show limits and status is off"
+        let off: Bool
+        if let active = config.activeAccount {
+            off = !profiles.isEmpty && !limitsOn(for: active)
+        } else {
+            off = !profiles.isEmpty && !profiles.contains(where: { $0.isConnected })
         }
-        return "No limits yet: they appear after Claude's next reply"
+        return off ? "No limits yet: Show limits and status is off"
+            : "No limits yet: they appear after Claude's next reply"
     }
 
     // MARK: - What waits for the person (the Now tab's "Waiting for you" block and the menu bar)

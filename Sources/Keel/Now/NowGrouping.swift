@@ -30,8 +30,8 @@ enum NowGrouping {
     }
 
     /// The usage history's key for a card: `UsageHistoryRules.accountKey(provider:folder:shared:)` of the card's
-    /// provider and folder (Claude folders that share one login map to the group's first folder; `shared` comes from
-    /// `AppModel.usageSharedFolders`). The same helper builds the id of the account's `UsageChartModel`.
+    /// provider and folder (a folder counted as part of an account maps to that account's folder; `shared` comes from
+    /// `AppModel.usagePartOfFolders`). The same helper builds the id of the account's `UsageChartModel`.
     static func usageKey(cardId: String, shared: [String: String]) -> String {
         guard let colon = cardId.firstIndex(of: ":") else { return cardId }
         let folder = String(cardId[cardId.index(after: colon)...])

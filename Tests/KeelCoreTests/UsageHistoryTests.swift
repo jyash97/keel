@@ -209,29 +209,57 @@ final class UsageHistoryRecordTests: XCTestCase {
         XCTAssertTrue(history.isEmpty)
     }
 
-    func testTwoFoldersOnOneLoginCountOnce() {
-        // ~/.claude and ~/.claude-work signed in to one account: both map to the first folder.
-        let map = UsageHistoryRules.sharedFolders(groups: [["/a/.claude", "/a/.claude-work"], ["/b/x"], ["/c/1", "/c/2", "/c/3"]])
-        XCTAssertEqual(map["/a/.claude-work"], "/a/.claude")
-        XCTAssertEqual(map["/a/.claude"], "/a/.claude")
-        XCTAssertEqual(map["/c/3"], "/c/1")
-        XCTAssertNil(map["/b/x"])
-        func shared(_ folder: String) -> String {
-            UsageHistoryRules.accountKey(provider: .claude, folder: map[folder] ?? folder)
+    func testAPartOfFolderCountsOnceWithItsAccount() {
+        // ~/.claude-work counted as part of the account of ~/.claude (Config.linkedFolders): both are one key.
+        let accounts = [Account(id: "main", label: "Main", colorIndex: 0, claudeDir: "/a/.claude", codexHome: nil,
+                                isDefault: true)]
+        let map = ClaudeFolderLinks.targets(linked: ["/a/.claude-work": "main"], accounts: accounts)
+        func keyOf(_ folder: String) -> String {
+            UsageHistoryRules.accountKey(provider: .claude, folder: folder, shared: map)
         }
-        XCTAssertEqual(shared("/a/.claude"), shared("/a/.claude-work"))
-        XCTAssertNotEqual(shared("/a/.claude"), shared("/b/x"))
+        XCTAssertEqual(keyOf("/a/.claude"), keyOf("/a/.claude-work"))
+        XCTAssertNotEqual(keyOf("/a/.claude"), keyOf("/b/x"))
         func both(_ percent: Double, _ at: Date) -> UsageSample {
             UsageSample(accounts: [
-                UsageSampleAccount(key: shared("/a/.claude"), provider: .claude, fiveHour: nil,
+                UsageSampleAccount(key: keyOf("/a/.claude"), provider: .claude, fiveHour: nil,
                                    weekly: weekly(percent, resets: friReset), observedAt: at),
-                UsageSampleAccount(key: shared("/a/.claude-work"), provider: .claude, fiveHour: nil,
+                UsageSampleAccount(key: keyOf("/a/.claude-work"), provider: .claude, fiveHour: nil,
                                    weekly: weekly(percent, resets: friReset), observedAt: at.addingTimeInterval(-30)),
             ])
         }
         let history = replay([(both(10, t(16, 9)), t(16, 9)), (both(15, t(16, 12)), t(16, 12))])
         XCTAssertEqual(history.accounts.count, 1)
         XCTAssertEqual(dayOf(history, 16, account: "claude:/a/.claude")?.usedPoints ?? -1, 5, accuracy: 0.001)
+    }
+
+    func testTwoAccountsWithTheSameEmailKeepTwoHistories() {
+        // Personal and Default both say me@x.com in their .claude.json (the guess Settings warns about). The keys come
+        // from the accounts' folders and the person's links only, so each keeps its own days and numbers.
+        let accounts = [
+            Account(id: "default", label: "Default", colorIndex: 0, claudeDir: "/a/.claude", codexHome: nil,
+                    isDefault: true),
+            Account(id: "personal", label: "Personal", colorIndex: 1, claudeDir: "/a/.claude-personal",
+                    codexHome: nil, isDefault: false)]
+        let same = ClaudeIdentity(emailAddress: "me@x.com")
+        XCTAssertEqual(AccountRules.sharedLoginGroups(accounts: accounts,
+                                                      identities: ["default": same, "personal": same]).count, 1,
+                       "the warning still sees one login")
+        let map = ClaudeFolderLinks.targets(linked: [:], accounts: accounts)
+        let defaultKey = UsageHistoryRules.accountKey(provider: .claude, folder: "/a/.claude", shared: map)
+        let personalKey = UsageHistoryRules.accountKey(provider: .claude, folder: "/a/.claude-personal", shared: map)
+        XCTAssertNotEqual(defaultKey, personalKey)
+        func sample(_ defaultPercent: Double, _ personalPercent: Double, _ at: Date) -> UsageSample {
+            UsageSample(accounts: [
+                UsageSampleAccount(key: defaultKey, provider: .claude, fiveHour: nil,
+                                   weekly: weekly(defaultPercent, resets: friReset), observedAt: at),
+                UsageSampleAccount(key: personalKey, provider: .claude, fiveHour: nil,
+                                   weekly: weekly(personalPercent, resets: friReset), observedAt: at),
+            ])
+        }
+        let history = replay([(sample(10, 40, t(16, 9)), t(16, 9)), (sample(15, 41, t(16, 12)), t(16, 12))])
+        XCTAssertEqual(history.accounts.count, 2)
+        XCTAssertEqual(dayOf(history, 16, account: defaultKey)?.usedPoints ?? -1, 5, accuracy: 0.001)
+        XCTAssertEqual(dayOf(history, 16, account: personalKey)?.usedPoints ?? -1, 1, accuracy: 0.001)
     }
 
     func testCodexAndClaudeKeysDifferEvenForOneFolderName() {
@@ -241,13 +269,13 @@ final class UsageHistoryRecordTests: XCTestCase {
                           UsageHistoryRules.accountKey(provider: .codex, folder: "/a"))
     }
 
-    func testTheSharedKeyMapsOnlyClaudeFolders() {
+    func testThePartOfMapMapsOnlyClaudeFolders() {
         let shared = ["/a/.claude-work": "/a/.claude", "/a/.codex": "/elsewhere"]
         XCTAssertEqual(UsageHistoryRules.accountKey(provider: .claude, folder: "/a/.claude-work", shared: shared),
                        "claude:/a/.claude")
         XCTAssertEqual(UsageHistoryRules.accountKey(provider: .claude, folder: "/b", shared: shared), "claude:/b")
         XCTAssertEqual(UsageHistoryRules.accountKey(provider: .codex, folder: "/a/.codex", shared: shared),
-                       "codex:/a/.codex", "a Codex home is never shared")
+                       "codex:/a/.codex", "a Codex home is never mapped")
     }
 
     func testFiveHourCrossingsOf90AreCountedOncePerCrossing() {

@@ -115,7 +115,7 @@ Usage credits and token burn (`AppModel+Spend.swift`; flow: [credits-and-burn.md
 ```
 tick (work queue)  spendSources -> TickResult.spend (status snapshots, stop events, Codex conversations + rollout times,
                                     a Claude login or not for folders without rate limits)
-apply (main)       observeSpend (waits for usageKeysReady: the accounts' logins read once)
+apply (main)       observeSpend (each account keyed by its own folders: usagePartOfFolders)
    -> SpendInputBuilder.build      one SpendAccountInput + one BurnAccountInput per account (key = usage history key)
    -> SpendRules.observe(paused:) / planState -> spendBook (spendState.v1: at once after an event, else at most once a
         minute, and on quit), planStates (@Published)
@@ -125,7 +125,7 @@ apply (main)       observeSpend (waits for usageKeysReady: the accounts' logins 
         -> the session row's line; "burn:<pid>:<start>" notification on red (Config.notifyTokenBurn)
 ```
 
-- Claude: windows from the newest `ProfileLimits` of the login's folders (or a gateway's `spend_limit`), conversations
+- Claude: windows from the newest `ProfileLimits` of the account's folders (or a gateway's `spend_limit`), conversations
   from every status file (`SpendInputs.claudeSessions`), stops from the hook events (`SpendInputs.claudeStops`). Burn
   without plan limits when a reply cost something, no window came, and there is evidence of no plan
   (`claudeWithoutPlanLimits`): the folder's `.claude.json` has no Claude login (`SpendTickSources.claudeHasLogin`, read
@@ -137,9 +137,10 @@ apply (main)       observeSpend (waits for usageKeysReady: the accounts' logins 
   all (one kept from another folder says nothing about this one) and the folder never had windows.
 - An account Keel paused itself this tick (`pausedAccountKeys(r.limitPauses)`) is passed to `SpendRules.observe` as
   `paused`: no event and no "announced" mark (the pause has its own notification), and its growth only moves the baselines.
-- The usage history (`recordUsageHistory`) and this step wait until `usageKeysReady` (fewer than two accounts, or the
-  accounts' logins read once: `loadAccountIdentitiesIfNeeded` reads them at launch even while the panel stays closed), so
-  a second folder on one login never gets an entry of its own.
+- The usage history (`recordUsageHistory`) and this step key each account by its own folders only: its Claude folder
+  plus the folders the person counted as part of it (`usagePartOfFolders` = `ClaudeFolderLinks.targets`). Nothing
+  waits for the logins, and two accounts that only seem signed in to one login (the same email) keep their own
+  history, credits and burn (DECISIONS: "Data per account only; guesses only warn").
 
 Everything here is main-thread state; the work per tick is a few comparisons over a handful of accounts.
 Detection runs whatever the two switches say: they only decide what is announced. The Codex numbers
@@ -150,7 +151,7 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | File | What it is |
 | --- | --- |
 | `AppModel+Resets.swift` | `loadLimitResets` (from `init`), `observeLimitResets` (every tick), the private notification step, `claudeReading` / `codexReading` (readings and account labels), `limitResetNote(for:now:)` for the Now row and the tooltip, the two Settings intents and `clearResetHistory`. |
-| `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usageSharedFolders` and `usageAccountKey(for:shared:)` (the account key of a usage row, used by the chart and the credits tooltip), `usageChartModels` and its private helpers (fallback names and colours). |
+| `AppModel+UsageHistory.swift` | `loadUsageHistory` (from `init`), `recordUsageHistory` (every tick, next to `observeLimitResets`), `shutdownUsageHistory` (from `shutdown`), `usagePartOfFolders` and `usageAccountKey(for:shared:)` (the account key of a usage row, used by the chart and the credits tooltip), `usageChartModels` and its private helpers (fallback names and colours). |
 | `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
 | `SpendInputBuilder.swift` | Pure: `CodexConversationReading`, `SpendTickSources`, `SpendTickInputs`, `SpendInputBuilder.build` and `SpendWords` (the tooltip line, the `credits:` and `burn:` ids, the burn tone). Tested in `SpendAppTests`. |
 | `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |

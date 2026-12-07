@@ -247,9 +247,11 @@ Format: **Decision**: why. *(where it lives)*
   (`Config.defaultAccountKeepsConfigDir`), which exports exactly the user's text everywhere Keel writes the default
   account. Folder paths are normalised for MATCHING only (trailing slashes, `//`), never for what Keel stores or exports.
   *(AccountRules.environment, ProfileDiscovery.matchKey)*
-- **Folders on one login share one limit pause** (a copy of the pause per guarded folder, announced once, Resume on any
-  resumes all). **No automatic switching to another account at a limit**: Keel must not encourage using several
-  accounts to get past usage limits. *(SessionLimitRules.expandingSharedLogins)*
+- **The folders of one account share one limit pause** (its own folder and the folders the person counted as part of
+  it: a copy of the pause per guarded folder, announced once, Resume on any resumes all). Never another account's
+  folder, even one that seems signed in to the same login (see "Data per account only; guesses only warn" below).
+  **No automatic switching to another account at a limit**: Keel must not encourage using several accounts to get past
+  usage limits. *(SessionLimitRules.expandingAccountFolders, FolderRoles.folderGroups)*
 - **The switch changes new terminals (via a marked shell block, added only on Connect, backed up first),
   "Open terminal as" tabs, and optionally Dock-launched editors (launchctl), the user's choice. No
   auto-switch by folder** (the user did not choose it). *(ShellHookRules, LaunchctlEnv)*
@@ -275,9 +277,9 @@ Format: **Decision**: why. *(where it lives)*
   same code Disconnect uses. *(AccountCopyPlan.settingsForCopy, ClaudeSettingsEditor.disconnect)*
 - **Upgrade to 0.5.3:** non-default accounts whose folder has a saved profile label count as named; the naming card
   asks only about names Keel chose. Done once (`Config.confirmedNamesSeeded`). *(AccountRules.seededConfirmedNames)*
-- **One login, one account (owner's decision 1, 2026-12-07).** Claude folders signed in to the same Claude login are
-  one account everywhere: the switcher, the menu bar, the Now tab, Memory, Skills and pause/resume. A second folder on
-  a login is "part of" that account (`Config.linkedFolders`, any account, not only `~/.claude`'s: "Same as Default" is
+- **One login, one account (owner's decision 1, 2026-12-07).** Claude folders signed in to the same Claude login
+  should be one account everywhere: the switcher, the menu bar, the Now tab, Memory, Skills and pause/resume, once the
+  person says so (Keel offers it; it never assumes it). A second folder on a login is "part of" that account (`Config.linkedFolders`, any account, not only `~/.claude`'s: "Same as Default" is
   now "Part of <account>"). One rule says what a folder is (`FolderRoles.role`: account, part of, ignored, not chosen),
   and every screen asks it through `AppModel.folderRole` / `owningAccount(ofClaudeFolder:)` / `claudeFolders(of:)`.
   Ignore is stored (`Config.ignoredFolders`) so it is not the same as "not chosen yet". "Show limits and status" on an
@@ -286,6 +288,28 @@ Format: **Decision**: why. *(where it lives)*
   login get **Count <account> as part of <account>** (Settings' shared-login warning, and a one-time folders review
   after the upgrade, `Config.foldersReviewed`), each behind a confirm card. No automatic switching anywhere.
   *(FolderRoles, AppModel+FolderRoles, AppModel+AccountDetails.requestCountAsPartOf, AppModel+Onboarding review)*
+  Until the person confirms "part of", two accounts are two accounts: see the next bullet.
+- **Data per account only; guesses only warn (owner's request, 2026-12-07).** Every account shows only what ITS OWN
+  folders report: its own Claude folder plus the folders the person explicitly counted as part of it
+  (`Config.linkedFolders`). Usage numbers, reset times, the 14-day chart, the credits line, the Now card, the menu bar
+  badge and limit pauses are keyed by those folders (`AppModel.usagePartOfFolders` = `ClaudeFolderLinks.targets`;
+  `FolderRoles.folderGroups` for pauses). Nothing is ever merged, borrowed or grouped by a GUESSED identity (the email
+  in `.claude.json`, `claude auth status`, `AccountRules.sharedLoginGroups`). The guess still drives the shared-login
+  WARNING in Settings ("Work and Personal are signed in to the same Claude account", with **Count X as part of Y** and
+  **Sign in again**) and the upgrade review: a warning may use the guess; data never does. An account whose status
+  line is not on shows no numbers at all, never another account's: its card says "Keel can't see Personal's usage
+  yet. Turn on to show its limits." with one **Turn on** for that account's own folder (a folder Keel has not listed
+  yet is turned on as it is, never the current account's instead), and its folded line says "usage not on". Each
+  account's "Signed in as" line comes from its own folder (`<dir>/.claude.json`, `~/.claude.json` for `~/.claude`;
+  `claude auth status` with its own `CLAUDE_CONFIG_DIR`, unset for `~/.claude`), so two accounts showing one email is
+  the truth, and the warning explains it. A truly shared login still pauses each account from its own status line.
+  Codex numbers belong to the Codex folder and the accounts that use it, never to another by guess. Why: a friend
+  without Keel's status line in Personal saw Default's numbers, reset times and sign-in on Personal's merged card and
+  could not tell that Personal's usage was not on. This supersedes the identity-based card merge ("one card for two
+  folders on one login"), the identity-based usage keys and the pause expansion to folders on the same login (the
+  2026-12-07 review). History recorded before this under a merged key stays under the first account's key.
+  *(AppModel+UsageHistory.usagePartOfFolders, NowViewModel.accounts, SessionLimitRules.expandingAccountFolders,
+  StatusLineText.usageOff, AppModel.requestTurnOnLimitsAndStatus)*
 - **No account UI until a second account (owner's decision 2).** With one account there is no header pill, no
   dropdown, no "Account" / "Open terminal as" menus, no terminals switch (unless it is on), no "Your accounts" plural,
   no colour dot and no account name in card titles: every view asks `AppModel.showsAccountUI`. Adding the second

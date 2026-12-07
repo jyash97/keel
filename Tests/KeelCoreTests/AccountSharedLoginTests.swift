@@ -2,7 +2,8 @@
 // Tests for the account-switching risks fixed after v0.9: the shared-login wording and its "Sign in again" fix,
 // the default account keeping the user's own CLAUDE_CONFIG_DIR (files, terminal line, launchctl), two accounts on
 // one Codex folder, a Codex folder that went missing, folder spellings for matching (never for writing), and a
-// limit pause that holds every folder signed in to the same account.
+// limit pause that holds every folder of one account (its own and its parts) but never another account that only
+// seems signed in to the same login.
 import XCTest
 @testable import KeelCore
 
@@ -221,7 +222,7 @@ final class AccountSharedLoginTests: XCTestCase {
         XCTAssertEqual(AccountText.codexFolderRecreated, "Codex folder was missing; Keel made it again, sign in to Codex.")
     }
 
-    // MARK: - A limit pause holds every folder of one login
+    // MARK: - A limit pause holds every folder of one account, and no other account
 
     private func pause(_ dir: String, kind: LimitPauseKind = .weekly) -> LimitPause {
         let target: PauseTarget = kind == .budget ? .conversation(.claude, "s1") : .claudeProfile(dir)
@@ -231,12 +232,12 @@ final class AccountSharedLoginTests: XCTestCase {
                           notifyKey: "claude:" + dir + "|weekly|open")
     }
 
-    func testAPauseOfOneFolderHoldsTheOthersOfItsLogin() {
+    func testAPauseOfOneFolderHoldsTheOthersOfItsAccount() {
         let work = "/Users/me/.claude-work"
         let personal = "/Users/me/.claude"
         let groups = [[work, personal]]
         let guarded: Set<String> = ["claude:" + work, "claude:" + personal]
-        let expanded = SessionLimitRules.expandingSharedLogins([pause(work)], groups: groups, guarded: guarded)
+        let expanded = SessionLimitRules.expandingAccountFolders([pause(work)], groups: groups, guarded: guarded)
         XCTAssertEqual(expanded.map { $0.id }, ["claude:" + personal, "claude:" + work])   // sorted by id
         let copy = expanded[0]
         XCTAssertEqual(copy.target, .claudeProfile(personal))
@@ -256,22 +257,52 @@ final class AccountSharedLoginTests: XCTestCase {
         let work = "/Users/me/.claude-work"
         let personal = "/Users/me/.claude"
         // The other folder has no guard: a pause nothing enforces is never made.
-        XCTAssertEqual(SessionLimitRules.expandingSharedLogins([pause(work)], groups: [[work, personal]],
-                                                               guarded: ["claude:" + work]).count, 1)
+        XCTAssertEqual(SessionLimitRules.expandingAccountFolders([pause(work)], groups: [[work, personal]],
+                                                                 guarded: ["claude:" + work]).count, 1)
         // No group: nothing changes.
-        XCTAssertEqual(SessionLimitRules.expandingSharedLogins([pause(work)], groups: [],
-                                                               guarded: ["claude:" + work, "claude:" + personal]).count, 1)
+        XCTAssertEqual(SessionLimitRules.expandingAccountFolders([pause(work)], groups: [],
+                                                                 guarded: ["claude:" + work, "claude:" + personal]).count, 1)
         // A folder paused on its own keeps its own pause.
-        let both = SessionLimitRules.expandingSharedLogins([pause(work), pause(personal)], groups: [[work, personal]],
-                                                           guarded: ["claude:" + work, "claude:" + personal])
+        let both = SessionLimitRules.expandingAccountFolders([pause(work), pause(personal)], groups: [[work, personal]],
+                                                             guarded: ["claude:" + work, "claude:" + personal])
         XCTAssertEqual(both.count, 2)
         XCTAssertTrue(both.allSatisfy { $0.sharedFrom == nil })
         // A budget belongs to one conversation.
-        XCTAssertEqual(SessionLimitRules.expandingSharedLogins([pause(work, kind: .budget)], groups: [[work, personal]],
-                                                               guarded: ["claude:" + work, "claude:" + personal]).count, 1)
+        XCTAssertEqual(SessionLimitRules.expandingAccountFolders([pause(work, kind: .budget)], groups: [[work, personal]],
+                                                                 guarded: ["claude:" + work, "claude:" + personal]).count, 1)
         // Spellings: the group's folder with a trailing slash still matches the pause.
-        let slashed = SessionLimitRules.expandingSharedLogins([pause(work)], groups: [[work + "/", personal + "/"]],
-                                                              guarded: ["claude:" + work, "claude:" + personal])
+        let slashed = SessionLimitRules.expandingAccountFolders([pause(work)], groups: [[work + "/", personal + "/"]],
+                                                                guarded: ["claude:" + work, "claude:" + personal])
         XCTAssertEqual(slashed.map { $0.id }, ["claude:" + personal, "claude:" + work])
+    }
+
+    /// Personal and Default both say me@x.com (the guess behind the shared-login warning). Neither is part of the
+    /// other, so there is no folder group: a pause from Default's numbers holds Default only, and a Resume of it lets
+    /// Personal's own pause stand. A folder the person counted as part of Default IS held with it.
+    func testTwoAccountsWithTheSameEmailPauseFromTheirOwnNumbersOnly() throws {
+        let personalAccount = Account(id: "personal", label: "Personal", colorIndex: 2,
+                                      claudeDir: "/Users/y/.claude-personal", codexHome: nil, isDefault: false)
+        let accounts = [defaultAccount, personalAccount]
+        let same = ClaudeIdentity(emailAddress: "me@x.com")
+        XCTAssertEqual(AccountRules.sharedLoginGroups(accounts: accounts,
+                                                      identities: ["default": same, "personal": same]).count, 1)
+        let groups = FolderRoles.folderGroups(accounts: accounts, linked: [:])
+        XCTAssertTrue(groups.isEmpty)
+        let guarded: Set<String> = ["claude:" + defaultAccount.claudeDir, "claude:" + personalAccount.claudeDir]
+        let held = SessionLimitRules.expandingAccountFolders([pause(defaultAccount.claudeDir)], groups: groups,
+                                                             guarded: guarded)
+        XCTAssertEqual(held.map { $0.id }, ["claude:" + defaultAccount.claudeDir])
+        let both = [pause(defaultAccount.claudeDir), pause(personalAccount.claudeDir)]
+        let shown = try XCTUnwrap(both.first)
+        XCTAssertEqual(SessionLimitRules.resumeSources(for: shown, in: both, groups: groups).map { $0.id },
+                       [shown.id])
+
+        // "Part of Default": the extra folder pauses with Default (and only it).
+        let extra = "/Users/y/.claude-extra"
+        let linkedGroups = FolderRoles.folderGroups(accounts: accounts, linked: [extra: "default"])
+        XCTAssertEqual(linkedGroups, [[defaultAccount.claudeDir, extra]])
+        let withPart = SessionLimitRules.expandingAccountFolders([pause(defaultAccount.claudeDir)], groups: linkedGroups,
+                                                                 guarded: guarded.union(["claude:" + extra]))
+        XCTAssertEqual(withPart.map { $0.id }, ["claude:" + defaultAccount.claudeDir, "claude:" + extra])
     }
 }

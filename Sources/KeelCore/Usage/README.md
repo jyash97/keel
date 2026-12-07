@@ -56,7 +56,8 @@ Codex rollouts          ->   CodexLimitsReader.readDetailed ->   BurnRules.obser
 ```
 
 The app (`Sources/Keel/Usage/`, `Sources/Keel/SessionLimits/`) only turns these values into each rule's input type
-(one account = one login, keyed by `UsageHistoryRules.accountKey(provider:folder:shared:)`) and publishes the results.
+(one account = its own Claude folder plus the folders the person counted as part of it, keyed by
+`UsageHistoryRules.accountKey(provider:folder:shared:)`; never grouped by a guessed login) and publishes the results.
 
 **Shared rules, one place each.** Several features ask the same questions; each answer lives in one place, so the
 features cannot disagree:
@@ -159,9 +160,10 @@ calendar day: `firstWeekly`, `lastWeekly`, `usedPoints`, `hit5hAt90`, `sawReadin
 - Ignored: readings with no weekly window, older or equal numbers than the last kept, a window that had
   ended 30 minutes before the reading was stamped, a reset time that moved back, a clock more than an hour
   ahead (the same guards as `ResetTracker`).
-- One login is one account: the app maps the Claude folders that `AccountRules.sharedLoginGroups` finds
-  (same email) to the group's first folder (`UsageHistoryRules.sharedFolders`) before `record`, so two
-  profiles on one login are not added twice. Codex is keyed by its folder (a Codex login cannot be told apart).
+- An account is its own Claude folder plus the folders the person counted as part of it: the app maps each such
+  folder to its account's folder (`ClaudeFolderLinks.targets`) before `record`, so they are not added twice. Two
+  accounts that only seem signed in to one login (the same email) keep two histories: a guess only warns (Settings),
+  it never merges data. Codex is keyed by its folder.
 - `pace` looks at the current weekly window: used percent, days left, the even pace for the rest of it
   (`(100 - used) / days left` points a day) and, at the average of the last three full days with a reading
   (within the last week), when it would run out. Verdicts: `.plenty` (under 50% used and not running out),
@@ -265,7 +267,7 @@ does not blank the UI.
 | `ResetNotice.swift` | `ResetNotice.make` (one notification per account, both windows in one body) and `ResetText` (the lines of the notification, the list in Settings and the note on a usage row; fixed English 24-hour times, the time zone is a parameter; the account is named "Codex · Work" through `NoticeNames.account`, like every notification). |
 | `LimitResetStore.swift` | `limitSnapshots.v1` and `limitResetHistory.v1` in `UserDefaults`; tolerant decode (unreadable data is an empty result, a bad record is dropped). |
 | `UsageHistory.swift` | The models: `UsageDay`, `AccountUsage`, `UsageHistory` (tolerant `Codable`: a bad account or day is dropped), `UsageSample` and `UsageSampleAccount` (what a tick reports), `UsageDayPoint` (one bar), `UsagePace` and `UsagePaceVerdict`. |
-| `UsageHistoryRules.swift` | `record`, `prune`, `dailyPoints`, `accountKeys`, `trackedSince`, `pace`, `accountKey`, `sharedFolders`, `shouldSave`: the rules above, pure. |
+| `UsageHistoryRules.swift` | `record`, `prune`, `dailyPoints`, `accountKeys`, `trackedSince`, `pace`, `accountKey`, `shouldSave`: the rules above, pure. |
 | `UsageHistoryText.swift` | `headline` (two forms), `runOutPhrase`, `chartSummary` (the VoiceOver sentence), weekday names and initials, `emptyNote`. |
 | `UsageHistoryStore.swift` | `usage-history.json` in Keel's Application Support (`Paths.usageHistoryFile`), 0600, atomic write, tolerant read; `encode` / `decode` for tests. |
 | `SpendModels.swift` | `PlanState` (`.plan`, `.nearLimit`, `.onCredits(CreditsInfo)`, `.blocked(BlockReason, resetsAt:)`), `CreditsInfo`, `BlockReason` (with a saved `code` and `init(codexReachedType:window:)`), `SpendWindow`, the tick's `SpendAccountInput` / `SpendSessionReading` / `SpendStopSignal`, the kept `SpendAccountState` (tolerant `Codable`) and `SpendBook`, and `SpendEvent`. |

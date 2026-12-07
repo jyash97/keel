@@ -293,6 +293,22 @@ public enum StatusLineText {
         }
     }
 
+    /// The card of an account whose "Show limits and status" is off (Now tab), where its meters would be. Keel never
+    /// shows another account's numbers there, even one that seems signed in to the same login, so the card says plainly
+    /// that this account's usage is not on and offers one Turn on for its own folders. `account` is the account's name,
+    /// nil with one account (nothing to tell apart):
+    /// "Keel can't see Personal's usage yet. Turn on to show its limits."
+    /// "Keel can't see your Claude usage yet. Turn on to show your limits."
+    public static func usageOff(account: String?) -> String {
+        guard let name = account, !name.isEmpty else {
+            return "Keel can't see your Claude usage yet. Turn on to show your limits."
+        }
+        return "Keel can't see \(name)'s usage yet. Turn on to show its limits."
+    }
+
+    /// The words an "Other accounts" line adds for an account whose usage is not on: "usage not on".
+    public static let usageOffShort = "usage not on"
+
     /// Short words for a list row (Settings > Accounts): "Limits not arriving".
     public static let shortState = "Limits not arriving"
     /// The fix button.

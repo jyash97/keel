@@ -16,8 +16,10 @@ of accounts. Click a row to switch; click the terminal icon on a row to open a t
 account without switching. The menu bar icon's right-click menu has the same two things. Settings >
 Accounts manages them.
 
-**One login, one account; no account UI until a second account.** A Claude folder on the same login as an account is
-*part of* it, never a second account, and every screen asks the same rule (`AppModel+FolderRoles.swift`:
+**One login, one account; no account UI until a second account.** A Claude folder the person counted as *part of* an
+account is that account on every screen (Keel offers it for a folder on the same login, and never assumes it: until
+then each account shows only its own numbers, DECISIONS "Data per account only; guesses only warn"), and every screen
+asks the same rule (`AppModel+FolderRoles.swift`:
 `folderRole`, `owningAccount(ofClaudeFolder:)`, `claudeFolders(of:)`, over KeelCore's `FolderRoles`). With one account
 (`showsAccountUI` false) there is no pill, no dropdown, no "Current"/"Use", no colour dots and no terminals switch;
 adding the second account asks for both names (the Add form's second field, or the found folder's naming card).
@@ -152,7 +154,8 @@ gained `openTerminal(_ launch:)`, `isITerm2Installed`, `runningEditors`, `restar
   to Codex.
 - **Shared login.** The warning card names the accounts, says the same account was signed in twice, and has one
   **Sign in again in <account>** button per account that should get its own login (a new window as that account runs
-  `claude auth logout; claude auth login` only when `CLAUDE_CONFIG_DIR` there is the account's).
+  `claude auth logout; claude auth login` only when `CLAUDE_CONFIG_DIR` there is the account's). The warning is the
+  only thing the guess drives: each account's numbers, card and pauses stay its own.
 - **Notes under the list.** One note when a credential variable or an apiKeyHelper decides the sign-in ("ANTHROPIC_API_KEY
   is set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who
   Claude Code bills."), and one line when Claude Code is older than 2.1.88. Icon and grey text, no colour.

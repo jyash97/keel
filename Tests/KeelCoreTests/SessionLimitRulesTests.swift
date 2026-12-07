@@ -489,9 +489,9 @@ final class PauseBeforeCreditsRulesTests: XCTestCase {
     }
 }
 
-/// Two Claude folders signed in to ONE login, each with its own numbers over the line (both were used lately): one
-/// limit, so one notification and one Resume that lets both go.
-final class SharedLoginResumeRulesTests: XCTestCase {
+/// Two Claude folders of ONE account (its own folder and one the person counted as part of it), each with its own
+/// numbers over the line (both were used lately): one limit, so one notification and one Resume that lets both go.
+final class AccountFoldersResumeRulesTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let personal = "/Users/me/.claude"
     private let work = "/Users/me/.claude-work"
@@ -507,11 +507,11 @@ final class SharedLoginResumeRulesTests: XCTestCase {
         let decided = SessionLimitRules.evaluate(settings: settings,
                                                  limits: [input(personal, weekly: 92), input(work, weekly: 93)],
                                                  conversations: [], resumes: resumes, now: now)
-        return SessionLimitRules.expandingSharedLogins(decided, groups: [[personal, work]],
-                                                       guarded: ["claude:" + personal, "claude:" + work])
+        return SessionLimitRules.expandingAccountFolders(decided, groups: [[personal, work]],
+                                                         guarded: ["claude:" + personal, "claude:" + work])
     }
 
-    func testTwoFoldersOfOneLoginPausedOnTheirOwnAreAnnouncedOnce() {
+    func testTwoFoldersOfOneAccountPausedOnTheirOwnAreAnnouncedOnce() {
         let pauses = decide()
         XCTAssertEqual(pauses.count, 2)
         XCTAssertTrue(pauses.allSatisfy { $0.sharedFrom == nil })
@@ -519,7 +519,7 @@ final class SharedLoginResumeRulesTests: XCTestCase {
         XCTAssertEqual(SessionLimitNotices.fresh(pauses, announced: [:]).count, 1)
     }
 
-    func testOneResumeLetsEveryFolderOfTheLoginGo() throws {
+    func testOneResumeLetsEveryFolderOfTheAccountGo() throws {
         let pauses = decide()
         let shown = try XCTUnwrap(pauses.first)
         let sources = SessionLimitRules.resumeSources(for: shown, in: pauses, groups: [[personal, work]])
@@ -530,7 +530,7 @@ final class SharedLoginResumeRulesTests: XCTestCase {
         XCTAssertTrue(decide(resumes).isEmpty)
     }
 
-    func testResumeSourcesLeavesOtherLoginsAndBudgetsAlone() throws {
+    func testResumeSourcesLeavesOtherAccountsAndBudgetsAlone() throws {
         let pauses = decide()
         let shown = try XCTUnwrap(pauses.first)
         // No group: only the pause itself.

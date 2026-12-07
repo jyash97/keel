@@ -38,14 +38,10 @@ extension AppModel {
 
     // MARK: - Every tick
 
-    /// Adds this tick's numbers to the history. Called from `apply` on the main thread. Waits until the accounts'
-    /// logins are known (`usageKeysReady`), so a second folder on one login never gets a history of its own.
+    /// Adds this tick's numbers to the history. Called from `apply` on the main thread. Each account is keyed by its
+    /// own folders only (`usagePartOfFolders`), so nothing waits for the logins to be read.
     func recordUsageHistory(_ r: TickResult) {
-        guard usageKeysReady else {
-            loadAccountIdentitiesIfNeeded()
-            return
-        }
-        let shared = usageSharedFolders()
+        let shared = usagePartOfFolders()
         var entries: [UsageSampleAccount] = []
         for limits in r.claudeLimits where limits.weekly != nil {
             let folder = claudeAccountFolder(limits.profileDir)
@@ -79,27 +75,17 @@ extension AppModel {
         }
     }
 
-    /// True once the folders that share a login are known: always with fewer than two accounts, otherwise after the
-    /// accounts' logins were read once (`accountIdentitiesLoaded`).
-    var usageKeysReady: Bool {
-        config.accounts.count < 2 || accountIdentitiesLoaded
-    }
-
-    /// Claude folders that are signed in to one account, each mapped to the group's first folder (the
-    /// same grouping Settings > Accounts warns about), so one login is one account in the history. The Now tab's
-    /// cards use the same map (NowGrouping.usageKey).
-    func usageSharedFolders() -> [String: String] {
-        let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
-        var map = UsageHistoryRules.sharedFolders(groups: groups.map { group in
-            group.map { ProfileDiscovery.normalize($0.claudeDir) }
-        })
-        // "Same as <account>" folders (Config.linkedFolders) count as that account (its group's key when it has one).
-        for (folder, target) in linkedFolderTargets() where map[folder] == nil { map[folder] = map[target] ?? target }
-        return map
+    /// Each folder the person counted as part of an account (Config.linkedFolders) -> that account's Claude folder, so
+    /// its numbers are the account's. Nothing else: two accounts that only seem signed in to one login (the same email
+    /// in `.claude.json`, `claude auth status`) keep their own numbers, charts, credits and cards; Settings warns about
+    /// them instead (DECISIONS: "Data per account only; guesses only warn"). The Now tab's cards use the same map
+    /// (NowGrouping.usageKey).
+    func usagePartOfFolders() -> [String: String] {
+        linkedFolderTargets()
     }
 
     /// The account key of a usage row: the key the usage history, the credits book (`planStates`) and the Now card
-    /// use for it (`shared` from `usageSharedFolders`).
+    /// use for it (`shared` from `usagePartOfFolders`).
     func usageAccountKey(for provider: UsageProvider, shared: [String: String]) -> String {
         if provider.badge.style == .outlined {
             return UsageHistoryRules.accountKey(provider: .codex, folder: ProfileDiscovery.normalize(provider.limits.profileDir))
@@ -115,7 +101,7 @@ extension AppModel {
     var usageChartModels: [UsageChartModel] {
         let now = Date()
         let calendar = Calendar.current
-        let shared = usageSharedFolders()
+        let shared = usagePartOfFolders()
         let withReading = Set(UsageHistoryRules.accountKeys(history: usageHistory, now: now, calendar: calendar))
         if withReading.isEmpty { return [] }
 

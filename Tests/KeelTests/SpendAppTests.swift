@@ -45,7 +45,19 @@ final class SpendInputBuilderTests: XCTestCase {
                                 defaultClaudeDir: defaultClaude, shared: shared, keysWithWindows: hadWindows, now: now)
     }
 
-    func testTwoClaudeFoldersOnOneLoginAreOneAccountWithTheNewestNumbers() {
+    /// Without a "Part of" link two folders are two accounts, even when they seem signed in to one login: each keeps
+    /// its own numbers and conversations (DECISIONS: "Data per account only; guesses only warn").
+    func testTwoAccountsWithoutALinkKeepTheirOwnNumbers() {
+        var sources = SpendTickSources()
+        sources.claudeStatuses = [status("a", folder: defaultClaude, cost: 1.5), status("b", folder: work, cost: 2.25)]
+        let result = build(sources, claude: [limits(defaultClaude, five: 70, asOf: -300), limits(work, five: 80, asOf: -20)])
+        XCTAssertEqual(Set(result.spend.map { $0.key }), ["claude:" + defaultClaude, "claude:" + work])
+        XCTAssertEqual(result.spend.first { $0.key == "claude:" + defaultClaude }?.fiveHour?.usedPercent, 70)
+        XCTAssertEqual(result.spend.first { $0.key == "claude:" + work }?.fiveHour?.usedPercent, 80)
+        XCTAssertEqual(result.spend.first { $0.key == "claude:" + defaultClaude }?.sessions.map { $0.id }, ["a"])
+    }
+
+    func testAFolderCountedAsPartOfAnAccountIsThatAccountWithTheNewestNumbers() {
         var sources = SpendTickSources()
         sources.claudeStatuses = [status("a", folder: defaultClaude, cost: 1.5), status("b", folder: work, cost: 2.25)]
         let result = build(sources, claude: [limits(defaultClaude, five: 70, asOf: -300), limits(work + "/", five: 80, asOf: -20)],
@@ -54,7 +66,7 @@ final class SpendInputBuilderTests: XCTestCase {
         XCTAssertEqual(result.spend.count, 1)
         let input = result.spend[0]
         XCTAssertEqual(input.key, "claude:" + defaultClaude)
-        XCTAssertEqual(input.fiveHour?.usedPercent, 80, "the newest numbers of the login")
+        XCTAssertEqual(input.fiveHour?.usedPercent, 80, "the newest numbers of the account's folders")
         XCTAssertEqual(input.observedAt, now.addingTimeInterval(-20))
         XCTAssertEqual(input.sessions.map { $0.id }, ["a", "b"], "every conversation of both folders, once")
         XCTAssertEqual(input.sessions.first { $0.id == "b" }?.startedAt, Date(timeIntervalSince1970: 1_799_990_000))

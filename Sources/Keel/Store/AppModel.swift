@@ -79,9 +79,9 @@ final class AppModel: ObservableObject {
     var burnAnnounced: [String: Date] = [:]
     /// Account keys seen with a 5-hour or weekly window during this run (with the usage history: "has plan limits").
     var spendKeysWithWindows = Set<String>()
-    /// True once `accountIdentities` has been read at least once (AppModel+AccountDetails). Until then two folders
-    /// on one login are not known to be one account, so the usage history and the credits and burn steps wait (they
-    /// would key the second folder on its own and leave an orphan entry). Main thread.
+    /// True once `accountIdentities` has been read at least once (AppModel+AccountDetails). The one-time folders review
+    /// waits for it (its offers come from the logins). Usage, limits and pauses never do: they are keyed by each
+    /// account's own folders, not by its login. Main thread.
     var accountIdentitiesLoaded = false
     @Published var profiles: [ClaudeProfile] = []
     /// Claude folders whose limits can't arrive because Keel's status line does not run there, and why (keyed by
@@ -445,10 +445,6 @@ final class AppModel: ObservableObject {
     /// Work queue only: the target ids ("claude:<dir>", "codex:<dir>") whose settings file really has the
     /// guard. Only these are ever paused: a pause nothing can enforce would be a lie.
     var workGuarded = Set<String>()
-    /// Work queue only: the Claude folders signed in to one account (`AccountRules.sharedLoginGroups`, as folders),
-    /// pushed from the main thread when the logins are read. A limit pause of one folder holds its whole group
-    /// (`SessionLimitRules.expandingSharedLogins`).
-    var workSharedClaudeGroups: [[String]] = []
     var workCodexConversations: [String: CodexConversationFacts] = [:]
     /// When the rollout of each of those conversations last changed (session key -> file time), for the credits
     /// and token-burn readings (see Usage/AppModel+Spend.swift). Work queue only.
@@ -1122,6 +1118,9 @@ final class AppModel: ObservableObject {
         // Notice a reset nobody announced, from the numbers just read (Usage/AppModel+Resets.swift).
         // After `profiles` is set, so the first tick already has the right labels.
         observeLimitResets(r)
+        // The accounts' logins, read once soon after launch: ~/.claude's account is named from its login, and the
+        // shared-login warning and the folders review need them. No number waits for them.
+        loadAccountIdentitiesIfNeeded()
         recordUsageHistory(r)   // the daily usage chart (Usage/AppModel+UsageHistory.swift)
         observeSpend(r)         // usage credits and sessions using tokens fast (Usage/AppModel+Spend.swift)
         analyticsTick(r)

@@ -92,8 +92,8 @@ struct AccountCardModel: Identifiable {
     var isCodex: Bool
     /// "Claude \u{00B7} Work", "Codex".
     var name: String
-    /// The usage history's key for this account (`UsageHistoryRules.accountKey`: folders that share one login share
-    /// the key), which is the id of its `UsageChartModel`.
+    /// The usage history's key for this account (`UsageHistoryRules.accountKey`: a folder counted as part of the
+    /// account has the account's key; no two accounts ever share one), which is the id of its `UsageChartModel`.
     var usageKey: String
     var badge: AgentBadge
     var colorIndex: Int?
@@ -102,7 +102,8 @@ struct AccountCardModel: Identifiable {
     var staleNote: String?
     /// "Reset early \u{00B7} today 16:40" for 24 hours after an early reset; else nil.
     var resetNote: String?
-    /// "Claude limits are not shown yet." / "Limits appear after Claude's next reply."; nil when there are meters. When
+    /// "Keel can't see Personal's usage yet. Turn on to show its limits." (`StatusLineText.usageOff`) / "Limits appear
+    /// after Claude's next reply."; nil when there are meters. When
     /// Keel's status line does not reach Keel (`StatusLineText.hint`): why, also under numbers older than 10 minutes.
     var hint: String?
     /// True while Show limits and status is off for the card's folder: the card then shows no controls and no usage.
