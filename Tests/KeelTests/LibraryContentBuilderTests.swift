@@ -446,7 +446,8 @@ final class LibraryContentBuilderTests: XCTestCase {
         XCTAssertEqual(content.summary.problemText, "2 need a look")
         let one = build(snapshot(items: [item(name: "pdf")]), skillProblems: 1)
         XCTAssertEqual(one.summary.problemText, "1 needs a look")
-        XCTAssertTrue(build(snapshot(items: [item(name: "pdf")]), closed: ["skills"], skillProblems: 1)
+        // Closing a section takes it out of the open set too (LibraryViewModel), so it is closed, not open.
+        XCTAssertTrue(build(snapshot(items: [item(name: "pdf")]), open: [], closed: ["skills"], skillProblems: 1)
             .section("skills")?.isExpanded == false)
     }
 
