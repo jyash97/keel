@@ -83,8 +83,22 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
   if [ -n "${NOTARY_PROFILE:-}" ]; then
     echo "Notarizing (this can take a few minutes)..."
-    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    # Apple's answer is kept so a rejection prints why (Apple's log lists each file and the reason), instead of
+    # only "stapler: Record not found" one step later.
+    RESULT="$(xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" || true
+    echo "$RESULT"
+    STATUS="$(printf '%s' "$RESULT" | /usr/bin/plutil -extract status raw -o - - 2>/dev/null || true)"
+    if [ "$STATUS" != "Accepted" ]; then
+      ID="$(printf '%s' "$RESULT" | /usr/bin/plutil -extract id raw -o - - 2>/dev/null || true)"
+      echo "error: notarization was not accepted (status: ${STATUS:-unknown})." >&2
+      if [ -n "$ID" ]; then
+        xcrun notarytool log "$ID" --keychain-profile "$NOTARY_PROFILE" >&2 || true
+      fi
+      exit 1
+    fi
     xcrun stapler staple "$DMG"
+    # The same check Gatekeeper makes when someone opens the downloaded image.
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
   fi
 fi
 
