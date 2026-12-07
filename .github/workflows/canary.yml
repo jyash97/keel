@@ -1,19 +1,23 @@
-# The latest build of main, after every push that changes the app: not a release. It does not wait for CI's
-# tests (CI still runs them on the same push and shows its own result).
+# Keel Canary: a build of main after every push that changes the app. Not a release.
+# It does not wait for CI's tests (CI still runs them on the same push and shows its own result).
 #
-#   - Builds a universal Keel.app from the pushed commit and puts it on ONE rolling GitHub pre-release,
-#     tag "unreleased", as Keel-unreleased.dmg (plus its SHA-256). Each push replaces the previous build.
+#   - Builds a universal Keel.app from the pushed commit and publishes it as its own GitHub pre-release with its own
+#     tag, vX.Y.Z-canary.N: X.Y.Z is the next minor version after the last release (so a canary sorts after the last
+#     release and before the next one), N is this workflow's run number. Files: Keel-X.Y.Z-canary.N.dmg and its
+#     SHA-256. Older canaries are kept, so you can go back to any of them.
 #   - Its notes list what is on main but not released yet: the [Unreleased] section of CHANGELOG.md and the commits
 #     since the last release tag.
 #   - It never changes VERSION, CHANGELOG.md, version.json or the website, never counts as GitHub's "Latest release",
 #     and installed copies are never told about it. The app inside shows the last release's version with this
 #     run's build number.
+#   - Its tags never start the Release workflow: they are pushed with the workflow's own token (which starts no
+#     other workflow), and release.yml also skips any tag with "-canary." in it.
 #
 # Real releases (a version number, its CHANGELOG section, Keel-X.Y.Z.dmg, the update notice) come from
 # Actions > Prepare release, see docs/RELEASING.md.
 #
 # Uses the same optional settings and signing secrets as release.yml.
-name: Unreleased build
+name: Canary build
 
 on:
   push:
@@ -26,13 +30,13 @@ permissions:
   contents: write
 
 # One build at a time. A newer push waits (and replaces any older waiting run) instead of cancelling the one in
-# progress, so the release page is never left half updated; the "Still the newest commit?" step skips stale runs.
+# progress, so a release is never left half published; the "Still the newest commit?" step skips stale runs.
 concurrency:
-  group: unreleased-build
+  group: canary-build
   cancel-in-progress: false
 
 jobs:
-  unreleased:
+  canary:
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -66,27 +70,42 @@ jobs:
           notary-team-id: ${{ secrets.NOTARY_TEAM_ID }}
           notary-app-password: ${{ secrets.NOTARY_APP_PASSWORD }}
 
+      - name: Canary version
+        id: canary
+        if: steps.fresh.outputs.skip != 'true'
+        run: |
+          # The last stable release (vX.Y.Z only; betas and canaries are left out), else the VERSION file.
+          LAST="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)"
+          BASE="${LAST:-$(tr -d '[:space:]' < VERSION)}"
+          IFS=. read -r MAJOR MINOR _ <<< "$BASE"
+          NAME="${MAJOR}.$(( MINOR + 1 )).0-canary.${{ github.run_number }}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=v$NAME" >> "$GITHUB_OUTPUT"
+          echo "last=${LAST:+v$LAST}" >> "$GITHUB_OUTPUT"
+          echo "Canary: v$NAME (last release: ${LAST:-none})"
+
       - name: Build the disk image
         if: steps.fresh.outputs.skip != 'true'
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          CANARY: ${{ steps.canary.outputs.name }}
         run: |
           ./scripts/make-dmg.sh --universal
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          mv "dist/Keel-$VERSION.dmg" dist/Keel-unreleased.dmg
+          mv "dist/Keel-$VERSION.dmg" "dist/Keel-$CANARY.dmg"
           rm -f "dist/Keel-$VERSION.dmg.sha256"
-          (cd dist && shasum -a 256 Keel-unreleased.dmg > Keel-unreleased.dmg.sha256)
+          (cd dist && shasum -a 256 "Keel-$CANARY.dmg" > "Keel-$CANARY.dmg.sha256")
 
       - name: Write the notes
         if: steps.fresh.outputs.skip != 'true'
         run: |
           SHA="$(git rev-parse --short HEAD)"
-          LAST="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' \
-            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 | sed 's/^./v&/' || true)"
+          LAST="${{ steps.canary.outputs.last }}"
           {
-            echo "**The latest build of \`main\` ($SHA), not a release.** It has everything merged so far, tested by CI"
-            echo "but not yet released: use it to try what's coming. It is replaced on every push to main, and Keel"
-            echo "never offers it as an update. The stable download is the [latest release](https://github.com/${{ github.repository }}/releases/latest)."
+            echo "**Keel Canary, a build of \`main\` ($SHA). Not a release.** It has everything merged so far but not yet"
+            echo "released, built without waiting for the tests: use it to try what's coming, and expect rough edges."
+            echo "Keel never offers it as an update. The stable download is the [latest release](https://github.com/${{ github.repository }}/releases/latest)."
             echo
             python3 - <<'PY'
           import re
@@ -109,22 +128,31 @@ jobs:
             git log --no-merges --format='- %s (%h)' -n 50 "$RANGE" | grep -vE '^- (Release [0-9]|Start [0-9].* betas)' || true
           } > "$RUNNER_TEMP/notes.md"
 
-      - name: Publish to the "unreleased" pre-release
+      - name: Publish the canary
+        if: steps.fresh.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANARY: ${{ steps.canary.outputs.name }}
+          TAG: ${{ steps.canary.outputs.tag }}
+        run: |
+          # Its own tag and pre-release, kept after newer ones. Pushed with the workflow's token, so it starts no other
+          # workflow (and release.yml skips "-canary." tags anyway).
+          # A plain tag: the runner has no git name or email for an annotated one.
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" "dist/Keel-$CANARY.dmg" "dist/Keel-$CANARY.dmg.sha256" \
+            --title "Keel $CANARY ($(git rev-parse --short HEAD))" --notes-file "$RUNNER_TEMP/notes.md" \
+            --prerelease --latest=false
+          echo "### Keel $CANARY published" >> "$GITHUB_STEP_SUMMARY"
+
+      # The rolling "unreleased" pre-release this workflow used to replace on every push. Canaries replace it, so it
+      # is removed once (with its tag); later runs find nothing to do.
+      - name: Retire the old "unreleased" pre-release
         if: steps.fresh.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Move the tag to this commit (an "unreleased" tag never starts the Release workflow, which wants vX.Y.Z).
-          # Not called "latest": GitHub's /releases/latest address must keep meaning the newest stable release.
-          git tag -f unreleased
-          git push -f origin refs/tags/unreleased
-          TITLE="Unreleased: latest build of main ($(git rev-parse --short HEAD))"
-          FILES=(dist/Keel-unreleased.dmg dist/Keel-unreleased.dmg.sha256)
           if gh release view unreleased >/dev/null 2>&1; then
-            gh release edit unreleased --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" --prerelease --latest=false
-            gh release upload unreleased "${FILES[@]}" --clobber
-          else
-            gh release create unreleased "${FILES[@]}" --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" \
-              --prerelease --latest=false
+            gh release delete unreleased --cleanup-tag --yes
+            echo "Removed the old rolling \"unreleased\" pre-release."
           fi
-          echo "### Latest build of main published" >> "$GITHUB_STEP_SUMMARY"

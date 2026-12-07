@@ -113,9 +113,9 @@ links. `make-dmg.sh --universal` builds for Apple silicon and Intel. With `SIGN_
 
 ## Releasing
 
-Every push to `main` that changes the app rebuilds **Keel-unreleased.dmg** (without waiting for CI's tests) on the rolling
-[`unreleased`](https://github.com/jyash97/keel/releases/tag/unreleased) pre-release, with notes listing what is not
-released yet; nobody is told about it. A real release is one click: **Actions > Prepare release** picks the next
+Every push to `main` that changes the app publishes a **Keel Canary** (without waiting for CI's tests): its own
+pre-release and tag, `vX.Y.Z-canary.N`, with `Keel-X.Y.Z-canary.N.dmg` and notes listing what is not released yet.
+Older canaries stay on the [releases page](https://github.com/jyash97/keel/releases); nobody is told about them. A real release is one click: **Actions > Prepare release** picks the next
 version (auto reads `[minor]`/`[major]` in commit messages), moves the `[Unreleased]` notes in
 [CHANGELOG.md](CHANGELOG.md) under it, tags it, builds a universal `Keel-<version>.dmg` (notarized when set up),
 publishes the GitHub release and updates [`version.json`](version.json) so installed copies say a new version is out. The whole cycle, betas, hotfixes and rollback are in
@@ -129,7 +129,7 @@ Sources/Keel/       the app: AppKit glue, view models and SwiftUI views
 Tests/KeelCoreTests XCTest tests for KeelCore (rules, files, real git worktrees)
 Tests/KeelTests     XCTest tests for the app's pure builders and helpers
 scripts/            build-app, make-dmg, run-dev, bump-version, prepare-release, measure-keel
-.github/            CI, the unreleased build, releases, the website deploy
+.github/            CI, canary builds, releases, the website deploy
 docs/               architecture, flows, decisions, manual tests, user guide, privacy
 website/            the website (Next.js, static, Cloudflare Pages)
 ```

@@ -64,12 +64,12 @@ section of the Memory tab (`KeelCore/Docker`, `Keel/Memory`).
 | Account sign-ins (read only) | `ClaudeIdentity`, `ClaudeAuthStatus` (`loggedIn`, `authMethod` only), `ClaudeLoginState`, `CodexLoginState` | `OAuthAccountParser`, `ClaudeAuthStatusParser`, `ClaudeLoginRules` (when to ask, the 2.1.88 version note), `CodexLoginStatus.parse` | `AccountIdentityReader` (email in `.claude.json`), `ClaudeLoginChecker` (`claude auth status --json`, each account at most every 10 min), `CodexLoginChecker` (`codex login status`), `CLILocator` | `AppModel+AccountDetails`, `AppModel+AccountLogin` (`claudeAuthStates`, `claudeLoginState`), `AccountsViewModel` | pill, dropdown, Settings > Accounts |
 | Two accounts on one login, and settings that override every account | `CredentialOverride`, `DefaultConfigDirSetting`, `AccountEnvironmentReport` | `AccountRules.sharedLoginGroups` / `sharedLoginWarning` / `sharedLoginFixTargets`, `AccountEnvironmentRules` (variable names only, never values), `SessionLimitRules.expandingSharedLogins` (a limit pause holds every folder of one login), `TerminalCommandRules.claudeSignInNote` | `AccountEnvironmentScanner` (shell files, `launchctl getenv` compared with empty, `apiKeyHelper` presence) | `AppModel+AccountLogin` (`accountEnvironment`), `AccountsViewModel` (`sharedLoginWarnings`, `overrideNote`, `signInAgain`) | `AccountsSettingsSection` (warning card with **Sign in again**, the override note) |
 
-## Outside the app: releases and unreleased builds
+## Outside the app: releases and canary builds
 
 | What | Where | Docs |
 | --- | --- | --- |
 | CI: build, test, script checks, "No new Tend names", the DMG | `.github/workflows/ci.yml` | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| Unreleased build: after every green push to `main`, `Keel-unreleased.dmg` on the rolling `unreleased` pre-release, with the not-yet-released notes; installed copies are never told | `.github/workflows/unreleased.yml` | [RELEASING.md](RELEASING.md) |
+| Canary build: after every push to `main` that changes the app, `Keel-X.Y.Z-canary.N.dmg` as its own pre-release `vX.Y.Z-canary.N`, with the not-yet-released notes; installed copies are never told | `.github/workflows/canary.yml` | [RELEASING.md](RELEASING.md) |
 | A release: next version, CHANGELOG notes, tag, signed DMG, `version.json` (the update notice) | `.github/workflows/prepare-release.yml`, `.github/workflows/release.yml`, `scripts/prepare-release.sh`, `scripts/bump-version.sh`, `scripts/make-dmg.sh` | [RELEASING.md](RELEASING.md) |
 | The website | `website/`, `.github/workflows/website.yml` | [website/README.md](../website/README.md) |
 

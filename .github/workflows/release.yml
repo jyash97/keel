@@ -18,7 +18,7 @@
 #     NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_APP_PASSWORD
 #   Secret RELEASE_TOKEN (optional): lets the version.json commit reach a protected main (see prepare-release.yml).
 #
-# The signing setup is .github/actions/import-signing, shared with unreleased.yml. A tag made before that folder
+# The signing setup is .github/actions/import-signing, shared with canary.yml. A tag made before that folder
 # existed cannot be released again from here: check out its code another way, or cut a new patch release.
 name: Release
 
@@ -51,8 +51,11 @@ concurrency:
 
 jobs:
   release:
-    # The rolling "unreleased" pre-release is published by unreleased.yml; it is not a version to build.
-    if: github.event_name != 'release' || github.event.release.tag_name != 'unreleased'
+    # Canary builds (vX.Y.Z-canary.N, and the old rolling "unreleased" pre-release) are published by canary.yml;
+    # they are not versions to build here.
+    if: >-
+      !contains(github.event.release.tag_name || inputs.tag || github.ref_name, '-canary.') &&
+      (github.event_name != 'release' || github.event.release.tag_name != 'unreleased')
     runs-on: macos-15
     timeout-minutes: 45
     env:

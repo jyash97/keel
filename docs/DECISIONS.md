@@ -1228,7 +1228,11 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
 - **The newest main for people who ask for it.** Every push to `main` that passes CI replaces one rolling pre-release,
   `Keel-unreleased.dmg` under the tag `unreleased`, with the notes that are not released yet. It never changes
   `VERSION`, `CHANGELOG.md` or `version.json`, so installed copies are never told about it.
-  *(.github/workflows/unreleased.yml, RELEASING.md)*
+  *(.github/workflows/unreleased.yml, RELEASING.md)* *Changed (unreleased):* it is now **Keel Canary**
+  (`canary.yml`): built on every push to `main` that changes the app, without waiting for the tests, and each build
+  is its own pre-release and tag, `vX.Y.Z-canary.N` (the next minor after the last release, then the run number), so
+  older ones stay available. The Release workflow skips `-canary.` tags; the old rolling `unreleased` release is
+  removed by the first canary run.
 
 ## Not built yet (decided order)
 

@@ -301,4 +301,4 @@ is not lost. Every event and property, and the privacy promises, are in
 **Real download counts** come from GitHub, not from clicks (a click is not a finished download, and people also
 download from the releases page): each release asset's `download_count`, for example
 `gh api repos/jyash97/keel/releases --jq '.[] | {tag: .tag_name, assets: [.assets[] | {name, download_count}]}'`
-(`Keel.dmg` is the copy the site's button downloads; `Keel-unreleased.dmg` is the rolling pre-release build).
+(`Keel.dmg` is the copy the site's button downloads; `Keel-X.Y.Z-canary.N.dmg` are the canary pre-release builds).

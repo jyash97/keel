@@ -35,17 +35,19 @@ being the one-line notice Keel shows ("Keel 0.12.0 is out"). CI builds and tests
 
 ## Two kinds of download
 
-| | Unreleased build | Release |
+| | Canary build | Release |
 |---|---|---|
 | When | By itself, after every push to `main` that changes the app (it doesn't wait for CI's tests) | When you run **Actions › Prepare release** (or publish a release on GitHub) |
-| Where | One rolling GitHub pre-release, tag `unreleased`, file `Keel-unreleased.dmg` | Its own GitHub release `vX.Y.Z` with `Keel-X.Y.Z.dmg`, its SHA-256 and `Keel.dmg` |
+| Where | Its own GitHub pre-release and tag `vX.Y.Z-canary.N` (X.Y.Z: the next minor after the last release; N: the run number), file `Keel-X.Y.Z-canary.N.dmg` and its SHA-256; older canaries are kept | Its own GitHub release `vX.Y.Z` with `Keel-X.Y.Z.dmg`, its SHA-256 and `Keel.dmg` |
 | Version | The last release's number with this build's number; nothing in the repository changes | The next number; VERSION, the code's version and CHANGELOG.md are updated in a `Release X.Y.Z` commit |
 | Notes | What is on main but not released: the `[Unreleased]` notes and the commits since the last release | The new version's section of CHANGELOG.md |
 | Who hears about it | Nobody: no update notice, not GitHub's "latest release", the website keeps the stable download | Everyone: `version.json` is updated, so installed copies say a new version is out |
 | Website | Not part of either: every push to `main` that changes `website/` deploys the site by itself | Its Download button always gives the newest release's `Keel.dmg`, so it follows a release with nothing to redeploy |
 
-The unreleased build (`.github/workflows/unreleased.yml`) replaces itself on every push, so its page always shows what
-is coming next. Use it to try changes on your own Mac before you cut a release.
+Canary builds (`.github/workflows/canary.yml`) come with every push, each with its own tag, so the newest pre-release on
+the releases page always shows what is coming next and you can go back to any earlier one. Use them to try changes on
+your own Mac before you cut a release. Their tags never start the Release workflow (it skips `-canary.` tags), and
+release scripts only look at `vX.Y.Z` and `vX.Y.Z-beta.N` tags.
 
 ## Shipping a release
 
@@ -156,7 +158,7 @@ Never delete a tag or reuse a version number: people may already have that build
 | `.github/workflows/ci.yml` | Builds and tests every push and pull request on a Mac |
 | `.github/workflows/prepare-release.yml` | The one-click button; runs the script, then the release |
 | `.github/workflows/release.yml` | Skips when the release already exists, otherwise builds, tests, publishes the release, updates `version.json` |
-| `.github/workflows/unreleased.yml` | After every green push to main: builds `Keel-unreleased.dmg` and replaces the rolling `unreleased` pre-release and its notes |
-| `.github/actions/import-signing` | The optional certificate setup that `release.yml` and `unreleased.yml` share |
+| `.github/workflows/canary.yml` | After every push to main that changes the app: builds `Keel-X.Y.Z-canary.N.dmg` and publishes it as its own pre-release `vX.Y.Z-canary.N` with the not-yet-released notes |
+| `.github/actions/import-signing` | The optional certificate setup that `release.yml` and `canary.yml` share |
 | `.github/workflows/website.yml` | Deploys the website to Cloudflare Pages on pushes to `main` that change `website/`; pull requests only check |
 | `version.json` | What installed copies read to say a new version is out (stable releases only) |

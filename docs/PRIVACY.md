@@ -142,7 +142,7 @@ visit, origin and host only, or `$direct`), `utm_source`, `utm_medium`, `utm_cam
 | Event | Properties | What it means |
 |---|---|---|
 | `$pageview` | none | A page was shown: on load, and after a move between pages without a reload (the legal pages' links back home). |
-| `download_clicked` | `location`, `file` | A link to a disk image was pressed. `file` is the file name from the link (`Keel.dmg`; `Keel-unreleased.dmg` if the site ever links the pre-release). Sent instead of `cta_clicked`, so one click is one event. |
+| `download_clicked` | `location`, `file` | A link to a disk image was pressed. `file` is the file name from the link (`Keel.dmg`; `Keel-X.Y.Z-canary.N.dmg` if the site ever links a canary). Sent instead of `cta_clicked`, so one click is one event. |
 | `cta_clicked` | `cta`, `location`, `domain` (links to other sites only) | A button or link marked `data-analytics` was pressed. `cta`: `see_features`, `replay` (Make a mess again), `features`, `privacy`, `download_section`, `faq` (section links), `top` (the logo), `github_star` (Star on GitHub), `github`, `author` (the footer's "Made by Yash"), `privacy_page`, `terms_page`, `home` (legal pages), `desk_open_keel` and `desk_trash` (the story's physics desk). |
 | `outbound_clicked` | `domain`, `location` | Any other link to another site was pressed (today only Shaders by Paper in the footer). Host name only. |
 | `section_viewed` | `section` | A part of the page was at least 40% in view, or filled at least 40% of the screen, for half a second; once per page view. `section`: `feature_limits`, `feature_accounts`, `feature_needsYou`, `feature_memory`, `feature_awake`, `feature_cleanup`, `more_features`, `privacy`, `setup`, `download`, `faq`. |
