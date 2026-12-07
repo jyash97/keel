@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
 - **Removing an old worktree keeps its branch.** Cleanup now only removes the folder (and git's record of it). To
   also delete fully merged branches, tick **Delete merged PR branches** (`git branch -d`) above the button; it is off
   by default and Keel remembers it.

@@ -38,7 +38,7 @@ public struct BuildConfig: Equatable {
 
     /// The app version a dev build (no Info.plist version, for example `swift run`) reports. The one place
     /// the number is written in code: scripts/bump-version.sh rewrites this line together with the VERSION file.
-    public static let fallbackVersion = "0.10.0"
+    public static let fallbackVersion = "1.0.0"
 
     /// CFBundleShortVersionString from the Info.plist dictionary (a parameter, so tests pass their own),
     /// or nil when it is missing, not text, or empty: a dev build.
