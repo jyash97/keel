@@ -4,7 +4,8 @@
 // Old (stale) worktrees are moved to the Trash by default (`.trash`) or deleted for good (`.deleteNow`, a choice
 // on the Cleanup tab: rename to a hidden sibling, drop git's record, then `rm -rf` of the renamed folder, see
 // DeletingFolders). Either way every safety re-check below runs first. node_modules folders and protected
-// worktrees always go to the Trash. Branches are removed only with `git branch -d` (which refuses to delete
+// worktrees always go to the Trash. Branches stay unless the person ticked "Delete merged PR branches"
+// (`Config.deleteMergedBranches`); then merged ones are removed only with `git branch -d` (which refuses to delete
 // unmerged work), and never the repo's default branch (see StaleRules.branchToDelete).
 // Blocking: run on a background queue.
 import Foundation
@@ -155,17 +156,20 @@ public final class WorktreeActions {
     public init() {}
 
     /// Moves worktree folders to the Trash (the older behaviour; see `removeWorktrees` for the setting).
-    public func trashWorktrees(_ worktrees: [Worktree], knownPaths: [String] = []) -> TrashOutcome {
-        removeWorktrees(worktrees, knownPaths: knownPaths, mode: .trash)
+    public func trashWorktrees(_ worktrees: [Worktree], knownPaths: [String] = [],
+                               deleteMergedBranches: Bool = false) -> TrashOutcome {
+        removeWorktrees(worktrees, knownPaths: knownPaths, mode: .trash, deleteMergedBranches: deleteMergedBranches)
     }
 
-    /// Removes old worktree folders, then git's records of exactly those folders, then merged branches.
+    /// Removes old worktree folders, then git's records of exactly those folders, then, only when
+    /// `deleteMergedBranches` is true (the person ticked "Delete merged PR branches"), their merged branches.
+    /// With it false (the default) every branch stays: the worktree only leaves this Mac's disk.
     /// `knownPaths` are every worktree and repo path from the scan: a worktree that contains one of them is
     /// skipped, since removing it would take the inner one along.
     /// With `.deleteNow` a folder is only RENAMED here (instant); the outcome lists the renamed folders in
     /// `pendingDeletions` and the caller deletes them afterwards (`finishDeleting`), so the screen need not wait.
     public func removeWorktrees(_ worktrees: [Worktree], knownPaths: [String] = [],
-                                mode: WorktreeRemovalMode) -> TrashOutcome {
+                                mode: WorktreeRemovalMode, deleteMergedBranches: Bool = false) -> TrashOutcome {
         var removed: [Worktree] = []
         var pending: [PendingDeletion] = []
         var skipped: [String] = []
@@ -244,12 +248,13 @@ public final class WorktreeActions {
             if !WorktreeRecords.remove(wt) { keptRecords.append(wt.path) }
         }
 
-        // Delete the branch of each merged worktree. -d (never -D) refuses if it is not merged. `--` keeps a
+        // Only when the person ticked "Delete merged PR branches": delete the branch of each merged worktree.
+        // -d (never -D) refuses if it is not merged. `--` keeps a
         // name from a (possibly crafted) record from ever being read as an option.
         // `branchToDelete` also refuses the repo's default branch (and main / master / develop ...):
         // a worktree sitting on `main` counts as "merged", but that branch must stay.
         var branchesDeleted = 0
-        for wt in removed {
+        for wt in removed where deleteMergedBranches {
             if let branch = StaleRules.branchToDelete(branch: wt.branch, isMerged: wt.isMerged, defaultRef: wt.defaultBranch),
                Shell.git(wt.repoPath, ["branch", "-d", "--", branch]).ok {
                 branchesDeleted += 1

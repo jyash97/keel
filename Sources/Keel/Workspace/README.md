@@ -156,8 +156,9 @@ Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard
   (read in the platform layer, never passed in) and only for the five services in
   `FolderAccessRules.resettableServices`. Which folders were blocked is never written to the cache.
 - Old worktrees go to the Trash by default (after the safety re-checks; the "Move to Trash | Delete for good" choice in the bar at the bottom of this tab can delete them for good instead);
-  `node_modules` and kept-safe worktrees always go to the Trash. Branches are removed only with `git branch -d`,
-  never the default branch.
+  `node_modules` and kept-safe worktrees always go to the Trash. Branches stay unless "Delete merged PR branches" (the
+  tick box above the main button, `Config.deleteMergedBranches`, off by default) is ticked; then merged ones are
+  removed only with `git branch -d`, never the default branch. The choice travels with the confirmed removal.
 - "Open in Terminal" uses `NSWorkspace` to open the folder in Terminal.app, which needs no Automation
   permission. Show in Finder opens Finder. Both close the panel because another app comes forward.
 - The workspace cache stores paths, names, commit ids, flags and sizes (0600), no file contents.

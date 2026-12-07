@@ -35,7 +35,7 @@ export default function TermsPage() {
           The short version: it's free, use it well.
         </h1>
         <p style={{ margin: '22px 0 64px', maxWidth: '640px', fontSize: '18px', color: 'var(--text2)' }}>
-          Last updated 8 November 2026. These terms apply when you download or use Keel.
+          Last updated 7 December 2026. These terms apply when you download or use Keel.
         </p>
         <section className="row">
           <h2>Who we are</h2>

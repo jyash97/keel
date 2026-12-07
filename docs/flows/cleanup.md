@@ -18,7 +18,8 @@
                       status clean, no commits only here (unless merged), nothing nested inside
                       .deleteNow: rename to <parent>/.<name>.keel-deleting-<8 hex>   (atomic, instant)
                       .trash:     FileManager.trashItem   (the default)
-                      then WorktreeRecords.remove per removed worktree, then git branch -d (merged only)
+                      then WorktreeRecords.remove per removed worktree, then git branch -d (merged only,
+                      and only when "Delete merged PR branches" was ticked; off by default)
         │
         ├─▶ main: putBack(skipped rows, old data + old ticks), a record git kept shows as "deleted folder still
         │         listed", finishWorkspaceAction (busy off, note off, saveWorkspaceCache, sizing resumes), toast

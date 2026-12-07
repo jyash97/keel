@@ -130,7 +130,8 @@ extension AppModel {
         if let waiting = removalAfterScan {
             removalAfterScan = nil
             if waitingRows.isEmpty { workspaceActionNote = nil }
-            trashWorktrees(waitingRows, untickedEarlier: waiting.unticked, mode: waiting.mode)
+            trashWorktrees(waitingRows, untickedEarlier: waiting.unticked, mode: waiting.mode,
+                           deleteBranches: waiting.deleteBranches)
         }
         // A scan was asked for while this one ran: scan again so it is not missed. The flag
         // is cleared first and only an explicit scanWorkspace() call sets it again, so this cannot loop.
@@ -269,9 +270,13 @@ extension AppModel {
     /// - untickedEarlier: rows the person had un-ticked, for a removal that waited for a scan (see below).
     /// - mode: what the confirmed card said (delete for good, or the Trash). It travels with the removal, so changing
     ///   the choice afterwards, for example while the removal waits for a scan, never changes what happens.
-    func trashWorktrees(_ list: [Worktree], untickedEarlier: Set<String> = [], mode requested: WorktreeRemovalMode? = nil) {
+    /// - deleteBranches: whether "Delete merged PR branches" was ticked when the card was confirmed (travels with the
+    ///   removal like `mode`). Off: every branch stays.
+    func trashWorktrees(_ list: [Worktree], untickedEarlier: Set<String> = [], mode requested: WorktreeRemovalMode? = nil,
+                        deleteBranches requestedBranches: Bool? = nil) {
         guard !list.isEmpty else { return }
         let mode = requested ?? config.worktreeRemoval
+        let deleteBranches = requestedBranches ?? config.deleteMergedBranches
         // A scan is running (for example the one that starts a few seconds after the tab opens): the person does
         // not wait for it. The rows go now and the removal starts when the scan ends (finishScan). The safety
         // re-checks run then, so nothing that changed meanwhile is removed.
@@ -279,7 +284,7 @@ extension AppModel {
             guard removalAfterScan == nil, !isWorkspaceBusy else { return }
             let noun = list.count == 1 ? "worktree" : "worktrees"
             workspaceActionNote = "Removing \(list.count) \(noun)\u{2026}"
-            removalAfterScan = (rows: list, unticked: removeRowsNow(list), mode: mode)
+            removalAfterScan = (rows: list, unticked: removeRowsNow(list), mode: mode, deleteBranches: deleteBranches)
             return
         }
         guard canStartWorkspaceAction() else { return }
@@ -294,7 +299,8 @@ extension AppModel {
         let unticked = removeRowsNow(list).union(untickedEarlier)
         actionQueue.async { [weak self] in
             guard let self = self else { return }
-            let outcome = self.worktreeActions.removeWorktrees(list, knownPaths: known, mode: mode)
+            let outcome = self.worktreeActions.removeWorktrees(list, knownPaths: known, mode: mode,
+                                                               deleteMergedBranches: deleteBranches)
             DispatchQueue.main.async {
                 let removedPaths = Set(outcome.trashedPaths)
                 // Only what was really removed counts: skipped worktrees free nothing and come back.
@@ -324,6 +330,10 @@ extension AppModel {
                     message = outcome.trashed == 0
                         ? "No worktrees were moved."
                         : "Moved \(outcome.trashed) \(noun) to the Trash. Empty the Trash to free \(freedText)."
+                }
+                if outcome.branchesDeleted > 0 {
+                    message += outcome.branchesDeleted == 1
+                        ? " Deleted 1 merged branch." : " Deleted \(outcome.branchesDeleted) merged branches."
                 }
                 if let first = outcome.skipped.first {
                     message += " \(outcome.skipped.count) skipped: \(first)."

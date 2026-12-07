@@ -938,6 +938,15 @@ decide what to build next and to see where the first run loses people, not to co
 the lid-closed run end that macOS ends by itself (the watchdog) is not reported, because Keel only learns it
 ended, not why.
 
+## Branches stay unless "Delete merged PR branches" is ticked (unreleased)
+
+- **Removing an old worktree only removes the folder.** The branch is the person's to decide on: a merged PR's
+  branch may still be wanted (to compare, to reopen, or because the remote is the only other copy). The Cleanup
+  tab's tick box **Delete merged PR branches** (`git branch -d`), off by default and remembered
+  (`Config.deleteMergedBranches`), adds the old behaviour back: `git branch -d --` for merged branches only, never
+  the default branch. The choice is captured when the card is confirmed and travels with the removal, like the
+  Trash / Delete for good choice. *(WorktreeActions.removeWorktrees(deleteMergedBranches:), WorkspaceViewModel)*
+
 ## Permanent delete for old worktrees (unreleased)
 
 - **Why.** Cleanup felt stuck: the Trash move, the git records and a full rescan of every scan folder all ran

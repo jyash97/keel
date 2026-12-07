@@ -41,8 +41,8 @@ export default function PrivacyPage() {
           Everything Keel can touch.
         </h1>
         <p style={{ margin: '22px 0 64px', maxWidth: '640px', fontSize: '18px', color: 'var(--text2)' }}>
-          Keel watches a lot so it can help: your processes, your agent folders, your worktrees. Here is all of it, what
-          it keeps, and what it never does.
+          Last updated 7 December 2026. Keel watches a lot so it can help: your processes, your agent folders, your
+          worktrees. Here is all of it, what it keeps, and what it never does.
         </p>
         <section className="row">
           <h2>Network</h2>
@@ -122,9 +122,9 @@ export default function PrivacyPage() {
               Old worktrees you confirm go to the Trash, after Keel checks again that nothing is open in them and
               nothing is unsaved; choose Delete for good and they are deleted right away instead. node_modules folders
               and worktrees with unsaved work you choose to remove go to the Trash. Shared skills are links Keel records
-              and only ever removes itself. When a merged worktree is deleted, its merged branch is deleted too, with{' '}
-              <span className="mono">git branch -d</span>, which refuses anything unmerged. Never the main or default
-              branch.
+              and only ever removes itself. Branches stay unless you tick Delete merged PR branches; then a removed
+              worktree&apos;s merged branch is deleted with <span className="mono">git branch -d</span>, which refuses
+              anything unmerged. Never the main or default branch.
             </p>
             <p className="never">
               <span>Never</span>

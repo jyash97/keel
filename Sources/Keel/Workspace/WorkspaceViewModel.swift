@@ -140,6 +140,16 @@ final class WorkspaceViewModel: ObservableObject {
     }
     func chooseRemoval(_ id: String) { if let m = WorktreeRemovalMode(rawValue: id) { app.setWorktreeRemoval(m) } }
 
+    /// "Delete merged PR branches (git branch -d)": off by default, so removing a worktree only removes its folder.
+    var deleteBranchesTitle: String { "Delete merged PR branches" }
+    var deleteBranchesCommand: String { "git branch -d" }
+    var deleteBranchesOn: Bool { app.config.deleteMergedBranches }
+    var deleteBranchesHelp: String {
+        "Also delete the branch of each removed worktree once it is fully merged (git branch -d, never -D). "
+            + "Your main branch is never deleted. Off: every branch stays."
+    }
+    func toggleDeleteBranches() { app.setDeleteMergedBranches(!app.config.deleteMergedBranches) }
+
     // MARK: - Folders and age (the "Folders and age" disclosure; one home for what Settings > Advanced had)
 
     /// The folders Keel looks in for worktrees.
@@ -464,12 +474,20 @@ final class WorkspaceViewModel: ObservableObject {
         let measuring = list.contains { $0.sizeBytes == nil }
         let sizeText = measuring ? "measuring" : Fmt.bytes(total)
         let noun = list.count == 1 ? "worktree" : "worktrees"
-        let branches = list.filter {
-            StaleRules.branchToDelete(branch: $0.branch, isMerged: $0.isMerged, defaultRef: $0.defaultBranch) != nil
-        }.count
+        // Branches are deleted only when "Delete merged PR branches" is ticked; the choice is captured here, so the
+        // card and the removal always agree.
+        let deleteBranches = app.config.deleteMergedBranches
+        var branches = 0
+        if deleteBranches {
+            branches = list.filter {
+                StaleRules.branchToDelete(branch: $0.branch, isMerged: $0.isMerged, defaultRef: $0.defaultBranch) != nil
+            }.count
+        }
         let forGood = deletesForGood
         let branchNote: String
-        if branches == 0 {
+        if !deleteBranches {
+            branchNote = " Every branch stays; only the folders leave this Mac."
+        } else if branches == 0 {
             branchNote = forGood ? " Their branches stay." : ""
         } else {
             branchNote = (branches == 1 ? " Its merged branch is deleted too." : " \(branches) merged branches are deleted too.")
@@ -488,9 +506,12 @@ final class WorkspaceViewModel: ObservableObject {
         // The one sentence the card always shows about branches; the full explanation (and the git command) is in
         // the folded details.
         let branchRule = branches > 0 ? " Branches are deleted only if fully merged; your main branch never is." : ""
+        let branchTail = deleteBranches
+            ? " and deletes branches that are fully merged (git branch -d, never -D). The default branch is never deleted."
+            : ". Branches are kept: tick Delete merged PR branches to have merged ones deleted with git branch -d."
         let longTail = forGood
-            ? "Keel checks each one again first (nothing open in it, no unsaved changes, no unpushed commits), then removes git's records for them and deletes branches that are fully merged (git branch -d, never -D). The default branch is never deleted. This cannot be undone."
-            : "Keel then removes git's records for them and deletes branches that are fully merged (git branch -d, never -D). The default branch is never deleted. Disk space is only freed when you empty the Trash."
+            ? "Keel checks each one again first (nothing open in it, no unsaved changes, no unpushed commits), then removes git's records for them" + branchTail + " This cannot be undone."
+            : "Keel then removes git's records for them" + branchTail + " Disk space is only freed when you empty the Trash."
         app.requestConfirm(ConfirmRequest(
             title: forGood ? "Delete \(list.count) old \(noun) permanently?" : "Move \(list.count) old \(noun) to the Trash?",
             message: sentence + branchRule,
@@ -499,13 +520,13 @@ final class WorkspaceViewModel: ObservableObject {
             // Moving to the Trash can be undone: up to five stay open, more sit behind Details (the message
             // above already names the count).
             details: forGood
-                ? list.map { detailLine($0) } + [longTail]
-                : ConfirmRequest.listDetails(list.map { detailLine($0) }, extra: [longTail]),
+                ? list.map { detailLine($0, deleteBranches: deleteBranches) } + [longTail]
+                : ConfirmRequest.listDetails(list.map { detailLine($0, deleteBranches: deleteBranches) }, extra: [longTail]),
             confirmLabel: forGood ? "Delete \(list.count) \u{00B7} \(sizeText)" : "Move \(list.count) to Trash \u{00B7} \(sizeText)",
             // Capture the long-lived AppModel, not this view model: the panel (and this view
             // model) may be closed and recreated while the confirm card is still pending.
             onConfirm: { [app = self.app] in
-                app.trashWorktrees(list, mode: forGood ? .deleteNow : .trash)
+                app.trashWorktrees(list, mode: forGood ? .deleteNow : .trash, deleteBranches: deleteBranches)
             },
             isDestructive: forGood,
             isPermanent: forGood,
@@ -515,10 +536,11 @@ final class WorkspaceViewModel: ObservableObject {
 
     /// "1.2 GB · repo / folder · deletes branch feature-x" for the confirm card's Details: the amount leads.
     /// Every branch that will be deleted is named here; nothing is deleted that the card does not list.
-    private func detailLine(_ wt: Worktree) -> String {
+    private func detailLine(_ wt: Worktree, deleteBranches: Bool) -> String {
         var line = (wt.sizeBytes.map { Fmt.bytes($0) } ?? "measuring size")
         line += " \u{00B7} \(wt.repoName) / \(wt.folderName)"
-        if let branch = StaleRules.branchToDelete(branch: wt.branch, isMerged: wt.isMerged, defaultRef: wt.defaultBranch) {
+        if deleteBranches,
+           let branch = StaleRules.branchToDelete(branch: wt.branch, isMerged: wt.isMerged, defaultRef: wt.defaultBranch) {
             line += " \u{00B7} deletes branch \(branch)"
         }
         return line

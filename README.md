@@ -33,6 +33,7 @@ Keel is free and open source under the [GNU GPL v3](LICENSE).
   marks old ones. Removing an old worktree that passed Keel's safety re-checks (nothing open in it, no unsaved
   changes, no unpushed commits) moves its folder to the Trash (choose **Delete for good** in the bar at the
   bottom of the tab to delete it right away instead); `node_modules` and worktrees with unsaved work always go to the Trash.
+  Branches stay unless you tick **Delete merged PR branches** (then fully merged ones go with `git branch -d`).
   Never `--force`, never `git branch -D`.
 - **Skills** - every skill, MCP server, plugin, command, hook and instruction file across Claude Code, Codex,
   Gemini CLI and Cursor, in one section for each kind. It has a security check, an exportable lockfile, and a
