@@ -164,7 +164,7 @@ extension AppModel {
         for folder in codex {
             details.append("Codex: adds one hook to \(accountDisplayPath(folder))/hooks.json (the file is created if it is missing).")
         }
-        details.append("Backups are kept next to each file as .keel-backup.")
+        details.append("Backups are kept next to each file as .keel-backup, or in Keel's folder when the file is reached through a link.")
         if !codex.isEmpty { details.append(AskText.codexTrustHint) }
         details.append("To skip the check for one run, start the agent with KEEL_ASK_OFF=1.")
         requestConfirm(ConfirmRequest(

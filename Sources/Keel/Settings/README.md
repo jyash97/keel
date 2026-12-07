@@ -1,7 +1,7 @@
 # Settings
 
 This folder is the **Settings screen** (the sliders icon in the panel header) and the store actions
-behind it: alerts and prompts, pausing agents, the Mac switches, appearance, an Advanced fold (reset notices, thresholds
+behind it: alerts and prompts, pausing agents, the Mac switches, appearance, backups, an Advanced fold (reset notices, thresholds
 and the rest), open at login, and "Show limits and status" (Connect or Disconnect of Claude Code's hooks). The saved file and its validation are `Config` and `ConfigStore` in
 `Sources/KeelCore/Core/`. The accounts part of the screen (the list of accounts, terminals, the shell
 hook, editors) is not here: it belongs to `Sources/Keel/Accounts/` (`AccountsSettingsSection`, `AccountSettingsRow`), and
@@ -13,7 +13,7 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 ## What, why, how
 
-**What the user sees**, in order (five sections, then one folded Advanced; plain words on the main
+**What the user sees**, in order (six sections, then one folded Advanced; plain words on the main
 screen, so file names, commands and variable names appear only under a "Details" disclosure or inside
 Advanced):
 
@@ -59,7 +59,12 @@ Advanced):
    In AI limits mode with two or more accounts, also *Colour account badges in the menu bar* (on by default:
    each Claude account's badge is filled with its colour from Accounts; numbers keep amber and red). Its intent,
    `setColorAccountBadges`, lives in `Store/AppModel+MenuBar.swift` because it only changes what that file draws.
-7. **Advanced** (one closed row; open or closed is kept in `PanelUIState`): *Usage limit resets* (the
+7. **Backups** (`BackupsSettingsSection`): one row, "Settings backups", with when the last backup was made (or why
+   the last automatic one did not finish), what a backup holds (Claude and Codex settings, without secret values,
+   sign-ins or conversations) and that there is no Restore button: you copy a file back yourself, and the README.txt
+   in each backup says where each file goes. Two buttons: **Back up now** (kept until you delete it) and **Show in
+   Finder** (the newest backup in `~/Library/Application Support/Keel/Backups`).
+8. **Advanced** (one closed row; open or closed is kept in `PanelUIState`): *Usage limit resets* (the
    "Usage limits reset early" switch, "Scheduled resets too" while it is on, and the "Recent resets" list
    with Clear), the Accounts extras (*Terminals and apps*: "Apps opened from the Dock use the selected account
    too", "Open terminal in" and the shell line; *Codex folder per account*), **Thresholds** (the section that was
@@ -71,7 +76,7 @@ Advanced):
    introduction again" row with a **Play introduction** button. (Scan folders, "Counts as old after" and the removal
    mode are on the Cleanup tab: "Folders and age" under the results, and "Move to Trash | Delete for good" in the
    bar at the bottom; the Trash is the default.)
-8. **Support Keel** (**Star Keel on GitHub**; only when the build's repository address is https), then the version and **Quit Keel**.
+9. **Support Keel** (**Star Keel on GitHub**; only when the build's repository address is https), then the version and **Quit Keel**.
 
 **Why.** Decisions:
 
@@ -117,14 +122,20 @@ In React terms: `AppModel+Settings` is the settings slice's action creators, `Se
 | `SettingsViewModel.swift` | `FolderRowModel`, `GuardRowModel`, `ResetRowModel`, `LimitsMode` (off, at 90%, custom), the Pause agents values (`nearLimitTitle`, `customLimitsNote`, `pauseHints`, `limitsModeChoices`, `chooseLimitsMode`, `limitsStatusLine`, `limitsHints`, the four pickers, `memoryPauseChoices`, `chooseMemoryPause`, `memoryPauseHints`), the notification status row and test (`notificationStatusTitle`, `notificationStatusCaption`, `notificationStatusActionTitle`, `notificationStatusAction`, `settingsAppeared`, `testNotificationCaption`, `sendTestNotification`; the test result lives in the view model while the panel is open), the notification and login captions (`alwaysNotifiesNote`, `loginItemCaption`, `loginItemDetail`), `advancedOpen` and `toggleAdvanced` (in memory only), the values, stepper texts and "can decrease / increase" flags, `ChoiceModel` lists for each segmented control (ids are raw values or minutes), `versionText`, and the intents. |
 | `BurnThresholdSteps.swift` | Pure: the stepper choices of "Fast use without plan limits" (`dollarChoices`, `tokenChoices`), `step(_:in:by:)` (the next choice up or down, also from a hand-edited value) and the two value texts ("$15 an hour", "1M tokens an hour"). Tested in `SpendAppTests`. |
 | `SettingRows.swift` | The two row layouts: `SettingRow` (title and caption left, a small control right) and `SettingBlock` (a wide control under the title); both draw their words with the private `SettingLabel`. Used by `SettingsView` and the Accounts, Analytics and Updates sections. |
-| `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `advancedSection` (`resetsSection`, `AccountsAdvancedSection`, `memorySection` (drawn as **Thresholds**), `UpdateCheckSection`, `AnalyticsSettingsSection`, `introSection`), `testButton` (the **Send test** button), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
+| `BackupsActions.swift` | The snapshot backups on the app side. `prepareBackups()` (once, before `start()`): gives ClaudeIntegration and CodexHooksFile their `backupBeforeChange` and the skills sync `GlobalSkillsService.backupBeforeAutomaticLinks`, and on the first launch with backups starts the first-launch backup on the backup queue; every change to a settings file waits for it (`firstLaunchBackup`, a `DispatchGroup`; the comment there explains the order). `backUpFirst(_:doing:onFailure:then:)` (the snapshot before Add account, Use everywhere, Keep every account up to date and the shell hook; on failure the card "Go on without a backup?"), `askToGoOnWithoutBackup` (also used by Connect and Disconnect in `AppModel+Settings.swift`), `backUpNow`, `showBackupsInFinder`, and the last-backup / busy / problem state (static, main thread only). |
+| `BackupsSettingsSection.swift` | Settings > Backups: the one `SettingBlock` with its caption and the two buttons. Pure rendering of `SettingsViewModel`. |
+| `SettingsView.swift` | The screen: `titleRow`, `errorNote`, then `UpdateBanner`, `AccountsSettingsSection`, `notificationsSection`, `limitsSection`, `macSection` (with the lid rows), `appearanceSection`, `BackupsSettingsSection`, `advancedSection` (`resetsSection`, `AccountsAdvancedSection`, `memorySection` (drawn as **Thresholds**), `UpdateCheckSection`, `AnalyticsSettingsSection`, `introSection`), `testButton` (the **Send test** button), `supportSection`, `footerSection`, and uses the `SettingRow` / `SettingBlock` row views from `SettingRows.swift`. |
 | Open at login | It shows what the system says (`loginItemOn` = `LoginItemStatus.isOn`), the launch agent line, an "Allow Keel in System Settings > Login Items" row with a button, and, when Keel runs translocated or outside Applications, a note with Show in Finder and Open Applications buttons. |
 | Advanced and version | The Advanced fold has "Show the introduction again" (`SettingsViewModel.showIntroduction()` -> `AppModel.restartOnboarding()`); `versionText` reads "Keel (dev build)" outside a bundle (`AppModel.isDevBuild`), else "Keel " and `AppModel.appVersion`. |
 
 ## Permissions, safety and privacy
 
 - Connect and Disconnect change a file in the Claude config folder (see
-  `Sources/KeelCore/Sessions/README.md` for backups and refusals); the confirm card says so first.
+  `Sources/KeelCore/Sessions/README.md` for backups and refusals); the confirm card says so first. A snapshot
+  backup is taken before (Backups); when it cannot be made, nothing changes and the card "Go on without a
+  backup?" asks first. Go on runs the change without it; Cancel leaves the file as it was.
+- Backups hold settings-type files only, with secret values replaced; never a sign-in, a transcript or a log
+  (`Sources/KeelCore/Core/BackupRules.swift`). Keel never deletes a backup you made or the first-launch one.
 - The lid-closed switch (in the Mac section) goes through `AppModel.setLidModeEnabled`, which shows a
   warning card the first time and records that it was accepted (`lidModeWarned`) before any password
   prompt can appear. The longest-run stepper (1 to 8 hours) is `lidModeHours`. The whole section is
@@ -159,7 +170,7 @@ Settings starts with the "Keel X is out" line (`UpdateBanner`), and the "Check f
 The screen and the model have no unit tests (they need a live `AppModel`). `Config` decoding and
 clamping do: `ProfileAndConfigTests` (including `testConfigDecodesMissingKeysWithDefaults`),
 `ConfigLeftoverTests`, `IdleSettingsTests`, and the Connect side `ClaudeSettingsEditorTests`,
-`IntegrationFilesTests`.
+`IntegrationFilesTests`. The backups: `BackupRulesTests`, `BackupFiltersTests`, `BackupServiceTests` (KeelCore).
 
 ```
 swift test --filter ProfileAndConfigTests

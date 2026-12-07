@@ -90,9 +90,12 @@ extension AppModel {
     /// cards use the same map (NowGrouping.usageKey).
     func usageSharedFolders() -> [String: String] {
         let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
-        return UsageHistoryRules.sharedFolders(groups: groups.map { group in
+        var map = UsageHistoryRules.sharedFolders(groups: groups.map { group in
             group.map { ProfileDiscovery.normalize($0.claudeDir) }
         })
+        // "Same as <account>" folders (Config.linkedFolders) count as that account (its group's key when it has one).
+        for (folder, target) in linkedFolderTargets() where map[folder] == nil { map[folder] = map[target] ?? target }
+        return map
     }
 
     /// The account key of a usage row: the key the usage history, the credits book (`planStates`) and the Now card

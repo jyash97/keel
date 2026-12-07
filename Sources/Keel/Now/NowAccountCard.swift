@@ -11,7 +11,8 @@ import KeelCore
 /// One account: a header (badge, colour dot, name; Paused and Resume while its limit pause holds), the two meter
 /// lines, one line of controls (pause level and budget, written as a sentence; only on the first card of each tool,
 /// because every account shares them), the daily usage and, under a hairline, the account's own sessions. A Claude
-/// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls.
+/// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls. When
+/// Keel's status line does not run for the account, an amber hint says where and why, with "How to fix".
 struct AccountCardView: View {
     let model: AccountCardModel
     let vm: NowViewModel
@@ -34,6 +35,16 @@ struct AccountCardView: View {
                     Hairline()
                     SessionList(active: model.activeRows, idle: model.idleRows, idleKey: model.id,
                                 idleOpen: model.idleOpen, idleTitle: model.idleTitle, vm: vm)
+                }
+                // This account has no session; another one's run folded under "Other accounts": say where.
+                if let line = model.sessionsElsewhere {
+                    Hairline()
+                    Text(line)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.vertical, Sp.rowV)
                 }
             }
         }
@@ -106,22 +117,49 @@ struct AccountCardView: View {
                     .lineLimit(1)
             }
             if let hint = model.hint {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(hint)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text2)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if model.offersTurnOn {
-                        TextButton(title: vm.turnOnLabel, action: { vm.turnOnLimits() })
-                    }
-                    Spacer(minLength: 0)
-                }
+                hintBlock(hint)
             }
             if model.showsControls { controls }
         }
         .padding(.horizontal, Sp.rowH)
         .padding(.bottom, Sp.rowV)
+    }
+
+    /// The hint under the meters, with its button ("Turn on", "Turn on again"). When Keel's status line is not running,
+    /// the words are amber with a warning symbol (the words say it all; the symbol is hidden from VoiceOver), and
+    /// "How to fix" unfolds one sentence on what to do.
+    private func hintBlock(_ hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if model.hintIsWarning {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.textColor(.warn))
+                        .accessibilityHidden(true)
+                }
+                Text(hint)
+                    .font(Typo.meta)
+                    .foregroundStyle(model.hintIsWarning ? Tk.textColor(.warn) : Tk.text2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let title = model.turnOnTitle {
+                    TextButton(title: title, action: { vm.turnOnLimits(claudeDir: model.claudeDir) })
+                }
+                Spacer(minLength: 0)
+            }
+            if let detail = model.hintDetail {
+                TextButton(title: model.hintDetailOpen ? StatusLineText.hideFix : StatusLineText.howToFix,
+                           action: { vm.toggleOpen("fix:" + model.id) })
+                if model.hintDetailOpen {
+                    Text(detail)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+        }
     }
 
     /// "Pause at 90% \u{00B7} Budget $5 a chat": two menus written as one sentence. They change the settings for

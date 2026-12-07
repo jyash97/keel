@@ -20,6 +20,11 @@ final class AccountTextTests: XCTestCase {
                        "VS Code and Cursor keep their account until restarted.")
         XCTAssertEqual(AccountText.editorsKeepAccount(names: ["VS Code", "Cursor", "Windsurf"]),
                        "VS Code, Cursor and Windsurf keep their account until restarted.")
+        // With the shell hook on, terminals opened inside the editor already follow; only the editor waits.
+        XCTAssertEqual(AccountText.editorsKeepAccount(names: ["VS Code"], terminalsFollow: true),
+                       "VS Code keeps its account until restarted. New terminals inside it already use the new account.")
+        XCTAssertEqual(AccountText.editorsKeepAccount(names: ["VS Code", "Cursor"], terminalsFollow: true),
+                       "VS Code and Cursor keep their account until restarted. New terminals inside them already use the new account.")
     }
 
     func testDisconnectToastSaysOnlyWhatIsTrueAboutBackups() {

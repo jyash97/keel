@@ -1,5 +1,5 @@
 // SettingsView.swift
-// Layer: UI / Settings. Settings is five short sections, then one folded "Advanced":
+// Layer: UI / Settings. Settings is six short sections, then one folded "Advanced":
 //   top        "Keel X is out" with Download, only when an update exists (Updates/UpdatesSettingsSection.swift)
 //   Accounts   one row per account that opens in place, the Add form, one switch for new terminals
 //              (see Accounts/AccountsSettingsSection.swift)
@@ -15,6 +15,7 @@
 //   Mac        Open at login, "Let the Mac sleep below" (the Agent Awake battery floor), lid-closed mode
 //   Appearance Theme and what the menu bar shows (with two or more accounts in AI limits mode, also "Colour account
 //              badges in the menu bar")
+//   Backups    last backup, Back up now, Show in Finder (see Settings/BackupsSettingsSection.swift)
 //   Advanced   (closed to start with, and it stays as left) the two usage-limit reset notices and recent resets,
 //              terminal and Dock details, Codex folders, Thresholds (the fast-growth alert, "Offer to stop after quiet
 //              for", "Counts as stuck after", "Fast use without plan limits"),
@@ -54,6 +55,7 @@ struct SettingsView: View {
             Group {
                 appearanceSection
                     .id(SettingsSection.appearance.scrollId)
+                BackupsSettingsSection(vm: vm)
                 advancedSection
                 supportSection
                 footerSection
@@ -345,13 +347,25 @@ struct SettingsView: View {
 
     // MARK: - Mac
 
-    /// Open at login (with the notes that matter), the Agent Awake battery floor and lid-closed mode.
+    /// Open at login (with the notes that matter: a failure under the switch, approval, "Move Keel to Applications"),
+    /// the Agent Awake battery floor and lid-closed mode.
     private var macSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Mac")
             RowGroup {
                 SettingRow(title: "Open at login", caption: vm.loginItemCaption) {
                     Switch(isOn: vm.loginItemOn, label: "Open at login", onChange: { vm.setLoginItem($0) })
+                }
+                // Why the switch did not change, right where it was used (the top of Settings is out of sight here).
+                if let problem = vm.loginItemProblem {
+                    Text(problem)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.critText)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.bottom, Sp.rowH)
                 }
                 if let detail = vm.loginItemDetail {
                     DetailsDisclosure {
@@ -370,7 +384,7 @@ struct SettingsView: View {
                 }
                 if let note = vm.loginItemPlaceNote {
                     Hairline(inset: Sp.rowH)
-                    SettingBlock(title: "Keel is not in Applications", caption: note) {
+                    SettingBlock(title: vm.loginItemPlaceTitle, caption: note) {
                         HStack(spacing: 8) {
                             Button("Show in Finder") { vm.showAppInFinder() }
                                 .buttonStyle(KeelButtonStyle(kind: .secondary))

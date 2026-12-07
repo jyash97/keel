@@ -44,10 +44,16 @@ that is already on changes nothing and is reported as already on. A replay ("Pla
 |---|---|
 | `OnboardingModel.swift` | The three screens (`Screen`), the eyebrow, the fixed words, the rule "show the stats switch on the last screen only", the rule "skip screen 2", and `boatSettle(at:)`, the boat's one-time settle (once in `boatSettleSeconds`, then exactly still; the only motion in Keel that runs for seconds). |
 | `OnboardingGoals.swift` | `OnboardingGoal` (id, title, caption), `OnboardingFound` and `OnboardingFacts` (what the app reads), `OnboardingGoals` (offered, default ticks by memory size, the found line, the primary button's count, `plan(goals:facts:)`, `codexTrustNote`, the words of each result), `OnboardingPlan`, `OnboardingChange`, `OnboardingDetailGroup`, `OnboardingGoalResult`. |
-| `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, and whether it is a replay. |
+| `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, what the person ticked by hand, what is being set up, the results, the Open at login switch, whether it is a replay, and the folders step (picks, logins, the shell's CLAUDE_CONFIG_DIR folder, the Default name). |
+| `OnboardingFolders.swift` | The folders step: `ClaudeFolderChoice` (Separate account, Same as Default, Ignore), `OnboardingFolderLogin`, `OnboardingFolder`, the rules (`showsStep`, `login`, `defaultChoice`, `looksLikeCopy`, `shellConfigDir`) and words, and `ClaudeFolderLinks` (`Config.linkedFolders`, shared with Settings > Found on this Mac and the Now tab). |
 
 ## Rules worth knowing
 
+- **The folders step** shows only while a Claude folder besides ~/.claude is not an account (eyebrows "of 4"). The choice
+  ticked at first (`OnboardingFolders.defaultChoice`): the folder the user's shell sets CLAUDE_CONFIG_DIR to -> Separate
+  account; a copy-like name (backup, bak, old, copy, archive, tmp) -> Ignore; the same login as ~/.claude -> Same as Default;
+  a different login -> Separate account; anything Keel cannot tell -> Ignore (nothing is created on a guess). A replay adds
+  nothing by itself. Ignored folders never get "Show limits and status".
 - **Ticks are defaults plus overrides.** `OnboardingFlowState.selection` is the default for this Mac (none on a replay)
   changed by what the person clicked, then cut down to the goals offered. So a Claude folder found a second after the panel
   opened simply appears ticked; a goal the person unticked stays unticked.
@@ -67,6 +73,7 @@ that is already on changes nothing and is reported as already on. A replay ("Pla
 
 ## Tests
 
+`OnboardingFoldersTests`: the folders step's defaults, words, eyebrows, flow picks and `Config.linkedFolders`.
 `OnboardingModelTests`: the screens and words, the boat, the goals' titles and captions, what is offered, defaults by
 memory size (16 GB is low), the found line, the count text, each goal's changes and the consent rule, the Codex note, the
 result words, and the flow state (ticks, replay, merging a retry). `swift test --filter OnboardingModelTests`.

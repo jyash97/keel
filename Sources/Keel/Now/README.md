@@ -46,6 +46,13 @@ line says what the tab is for: "What your agents are doing and how much of your 
      is then the only trigger that is on (`AppModel.setPauseAt` / `setChatBudget`, see below). A Claude account whose
      "Show limits and status" is off shows "Claude limits are not shown yet." and **Turn on** instead of meters and
      controls; one that is connected but has no numbers yet says "Limits appear after Claude's next reply."
+     When Keel's status line does not reach Keel for the folder (`AppModel.statusLineProblems`, see "Status line check"
+     below), the hint says where and why instead, in amber words with a warning symbol, also under numbers older than 10
+     minutes: "Keel's status line isn't running in api. Its .claude/settings.json sets its own status line, which replaces
+     Keel's, so limits can't be read." A **How to fix** text button unfolds one sentence (`StatusLineText.fix`, fold key
+     "fix:<card id>"). **Turn on again** is there only where Keel can fix it itself: the folder's settings.json lost Keel's
+     status line (the usual Turn on confirm card) or Keel's script is missing (Keel writes its scripts back). Keel never
+     edits a project's settings file.
    - *Daily usage*: the account's `UsageChartModel` (`AppModel.usageChartModels`, `Sources/Keel/Usage/`): its headline in
      `Typo.meta` (coloured from the pace tone, the words are already in it), `UsageBars` (compact) and a **Last 14 days** /
      **Show less** text button that toggles the longer chart (kept in `PanelUIState.nowOpen`). No data: `EmptyUsageNote`.
@@ -104,7 +111,7 @@ NowView               noticeSection, accountsSection (AccountCardView > MeterRow
 
 intents:  jump(pid) -> app.jumpToSession            resumePause(id) -> app.resumeLimitPause
           choosePauseAt(id) -> app.setPauseAt (or Settings > limits)     chooseBudget(id, codex:) -> app.setChatBudget
-          open(row) -> Memory tab section / Cleanup tab        toggleOpen(key)        turnOnLimits()
+          open(row) -> Memory tab section / Cleanup tab        toggleOpen(key)        turnOnLimits(claudeDir:)
 ```
 
 In React terms: `NowViewModel` is a `useNow()` hook that returns display props, `NowView` a pure
@@ -116,7 +123,8 @@ component, and `ChangeForwarder` the subscription to the store.
 | --- | --- |
 | `NowGrouping.swift` | Pure rules: the card id of a session (`SessionLimitRules.targets`, so a pause, a session and a card meet on one key), grouping sessions into cards ("Other" for the rest), the pause and budget menus' labels and entries, and a conversation's amount against its budget. Tested. |
 | `NowModels.swift` | The display structs the view model builds and the views draw: `SessionRowModel` (with `extraLine`), `PlanLineModel`, `AccountMeterModel`, `AccountCardModel`, `NowAccountsModel`, `WorthLookRowModel`, `LimitPauseRowModel`, `AskRowModel` and the two notice card models. Final text only. |
-| `NowViewModel.swift` | The class: `accounts` (`cardShells`, `meters`, `pauseNote`, `planLine`, `chart(key:name:in:)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`, `summary`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
+| `NowViewModel.swift` | The class: `accounts` (`cardShells`, `groupSessions` (a "Same as" folder's sessions go on the card of the account it counts as; it has no card of its own), `meters`, `pauseNote`, `planLine`, `chart(key:name:in:)`, `row(for:)`, `shortName` cut at 32 characters, `shortenAtWord`, `idleWord`, `summary`), "Worth a look" (`memoryRows`, `worktreeRow`, `worthALook`), the notice cards, the ask rows, the memory pause row and the intents. |
+| `AppModel+StatusLineCheck.swift` | The status line check, run by the tick on the work queue (`checkStatusLine`, rules in KeelCore `Sessions/StatusLineCheck.swift`), `statusLineProblem(forClaudeDir:)` for the cards and `turnOnStatusLineAgain` for their button. |
 | `NowView.swift` | The tab itself: the subtitle and the blocks in order (`askSection`, `memoryPauseSection`, `noticeSection`, `accountsSection`, `otherSessionsSection`, `worthALookSection`) and the row animation key. |
 | `NowAccountCard.swift` | `AccountCardView` (header, pause note, meters, plan line, the two menus, daily usage, the account's sessions), `PlanLineView`, `MeterRowView`. |
 | `NowRows.swift` | `SessionList` / `SessionRowView`, `AskRowView`, `LimitPauseRowView`, `WorthLookRowView`, `SleepNoticeCard`, `LidCheckCard`. |
@@ -157,7 +165,8 @@ view model itself needs a live `AppModel` and has no unit tests. The rules behin
 (`BadgeLetterTests`).
 
 ```
-swift test --filter 'NowGroupingTests|NowCardBuilderTests'
+swift test --filter 'NowGroupingTests|NowCardBuilderTests|NowCardMergeTests|NowAccountFoldTests'
+swift test --filter StatusLineCheckTests
 swift test --filter SessionLabelTests
 swift test --filter IdleReportRulesTests
 swift test --filter SessionStateResolverTests
@@ -193,3 +202,36 @@ around 3:40 pm" (without plan limits: "Spending fast · about $18 an hour", "Usi
 row has ONE extra line under its subtitle (`SessionRowModel.extraLine`): a stuck subagent wins, then the burn line, then "2
 subagents working". It crossfades in 150 ms when the burn tone changes (`.animation(Motion.fade, value: burnTone)`), like
 the stuck line. No sorting changes. See [the flow](../../../docs/flows/credits-and-burn.md).
+
+## Status line check
+
+Keel reads limits from Claude Code's status line. `AppModel+StatusLineCheck.swift` tells, from evidence only, when it
+does not run (`StatusLineCheck`, `StatusLineFiles` and `StatusLineText` in `Sources/KeelCore/Sessions/StatusLineCheck.swift`):
+
+- a folder that is not connected but still has Keel's hooks lost Keel's status line (another tool such as ccstatusline
+  replaced it, or it was removed): "Turn on again";
+- an interactive Claude Code session (not `claude -p`, not the editor extensions or apps that run it through its SDK)
+  ran a reply hook (`Stop`, `PreToolUse`, `PostToolUse`, `Notification`) 2+ minutes ago and no status file for its
+  session id or process ever came. Then, in order: Keel's script is missing; the project's `.claude/settings.local.json`
+  (at the git root or the start folder) or `.claude/settings.json` sets its own status line (project settings win over
+  the folder's settings.json; only the `statusLine` key is read); else "isn't running in api" with how to find the
+  winning setting (`/status`, "Setting sources": managed settings or a `--settings` flag);
+- the status line runs, a conversation of 2+ minutes has a cost, and no status file of the folder ever carried a limit:
+  Claude Code sends limits only to a Pro or Max login (an API key has none).
+
+Not detectable this way, because then Claude Code runs neither Keel's hooks nor its status line: `disableAllHooks`,
+managed `allowManagedHooksOnly`, a folder whose workspace trust was not accepted, a `CLAUDE_CONFIG_DIR` that points at
+another folder (that folder has its own card).
+
+## Two or more accounts
+
+With two or more accounts the tab shows the account in use (`NowViewModel.foldOtherAccounts`, pure, tested in
+`NowAccountFoldTests`): its Claude card (and any folder on the same login) and the card of the Codex folder it OWNS,
+first. A folder two accounts use (an account without a Codex folder of its own uses `~/.codex`) belongs to the default
+account, then the first in the list, as in `AccountRules.codexSharedWith`; so Personal sharing Default's Codex has no
+Codex card of its own. Other cards stay in full when a session in them needs you (Allow and Deny never sit behind a
+switch) or when no Keel account uses their folder (the pill cannot switch to it); every other card is one line under
+"Other accounts". When the account in use lists no session but a folded account runs one, its first card says "Your
+sessions are running in Work. Switch to Work to see them here." Every Codex card names whose sign-in it is ("Codex ·
+Default", or "Codex · ~/.codex-lab" for a folder no account uses; `codexCardName`). There is one card per Codex
+reading in `usageProviders`, so a second reading of the active account's own folder shows up as its card.

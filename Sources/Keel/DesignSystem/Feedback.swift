@@ -107,6 +107,10 @@ struct ConfirmCard: View {
     var isPermanent = false
     /// A second way to say yes, drawn as a secondary button between Cancel and the confirm button. nil: none.
     var alternateLabel: String? = nil
+    /// Return presses Cancel. For a destructive card whose mistake is costly (it ends running sessions): a destructive
+    /// card never lets Return confirm, and with this Return also closes it without doing anything. Ignored on a card
+    /// that is not destructive, where Return confirms as usual.
+    var cancelIsDefault = false
     let onCancel: () -> Void
     let onConfirm: () -> Void
     var onAlternate: () -> Void = {}
@@ -130,8 +134,8 @@ struct ConfirmCard: View {
 
     // Explicit init: the private focus state would make the memberwise init private.
     init(title: String, message: String, details: [String], confirmLabel: String, isDestructive: Bool = false,
-         isPermanent: Bool = false, alternateLabel: String? = nil, onCancel: @escaping () -> Void,
-         onConfirm: @escaping () -> Void, onAlternate: @escaping () -> Void = {}) {
+         isPermanent: Bool = false, alternateLabel: String? = nil, cancelIsDefault: Bool = false,
+         onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void, onAlternate: @escaping () -> Void = {}) {
         self.title = title
         self.message = message
         self.details = details
@@ -139,6 +143,7 @@ struct ConfirmCard: View {
         self.isDestructive = isDestructive
         self.isPermanent = isPermanent
         self.alternateLabel = alternateLabel
+        self.cancelIsDefault = cancelIsDefault
         self.onCancel = onCancel
         self.onConfirm = onConfirm
         self.onAlternate = onAlternate
@@ -232,11 +237,24 @@ struct ConfirmCard: View {
         .floatingSheet()
     }
 
-    /// Esc cancels. Return confirms only when the action is not destructive: a destructive card has no default.
+    /// Esc cancels. Return confirms only when the action is not destructive: a destructive card has no default,
+    /// unless `cancelIsDefault` gives Return to Cancel.
+    @ViewBuilder
     private var cancelButton: some View {
-        Button("Cancel", action: onCancel)
+        let button = Button("Cancel", action: onCancel)
             .buttonStyle(KeelButtonStyle(kind: .secondary, large: true))
             .keyboardShortcut(.cancelAction)
+        if isDestructive && cancelIsDefault {
+            // Return as well as Esc. A view takes one shortcut, so Return goes on a hidden twin of the button.
+            button.background(
+                Button("", action: onCancel)
+                    .keyboardShortcut(.defaultAction)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            )
+        } else {
+            button
+        }
     }
 
     private func alternateButton(_ label: String) -> some View {

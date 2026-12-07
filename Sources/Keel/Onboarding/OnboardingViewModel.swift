@@ -1,7 +1,8 @@
 // OnboardingViewModel.swift
 // Layer: Features (view model for the first-launch setup).
-// What the three screens show (what Keel found, the five goal rows with their ticks, the plan's bullets and exact
-// files, the result of each goal, the switches of the last screen) and the intents behind their buttons. The state
+// What the screens show (what Keel found, the five goal rows with their ticks, the folders step's rows, the Default
+// account's name, the plan's bullets and exact files, the result of each goal, the switches of the last screen) and
+// the intents behind their buttons. The state
 // itself (`onboardingFlow`) lives in AppModel, because the panel's views, and this view model with them, are thrown
 // away whenever the panel closes. The words are KeelCore's (OnboardingModel, OnboardingGoals); views never see AppModel.
 import Foundation
@@ -47,6 +48,35 @@ struct OnboardingDoneRow: Identifiable, Equatable {
     }
 }
 
+/// The Default account's name block: on the folders step's first row, or on screen 1 when ~/.claude is the only
+/// Claude folder. "Keel found your Claude Code folder: ~/.claude", name chips, the name field and why it stays.
+struct OnboardingDefaultNameModel: Equatable {
+    let foundLine: String
+    let name: String
+    let chips: [String]
+    let staysLine: String
+}
+
+/// One row of the folders step.
+struct OnboardingFolderRowModel: Identifiable {
+    let id: String
+    let title: String
+    /// "~/.claude-personal".
+    let path: String
+    /// "Signed in as me@work.com \u{00B7} 1 session running".
+    let detail: String
+    /// The Default row: its name block instead of choices.
+    let defaultName: OnboardingDefaultNameModel?
+    /// Already an account (a replay): one quiet line instead of choices.
+    let fixedNote: String?
+    /// Separate account, Same as <Default>, Ignore; empty for the Default row and accounts.
+    let choices: [ChoiceModel]
+    /// What the chosen one means.
+    let caption: String?
+    /// "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc).", or that it looks like a copy.
+    var note: String? = nil
+}
+
 final class OnboardingViewModel: ObservableObject {
     private let app: AppModel
     private var forwarder: ChangeForwarder?
@@ -59,7 +89,7 @@ final class OnboardingViewModel: ObservableObject {
     // MARK: - Where the person is
 
     var screen: OnboardingModel.Screen { app.onboardingFlow.screen }
-    var eyebrow: String { OnboardingModel.eyebrow(screen) }
+    var eyebrow: String { OnboardingModel.eyebrow(screen, showsFolders: app.onboardingCountsFolders) }
 
     /// Skip is in the header of the first two screens; on the last one the setup is done, so Open Keel is the way out.
     var showsSkip: Bool { screen != .done }
@@ -74,6 +104,7 @@ final class OnboardingViewModel: ObservableObject {
     func title(of screen: OnboardingModel.Screen) -> String {
         switch screen {
         case .goals: return OnboardingModel.goalsTitle
+        case .folders: return OnboardingFolders.title
         case .changes: return OnboardingModel.changesTitle
         case .done: return OnboardingModel.doneTitle
         }
@@ -96,11 +127,82 @@ final class OnboardingViewModel: ObservableObject {
         }
     }
 
-    /// "Set up 3 things", or "Skip setup" with nothing ticked.
-    var primaryTitle: String { OnboardingGoals.primaryTitle(count: app.onboardingPlan().goals.count) }
+    /// "Set up 3 things", or "Skip setup" with nothing ticked ("Continue" when the folders step comes next).
+    var primaryTitle: String {
+        OnboardingGoals.primaryTitle(count: app.onboardingPlan().goals.count, foldersNext: app.showsOnboardingFolderStep)
+    }
+
+    /// The Default account's name on screen 1, when ~/.claude exists and is the only Claude folder (with more, the
+    /// folders step names it). nil otherwise.
+    var goalsDefaultName: OnboardingDefaultNameModel? {
+        let dir = app.paths.defaultClaudeDir
+        guard !app.showsOnboardingFolderStep,
+              app.profiles.contains(where: { ProfileDiscovery.matchKey($0.dir) == ProfileDiscovery.matchKey(dir) })
+        else { return nil }
+        return defaultNameModel(exists: true)
+    }
 
     func toggle(_ goal: OnboardingGoal) { app.toggleOnboardingGoal(goal) }
     func continueFromGoals() { app.continueOnboardingFromGoals() }
+
+    // MARK: - The Default account's name (screen 1 or the folders step)
+
+    private func defaultNameModel(exists: Bool) -> OnboardingDefaultNameModel {
+        let path = app.accountDisplayPath(app.paths.defaultClaudeDir)
+        return OnboardingDefaultNameModel(
+            foundLine: exists ? OnboardingFolders.defaultFoundLine(path: path) : OnboardingFolders.defaultNotYetLine(path: path),
+            name: app.onboardingDefaultName,
+            chips: app.onboardingDefaultNameChips(),
+            staysLine: OnboardingFolders.defaultStaysLine)
+    }
+
+    /// The name field and the chips write here; the name is applied when the setup moves on to the last screen.
+    func setDefaultName(_ name: String) { app.onboardingFlow.defaultName = name }
+
+    // MARK: - The folders step
+
+    /// One row per Claude folder: ~/.claude first (its name), then the others with their three choices.
+    var folderRows: [OnboardingFolderRowModel] {
+        let folders = app.onboardingFolders()
+        let defaultLabel = app.linkTargetAccount?.label ?? "Default"
+        let existing = Set(app.profiles.map { ProfileDiscovery.matchKey($0.dir) })
+        return folders.map { folder -> OnboardingFolderRowModel in
+            let login = app.onboardingFlow.login(for: folder.dir)
+            let detail = OnboardingFolders.loginLine(login) + " \u{00B7} " + OnboardingFolders.sessionsLine(folder.sessions)
+            let path = app.accountDisplayPath(folder.dir)
+            if folder.isDefault {
+                let exists = existing.contains(ProfileDiscovery.matchKey(folder.dir))
+                return OnboardingFolderRowModel(id: folder.dir, title: app.onboardingDefaultName, path: path,
+                                                detail: detail, defaultName: defaultNameModel(exists: exists),
+                                                fixedNote: nil, choices: [], caption: nil)
+            }
+            if folder.isAccount {
+                return OnboardingFolderRowModel(id: folder.dir, title: folder.label, path: path, detail: detail,
+                                                defaultName: nil, fixedNote: OnboardingFolders.alreadyAccountLine,
+                                                choices: [], caption: nil)
+            }
+            let chosen = app.onboardingFolderChoice(folder)
+            let choices = ClaudeFolderChoice.allCases.map { choice in
+                ChoiceModel(id: choice.rawValue,
+                            title: OnboardingFolders.choiceTitle(choice, defaultLabel: defaultLabel),
+                            isSelected: choice == chosen)
+            }
+            return OnboardingFolderRowModel(
+                id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil, fixedNote: nil,
+                choices: choices,
+                caption: OnboardingFolders.choiceCaption(chosen, label: folder.label, defaultLabel: defaultLabel),
+                note: OnboardingFolders.rowNote(dir: folder.dir, shell: app.onboardingFlow.shellFolder))
+        }
+    }
+
+    func chooseFolder(_ dir: String, choiceId: String) {
+        guard let choice = ClaudeFolderChoice(rawValue: choiceId) else { return }
+        app.setOnboardingFolderChoice(dir: dir, choice: choice)
+    }
+
+    /// Starts the login check for folders not checked yet (it never blocks the step).
+    func checkFolders() { app.checkOnboardingFolders() }
+    func continueFromFolders() { app.continueOnboardingFromFolders() }
 
     // MARK: - Screen 2: what changes
 
@@ -110,6 +212,7 @@ final class OnboardingViewModel: ObservableObject {
     /// The exact files, behind "Details".
     var detailGroups: [OnboardingDetailGroup] { app.onboardingConsentDetails(for: app.onboardingPlan()) }
 
+    /// Back on the consent screen (to the folders step when it was shown) and on the folders step (to screen 1).
     func back() { app.backOnboardingToGoals() }
     func turnOn() { app.turnOnOnboardingChanges() }
 
@@ -182,6 +285,10 @@ final class OnboardingViewModel: ObservableObject {
     // MARK: - Usage stats
 
     /// The setup appeared, and a screen is on screen. Each is sent once per showing.
-    func appeared() { app.analyticsOnboardingAppeared() }
+    /// The login check of the folders starts here too, so the answers are usually in before the folders step.
+    func appeared() {
+        app.analyticsOnboardingAppeared()
+        app.checkOnboardingFolders()
+    }
     func screenShown(_ screen: OnboardingModel.Screen) { app.analyticsOnboardingStep(index: screen.rawValue) }
 }

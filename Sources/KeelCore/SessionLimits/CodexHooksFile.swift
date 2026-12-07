@@ -2,29 +2,56 @@
 // Layer: KeelCore / SessionLimits / services (file IO around the pure CodexHooksEditor).
 // Adds or removes Keel's guard in <CODEX_HOME>/hooks.json. The rules, in one place:
 //   - A folder that does not exist is never created or edited (the error says so).
-//   - A missing hooks.json is created, with only Keel's entries. There is then no backup, which is how a
-//     later removal knows Keel made the file: when nothing else is left in it, it deletes the file.
+//   - A missing hooks.json is created, with only Keel's entries. Keel records that it made the file in its own
+//     `codex-hooks-origins.json` (support folder), which is how a later removal knows: when nothing else is left in
+//     a file Keel made, it deletes the file. A file Keel has no record of (from before that record) falls back to
+//     the old sign: no backup means Keel made it.
 //   - An existing hooks.json is first copied to hooks.json.keel-backup (only if no backup exists yet,
-//     so the first copy, the user's own file, is never overwritten), then Keel's entries are merged in.
-//   - A file that is not JSON, or whose `hooks` has a shape Keel does not know, is left alone.
+//     so the first copy, the user's own file, is never overwritten), then Keel's entries are merged in. When the
+//     file is reached through a link (dotfiles), that copy goes to Keel's own folder instead (link-backups/).
+//   - Every group keeps its position (`CodexHooksEditor.keepingPositions`): Codex keys hook trust by position.
+//   - A file that is not JSON, or whose `hooks` has a shape Keel does not know, is left alone. So is a file that is
+//     read-only, locked or hard-linked, a pipe, over 8 MB, or a link to a file that is gone (UserFileGuard).
 //   - Symlinks are resolved (a dotfiles setup keeps working), the write is atomic and the file's
-//     permissions are kept (0600 for a new file).
+//     permissions are kept (0600 for a new file). Every edit holds Keel's lock file and is redone from a fresh
+//     read when the file changed between Keel's read and its write.
 // Codex only runs hooks the user trusted: after Keel adds the guard, the user runs `/hooks` in Codex once.
 // Keel cannot tell whether that happened.
 import Foundation
 
 public final class CodexHooksFile {
-    /// One edit of a user's config file at a time: Connect and the guard run on the action queue, the
-    /// Tend migration on the work queue, and two read-modify-writes of one file would undo each other.
+    /// One edit of a user's config file at a time inside this process: Connect and the guard run on the action
+    /// queue, the Tend migration on the work queue, and two read-modify-writes of one file would undo each other.
+    /// Across processes, `FileLock` (see `editing`).
     private static let editLock = NSLock()
 
     private let paths: Paths
     private let guardFiles: GuardFiles
     private let fm = FileManager.default
 
+    /// Takes a snapshot backup in Keel's Backups folder (BackupService) before Keel changes a Codex folder's
+    /// hooks.json: the folder and why. Set once by the app at launch, before the first edit; nil in tests and before
+    /// that (then no snapshot is taken). When it throws, the edit stops before anything is written and `BackupError`
+    /// ("Couldn't back up first: ...") is thrown. The same hook as `ClaudeIntegration.backupBeforeChange`; the
+    /// `.keel-backup` copy is made as before.
+    public var backupBeforeChange: ((_ codexHome: String, _ reason: BackupReason) throws -> Void)?
+
     public init(paths: Paths = .standard) {
         self.paths = paths
         self.guardFiles = GuardFiles(paths: paths)
+    }
+
+    /// Runs `backupBeforeChange` (the reason is made from the folder as the screen shows it). Called after the
+    /// "nothing to change" checks of each edit, right before the write.
+    private func backUpFirst(_ codexHome: String) throws {
+        guard let backup = backupBeforeChange else { return }
+        do {
+            try backup(codexHome, .beforeUpdatingHooks(folder: BackupRules.displayPath(codexHome, home: paths.home)))
+        } catch let error as BackupError {
+            throw error
+        } catch {
+            throw BackupError.failed(error.localizedDescription)
+        }
     }
 
     /// Where hooks.json really is (symlinks resolved).
@@ -32,9 +59,16 @@ public final class CodexHooksFile {
         URL(fileURLWithPath: codexHome + "/hooks.json").resolvingSymlinksInPath()
     }
 
+    /// This process's lock, Keel's lock file, and the edit redone when the file changed under it (UserFileGuard).
+    private func editing<T>(_ attempt: () throws -> T) throws -> T {
+        Self.editLock.lock()
+        defer { Self.editLock.unlock() }
+        return try UserFileEdit.run(lockPath: FileLock.path(supportDir: paths.supportDir), attempt)
+    }
+
     /// True when the folder's hooks.json runs Keel's guard on both events.
     public func hasGuard(codexHome: String) -> Bool {
-        guard let doc = try? read(at: hooksURL(codexHome: codexHome)) else { return false }
+        guard let doc = try? read(at: hooksURL(codexHome: codexHome)).doc else { return false }
         return CodexHooksEditor.hasGuard(doc)
     }
 
@@ -44,59 +78,20 @@ public final class CodexHooksFile {
     ///   script's wait needs (an entry with the short one is fixed in place). Codex then asks the user to trust
     ///   the changed hook again with `/hooks`.
     public func addGuard(codexHome: String, allowWait: Bool = false) throws {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: codexHome, isDirectory: &isDir), isDir.boolValue else {
-            throw IntegrationError.profileMissing(codexHome)
+        try editing {
+            try add(codexHome: codexHome, shapeProblem: { CodexHooksEditor.unexpectedShape($0) },
+                    install: { try self.guardFiles.installScript() },
+                    change: { CodexHooksEditor.addGuard(doc: $0, binDir: self.paths.binDir, allowWait: allowWait) })
         }
-        let url = hooksURL(codexHome: codexHome)
-        let doc = try read(at: url)
-        if let reason = CodexHooksEditor.unexpectedShape(doc) {
-            throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
-        }
-        try guardFiles.installScript()
-        try SubagentFiles.installScript(paths: paths)
-
-        let updated = CodexHooksEditor.reconcilingSubagent(
-            CodexHooksEditor.addGuard(doc: doc, binDir: paths.binDir, allowWait: allowWait), binDir: paths.binDir)
-        if fm.fileExists(atPath: url.path), NSDictionary(dictionary: updated).isEqual(to: doc) { return }
-        if fm.fileExists(atPath: url.path) {
-            let backup = BackupFiles.path(forFile: url.path)
-            if !BackupFiles.exists(forFile: url.path) {
-                do {
-                    try fm.copyItem(atPath: url.path, toPath: backup)
-                    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup)
-                } catch {
-                    throw IntegrationError.writeFailed("could not save a backup of hooks.json first, so nothing was changed")
-                }
-            }
-        }
-        try write(updated, to: url)
     }
 
-    /// Removes the guard again. Other hooks stay. A file Keel created (no backup) that holds nothing
+    /// Removes the guard again. Other hooks stay. A file Keel created that holds nothing
     /// else is deleted. No file, or no guard in it: nothing happens.
     public func removeGuard(codexHome: String) throws {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
-        let url = hooksURL(codexHome: codexHome)
-        guard fm.fileExists(atPath: url.path) else { return }
-        let doc: [String: Any]
-        do {
-            doc = try read(at: url)
-        } catch {
-            // Not readable and no mention of the guard: nothing of Keel's to remove (see ClaudeIntegration).
-            guard let data = fm.contents(atPath: url.path),
-                  MigrationRules.mentionsGuard(String(decoding: data, as: UTF8.self)) else { return }
-            throw error
-        }
-        let updated = CodexHooksEditor.reconcilingSubagent(CodexHooksEditor.removeGuard(doc: doc), binDir: paths.binDir)
-        if NSDictionary(dictionary: updated).isEqual(to: doc) { return }
-        if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
-            try? fm.removeItem(at: url)
-        } else {
-            try write(updated, to: url)
+        guard fm.fileExists(atPath: hooksURL(codexHome: codexHome).path) else { return }
+        try editing {
+            try remove(codexHome: codexHome, mentions: { MigrationRules.mentionsGuard($0) },
+                       change: { CodexHooksEditor.removeGuard(doc: $0) })
         }
     }
 
@@ -104,7 +99,7 @@ public final class CodexHooksFile {
 
     /// True when the folder's hooks.json has the current ask entry (this Keel's script path and timeout).
     public func hasAsk(codexHome: String) -> Bool {
-        guard let doc = try? read(at: hooksURL(codexHome: codexHome)) else { return false }
+        guard let doc = try? read(at: hooksURL(codexHome: codexHome)).doc else { return false }
         return AskHookEditor.hasCurrent(doc, binDir: paths.binDir, tool: AskAgent.codex.rawValue)
     }
 
@@ -113,66 +108,80 @@ public final class CodexHooksFile {
     /// file is backed up once (hooks.json.keel-backup) before it changes, an unknown shape is left alone, nothing is
     /// written when the entry is already there. Codex runs the hook only after the user trusts it with `/hooks`.
     public func addAsk(codexHome: String) throws {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
+        try editing {
+            try add(codexHome: codexHome, shapeProblem: { AskHookEditor.unexpectedShape($0) },
+                    install: { try AskFolder.installScript(paths: self.paths) },
+                    change: { AskHookEditor.add(doc: $0, binDir: self.paths.binDir, tool: AskAgent.codex.rawValue) })
+        }
+    }
+
+    /// Removes the ask entry again. Other hooks stay. A file Keel created that holds nothing else is
+    /// deleted. No file, or no entry in it: nothing happens.
+    public func removeAsk(codexHome: String) throws {
+        guard fm.fileExists(atPath: hooksURL(codexHome: codexHome).path) else { return }
+        try editing {
+            try remove(codexHome: codexHome, mentions: { $0.contains("keel-ask") },
+                       change: { AskHookEditor.remove(doc: $0) })
+        }
+    }
+
+    // MARK: - The two edits
+
+    /// The guard's and the ask entry's add: checks, scripts, backup, then the write (positions kept).
+    private func add(codexHome: String, shapeProblem: ([String: Any]) -> String?, install: () throws -> Void,
+                     change: ([String: Any]) -> [String: Any]) throws {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: codexHome, isDirectory: &isDir), isDir.boolValue else {
             throw IntegrationError.profileMissing(codexHome)
         }
+        // A hooks.json that is a link to a file that is gone: refused, never replaced by a plain file.
+        try UserFileGuard.checkNotDanglingLink(codexHome + "/hooks.json")
         let url = hooksURL(codexHome: codexHome)
-        let doc = try read(at: url)
-        if let reason = AskHookEditor.unexpectedShape(doc) {
+        let (doc, stamp) = try read(at: url)
+        if let reason = shapeProblem(doc) {
             throw IntegrationError.unexpectedShape(path: url.path, reason: reason)
         }
-        try AskFolder.installScript(paths: paths)
+        try UserFileGuard.checkWritable(url.path)
+        try install()
         try SubagentFiles.installScript(paths: paths)
 
-        let updated = CodexHooksEditor.reconcilingSubagent(
-            AskHookEditor.add(doc: doc, binDir: paths.binDir, tool: AskAgent.codex.rawValue), binDir: paths.binDir)
-        if fm.fileExists(atPath: url.path), NSDictionary(dictionary: updated).isEqual(to: doc) { return }
-        if fm.fileExists(atPath: url.path) {
-            let backup = BackupFiles.path(forFile: url.path)
-            if !BackupFiles.exists(forFile: url.path) {
-                do {
-                    try fm.copyItem(atPath: url.path, toPath: backup)
-                    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup)
-                } catch {
-                    throw IntegrationError.writeFailed("could not save a backup of hooks.json first, so nothing was changed")
-                }
-            }
+        let updated = CodexHooksEditor.keepingPositions(
+            before: doc, after: CodexHooksEditor.reconcilingSubagent(change(doc), binDir: paths.binDir))
+        if stamp != nil, NSDictionary(dictionary: updated).isEqual(to: doc) { return }
+        try backUpFirst(codexHome)
+        if stamp != nil, !backupExists(for: url) {
+            try saveBackup(of: url, codexHome: codexHome)
         }
-        try write(updated, to: url)
+        try write(updated, to: url, expecting: stamp)
     }
 
-    /// Removes the ask entry again. Other hooks stay. A file Keel created (no backup) that holds nothing else is
-    /// deleted. No file, or no entry in it: nothing happens.
-    public func removeAsk(codexHome: String) throws {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
+    /// The guard's and the ask entry's removal. A file Keel cannot read is only Keel's business when its text
+    /// `mentions` the entry; otherwise there is nothing to remove (see ClaudeIntegration).
+    private func remove(codexHome: String, mentions: (String) -> Bool,
+                        change: ([String: Any]) -> [String: Any]) throws {
         let url = hooksURL(codexHome: codexHome)
-        guard fm.fileExists(atPath: url.path) else { return }
-        let doc: [String: Any]
+        let loaded: (doc: [String: Any], stamp: FileStamp?)
         do {
-            doc = try read(at: url)
+            loaded = try read(at: url)
         } catch {
-            guard let data = fm.contents(atPath: url.path),
-                  String(decoding: data, as: UTF8.self).contains("keel-ask") else { return }
+            guard case .file(let data, _) = UserFileGuard.read(url.path),
+                  mentions(String(decoding: data, as: UTF8.self)) else { return }
             throw error
         }
-        let updated = CodexHooksEditor.reconcilingSubagent(AskHookEditor.remove(doc: doc), binDir: paths.binDir)
+        let (doc, stamp) = loaded
+        guard stamp != nil else { return }
+        let updated = CodexHooksEditor.keepingPositions(
+            before: doc, after: CodexHooksEditor.reconcilingSubagent(change(doc), binDir: paths.binDir))
         if NSDictionary(dictionary: updated).isEqual(to: doc) { return }
-        if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
-            try? fm.removeItem(at: url)
-        } else {
-            try write(updated, to: url)
-        }
+        try backUpFirst(codexHome)
+        try writeOrDelete(updated, to: url, expecting: stamp)
     }
 
     // MARK: - Subagent entries ("Tell me when a subagent may be stuck")
 
     /// True when the folder's hooks.json has Keel's two subagent entries (SubagentStart, SubagentStop) for this Keel.
     public func hasSubagent(codexHome: String) -> Bool {
-        guard let doc = try? read(at: hooksURL(codexHome: codexHome)) else { return false }
+        guard let doc = try? read(at: hooksURL(codexHome: codexHome)).doc else { return false }
         return SubagentHookEditor.hasCurrent(doc, binDir: paths.binDir, tool: "codex")
     }
 
@@ -180,25 +189,24 @@ public final class CodexHooksFile {
     /// already manages from before this feature): added when the file has Keel's guard or ask entry, taken out when it
     /// has neither. A folder or file that is not there, or that Keel does not manage, is never created or changed. No
     /// new backup is made (like `ClaudeIntegration.refreshHooks`): the file already has Keel's entries, so an existing
-    /// backup still means "before Keel", and a file without one is a file Keel made, which must stay deletable when
-    /// the guard and the ask entry go. Returns true when the file changed. Codex runs the new hooks only after the
-    /// user trusts them with `/hooks`; Keel cannot see whether that happened.
+    /// backup still means "before Keel", and a file Keel made must stay deletable when the guard and the ask entry go.
+    /// Returns true when the file changed. Codex runs the new hooks only after the user trusts them with `/hooks`; Keel
+    /// cannot see whether that happened.
     @discardableResult
     public func syncSubagent(codexHome: String) throws -> Bool {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
-        let url = hooksURL(codexHome: codexHome)
-        guard fm.fileExists(atPath: url.path) else { return false }
-        let doc = try read(at: url)
-        let updated = CodexHooksEditor.reconcilingSubagent(doc, binDir: paths.binDir)
-        if NSDictionary(dictionary: updated).isEqual(to: doc) { return false }
-        if SubagentHookEditor.hasAny(updated) { try SubagentFiles.installScript(paths: paths) }
-        if CodexHooksEditor.isEmpty(updated), !BackupFiles.exists(forFile: url.path) {
-            try? fm.removeItem(at: url)
-        } else {
-            try write(updated, to: url)
+        guard fm.fileExists(atPath: hooksURL(codexHome: codexHome).path) else { return false }
+        return try editing { () throws -> Bool in
+            let url = hooksURL(codexHome: codexHome)
+            let (doc, stamp) = try read(at: url)
+            guard stamp != nil else { return false }
+            let updated = CodexHooksEditor.keepingPositions(
+                before: doc, after: CodexHooksEditor.reconcilingSubagent(doc, binDir: paths.binDir))
+            if NSDictionary(dictionary: updated).isEqual(to: doc) { return false }
+            try backUpFirst(codexHome)
+            if SubagentHookEditor.hasAny(updated) { try SubagentFiles.installScript(paths: paths) }
+            try writeOrDelete(updated, to: url, expecting: stamp)
+            return true
         }
-        return true
     }
 
     // MARK: - From Tend (before v0.9.0)
@@ -206,9 +214,9 @@ public final class CodexHooksFile {
     /// True when the folder's hooks.json still runs tend-guard.sh.
     public func usesLegacyScripts(codexHome: String) -> Bool {
         let url = hooksURL(codexHome: codexHome)
-        guard let data = fm.contents(atPath: url.path),
+        guard case .file(let data, _) = UserFileGuard.read(url.path),
               MigrationRules.mentionsLegacyScript(String(decoding: data, as: UTF8.self)) else { return false }
-        guard let doc = try? read(at: url) else { return true }
+        guard let doc = try? read(at: url).doc else { return true }
         return CodexHooksEditor.hasLegacyEntries(doc)
     }
 
@@ -219,35 +227,134 @@ public final class CodexHooksFile {
     /// once to trust it again. Keel cannot see whether that happened.
     @discardableResult
     public func migrateLegacy(codexHome: String) throws -> Bool {
-        Self.editLock.lock()
-        defer { Self.editLock.unlock() }
-        let url = hooksURL(codexHome: codexHome)
-        guard let data = fm.contents(atPath: url.path),
-              MigrationRules.mentionsLegacyScript(String(decoding: data, as: UTF8.self)) else { return false }
-        let doc = try read(at: url)
-        guard CodexHooksEditor.hasLegacyEntries(doc) else { return false }
-        let updated = CodexHooksEditor.migrateLegacy(doc: doc, binDir: paths.binDir)
-        if NSDictionary(dictionary: updated).isEqual(to: doc) { return false }
-        try guardFiles.installScript()
-        try write(updated, to: url)
-        return true
+        // Nothing old in the file: no lock, and nothing is created.
+        guard usesLegacyScripts(codexHome: codexHome) else { return false }
+        return try editing { () throws -> Bool in
+            let url = hooksURL(codexHome: codexHome)
+            let (doc, stamp) = try read(at: url)
+            guard stamp != nil, CodexHooksEditor.hasLegacyEntries(doc) else { return false }
+            let updated = CodexHooksEditor.keepingPositions(
+                before: doc, after: CodexHooksEditor.migrateLegacy(doc: doc, binDir: paths.binDir))
+            if NSDictionary(dictionary: updated).isEqual(to: doc) { return false }
+            try backUpFirst(codexHome)
+            try guardFiles.installScript()
+            try write(updated, to: url, expecting: stamp)
+            return true
+        }
+    }
+
+    // MARK: - Who made the file
+
+    /// Keel's record of the hooks.json files it has edited: the real path, and whether Keel created the file (true)
+    /// or it was there before Keel's first change (false). Keel's own file, 0600.
+    private var originsFile: String { paths.supportDir + "/codex-hooks-origins.json" }
+
+    private func loadOrigins() -> [String: Bool] {
+        guard case .file(let data, _) = UserFileGuard.read(originsFile),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let origins = object as? [String: Bool] else { return [:] }
+        return origins
+    }
+
+    private func saveOrigins(_ origins: [String: Bool]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: origins, options: [.sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(atPath: paths.supportDir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        try? data.write(to: URL(fileURLWithPath: originsFile), options: .atomic)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: originsFile)
+    }
+
+    /// True when Keel created this hooks.json. From Keel's record; for a file it has no record of (an older Keel
+    /// made the change), the old sign: Keel made a backup of every file that was there before its first change.
+    func madeByKeel(_ url: URL) -> Bool {
+        if let known = loadOrigins()[url.path] { return known }
+        return !backupExists(for: url)
+    }
+
+    /// Notes, before a write, whether Keel is creating the file (`existed` false) or changing one that was there.
+    /// A file already on record keeps its first answer, unless it is created again (the user deleted it).
+    private func recordOrigin(of url: URL, existed: Bool) {
+        var origins = loadOrigins()
+        if !existed {
+            origins[url.path] = true
+        } else if origins[url.path] == nil {
+            origins[url.path] = !backupExists(for: url)   // an older Keel's file: the old sign
+        } else {
+            return
+        }
+        saveOrigins(origins)
+    }
+
+    private func forgetOrigin(of url: URL) {
+        var origins = loadOrigins()
+        guard origins.removeValue(forKey: url.path) != nil else { return }
+        saveOrigins(origins)
+    }
+
+    // MARK: - Backups
+
+    /// Every place a backup of this hooks.json may be: Keel's own folder (a linked file), and next to the real file
+    /// under both names (every other file, and where earlier versions put every backup).
+    func backupCandidates(for url: URL) -> [String] {
+        [UserFileGuard.linkBackupPath(supportDir: paths.supportDir, realFile: url.path)]
+            + BackupFiles.allPaths(forFile: url.path)
+    }
+
+    private func backupExists(for url: URL) -> Bool {
+        backupCandidates(for: url).contains { fm.fileExists(atPath: $0) }
+    }
+
+    /// The first copy of the user's file: next to it, or in Keel's own folder when it is reached through a link
+    /// (never inside a dotfiles repository). Throws, and the caller changes nothing, when it cannot be made.
+    private func saveBackup(of url: URL, codexHome: String) throws {
+        let linked = UserFileGuard.isReachedThroughLink(folder: codexHome, fileName: "hooks.json")
+        let backup = linked ? UserFileGuard.linkBackupPath(supportDir: paths.supportDir, realFile: url.path)
+            : BackupFiles.path(forFile: url.path)
+        do {
+            if linked {
+                try fm.createDirectory(atPath: (backup as NSString).deletingLastPathComponent,
+                                       withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            }
+            try fm.copyItem(atPath: url.path, toPath: backup)
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup)
+        } catch {
+            throw IntegrationError.writeFailed("could not save a backup of hooks.json first, so nothing was changed")
+        }
     }
 
     // MARK: - hooks.json IO
 
-    private func read(at url: URL) throws -> [String: Any] {
-        guard fm.fileExists(atPath: url.path) else { return [:] }
-        guard let data = fm.contents(atPath: url.path) else { throw IntegrationError.unparsable(url.path) }
+    /// The document and the stamp of what was read (nil: no file). A pipe, a file over 8 MB or a link to a file
+    /// that is gone is refused (UserFileGuard); text that is not a JSON object throws `unparsable`.
+    private func read(at url: URL) throws -> (doc: [String: Any], stamp: FileStamp?) {
+        let read = try UserFileGuard.readData(url.path)
+        guard let data = read.data else { return ([:], nil) }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty { return [:] }
+        if text.isEmpty { return ([:], read.stamp) }
         guard let object = try? JSONSerialization.jsonObject(with: data),
               let dict = object as? [String: Any] else {
             throw IntegrationError.unparsable(url.path)
         }
-        return dict
+        return (dict, read.stamp)
     }
 
-    private func write(_ doc: [String: Any], to url: URL) throws {
+    /// Writes `doc`, or deletes the file when nothing is left in it and Keel made it.
+    private func writeOrDelete(_ doc: [String: Any], to url: URL, expecting stamp: FileStamp?) throws {
+        if CodexHooksEditor.isEmpty(doc), madeByKeel(url) {
+            try UserFileGuard.checkUnchanged(url.path, since: stamp)
+            try? fm.removeItem(at: url)
+            if !fm.fileExists(atPath: url.path) { forgetOrigin(of: url) }
+        } else {
+            try write(doc, to: url, expecting: stamp)
+        }
+    }
+
+    /// The atomic write, refused for a read-only, locked or hard-linked file and redone from a fresh read when the
+    /// file is no longer what was read (`stamp`, nil: there was no file). Records whether Keel made the file first.
+    private func write(_ doc: [String: Any], to url: URL, expecting stamp: FileStamp?) throws {
+        try UserFileGuard.checkWritable(url.path)
+        try UserFileGuard.checkUnchanged(url.path, since: stamp)
+        recordOrigin(of: url, existed: stamp != nil)
         do {
             let existing = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber
             let data = try JSONSerialization.data(withJSONObject: doc,

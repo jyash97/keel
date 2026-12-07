@@ -101,10 +101,24 @@ struct AccountCardModel: Identifiable {
     var staleNote: String?
     /// "Reset early \u{00B7} today 16:40" for 24 hours after an early reset; else nil.
     var resetNote: String?
-    /// "Claude limits are not shown yet." / "Limits appear after Claude's next reply."; nil when there are meters.
+    /// "Claude limits are not shown yet." / "Limits appear after Claude's next reply."; nil when there are meters. When
+    /// Keel's status line does not reach Keel (`StatusLineText.hint`): why, also under numbers older than 10 minutes.
     var hint: String?
-    /// True with the first hint: the card then shows a "Turn on" button and no controls.
+    /// True while Show limits and status is off for the card's folder: the card then shows no controls and no usage.
     var offersTurnOn: Bool
+    /// The card's Claude folder, which the hint's button acts on; nil for Codex.
+    var claudeDir: String? = nil
+    /// The hint's button: "Turn on" (Show limits and status is off) or "Turn on again" (Keel can put its status line
+    /// back itself); nil without a button.
+    var turnOnTitle: String? = nil
+    /// True when the hint says Keel's status line is not running: drawn with a warning symbol and amber words.
+    var hintIsWarning = false
+    /// One sentence on what to do about it (`StatusLineText.fix`), folded under "How to fix"; nil otherwise.
+    var hintDetail: String? = nil
+    var hintDetailOpen = false
+    /// "Your sessions are running in Work. Switch to Work to see them here.": on the first card of the account in use
+    /// when it has no session and another account's sessions are folded under "Other accounts"; nil otherwise.
+    var sessionsElsewhere: String? = nil
     /// The pause that holds the whole account (Resume lifts it); nil when it is not paused.
     var pauseId: String?
     /// While paused: why and until when, also for a session started after the account went over the line

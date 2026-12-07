@@ -44,7 +44,8 @@ public enum AnalyticsTool: String { case claude, codex, shell }
 public enum AnalyticsAgent: String { case claude, codex }
 public enum AnalyticsHost: String { case terminal, iterm2, cursor, vscode, other }
 public enum AnalyticsTerminalApp: String { case terminal, iterm2 }
-public enum AnalyticsAccountSource: String { case header, settings, other }
+/// Where a switch was made: the header pill or dropdown, Settings > Accounts, the menu bar's Account submenu, or elsewhere.
+public enum AnalyticsAccountSource: String { case header, settings, menuBar = "menu_bar", other }
 public enum AnalyticsScanTrigger: String { case manual, auto }
 public enum AnalyticsCleanupKind: String { case worktree, nodeModules = "node_modules", protected, pruneRecords = "prune_records" }
 public enum AnalyticsStopScope: String { case process, session, origin, allLeftovers = "all_leftovers", idle }
@@ -275,7 +276,7 @@ public enum AnalyticsEventName: String, CaseIterable {
         case .notificationShown: return "A notification was shown, and which kind. Never its text."
         case .notificationClicked: return "A notification was clicked, and which kind."
         case .onboardingStarted: return "The first-launch introduction began."
-        case .onboardingStepViewed: return "A setup screen (1 to 3) was shown."
+        case .onboardingStepViewed: return "A setup screen (1 to 4; 4 is the folders step) was shown."
         case .onboardingSkipped: return "The setup was skipped, and at which screen."
         case .onboardingCompleted: return "The setup was finished with Open Keel, and whether stats were switched on there."
         case .onboardingGoalsChosen: return "Which setup goals you ticked (limits, needs_you, memory, disk, awake). Nothing else."

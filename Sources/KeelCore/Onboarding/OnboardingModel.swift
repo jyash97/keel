@@ -1,9 +1,10 @@
 // OnboardingModel.swift
 // Layer: KeelCore / Onboarding / rules (pure: words and small numbers, no drawing, no clock).
 // The first-launch setup is three screens the person moves through at their own pace (nothing advances by
-// itself):
+// itself), and a fourth, the folders step, only when Keel found Claude folders besides ~/.claude:
 //
 //   1 goals    "What do you want Keel to do?"  what Keel found, then five goals to tick
+//  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Same as Default, Ignore)
 //   2 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
 //   3 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
 //
@@ -16,21 +17,38 @@ public enum OnboardingModel {
 
     // MARK: - The screens
 
+    /// The raw value is the screen's fixed analytics id minus one: the folders step came later, so it is 3 (analytics
+    /// step 4) and the three screens everyone sees keep 1 to 3. The order on screen is goals, folders, changes, done.
     public enum Screen: Int, CaseIterable, Equatable {
         case goals = 0
         case changes
         case done
+        /// Shown only when Keel found Claude folders besides ~/.claude (OnboardingFolders.showsStep).
+        case folders
     }
 
-    /// Always "of 3", also when the consent screen was skipped (so the last screen reads "3 of 3").
-    public static let screenCount = Screen.allCases.count
+    /// The screens every setup has: "of 3", also when the consent screen was skipped (so the last screen reads
+    /// "3 of 3"). The folders step, when shown, makes it "of 4".
+    public static let screenCount = 3
 
-    /// "1 of 3".
-    public static func eyebrow(_ screen: Screen) -> String {
-        "\(screen.rawValue + 1) of \(screenCount)"
+    /// Where a screen is in the setup the person sees: goals 1, folders 2, then changes and done.
+    public static func position(_ screen: Screen, showsFolders: Bool = false) -> Int {
+        let extra = showsFolders ? 1 : 0
+        switch screen {
+        case .goals: return 1
+        case .folders: return 2
+        case .changes: return 2 + extra
+        case .done: return 3 + extra
+        }
     }
 
-    /// The analytics number of a screen: 1 to 3 (`onboarding_step_viewed`, `onboarding_skipped`).
+    /// "1 of 3", or "2 of 4" on the folders step.
+    public static func eyebrow(_ screen: Screen, showsFolders: Bool = false) -> String {
+        "\(position(screen, showsFolders: showsFolders)) of \(screenCount + (showsFolders ? 1 : 0))"
+    }
+
+    /// The analytics number of a screen (`onboarding_step_viewed`, `onboarding_skipped`): 1 to 3, and 4 for the
+    /// folders step. Fixed per screen, so the numbers mean the same with or without the folders step.
     public static func number(_ screen: Screen) -> Int { screen.rawValue + 1 }
 
     // MARK: - Words

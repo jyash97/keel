@@ -96,6 +96,9 @@ struct ConfirmRequest {
     /// nil (the usual case): only Cancel and the confirm button. Both closures run after the slot is emptied.
     var alternateLabel: String? = nil
     var onAlternate: (() -> Void)? = nil
+    /// Return presses Cancel instead of the confirm button (ConfirmCard.cancelIsDefault). Use with `isDestructive`,
+    /// for a card where a stray Return would end someone's work (restarting an editor with agent sessions in it).
+    var cancelIsDefault: Bool = false
 }
 
 extension ConfirmRequest {
@@ -250,6 +253,8 @@ struct TickResult {
     /// What the usage-credits and token-burn step needs (Usage/AppModel+Spend.swift): status snapshots, stop events,
     /// the Codex conversations with their rollout times, the Codex folder read.
     var spend = SpendTickSources()
+    /// Claude folders whose status line does not reach Keel, and why (Now/AppModel+StatusLineCheck.swift).
+    var statusLineProblems: [String: StatusLineProblem] = [:]
 }
 
 /// Things only the operating system layer can do. The App layer implements this; view models
@@ -268,6 +273,9 @@ protocol PlatformActions: AnyObject {
     /// Opens a new window in Terminal or iTerm2 (`launch.app`), types `launch.command` into its shell
     /// (it sets CLAUDE_CONFIG_DIR and CODEX_HOME for one account) and names the tab `launch.title`.
     func openTerminal(_ launch: TerminalLaunch)
+    /// The same, and `completion(false)` on the main thread when macOS did not let Keel open the window (a refused or
+    /// unanswered Automation prompt, or the app failed), so a sign-in that never starts can be explained.
+    func openTerminal(_ launch: TerminalLaunch, completion: @escaping (Bool) -> Void)
     /// True when iTerm2 is installed (decides whether "Automatic" and "iTerm2" may use it).
     func isITerm2Installed() -> Bool
     /// The code editors from `EditorApp.known` that are running now (VS Code, Cursor, Windsurf ...).

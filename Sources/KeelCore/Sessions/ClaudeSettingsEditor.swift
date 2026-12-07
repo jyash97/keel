@@ -71,6 +71,26 @@ public enum ClaudeSettingsEditor {
         return command
     }
 
+    /// The user's own `statusLine` object, if there is one that is not Keel's: an object with something in it whose
+    /// `command` (when it has one) does not run Keel's script. The whole object (type, command, padding, any other
+    /// key) is what ClaudeIntegration saves at Connect and puts back at Disconnect, so a status line of another
+    /// `type`, or one without a command, comes back too.
+    public static func foreignStatusLine(in settings: [String: Any]) -> [String: Any]? {
+        guard let line = settings["statusLine"] as? [String: Any], !line.isEmpty else { return nil }
+        if let command = line["command"] as? String, MigrationRules.isStatusLineCommand(command) { return nil }
+        return line
+    }
+
+    /// The `statusLine` Disconnect puts back. Connect changed only `type` and `command`: those come from the saved
+    /// object (a key it does not have goes). Every other key keeps the value it has in the file now (the user may
+    /// have changed `padding` while connected), and a key that only the saved object has comes back.
+    public static func restoredStatusLine(current: [String: Any], saved: [String: Any]) -> [String: Any] {
+        var line = current
+        for key in ["type", "command"] { line[key] = saved[key] }
+        for (key, value) in saved where line[key] == nil { line[key] = value }
+        return line
+    }
+
     // MARK: - Unexpected shapes
 
     /// A reason when `hooks`, one of Keel's hook events or `statusLine` holds something Keel would
@@ -150,8 +170,19 @@ public enum ClaudeSettingsEditor {
     // MARK: - Disconnect
 
     /// Returns a copy of `settings` with Keel removed.
-    /// - originalStatusLine: the command saved at connect time; restored if present.
+    /// - originalStatusLine: the command saved at connect time (what Keel saved before it kept the whole object);
+    ///   restored if present.
     public static func disconnect(settings: [String: Any], originalStatusLine: String?) -> [String: Any] {
+        var saved: [String: Any]?
+        if let command = originalStatusLine, !command.isEmpty { saved = ["type": "command", "command": command] }
+        return disconnect(settings: settings, originalStatusLineObject: saved)
+    }
+
+    /// Returns a copy of `settings` with Keel removed.
+    /// - originalStatusLineObject: the user's own statusLine object (saved at Connect, or read from the backup made
+    ///   before it); put back with `restoredStatusLine`. Keel's status line is removed only when there is none,
+    ///   which means the user had no status line of their own.
+    public static func disconnect(settings: [String: Any], originalStatusLineObject: [String: Any]?) -> [String: Any] {
         var out = settings
 
         // Hooks: remove only entries whose command mentions keel-hook, keel-guard, keel-ask or keel-subagent (or
@@ -169,10 +200,9 @@ public enum ClaudeSettingsEditor {
 
         // Status line: restore the original if we saved one, otherwise remove ours.
         if isConnected(settings) {
-            if let original = originalStatusLine, !original.isEmpty {
-                var line = (settings["statusLine"] as? [String: Any]) ?? [:]
-                line["command"] = original
-                out["statusLine"] = line
+            if let saved = originalStatusLineObject, !saved.isEmpty {
+                let current = (settings["statusLine"] as? [String: Any]) ?? [:]
+                out["statusLine"] = restoredStatusLine(current: current, saved: saved)
             } else {
                 out.removeValue(forKey: "statusLine")
             }

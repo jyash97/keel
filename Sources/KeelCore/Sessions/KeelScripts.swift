@@ -70,10 +70,27 @@ public enum KeelScripts {
         }
     }
 
+    /// The SHA-256 of every `statusLine` body a released Keel has installed, the current one included. At launch
+    /// Keel rewrites keel-statusline.sh; a file that matches none of these was edited by someone, so a copy is kept
+    /// first (ClaudeIntegration.keepEditedStatusLine). When `statusLine` changes, add the new body's hash here
+    /// (`printf '%s' "<body>" | shasum -a 256`); a test checks that the current one is listed.
+    public static let knownStatusLineSHA256: Set<String> = [
+        "1d930b3068c2addf888fc31dc3d42684d43f5b80b63d9d7c9125952dacca2b5b",   // 0.10.0 to 2026-12-05
+        "dffec90da8a6e53066076853c92bde8f2fe34fdbbade816df39c77a7d65da729",   // 2026-12-05
+        "326f8e72b78449e04214d89a50cf1964d592f1770612187abd1d83315bb71ef6",   // the real-path lookup (2026-12-07)
+    ]
+
+    /// True when `data` is exactly a status line wrapper some Keel version wrote.
+    public static func isKnownStatusLine(_ data: Data) -> Bool {
+        knownStatusLineSHA256.contains(UserFileGuard.sha256Hex(data))
+    }
+
     public static let statusLine = #"""
 #!/bin/sh
 # Keel status line wrapper: saves Claude Code's status JSON for Keel, then runs your original status line.
 # The status JSON holds no conversation text: session id, folder, model, cost, context % and limits.
+# Keel rewrites this file when it starts (an edited copy is kept beside it). Your own status line command is
+# kept in ~/Library/Application Support/Keel/orig-statusline/: change that file, or Disconnect in Keel.
 umask 077
 input=$(cat)
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -91,6 +108,14 @@ gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
 printf '{"t":%s,"cfg":"%s","pid":%s,"gpid":%s,"payload":%s}' "$(date +%s)" "$cfgj" "${PPID:-0}" "${gp:-0}" "$input" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
 key=$(printf '%s' "$cfg" | tr '/ ' '__')
 orig="$HOME/Library/Application Support/Keel/orig-statusline/$key"
+# Keel also keeps the copy under the folder's real path (links resolved, "//" folded), so a folder reached
+# through a link, or spelled another way, still finds it.
+if [ ! -s "$orig" ]; then
+  real=$(CDPATH= cd -P -- "$cfg" 2>/dev/null && pwd -P)
+  if [ -n "$real" ]; then
+    orig="$HOME/Library/Application Support/Keel/orig-statusline/$(printf '%s' "$real" | tr '/ ' '__')"
+  fi
+fi
 # Never run a saved command that is (or leads back to) this very script: the user's "own" status line
 # would call Keel's, which would call it again, forever. KEEL_STATUSLINE_ACTIVE catches a wrapper around
 # it; the grep catches a saved copy of Keel's own command (including the one from before v0.9.0).

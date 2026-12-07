@@ -253,6 +253,7 @@ struct PanelView: View {
                             isDestructive: request.isDestructive,
                             isPermanent: request.isPermanent,
                             alternateLabel: request.onAlternate == nil ? nil : request.alternateLabel,
+                            cancelIsDefault: request.cancelIsDefault,
                             onCancel: { vm.cancelConfirm() },
                             onConfirm: { vm.acceptConfirm() },
                             onAlternate: { vm.acceptConfirmAlternate() })

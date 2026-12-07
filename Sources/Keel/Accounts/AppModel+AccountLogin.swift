@@ -3,8 +3,9 @@
 // separate sign-ins where there are none:
 //
 //   - the real Claude login of each account: `claude auth status --json` with the account's own environment
-//     (ClaudeLoginChecker; `loggedIn` and `authMethod` only), at most once per account every 10 minutes and when
-//     its row in Settings is opened, only where `.claude.json` already exists;
+//     (ClaudeLoginChecker; `loggedIn`, `authMethod` and, in memory only, the email), when its row in Settings is
+//     opened and on the timer in AppModel+AccountDetails (`scheduleClaudeLoginChecks`: only from 2.1.317, at most every
+//     30 minutes), never for an account with a Claude session running, only where `.claude.json` already exists;
 //   - `claude --version`, once per launch (older than 2.1.88: one quiet line in Settings > Accounts);
 //   - the environment scan (AccountEnvironmentScanner): credential variables in the shell files and launchd, an
 //     apiKeyHelper in an account's settings.json, and the user's own CLAUDE_CONFIG_DIR set to the default folder
@@ -13,8 +14,8 @@
 //
 // Processes run on `accountCheckQueue` (the queue of `codex login status`), never on the main thread and never on
 // `accountQueue`, so a slow `claude` or `launchctl` cannot delay a switch. Results come back on the main thread.
-// Nothing here unsets a variable, edits a file of the user's or keeps a token, an email from the CLI, or the
-// value of a credential variable.
+// Nothing here unsets a variable, edits a file of the user's or keeps a token or the value of a credential variable.
+// The email Claude Code names stays in memory (`claudeAuthStates`) and is never saved or logged.
 import Foundation
 import KeelCore
 
@@ -24,13 +25,25 @@ extension AppModel {
 
     /// Asks `claude auth status` for the accounts that are due (`ClaudeLoginRules.isDue`). One round at a time.
     /// - accountId: ask for this account now, whatever the interval (its row was just opened).
+    /// Never for an account with a Claude session running (that session may be refreshing the same sign-in), and,
+    /// before Claude Code 2.1.317 (`ClaudeLoginRules.timedChecksAllowed`), only for `accountId`: those versions could
+    /// exit before a slow token refresh was saved, which signed the folder out.
     func refreshClaudeLogins(forcing accountId: String? = nil, now: Date = Date()) {
-        if claudeAuthBusy { return }
+        if claudeAuthBusy {
+            // A row opened during a round: it is due again, so the next round asks for it instead of dropping it.
+            if let id = accountId { lastClaudeAuthCheck[id] = nil }
+            return
+        }
         let home = paths.home
         let keep = config.defaultConfigDirToKeep
+        let timed = ClaudeLoginRules.timedChecksAllowed(versionOutput: claudeVersionOutput)
+        let running = sessions.filter { $0.kind == .claudeCode }.map { $0.configDir }
+        let busy = ClaudeLoginRules.busyAccountIds(claudeSessionDirs: running, accounts: config.accounts,
+                                                   defaultClaudeDir: paths.defaultClaudeDir)
         var due: [(id: String, env: AccountEnvironment)] = []
-        for account in config.accounts {
+        for account in config.accounts where !busy.contains(account.id) {
             let force = account.id == accountId
+            if !force && !timed { continue }
             guard ClaudeLoginRules.isDue(lastAsked: lastClaudeAuthCheck[account.id], now: now, force: force) else { continue }
             due.append((account.id, AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keep)))
         }
@@ -67,7 +80,11 @@ extension AppModel {
             // An answer that was not understood (or a timeout) is "can't tell": the old answer goes, quietly.
             if let answer = answers[id] { merged[id] = answer } else { merged.removeValue(forKey: id) }
         }
-        if merged != claudeAuthStates { claudeAuthStates = merged }
+        if merged != claudeAuthStates {
+            claudeAuthStates = merged
+            // A folder signed out or in to another account changes which folders share one login.
+            pushSharedClaudeGroups()
+        }
         if readVersion && version != claudeVersionOutput { claudeVersionOutput = version }
     }
 
@@ -134,19 +151,33 @@ extension AppModel {
             if on { c.defaultAccountConfigDir = text }
         }
         // Every place that writes the default account follows: the two files and launchd, and the next login check.
+        // Only the default account is asked now (the others did not change).
         reapplyActiveAccount()
-        if let id = config.accounts.first(where: { $0.isDefault })?.id { lastClaudeAuthCheck[id] = nil }
-        refreshClaudeLogins()
+        if let id = config.accounts.first(where: { $0.isDefault })?.id {
+            lastClaudeAuthCheck[id] = nil
+            refreshClaudeLogins(forcing: id)
+        }
     }
 
     // MARK: - Folders signed in to one account
 
     /// Hands the shared-login groups (as Claude folders) to the work queue, where the limit pauses are decided.
     func pushSharedClaudeGroups() {
-        let groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: accountIdentities)
+        // `.claude.json` names who signed in last; `claude auth status` (when it answered) corrects it.
+        let identities = AccountRules.loginIdentities(fileIdentities: accountIdentities, authStatuses: claudeAuthStates)
+        var groups = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: identities)
             .map { group in group.map { ProfileDiscovery.normalize($0.claudeDir) } }
+        // A "Same as <account>" folder (Config.linkedFolders) is on that account's login: a pause holds both folders.
+        for (folder, target) in linkedFolderTargets() {
+            if let index = groups.firstIndex(where: { $0.contains(target) }) {
+                if !groups[index].contains(folder) { groups[index].append(folder) }
+            } else {
+                groups.append([target, folder])
+            }
+        }
+        let shared = groups
         workQueue.async { [weak self] in
-            self?.workSharedClaudeGroups = groups
+            self?.workSharedClaudeGroups = shared
         }
     }
 }

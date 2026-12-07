@@ -5,7 +5,7 @@
 // Keel suggests a name for a Claude Code + Codex setup it found ("Default", ".claude-work" gives "Work")
 // and asks first: the card is one sentence with name chips, a field and Save / Cancel. Save adds the folder
 // as an account with that name; no folder is created, moved or touched. The email Keel reads for the chips
-// is used only for the organisation chip and is never saved or shown here.
+// is used for the organisation chip and the "Last signed in as" line above the card, and is never saved.
 //
 // Drawn in one place: under the folder in "Found on this Mac" after its "Add" (AccountsViewModel). An account
 // that already exists is renamed in its open row in Settings. In React terms: a small custom hook.

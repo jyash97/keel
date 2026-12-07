@@ -1,7 +1,8 @@
 // ClaudeLoginTests.swift
-// Tests for what Keel asks Claude Code itself: the parser of `claude auth status --json` (two fields only, both
-// spellings, "can't tell" without noise), the row's state, when an account is due, which .claude.json must exist
-// first, the version rule (2.1.88), and where `claude` is looked for.
+// Tests for what Keel asks Claude Code itself: the parser of `claude auth status --json` (three fields, both
+// spellings, "can't tell" without noise, the email never printed), the row's state, when an account is due (30
+// minutes, held back while a session runs, timed only from 2.1.317), which .claude.json must exist first, the version
+// rules (2.1.88, 2.1.290, 2.1.317), and where `claude` is looked for.
 import XCTest
 @testable import KeelCore
 
@@ -10,12 +11,19 @@ final class ClaudeLoginTests: XCTestCase {
 
     // MARK: - claude auth status --json
 
-    func testTheTwoFieldsAreReadAndNothingElse() {
+    func testThreeFieldsAreReadAndTheEmailIsNeverPrinted() {
         let output = #"{"loggedIn": true, "authMethod": "claude.ai", "email": "me@work.com", "orgName": "Acme"}"#
         let status = ClaudeAuthStatusParser.parse(output)
-        XCTAssertEqual(status, ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai"))
+        XCTAssertEqual(status, ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai", email: "me@work.com"))
+        // Memory only: a log line or a test failure never shows it.
         XCTAssertFalse(String(describing: status).contains("me@work.com"))
+        XCTAssertFalse(String(reflecting: status).contains("me@work.com"))
+        XCTAssertFalse("\(String(describing: status))".contains("Acme"))
         XCTAssertEqual(ClaudeAuthStatusParser.state(status), .signedIn)
+        // Signed out: no email is kept, whatever the answer says.
+        XCTAssertNil(ClaudeAuthStatusParser.parse(#"{"loggedIn": false, "authMethod": "none", "email": "me@work.com"}"#)?.email)
+        // Something that is not an email is not kept either.
+        XCTAssertNil(ClaudeAuthStatusParser.parse(#"{"loggedIn": true, "email": "nobody"}"#)?.email)
     }
 
     func testTheSnakeCaseSpellingIsAcceptedToo() {
@@ -50,7 +58,8 @@ final class ClaudeLoginTests: XCTestCase {
         }
 
         """
-        XCTAssertEqual(ClaudeAuthStatusParser.parse(signedIn), ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai"))
+        XCTAssertEqual(ClaudeAuthStatusParser.parse(signedIn),
+                       ClaudeAuthStatus(loggedIn: true, authMethod: "claude.ai", email: "me@example.com"))
         // A new account's folder before /login (exit code 1, the JSON is still printed).
         let signedOut = "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\",\n  \"apiProvider\": \"firstParty\"\n}\n"
         XCTAssertEqual(ClaudeAuthStatusParser.state(ClaudeAuthStatusParser.parse(signedOut)), .notSignedIn)
@@ -76,12 +85,67 @@ final class ClaudeLoginTests: XCTestCase {
 
     // MARK: - When and where to ask
 
-    func testAnAccountIsAskedAtMostEveryTenMinutes() {
+    func testAnAccountIsAskedAtMostEveryThirtyMinutes() {
         let now = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertTrue(ClaudeLoginRules.isDue(lastAsked: nil, now: now, force: false))
-        XCTAssertFalse(ClaudeLoginRules.isDue(lastAsked: now.addingTimeInterval(-300), now: now, force: false))
-        XCTAssertTrue(ClaudeLoginRules.isDue(lastAsked: now.addingTimeInterval(-600), now: now, force: false))
+        XCTAssertFalse(ClaudeLoginRules.isDue(lastAsked: now.addingTimeInterval(-600), now: now, force: false))
+        XCTAssertFalse(ClaudeLoginRules.isDue(lastAsked: now.addingTimeInterval(-29 * 60), now: now, force: false))
+        XCTAssertTrue(ClaudeLoginRules.isDue(lastAsked: now.addingTimeInterval(-30 * 60), now: now, force: false))
         XCTAssertTrue(ClaudeLoginRules.isDue(lastAsked: now, now: now, force: true))   // the row was opened
+    }
+
+    func testAnAccountWithASessionRunningIsHeldBackForAFewMinutes() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let held = ClaudeLoginRules.heldBack(now: now)
+        XCTAssertFalse(ClaudeLoginRules.isDue(lastAsked: held, now: now, force: false))
+        XCTAssertFalse(ClaudeLoginRules.isDue(lastAsked: held, now: now.addingTimeInterval(60), force: false))
+        XCTAssertTrue(ClaudeLoginRules.isDue(lastAsked: held, now: now.addingTimeInterval(ClaudeLoginRules.busyRetry), force: false))
+    }
+
+    func testWhichAccountsHaveASessionRunning() {
+        let work = Account(id: "work", label: "Work", colorIndex: 0, claudeDir: "/Users/y/.claude-work",
+                           codexHome: nil, isDefault: false)
+        let main = Account(id: "default", label: "Default", colorIndex: 0, claudeDir: "/Users/y/.claude",
+                           codexHome: nil, isDefault: true)
+        let accounts = [main, work]
+        // A session without CLAUDE_CONFIG_DIR runs in the default folder; two spellings of one folder match.
+        XCTAssertEqual(ClaudeLoginRules.busyAccountIds(claudeSessionDirs: [nil], accounts: accounts,
+                                                       defaultClaudeDir: "/Users/y/.claude"), ["default"])
+        XCTAssertEqual(ClaudeLoginRules.busyAccountIds(claudeSessionDirs: ["/Users/y//.claude-work/", ""], accounts: accounts,
+                                                       defaultClaudeDir: "/Users/y/.claude"), ["default", "work"])
+        XCTAssertEqual(ClaudeLoginRules.busyAccountIds(claudeSessionDirs: ["/elsewhere"], accounts: accounts,
+                                                       defaultClaudeDir: "/Users/y/.claude"), [])
+    }
+
+    func testTimedChecksOnlyFromTheVersionThatSavesASlowRefresh() {
+        // 2.1.317 fixed `claude auth status` exiting before a slow token refresh was saved (changelog).
+        XCTAssertFalse(ClaudeLoginRules.timedChecksAllowed(versionOutput: "2.1.316 (Claude Code)"))
+        XCTAssertTrue(ClaudeLoginRules.timedChecksAllowed(versionOutput: "2.1.317 (Claude Code)"))
+        XCTAssertTrue(ClaudeLoginRules.timedChecksAllowed(versionOutput: "2.2.0 (Claude Code)"))
+        // Unknown: not on a timer (only when a row is opened).
+        XCTAssertFalse(ClaudeLoginRules.timedChecksAllowed(versionOutput: nil))
+        XCTAssertFalse(ClaudeLoginRules.timedChecksAllowed(versionOutput: "Claude Code"))
+        // Keel waits long for an answer and never stops a check early.
+        XCTAssertGreaterThanOrEqual(ClaudeLoginRules.statusTimeout, 30)
+        XCTAssertGreaterThan(ClaudeLoginRules.abandonedCheckLimit, ClaudeLoginRules.statusTimeout)
+    }
+
+    func testSignInUsesAuthLoginFromTheVersionWhoseSetupSkipsThePrompt() {
+        // Docs: before v2.1.290 first-run setup showed the login prompt whether or not you were signed in.
+        XCTAssertFalse(ClaudeLoginRules.prefersAuthLogin(versionOutput: "2.1.289 (Claude Code)"))
+        XCTAssertTrue(ClaudeLoginRules.prefersAuthLogin(versionOutput: "2.1.290 (Claude Code)"))
+        // Unknown: `claude auth login` still signs in to the right folder.
+        XCTAssertTrue(ClaudeLoginRules.prefersAuthLogin(versionOutput: nil))
+    }
+
+    func testAHelperIsAnApiKeyAndACloudProviderIsNamed() {
+        let helper = ClaudeAuthStatusParser.parse(#"{"loggedIn": true, "authMethod": "api_key_helper"}"#)
+        XCTAssertEqual(ClaudeAuthStatusParser.state(helper), .apiKey)
+        XCTAssertTrue(ClaudeAuthStatusParser.usesApiKeyHelper(helper))
+        let cloud = ClaudeAuthStatusParser.parse(#"{"loggedIn": true, "authMethod": "third_party"}"#)
+        XCTAssertTrue(ClaudeAuthStatusParser.usesCloudProvider(cloud))
+        XCTAssertFalse(ClaudeAuthStatusParser.usesCloudProvider(ClaudeAuthStatusParser.parse(#"{"authMethod": "claude.ai"}"#)))
+        XCTAssertFalse(ClaudeAuthStatusParser.usesApiKeyHelper(nil))
     }
 
     func testTheLoginFileFollowsTheEnvironment() {

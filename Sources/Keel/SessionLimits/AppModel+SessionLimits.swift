@@ -110,8 +110,10 @@ extension AppModel {
     /// was turned off).
     /// - codexCredits: Codex's `credits` for the folder of `codexLimits` (nil when unknown): an account that cannot go
     ///   on with credits is not paused before credits.
+    /// - moreCodex: other Codex folders' readings (the active account's own folder while `codexLimits` is another
+    ///   folder's, see AppModel.tick), each with its own credits. A folder already given is not counted twice.
     func evaluateSessionLimits(claudeLimits: [ProfileLimits], codexLimits: ProfileLimits?,
-                               codexCredits: CodexCredits? = nil,
+                               codexCredits: CodexCredits? = nil, moreCodex: [CodexUsageReading] = [],
                                sessions: [AgentSession], config cfg: Config, now: Date) -> [LimitPause] {
         dispatchPrecondition(condition: .onQueue(workQueue))
         if workShuttingDown { return [] }
@@ -129,7 +131,10 @@ extension AppModel {
             return []
         }
         workLimitsActive = true
-        let inputs = makeLimitInputs(claudeLimits: claudeLimits, codexLimits: codexLimits, codexCredits: codexCredits,
+        var codexReadings: [(limits: ProfileLimits, credits: CodexCredits?)] = []
+        if let codex = codexLimits { codexReadings.append((codex, codexCredits)) }
+        for reading in moreCodex { codexReadings.append((reading.limits, reading.credits)) }
+        let inputs = makeLimitInputs(claudeLimits: claudeLimits, codexReadings: codexReadings,
                                      sessions: sessions, config: cfg)
         workLimitInputs = inputs
 
@@ -156,9 +161,10 @@ extension AppModel {
     }
 
     /// The readings the engine needs, in its own types. Claude Code: each profile with usage numbers (from
-    /// its status line) and each live session with a cost. Codex: the folder whose numbers Keel reads, and
-    /// each session whose conversation is certain.
-    private func makeLimitInputs(claudeLimits: [ProfileLimits], codexLimits: ProfileLimits?, codexCredits: CodexCredits?,
+    /// its status line) and each live session with a cost. Codex: each folder whose numbers Keel reads (the one a
+    /// session runs in, and the active account's own), with its credits, and each session whose conversation is certain.
+    private func makeLimitInputs(claudeLimits: [ProfileLimits],
+                                 codexReadings: [(limits: ProfileLimits, credits: CodexCredits?)],
                                  sessions: [AgentSession], config cfg: Config) -> SessionLimitInputs {
         var inputs = SessionLimitInputs()
         let defaultClaude = GuardFileRules.withoutTrailingSlashes(paths.defaultClaudeDir)
@@ -185,8 +191,11 @@ extension AppModel {
                                                    fiveHour: limits.fiveHour, weekly: limits.weekly,
                                                    asOf: limits.asOf))
         }
-        if let codex = codexLimits {
+        var codexFolders = Set<String>()
+        for (codex, codexCredits) in codexReadings {
             let folder = GuardFileRules.withoutTrailingSlashes(codex.profileDir)
+            // One folder is one input, even when two readings name it in two spellings.
+            guard codexFolders.insert(AccountRules.codexMatchKey(folder)).inserted else { continue }
             // As for Claude: no pause where the guard is not in the folder's hooks.json.
             if workGuarded.contains(PauseTarget.codexHome(folder).id) {
                 var label = ""
@@ -336,7 +345,7 @@ extension AppModel {
                 details.append("Codex: adds two hooks to \(accountDisplayPath(folder))/hooks.json (the file is created if it is missing).")
             }
         }
-        details.append("Backups are kept next to each file as .keel-backup.")
+        details.append("Backups are kept next to each file as .keel-backup, or in Keel's folder when the file is reached through a link.")
         let unconnected = profiles.filter { !$0.isConnected }.map { $0.label }
         if !unconnected.isEmpty {
             details.append("Not watched until you turn on Show limits and status for: \(unconnected.joined(separator: ", ")).")

@@ -438,8 +438,37 @@ final class IntegrationFilesTests: XCTestCase {
         XCTAssertEqual(reader.read(codexHome: home + "/.codex")?.fiveHour?.usedPercent, 42)
         XCTAssertEqual(reader.cachedReadingCount, 1)
 
-        // Another Codex folder never gets this folder's reading.
+        // Another Codex folder never gets this folder's reading, and reading it keeps this folder's (the tick reads
+        // two folders a minute: the running one and the active account's own).
         XCTAssertNil(reader.read(codexHome: home + "/.codex-work"))
-        XCTAssertEqual(reader.cachedReadingCount, 0, "only the files listed by the last look are remembered")
+        XCTAssertEqual(reader.cachedReadingCount, 1, "the other folder read last keeps its reading")
+
+        // A third folder: the oldest one (~/.codex) is forgotten.
+        XCTAssertNil(reader.read(codexHome: home + "/.codex-lab"))
+        XCTAssertEqual(reader.cachedReadingCount, 0, "only the two folders read last keep their readings")
+    }
+
+    func testCodexKeepsTwoFoldersReadingsWhileBothAreReadInTurn() throws {
+        func rollout(_ used: Int) -> String {
+            #"{"type":"event","payload":{"rate_limits":{"primary":{"used_percent":\#(used),"window_minutes":300,"resets_at":2000000000}}}}"#
+        }
+        let stamp = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 120)
+        let mine = home + "/.codex/sessions/2026/10/20/a.jsonl"
+        let work = home + "/.codex-work/sessions/2026/10/20/b.jsonl"
+        write(rollout(41), to: mine)
+        try setModified(mine, stamp)
+        write(rollout(63), to: work)
+        try setModified(work, stamp)
+        let reader = CodexLimitsReader(paths: paths)
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex")?.fiveHour?.usedPercent, 41)
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex-work")?.fiveHour?.usedPercent, 63)
+        XCTAssertEqual(reader.cachedReadingCount, 2)
+
+        // Each folder gets its own numbers, with its own folder as `profileDir`, from the kept readings.
+        let again = reader.read(codexHome: home + "/.codex")
+        XCTAssertEqual(again?.fiveHour?.usedPercent, 41)
+        XCTAssertEqual(again?.profileDir, home + "/.codex")
+        XCTAssertEqual(reader.read(codexHome: home + "/.codex-work")?.profileDir, home + "/.codex-work")
+        XCTAssertEqual(reader.cachedReadingCount, 2)
     }
 }

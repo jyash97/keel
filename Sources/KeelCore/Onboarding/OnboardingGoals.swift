@@ -179,10 +179,11 @@ public enum OnboardingGoals {
         return picked.intersection(offered(found: found))
     }
 
-    /// The primary button on screen 1: "Set up 3 things", or "Skip setup" with nothing ticked.
-    public static func primaryTitle(count: Int) -> String {
+    /// The primary button on screen 1: "Set up 3 things", or "Skip setup" with nothing ticked. With nothing ticked and
+    /// the folders step next (`foldersNext`) it is "Continue": that step still asks how to use the folders.
+    public static func primaryTitle(count: Int, foldersNext: Bool = false) -> String {
         switch count {
-        case ..<1: return "Skip setup"
+        case ..<1: return foldersNext ? OnboardingFolders.continueWord : "Skip setup"
         case 1: return "Set up 1 thing"
         default: return "Set up \(count) things"
         }

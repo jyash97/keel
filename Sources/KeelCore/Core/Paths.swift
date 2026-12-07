@@ -82,6 +82,9 @@ public struct Paths {
     /// The daily usage history (share of the weekly limit used per day, per account; numbers only). See
     /// UsageHistoryStore and Sources/KeelCore/Usage/README.md.
     public var usageHistoryFile: String { supportDir + "/usage-history.json" }
+    /// Snapshot backups of the settings-type files Keel may change, one folder per backup
+    /// (`<yyyy-MM-dd HH.mm.ss>/`, 0700, files 0600). Never a sign-in or a transcript. See BackupRules.
+    public var backupsDir: String { supportDir + "/Backups" }
 
     /// The two small files the shell hook sources: the active account's exports (sh / zsh / bash and
     /// fish). They hold folder names only, never a login (see Sources/KeelCore/Accounts/README.md).

@@ -4,6 +4,13 @@
 // in it (`onboardingFlow`), what Keel found, the plan the ticked goals make, the ONE batch intent that does
 // the work (`applyOnboardingGoals`), Skip and Open Keel, and "Play introduction" (Settings > Advanced).
 //
+// The folders step (only when Keel found Claude folders besides ~/.claude): one row per folder with who it is
+// signed in to (checked off the main thread; the row says "Checking..." meanwhile and the step never waits), its
+// running sessions and a choice (Separate account, Same as Default, Ignore; see KeelCore OnboardingFolders). The
+// choices and the Default account's name are applied when the setup moves on to the last screen
+// (`applyOnboardingFolderChoices`, through `applyClaudeFolderChoice`), so Skip still writes nothing. An ignored
+// folder gets no "Show limits and status".
+//
 // How the batch maps to the confirm cards that exist elsewhere (the cards are NOT shown here: screen 2 is the
 // one consent for all of them, and pressing "Turn on" there, or "Set up N things" when no goal edits a file,
 // is the confirmation). Each goal calls the same "do it" code the card's onConfirm closure calls:
@@ -58,7 +65,7 @@ extension AppModel {
 
     func onboardingFacts() -> OnboardingFacts {
         OnboardingFacts(found: onboardingFound(),
-                        unconnectedClaude: profiles.filter { !$0.isConnected }.map { $0.label },
+                        unconnectedClaude: onboardingFoldersToConnect().map { $0.label },
                         limitsOn: config.sessionLimits.enabled,
                         memoryPauseOn: config.pauseOnMemory != .off,
                         awakeOn: awakeEnabled,
@@ -81,7 +88,7 @@ extension AppModel {
     /// card's own list would call them "not watched").
     func onboardingConsentDetails(for plan: OnboardingPlan) -> [OnboardingDetailGroup] {
         var groups = [OnboardingDetailGroup(title: "", lines: ["Nothing is sent anywhere."])]
-        let toConnect = plan.connects.isEmpty ? [] : profiles.filter { !$0.isConnected }
+        let toConnect = plan.connects.isEmpty ? [] : onboardingFoldersToConnect()
         for profile in toConnect {
             let file = accountDisplayPath(profile.dir) + "/settings.json"
             let lines = AccountText.connectClaudeDetails(file: file).filter { $0 != "Nothing is sent anywhere." }
@@ -109,12 +116,35 @@ extension AppModel {
     /// The primary button of screen 1. The ticks are recorded (their ids only), then: nothing ticked goes to the
     /// last screen; goals that edit a file go to the consent screen; anything else is done at once, because
     /// pressing "Set up N things" is the confirmation of a change to Keel's own settings.
+    /// With Claude folders to ask about, the folders step comes first (`continueOnboardingFromFolders` goes on).
     func continueOnboardingFromGoals() {
         let plan = onboardingPlan()
         track(.onboardingGoalsChosen(plan.goals))
+        if showsOnboardingFolderStep {
+            var flow = onboardingFlow
+            flow.screen = .folders
+            flow.foldersShown = true
+            onboardingFlow = flow
+            checkOnboardingFolders()
+            return
+        }
+        continueOnboardingPastFolders()
+    }
+
+    /// "Continue" on the folders step: on to the consent screen, or straight to the last one (see above).
+    func continueOnboardingFromFolders() {
+        continueOnboardingPastFolders()
+    }
+
+    /// What screen 1's button did before the folders step existed. The plan is made after the folder choices, so an
+    /// ignored folder is not connected and the consent screen is skipped when nothing is left that edits a file.
+    private func continueOnboardingPastFolders() {
+        let plan = onboardingPlan()
         if plan.goals.isEmpty {
+            applyOnboardingFolderChoices()
             onboardingFlow.screen = .done
         } else if OnboardingModel.skipsChangesScreen(editsFiles: plan.editsFiles) {
+            applyOnboardingFolderChoices()
             onboardingFlow.screen = .done
             applyOnboardingGoals(Set(plan.goals))
         } else {
@@ -122,16 +152,173 @@ extension AppModel {
         }
     }
 
-    /// "Back" on the consent screen. Nothing was written yet.
+    /// "Back" on the consent screen (to the folders step when it was shown) or on the folders step. Nothing was
+    /// written yet.
     func backOnboardingToGoals() {
-        onboardingFlow.screen = .goals
+        onboardingFlow.screen = onboardingFlow.screen == .changes && onboardingFlow.foldersShown ? .folders : .goals
     }
 
-    /// "Turn on" on the consent screen: the person has seen every change, so now they are made.
+    /// "Turn on" on the consent screen: the person has seen every change, so now they are made. The folder choices
+    /// go first, so the accounts exist when the results name them.
     func turnOnOnboardingChanges() {
         let plan = onboardingPlan()
+        applyOnboardingFolderChoices()
         onboardingFlow.screen = .done
         applyOnboardingGoals(Set(plan.goals))
+    }
+
+    // MARK: - The folders step
+
+    /// One row per Claude folder: ~/.claude first (always the Default account, even before Claude Code made the
+    /// folder), then every other folder Keel found, with its running Claude Code sessions.
+    func onboardingFolders() -> [OnboardingFolder] {
+        let defaultDir = paths.defaultClaudeDir
+        let defaultKey = ProfileDiscovery.matchKey(defaultDir)
+        var running: [String: Int] = [:]
+        for session in sessions where session.kind == .claudeCode {
+            let dir = (session.configDir ?? "").isEmpty ? defaultDir : (session.configDir ?? defaultDir)
+            running[ProfileDiscovery.matchKey(dir), default: 0] += 1
+        }
+        let accountKeys = Set(config.accounts.map { ProfileDiscovery.matchKey($0.claudeDir) })
+        var list = [OnboardingFolder(dir: defaultDir, label: linkTargetAccount?.label ?? "Default", isDefault: true,
+                                     isAccount: true, sessions: running[defaultKey] ?? 0)]
+        for profile in profiles {
+            let key = ProfileDiscovery.matchKey(profile.dir)
+            if key == defaultKey { continue }
+            list.append(OnboardingFolder(dir: profile.dir, label: profile.label, isDefault: false,
+                                         isAccount: accountKeys.contains(key), sessions: running[key] ?? 0))
+        }
+        return list
+    }
+
+    /// True while some folder besides ~/.claude is not an account yet (`OnboardingFolders.showsStep`).
+    var showsOnboardingFolderStep: Bool { OnboardingFolders.showsStep(onboardingFolders()) }
+
+    /// The eyebrows count the folders step once it was shown, or while it is still ahead (screen 1).
+    var onboardingCountsFolders: Bool {
+        onboardingFlow.foldersShown || (onboardingFlow.screen == .goals && showsOnboardingFolderStep)
+    }
+
+    /// The choice of one row now: picked by the person, else the default for what Keel knows about its login.
+    func onboardingFolderChoice(_ folder: OnboardingFolder) -> ClaudeFolderChoice {
+        if folder.isAccount { return .separate }
+        let linked = claudeFolderChoice(dir: folder.dir) == .sameAsDefault
+        return onboardingFlow.folderChoice(folder, defaultDir: paths.defaultClaudeDir, linked: linked)
+    }
+
+    func setOnboardingFolderChoice(dir: String, choice: ClaudeFolderChoice) {
+        onboardingFlow.folderChoices[dir] = choice
+    }
+
+    /// The Claude folders that "Show limits and status" would be turned on for: found, not on yet, and not ignored
+    /// on the folders step.
+    func onboardingFoldersToConnect() -> [ClaudeProfile] {
+        let setUp = onboardingSetUpFolders()
+        return profiles.filter { !$0.isConnected && setUp.contains(ProfileDiscovery.matchKey($0.dir)) }
+    }
+
+    /// The folders the setup may set up (as `ProfileDiscovery.matchKey`): ~/.claude, the folders that are accounts,
+    /// and the folders the person saw on the folders step with "Separate account" or "Same as" chosen. Never an
+    /// ignored folder, and never one the person did not see: a folder found after the step, or a hand-made copy such
+    /// as ~/.claude-backup (it starts as Ignore), never gets Keel's status line and hooks written into it.
+    func onboardingSetUpFolders() -> Set<String> {
+        let shown = onboardingFlow.foldersShown
+        let folders = onboardingFolders().filter { folder in
+            if !folder.hasChoice { return true }
+            return shown && onboardingFolderChoice(folder) != .ignore
+        }
+        return Set(folders.map { ProfileDiscovery.matchKey($0.dir) })
+    }
+
+    /// Reads who each folder is signed in to, for the folders that were not checked yet in this setup: the email in
+    /// its `.claude.json` (AccountIdentityReader) and `claude auth status` with CLAUDE_CONFIG_DIR set to it (unset for
+    /// ~/.claude, exactly as the Default account runs; ClaudeLoginChecker asks only where `.claude.json` exists). Off
+    /// the main thread on `accountCheckQueue`; each row gets its answer when it is in. Nothing is stored on disk.
+    func checkOnboardingFolders() {
+        let todo = onboardingFolders().filter { onboardingFlow.folderLogins[$0.dir] == nil }
+        if todo.isEmpty { return }
+        var flow = onboardingFlow
+        for folder in todo { flow.folderLogins[folder.dir] = .checking }
+        onboardingFlow = flow
+        let home = paths.home
+        let keep = config.defaultConfigDirToKeep
+        let main = linkTargetAccount
+        let jobs = todo.map { (folder: OnboardingFolder) -> (dir: String, isDefault: Bool, env: AccountEnvironment) in
+            if folder.isDefault {
+                let env = main.map { AccountRules.environment(for: $0, home: home, keepDefaultConfigDir: keep) }
+                    ?? AccountEnvironment(claudeConfigDir: nil, codexHome: nil, label: folder.label)
+                return (dir: folder.dir, isDefault: true, env: env)
+            }
+            return (dir: folder.dir, isDefault: false,
+                    env: AccountEnvironment(claudeConfigDir: folder.dir, codexHome: nil, label: folder.label))
+        }
+        let reader = identityReader
+        let checker = claudeLogin
+        let scanFiles = AccountEnvironmentRules.scanFiles(for: currentShell(), home: home,
+                                                          exists: { FileManager.default.fileExists(atPath: $0) })
+        accountCheckQueue.async { [weak self] in
+            // The folder the person's own shell files set CLAUDE_CONFIG_DIR to: that row starts as "Separate account"
+            // and says so. Only the variable's folder path is kept from these files.
+            var files: [(path: String, text: String)] = []
+            for path in scanFiles {
+                let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                // UserFileGuard.read: a bounded, non-blocking read, so a named pipe or a huge file cannot hang the scan.
+                guard case .file(let data, _) = UserFileGuard.read(real), data.count < 1_048_576,
+                      let text = String(data: data, encoding: .utf8) else { continue }
+                let shown = path.hasPrefix(home + "/") ? "~" + String(path.dropFirst(home.count)) : path
+                files.append((path: shown, text: text))
+            }
+            let shellFolder = OnboardingFolders.shellConfigDir(files: files, home: home)
+            DispatchQueue.main.async { self?.setOnboardingShellFolder(shellFolder) }
+            for job in jobs {
+                let identity = reader.identity(forClaudeDir: job.dir, isDefault: job.isDefault, force: true)
+                let hasLogin = reader.hasLogin(forClaudeDir: job.dir, isDefault: job.isDefault)
+                let status = checker.status(environment: job.env)
+                let login = OnboardingFolders.login(authLoggedIn: status?.loggedIn, email: identity?.emailAddress,
+                                                    hasLogin: hasLogin)
+                let dir = job.dir
+                DispatchQueue.main.async { self?.setOnboardingFolderLogin(dir, login) }
+            }
+        }
+    }
+
+    /// The shell's CLAUDE_CONFIG_DIR folder, once read (only while the setup is open).
+    private func setOnboardingShellFolder(_ folder: OnboardingShellFolder?) {
+        guard showsOnboarding, onboardingFlow.shellFolder != folder else { return }
+        onboardingFlow.shellFolder = folder
+    }
+
+    /// One folder's answer. Dropped when the setup was closed or started again meanwhile (its row is not checking).
+    private func setOnboardingFolderLogin(_ dir: String, _ login: OnboardingFolderLogin) {
+        guard onboardingFlow.folderLogins[dir] == .checking else { return }
+        onboardingFlow.folderLogins[dir] = login
+    }
+
+    /// The Default account's name as the setup shows it: what the person typed or picked, else its name now.
+    var onboardingDefaultName: String {
+        onboardingFlow.defaultName ?? linkTargetAccount?.label ?? "Default"
+    }
+
+    /// Name chips for the Default account: Work, Personal, the organisation of its email, its name now. A name another
+    /// account has is left out.
+    func onboardingDefaultNameChips() -> [String] {
+        guard let main = linkTargetAccount else { return [] }
+        let email = onboardingFlow.login(for: paths.defaultClaudeDir).email
+        return AccountRules.nameSuggestions(email: email, currentLabel: main.label)
+            .filter { !AccountRules.labelIsTaken($0, accounts: config.accounts, exceptId: main.id) }
+    }
+
+    /// Applies the folders step and the Default account's name (Keel's own list only; no folder is touched). Runs
+    /// once the setup moves on to the last screen: Skip, before that, writes nothing.
+    func applyOnboardingFolderChoices() {
+        if let typed = onboardingFlow.defaultName, let main = linkTargetAccount {
+            let clean = AccountRules.cleanLabel(typed)
+            if !clean.isEmpty && clean != main.label { _ = renameAccount(main.id, to: clean) }
+        }
+        guard onboardingFlow.foldersShown else { return }
+        for folder in onboardingFolders() where folder.hasChoice {
+            applyClaudeFolderChoice(dir: folder.dir, choice: onboardingFolderChoice(folder), announce: false)
+        }
     }
 
     /// "Try again" on a goal that failed.
@@ -196,7 +383,7 @@ extension AppModel {
 
         // 3. "Show limits and status" for every Claude Code folder found that does not have it yet.
         let needsHooks = chosen.filter { $0 == .limits || $0 == .needsYou || $0 == .memory }
-        let toConnect = plan.connects.isEmpty ? [] : profiles.filter { !$0.isConnected }
+        let toConnect = plan.connects.isEmpty ? [] : onboardingFoldersToConnect()
         for profile in toConnect {
             group.enter()
             connectProfile(profile, toast: false) { problem in
@@ -228,11 +415,14 @@ extension AppModel {
 
         let hadFolders = scanHadFolders
         let connectsNothing = toConnect.isEmpty
+        // The results name the folders Keel set up (`onboardingSetUpFolders`), not every one found.
+        let setUp = onboardingSetUpFolders()
+        let setUpNames = profiles.filter { setUp.contains(ProfileDiscovery.matchKey($0.dir)) }.map { $0.label }
         group.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
             var results: [OnboardingGoalResult] = []
             func context(alreadyOn: Bool) -> OnboardingGoals.ResultContext {
-                OnboardingGoals.ResultContext(claudeAccounts: facts.found.claudeAccounts, codex: facts.found.codex,
+                OnboardingGoals.ResultContext(claudeAccounts: setUpNames, codex: facts.found.codex,
                                               alreadyOn: alreadyOn, batteryFloor: facts.batteryFloor,
                                               scanHadFolders: hadFolders)
             }
@@ -275,7 +465,18 @@ extension AppModel {
     /// - statsOn: the "Share anonymous usage stats" switch (nil in a build without one).
     func finishOnboarding(statsOn: Bool?) {
         let wantsLogin = onboardingFlow.openAtLoginOn(current: config.openAtLogin)
-        if wantsLogin != config.openAtLogin { setLoginItem(wantsLogin) }
+        if wantsLogin != config.openAtLogin {
+            // The answer comes after the setup has closed: a failure is the first toast, never silent. On but still
+            // off with no error of its own means this copy cannot open at login from where it is (the place note).
+            setLoginItem(wantsLogin, done: { [weak self] result in
+                guard let self = self else { return }
+                var text = result.error
+                if text == nil && wantsLogin && result.status == .off {
+                    text = LoginItemText.placeNote(for: self.appLocation)
+                }
+                if let text = text { self.showToast(text) }
+            })
+        }
         completeOnboarding(statsOn: statsOn)
     }
 

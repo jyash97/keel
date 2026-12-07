@@ -88,6 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model?.rescanIfFolderAccessMayHaveChanged()
         }
 
+        // Before `start()`, which may change settings files: the snapshot every change to a settings file takes
+        // first, and (once, when no backup exists) the first-launch backup. That one runs on the backup queue, so a
+        // large ~/.claude.json cannot hold up the launch; every write to a settings file waits until it is done
+        // (see `firstLaunchBackup` in Settings/BackupsActions.swift).
+        model.prepareBackups()
         model.start()
         openPanelAtLaunchIfNeeded(model: model, controller: controller)
         // Sent a moment later, so a `keel://` link that started Keel has been seen (it says "url").

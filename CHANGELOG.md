@@ -5,6 +5,30 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Backups.** Keel copies your Claude and Codex settings (without secret values, sign-ins or conversations) to
+  `~/Library/Application Support/Keel/Backups/` at the first launch, before it changes a settings file or a Codex
+  `hooks.json`, before Add account, Use everywhere, a skills sync and a shell hook change, and when you press
+  **Back up now** in Settings > Backups. Restore by copying a file back.
+- **Edits of your files never lose anything.** Turning off **Show limits and status** puts your own status line back
+  exactly, even when the folder is a link. If a settings file changes while Keel edits it, Keel starts again from the
+  new file instead of writing over it; two copies of Keel never edit at once. A file that is read-only, locked or
+  hard-linked is left alone, with a note saying why. A status line script you changed yourself is kept as a copy
+  before Keel updates it. Codex's `hooks.json` keeps your hooks where they were, so Codex keeps trusting them.
+- **Claude folders found at setup.** When Keel finds more than `~/.claude`, the setup asks what each one is: a
+  separate account, the same login as Default, or ignore. `~/.claude` is always the Default account and can't be
+  removed, and Settings says so next to it.
+- **The Now tab shows the account in use.** With two or more accounts, only the active account's Claude and Codex
+  cards are shown; the others are one line each, and a card that needs you is always shown.
+- **A warning when the status line is off.** Keel reads limits from Claude Code's status line. When it is gone from
+  settings, its script is missing, a project's settings replace it, or no numbers arrive, the card says so, with
+  **How to fix** and **Turn on again**.
+- **Safer sign-in.** **Sign in to Claude** runs `claude auth login` only when the new terminal really uses the
+  account's folder, and says first that the browser decides which account signs in. If macOS doesn't let Keel open
+  Terminal, Keel says so and **Copy sign-in command** gives a line that works in any terminal. Keel's own sign-in
+  check never stops Claude Code mid-refresh, and never runs while that account has a session open. A new account
+  shows a checklist of what's left; no Codex folder is made when Codex isn't installed.
+- **Open at login works on more Macs.** When macOS doesn't start Keel at login (a copy run from the disk image, or a
+  build macOS won't register), Keel says why under the switch and, where it can, uses a small launch agent instead.
 - **One account to start with.** The first launch makes only the Default account; other Claude folders Keel finds
   are listed under Settings › Accounts › Found on this Mac until you add them. Before, every folder became an
   account, which showed one person as two.

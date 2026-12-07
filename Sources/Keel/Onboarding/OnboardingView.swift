@@ -1,9 +1,11 @@
 // OnboardingView.swift
 // Layer: UI / Onboarding. The first-launch setup: the content of the normal menu bar panel the first time Keel
 // opens. A header (the Keel mark and "Skip for now") over one of three screens the person moves through at their
-// own pace (nothing advances by itself, there is no timer and no playback):
+// own pace (nothing advances by itself, there is no timer and no playback), plus the folders step when Keel found
+// Claude folders besides ~/.claude:
 //
 //   1 goals    what Keel found, five goals to tick, "Set up N things"
+//  (2 folders  one row per Claude folder: who it is signed in to, its sessions, Separate account / Same as / Ignore)
 //   2 changes  one consent screen: a plain bullet per change, the exact files under Details, Back / Turn on
 //   3 done     the real result of each goal, Open at login, usage stats, Open Keel
 //
@@ -27,6 +29,7 @@ struct OnboardingView: View {
             ZStack(alignment: .top) {
                 switch vm.screen {
                 case .goals: GoalsScreen(vm: vm).keelTransition(.reveal)
+                case .folders: FoldersScreen(vm: vm).keelTransition(.reveal)
                 case .changes: ChangesScreen(vm: vm).keelTransition(.reveal)
                 case .done: DoneScreen(vm: vm).keelTransition(.reveal)
                 }
@@ -59,7 +62,8 @@ struct OnboardingView: View {
         .padding(.horizontal, Sp.pad)
     }
 
-    /// "Skip for now" writes nothing and marks the setup seen. Esc is Skip on the first screen (on the second it is Back).
+    /// "Skip for now" writes nothing and marks the setup seen. Esc is Skip on the first screen (on the folders step and
+    /// the consent screen it is Back).
     @ViewBuilder
     private var skipButton: some View {
         if vm.screen == .goals {

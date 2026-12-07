@@ -73,7 +73,9 @@ final class AccountsViewModel: ObservableObject {
         let editors = app.editorsToRestart
         if editors.isEmpty { return nil }
         let buttons = editors.map { EditorButtonModel(id: $0.bundleId, name: $0.name) }
-        return EditorRestartModel(text: AccountText.editorsKeepAccount(names: editors.map { $0.name }), editors: buttons)
+        return EditorRestartModel(text: AccountText.editorsKeepAccount(names: editors.map { $0.name },
+                                                                      terminalsFollow: app.shellHookFollows),
+                                  editors: buttons)
     }
 
     func restartEditor(_ bundleId: String) {
@@ -93,6 +95,9 @@ final class AccountsViewModel: ObservableObject {
         let folders = AccountRules.codexHomeChoices(discovered: app.discoveredCodexHomes, seen: seen,
                                                     accounts: accounts, home: app.paths.home)
         let overrides = app.accountEnvironment.overrides
+        // While this Claude Code keeps one sign-in for every folder, a sign-in here would sign the others out: the
+        // row offers no Sign in (the version note says to update).
+        let needsUpdate = ClaudeLoginRules.needsUpdate(versionOutput: app.claudeVersionOutput)
         let rows = accounts.map { (account: Account) -> AccountSettingsRowModel in
             let codex = codexSignIn(for: account)
             let login = app.claudeLoginState(for: account.id)
@@ -110,7 +115,7 @@ final class AccountsViewModel: ObservableObject {
                 // The Default account (~/.claude) is never removed from the list.
                 canRemove: accounts.count > 1 && !account.isDefault,
                 claudeLoginLine: claudeLoginLine(login, account: account, overrides: overrides),
-                offersClaudeSignIn: login == .notSignedIn)
+                offersClaudeSignIn: login == .notSignedIn && !needsUpdate)
         }
 
         // Settings > Advanced: each account's Codex folder.
@@ -126,9 +131,26 @@ final class AccountsViewModel: ObservableObject {
             return AccountCodexFolderModel(id: account.id, label: account.label, path: path, choices: choices)
         }
 
-        let found = AccountRules.unlisted(profiles: app.profiles, accounts: accounts).map {
-            FoundProfileModel(id: $0.dir, label: $0.label, hooksConnected: $0.isConnected,
-                              nameCard: naming.foundCard(forDir: $0.dir))
+        // `.claude.json` names who signed in last; `claude auth status` (when it answered) corrects it.
+        let identities = AccountRules.loginIdentities(fileIdentities: app.accountIdentities,
+                                                      authStatuses: app.claudeAuthStates)
+        let found = AccountRules.unlisted(profiles: app.profiles, accounts: accounts).map { (profile: ClaudeProfile) -> FoundProfileModel in
+            var item = FoundProfileModel(id: profile.dir, label: profile.label, hooksConnected: profile.isConnected,
+                                         nameCard: naming.foundCard(forDir: profile.dir))
+            // Only while its naming card is open: that is when Keel has read the folder's email (for the chips).
+            if item.nameCard != nil, let info = app.namingFound, info.dir == profile.dir,
+               let email = info.identity?.emailAddress {
+                item.lastSignedInAs = "Last signed in as \(email)"
+                if let same = AccountsViewModel.accountWithSameLogin(email: email, accounts: accounts,
+                                                                     identities: identities) {
+                    item.sameLoginWarning = "This folder was last signed in as the same Claude account as \(same.label)."
+                        + " Adding it gives that login two names."
+                    if let main = app.linkTargetAccount, main.id == same.id {
+                        item.sameAsDefaultTitle = OnboardingFolders.choiceTitle(.sameAsDefault, defaultLabel: main.label)
+                    }
+                }
+            }
+            return item
         }
         var foundTitle: String? = nil
         if !found.isEmpty {
@@ -137,13 +159,12 @@ final class AccountsViewModel: ObservableObject {
         // The list stays open while one of its naming cards is up.
         let foundExpanded = foundOpen || found.contains { $0.nameCard != nil }
 
-        var card: NewAccountCardModel? = nil
+        var card: NewAccountStepsModel? = nil
         if let newId = app.newAccountId, let account = accounts.first(where: { $0.id == newId }) {
-            card = NewAccountCardModel(accountId: newId, label: account.label, hasCodex: account.codexHome != nil,
-                                       hooksConnected: app.claudeProfile(for: account).isConnected)
+            card = app.newAccountSteps(for: account)
         }
 
-        let groups = AccountRules.sharedLoginGroups(accounts: accounts, identities: app.accountIdentities)
+        let groups = AccountRules.sharedLoginGroups(accounts: accounts, identities: identities)
         let warnings = groups.map { (group: [Account]) -> SharedLoginWarningModel in
             let fixes = AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: app.claudeVersionOutput).map {
                 SharedLoginFixModel(id: $0.id, title: AccountText.signInAgain(label: $0.label))
@@ -168,7 +189,7 @@ final class AccountsViewModel: ObservableObject {
         if let adding = app.accountBeingAdded { addingCaption = AccountText.adding(name: adding) }
 
         var versionNote: String? = nil
-        if ClaudeLoginRules.needsUpdate(versionOutput: app.claudeVersionOutput) { versionNote = AccountText.claudeVersionNote }
+        if needsUpdate { versionNote = AccountText.claudeVersionNote }
 
         return AccountsSettingsModel(rows: rows, foundTitle: foundTitle, foundExpanded: foundExpanded, found: found,
                                      newAccount: card, sharedLoginWarnings: warnings,
@@ -208,6 +229,9 @@ final class AccountsViewModel: ObservableObject {
 
     /// The open row's line from `claude auth status`: "Signed in", "Not signed in", "Uses an API key (...)".
     private func claudeLoginLine(_ state: ClaudeLoginState, account: Account, overrides: [CredentialOverride]) -> String? {
+        let status = app.claudeAuthStates[account.id]
+        // Bedrock, Vertex or Foundry: signed in, but not with a Claude login.
+        if ClaudeAuthStatusParser.usesCloudProvider(status) { return AccountText.claudeLoginCloudProvider }
         switch state {
         case .signedIn: return AccountText.claudeLoginSignedIn
         case .notSignedIn: return AccountText.claudeLoginNotSignedIn
@@ -215,7 +239,8 @@ final class AccountsViewModel: ObservableObject {
         case .unknown: return nil
         case .apiKey:
             // Name what gives the key when the scan found it: this account's apiKeyHelper first, then a variable.
-            if overrides.contains(where: { $0.name == "apiKeyHelper" && $0.accountId == account.id }) {
+            if ClaudeAuthStatusParser.usesApiKeyHelper(status)
+                || overrides.contains(where: { $0.name == "apiKeyHelper" && $0.accountId == account.id }) {
                 return AccountText.claudeLoginApiKey(source: "apiKeyHelper")
             }
             let keyNames = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]
@@ -284,14 +309,18 @@ final class AccountsViewModel: ObservableObject {
     var addCard: AddAccountCardModel? {
         guard let draft = app.addAccountDraft else { return nil }
         let proposal = draft.proposal
+        // Without Codex on this Mac the account gets no Codex folder, so the card names only the Claude one.
         let folders = AccountText.addFolders(claudePath: app.accountDisplayPath(proposal.claudeDir),
                                              claudeCreated: proposal.createClaudeDir,
-                                             codexPath: app.accountDisplayPath(proposal.codexHome),
+                                             codexPath: draft.pairsCodex ? app.accountDisplayPath(proposal.codexHome) : nil,
                                              codexCreated: proposal.createCodexHome)
         let switching = switchingHelp
         let steps = AccountText.addSteps(folders: folders,
                                          history: AccountText.addHistoryNote(sourceLabel: draft.sourceLabel),
-                                         switchingSummary: switching.summary)
+                                         switchingSummary: switching.summary,
+                                         folderCount: draft.pairsCodex ? 2 : 1)
+        // A Claude folder that is already there is added as it is (its sign-in and history stay): never "new".
+        let existingClaude: String? = proposal.createClaudeDir ? nil : app.accountDisplayPath(proposal.claudeDir)
         let rows = draft.choices.map { (choice: AddAccountCopyChoice) -> AddAccountCopyRowModel in
             var title = choice.row.title
             var note: String? = nil
@@ -315,7 +344,7 @@ final class AccountsViewModel: ObservableObject {
         let anyOn = usual.contains { $0.isOn }
         return AddAccountCardModel(
             title: AccountText.addTitle(label: proposal.label),
-            sentence: AccountText.addSentence,
+            sentence: AccountText.addCardSentence(existingClaudePath: existingClaude, codex: draft.pairsCodex),
             copyLabel: usual.isEmpty ? nil : AccountText.copyAllLabel(source: draft.sourceLabel),
             copyAllOn: allOn,
             copyMixed: anyOn && !allOn,
@@ -346,17 +375,42 @@ final class AccountsViewModel: ObservableObject {
 
     func saveFoundName(_ dir: String, name: String) { naming.saveFound(dir: dir, name: name) }
     func cancelFoundNaming() { naming.cancelFound() }
+    /// "Same as Default" above the naming card (the folder was last signed in as Default's Claude account): the card
+    /// closes and the folder counts as Default, as the segment does. The folder is not touched.
+    func useFoundAsSameAsDefault(_ dir: String) {
+        naming.cancelFound()
+        app.applyClaudeFolderChoice(dir: dir, choice: .sameAsDefault)
+    }
+
+    /// The account Keel lists that is signed in to the Claude account `email` names (case and spaces do not matter):
+    /// the default account first, then list order. nil without an email or without a match. `identities` are the
+    /// accounts' logins (`AccountRules.loginIdentities`).
+    static func accountWithSameLogin(email: String?, accounts: [Account],
+                                     identities: [String: ClaudeIdentity]) -> Account? {
+        let wanted = (email ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !wanted.isEmpty else { return nil }
+        let matches = accounts.filter { (account: Account) -> Bool in
+            guard let theirs = identities[account.id]?.emailAddress else { return false }
+            return theirs.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == wanted
+        }
+        return matches.first(where: { $0.isDefault }) ?? matches.first
+    }
 
     // MARK: - Words
 
     /// "Claude signed in · Codex signed in", "Claude not signed in". The Codex part is left out for an
     /// account with no Codex folder of its own (it uses the shared ~/.codex; Advanced shows that).
+    /// When Keel's status line does not run for the account's Claude folder (Now/AppModel+StatusLineCheck.swift), the
+    /// line ends with "Limits not arriving" instead of "Limits on" or "Limits off"; the Now card says why.
     private func statusLine(for account: Account) -> String {
         let owner = AccountRules.codexSharedWith(account, accounts: app.accounts, home: app.paths.home)
-        return AccountText.statusLine(claudeSignedIn: app.claudeSignedIn(account.id),
-                                      codex: codexSignIn(for: account),
-                                      limitsOn: app.claudeProfile(for: account).isConnected,
-                                      codexSharedWith: owner?.label)
+        let problem = app.statusLineProblem(forClaudeDir: account.claudeDir)
+        var line = AccountText.statusLine(claudeSignedIn: app.claudeSignedIn(account.id),
+                                          codex: codexSignIn(for: account),
+                                          limitsOn: problem == nil ? app.claudeProfile(for: account).isConnected : nil,
+                                          codexSharedWith: owner?.label)
+        if problem != nil { line += " \u{00B7} " + StatusLineText.shortState }
+        return line
     }
 
     /// "Signed in as me@work.com \u{00B7} Acme" for the open row, nil when Keel found no Claude login.
@@ -396,8 +450,14 @@ final class AccountsViewModel: ObservableObject {
         expandedId = expandedId == id ? nil : id
         if expandedId == id { app.refreshClaudeLogins(forcing: id) }
     }
+    /// Claude Code keeps one sign-in for every folder (older than 2.1.88): no sign-in is started from Settings.
+    var claudeNeedsUpdate: Bool { ClaudeLoginRules.needsUpdate(versionOutput: app.claudeVersionOutput) }
     /// "Sign in again in <account>" under the shared-login warning.
     func signInAgain(_ id: String) { app.openTerminal(forAccount: id, signInAgain: true) }
+    /// "Copy sign-in command": a one-liner that signs this account in from any terminal app.
+    func copySignInCommand(_ id: String, codex: Bool) { app.copySignInCommand(forAccount: id, codex: codex) }
+    /// "Update Claude Code" on the new-account card: a terminal runs `claude update`.
+    func updateClaudeCode() { app.openClaudeUpdate() }
     /// Advanced: keep (or stop keeping) the user's own CLAUDE_CONFIG_DIR for the default account.
     func setKeepConfigDir(_ on: Bool) { app.setDefaultAccountKeepsConfigDir(on) }
     /// Opens or closes "Found on this Mac".
@@ -409,8 +469,8 @@ final class AccountsViewModel: ObservableObject {
     /// An empty path means "None".
     func chooseCodexHome(_ id: String, path: String) { app.setAccountCodexHome(id, path: path.isEmpty ? nil : path) }
     func makeActive(_ id: String) { app.switchAccount(to: id, source: .settings) }
-    /// "Sign in to Claude": the terminal opens as this account and prints the folder it really uses; the card
-    /// says to type claude, then /login.
+    /// "Sign in to Claude": a terminal opens as this account and starts the sign-in there, only when its
+    /// CLAUDE_CONFIG_DIR really is the account's (TerminalCommandRules.claudeLoginCommand).
     func signInToClaude(_ id: String) { app.openTerminal(forAccount: id, signInToClaude: true) }
     func loginToCodex(_ id: String) { app.openTerminal(forAccount: id, loginToCodex: true) }
     /// "Show limits and status": the old Connect / Disconnect of the Claude hooks (a confirm card first).
@@ -420,6 +480,41 @@ final class AccountsViewModel: ObservableObject {
     func remove(_ id: String) { app.requestRemoveAccount(id) }
     /// "Add" on a found folder: opens its naming card; the account is added when the name is saved.
     func addFound(_ dir: String) { naming.requestFound(dir: dir) }
+
+    // MARK: - Found on this Mac: the three choices
+
+    /// Separate account, Same as <Default>, Ignore, with the folder's current one selected (the setup's folders step
+    /// offers the same three).
+    func foundChoices(_ dir: String) -> [ChoiceModel] {
+        let current = app.claudeFolderChoice(dir: dir)
+        let defaultLabel = app.linkTargetAccount?.label ?? "Default"
+        return ClaudeFolderChoice.allCases.map { choice in
+            ChoiceModel(id: choice.rawValue, title: OnboardingFolders.choiceTitle(choice, defaultLabel: defaultLabel),
+                        isSelected: choice == current)
+        }
+    }
+
+    /// What the folder's current choice means, in one line.
+    func foundChoiceCaption(_ dir: String, label: String) -> String {
+        OnboardingFolders.choiceCaption(app.claudeFolderChoice(dir: dir), label: label,
+                                        defaultLabel: app.linkTargetAccount?.label ?? "Default")
+    }
+
+    /// A segment of a found folder. "Separate account" opens the naming card (the account is added when the name is
+    /// saved, as Add did); "Same as" and "Ignore" change Keel's list at once (the folder is not touched).
+    func chooseFound(_ dir: String, choiceId: String) {
+        guard let choice = ClaudeFolderChoice(rawValue: choiceId) else { return }
+        switch choice {
+        case .separate: naming.requestFound(dir: dir)
+        case .sameAsDefault, .ignore: app.applyClaudeFolderChoice(dir: dir, choice: choice)
+        }
+    }
+
+    /// The line the Default account's open row shows where other rows have Remove (it can't be removed). nil for
+    /// every other account.
+    func removeNote(for id: String) -> String? {
+        app.accounts.first(where: { $0.id == id })?.isDefault == true ? AccountText.defaultFolderNote : nil
+    }
     /// True when the confirm card is up, so the form can clear its field.
     func add(name: String) -> Bool { app.requestAddAccount(name: name) }
     func dismissNewAccount() { app.dismissNewAccount() }

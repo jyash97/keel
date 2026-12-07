@@ -271,7 +271,7 @@ public final class GlobalSkillsService {
         for link in ledger.links where link.role == SkillLinkRole.claude {
             guard state(of: link.target) == SkillPathState.missing,
                   SkillLinkRules.isRemovableLedgerPath(link.path, home: paths.home) else { continue }
-            if unlink(link.path) == 0 { cleaned.remove(path: link.path) }
+            if case .removed = unlinkIfStill(link.path, pointsTo: link.target) { cleaned.remove(path: link.path) }
         }
         ledger = cleaned
         if ledger != loaded { store.save(ledger) }
@@ -427,6 +427,23 @@ public final class GlobalSkillsService {
         return (outcome: outcome, ledger: ledger)
     }
 
+    /// What `unlinkIfStill` did.
+    private enum UnlinkResult {
+        case removed
+        /// Not a link to the recorded target any more (the user changed or replaced it): left as it is.
+        case changed
+        case failed(String)
+    }
+
+    /// Removes the link at `path` only when it is, right now, still a link to `target`: `lstat` and `readlink` again
+    /// immediately before `unlink`, so a link the user changed after Keel last looked (the ledger was pruned, the
+    /// plan was made) is never removed. `unlink` removes the link itself, never what it points at.
+    private func unlinkIfStill(_ path: String, pointsTo target: String) -> UnlinkResult {
+        guard case .link(let current) = state(of: path), current == target else { return .changed }
+        if unlink(path) == 0 { return .removed }
+        return .failed(String(cString: strerror(errno)))
+    }
+
     /// Removes one link of the ledger, when it still points where the ledger says. True when the ledger changed.
     private func removeLedgerLink(path: String, ledger: inout SkillLedger, outcome: inout GlobalSkillOutcome) -> Bool {
         guard let recorded = ledger.link(at: path) else {
@@ -447,8 +464,14 @@ public final class GlobalSkillsService {
                 return false
             }
             let wasBroken = GlobalSkillsService.realPath(path) == nil
-            if unlink(path) != 0 {
-                outcome.failed.append(name + ": " + String(cString: strerror(errno)))
+            switch unlinkIfStill(path, pointsTo: recorded.target) {
+            case .removed:
+                break
+            case .changed:
+                outcome.skipped.append("'\(name)' was changed after Keel linked it, so it is left as it is")
+                return false
+            case .failed(let reason):
+                outcome.failed.append(name + ": " + reason)
                 return false
             }
             ledger.remove(path: path)

@@ -50,7 +50,8 @@ public enum SessionLimitNotices {
 /// Which folders the guard is installed in.
 public enum GuardTargets {
     /// The Codex folders to put the guard in: every account's paired Codex folder, plus the default
-    /// `~/.codex` when it exists (a Codex started without CODEX_HOME uses it). Cleaned, no repeats,
+    /// `~/.codex` when it exists (a Codex started without CODEX_HOME uses it). Cleaned, no repeats (by
+    /// `AccountRules.codexMatchKey`, the first spelling kept),
     /// the default first, then alphabetical. A folder that does not exist is still listed (the
     /// Settings list says so); editing it is refused later.
     public static func codexFolders(accounts: [Account], defaultHome: String, defaultExists: Bool) -> [String] {
@@ -58,7 +59,8 @@ public enum GuardTargets {
         var result: [String] = []
         func add(_ folder: String) {
             let clean = GuardFileRules.withoutTrailingSlashes(folder.trimmingCharacters(in: .whitespacesAndNewlines))
-            guard clean.hasPrefix("/"), seen.insert(clean).inserted else { return }
+            // Two spellings of one folder ("//", or a link to it) are one guard target: they share one hooks.json.
+            guard clean.hasPrefix("/"), seen.insert(AccountRules.codexMatchKey(clean)).inserted else { return }
             result.append(clean)
         }
         let home = GuardFileRules.withoutTrailingSlashes(defaultHome)

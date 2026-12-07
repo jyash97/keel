@@ -1,12 +1,15 @@
 // LoginItem.swift
 // Layer: App (ServiceManagement glue).
-// "Open at login" using SMAppService (macOS 13+). Works for a built .app; it may throw when run as
-// a bare executable, and the Settings screen shows that error. The decisions (where the app runs,
-// what to repair at launch, the fallback file) are pure and live in KeelCore/Core/LoginItemRules.
-//   - It never registers a translocated copy: macOS would record a temporary path that is gone after a restart.
-//   - After every register call it reads the status back and reports that, not what it hoped for.
-//   - If macOS does not take the item, it writes a launch agent file instead (LoginAgentFile).
+// "Open at login". Two ways, one at a time, so Keel is never asked to open twice:
+//   - an ad-hoc build (no Developer ID, the canary and current release builds) writes a launch agent that runs
+//     `open -b app.keel.mac` (LoginAgentFile). macOS keeps an ad-hoc login item by the hash of one build, and an
+//     update can leave it "enabled" while it no longer opens the new copy; the agent does not depend on that.
+//   - a Developer ID build uses SMAppService (macOS 13+), and the agent only when macOS does not take the item.
+// It never sets anything up from a translocated copy or a disk image: both paths are gone after a restart or an
+// eject. After every change it reads the state back and reports that, not what it hoped for. The decisions are
+// pure and live in KeelCore/Core/LoginItemRules.
 import Foundation
+import Security
 import ServiceManagement
 import KeelCore
 
@@ -14,11 +17,36 @@ enum LoginItem {
     /// The path of the running app, the same value AppModel stores after a good registration.
     static var bundlePath: String { Bundle.main.bundleURL.path }
 
+    /// What the launch agent opens.
+    static var bundleId: String { Bundle.main.bundleIdentifier ?? LoginItemRules.appBundleId }
+
     static var location: LoginItemLocation {
-        LoginItemRules.location(bundlePath: bundlePath, home: NSHomeDirectory())
+        let url = Bundle.main.bundleURL
+        return LoginItemRules.location(bundlePath: url.path, home: NSHomeDirectory(),
+                                       volumeIsReadOnly: volumeIsReadOnly(url))
+    }
+
+    /// Only a path under /Volumes needs the answer (a disk image is read-only; an external disk usually is not).
+    /// nil when not asked or unknown.
+    static func volumeIsReadOnly(_ url: URL) -> Bool? {
+        guard url.path.hasPrefix("/Volumes/") else { return nil }
+        return (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly
     }
 
     private static var agent: LoginAgentFile { LoginAgentFile() }
+
+    /// Read once from the app's own signature: a team identifier means Developer ID. Anything unreadable counts
+    /// as ad hoc, which picks the launch agent, the way that does not depend on the signature.
+    static let signing: LoginItemSigning = {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess,
+              let staticCode = code else { return .adHoc }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: UInt32(kSecCSSigningInformation)), &info) == errSecSuccess,
+              let cfInfo = info else { return .adHoc }
+        let team = (cfInfo as NSDictionary)[kSecCodeInfoTeamIdentifier as String] as? String
+        return LoginItemRules.signing(teamIdentifier: team)
+    }()
 
     /// The running build (`LoginItemRules.buildStamp`): CFBundleVersion, and the executable's date and size.
     /// One file stat, safe on any queue. nil when the executable cannot be read.
@@ -41,23 +69,54 @@ enum LoginItem {
         }
     }
 
-    /// Reads the system's answer. Not free: AppModel keeps the result and refreshes it when the
-    /// panel opens, so Settings never calls this while it draws.
+    /// Reads the system's answer and the agent file. Not free: AppModel keeps the result and refreshes it when the
+    /// panel opens, so Settings never calls this while it draws. On only when something will open Keel: for an
+    /// ad-hoc build the agent file is that thing, whatever macOS says about its own (possibly stale) record.
     static var status: LoginItemStatus {
+        let agentInstalled = agent.isInstalled
+        if LoginItemRules.prefersLaunchAgent(signing) && agentInstalled { return .launchAgent }
         switch systemStatus {
         case .enabled: return .enabled
         case .requiresApproval: return .needsApproval
-        case .notRegistered, .notFound: return agent.isInstalled ? .launchAgent : .off
+        case .notRegistered, .notFound: return agentInstalled ? .launchAgent : .off
         }
     }
 
-    /// Registers, reads the status back, and falls back to the launch agent file when macOS does not
-    /// take the item. A throw from `register()` only matters when the status still says "not taken".
+    /// Turns Open at login on the way that suits this build, then reads the state back. A copy that cannot be
+    /// opened at login (translocated, on a disk image, not an .app) gets the reason and the next step.
     static func enable() -> LoginItemResult {
         let place = location
-        if place == .translocated {
-            return LoginItemResult(status: status, error: LoginItemText.moveFirst)
+        if let text = LoginItemText.cannotTurnOn(for: place) {
+            return LoginItemResult(status: status, error: text)
         }
+        if LoginItemRules.prefersLaunchAgent(signing) { return enableWithAgent() }
+        return enableWithLoginItem(place: place)
+    }
+
+    /// Ad hoc: the launch agent, and macOS's own record for Keel dropped so Keel opens once. A login item that waits
+    /// for approval is left to the user (it may be a "no" in System Settings). If the file cannot be written, macOS's
+    /// login item is the next try: it works until the next update, and the repair at launch tries the agent again.
+    private static func enableWithAgent() -> LoginItemResult {
+        let before = systemStatus
+        if before == .requiresApproval { return LoginItemResult(status: .needsApproval, error: nil) }
+        do {
+            if agent.state(bundleId: bundleId) != .current { try agent.install(bundleId: bundleId) }
+            if before == .enabled { try? SMAppService.mainApp.unregister() }
+            return LoginItemResult(status: .launchAgent, error: nil)
+        } catch {
+            let agentReason = error.localizedDescription
+            try? SMAppService.mainApp.register()
+            switch systemStatus {
+            case .enabled: return LoginItemResult(status: .enabled, error: nil)
+            case .requiresApproval: return LoginItemResult(status: .needsApproval, error: nil)
+            case .notRegistered, .notFound: return LoginItemResult(status: .off, error: LoginItemText.failed(agentReason))
+            }
+        }
+    }
+
+    /// Developer ID: registers, reads the status back, and falls back to the launch agent file when macOS does not
+    /// take the item. A throw from `register()` only matters when the status still says "not taken".
+    private static func enableWithLoginItem(place: LoginItemLocation) -> LoginItemResult {
         var thrown: Error?
         do {
             try SMAppService.mainApp.register()
@@ -80,17 +139,17 @@ enum LoginItem {
         }
         let reason = thrown?.localizedDescription ?? LoginItemText.notTaken
         guard LoginItemRules.needsFallback(after: after, location: place) else {
-            return LoginItemResult(status: .off, error: "Could not change Open at login: \(reason)")
+            return LoginItemResult(status: .off, error: LoginItemText.failed(reason))
         }
         do {
-            try agent.install(bundlePath: bundlePath)
+            try agent.install(bundleId: bundleId)
             return LoginItemResult(status: .launchAgent, error: nil)
         } catch {
-            return LoginItemResult(status: .off, error: "Could not change Open at login: \(reason) \(error.localizedDescription)")
+            return LoginItemResult(status: .off, error: LoginItemText.failed("\(reason) \(error.localizedDescription)"))
         }
     }
 
-    /// Unregisters, removes the fallback file, and reports an error only when it is still on afterwards.
+    /// Unregisters, removes the agent file, and reports an error only when it is still on afterwards.
     static func disable() -> LoginItemResult {
         var thrown: Error?
         do {
@@ -106,7 +165,7 @@ enum LoginItem {
         let now = status
         if now.isOn {
             let reason = thrown?.localizedDescription ?? "macOS kept it on."
-            return LoginItemResult(status: now, error: "Could not change Open at login: \(reason)")
+            return LoginItemResult(status: now, error: LoginItemText.failed(reason))
         }
         return LoginItemResult(status: now, error: nil)
     }
@@ -114,16 +173,19 @@ enum LoginItem {
     /// The launch repair: asks LoginItemRules what to do, then does it.
     static func heal(wantsOpenAtLogin: Bool, storedPath: String?, storedStamp: String?) -> LoginItemResult? {
         let now = systemStatus
-        // macOS has the item (or waits for the user): a fallback file from an earlier launch would only
-        // open Keel a second time, or around a "no" in System Settings.
-        if now == .enabled || now == .requiresApproval { try? agent.remove() }
+        let usesAgent = LoginItemRules.prefersLaunchAgent(signing)
+        // Developer ID: macOS has the item (or waits for the user), so a fallback file from an earlier launch would
+        // only open Keel a second time, or around a "no" in System Settings. (For an ad-hoc build the file is the
+        // way Keel opens, and the rules below drop macOS's record instead.)
+        if !usesAgent && (now == .enabled || now == .requiresApproval) { try? agent.remove() }
         let action = LoginItemRules.selfHeal(intent: wantsOpenAtLogin, status: now, storedPath: storedPath,
                                              currentPath: bundlePath, location: location,
-                                             storedStamp: storedStamp, currentStamp: buildStamp)
+                                             storedStamp: storedStamp, currentStamp: buildStamp,
+                                             signing: signing, agent: agent.state(bundleId: bundleId))
         switch action {
         case .nothing:
             return nil
-        case .register:
+        case .register, .useAgent:
             return enable()
         case .reregister:
             // Drop the old record first so the new one points at this copy.

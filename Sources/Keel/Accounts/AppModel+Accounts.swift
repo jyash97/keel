@@ -87,6 +87,8 @@ extension AppModel {
         let installer = shellHookInstaller
         let shell = currentShell()
         let needsMigration = snapshot.accounts.isEmpty
+        let codexHomeScanner = UserCodexHomeScanner(paths: paths)
+        let defaultCodex = paths.defaultCodexDir
         accountQueue.async { [weak self] in
             var migrated: [Account] = []
             if needsMigration {
@@ -94,6 +96,12 @@ extension AppModel {
                     integration.isConnected(profileDir: $0)
                 }
                 migrated = folders.migrate(profiles: found)
+                // The user's own CODEX_HOME (`export CODEX_HOME=...`) stays the default account's Codex folder, so
+                // Keel's line never clears it (AppModel+UserCodexHome.swift).
+                let own = codexHomeScanner.find(shell: shell, keelSetsEnvironment: snapshot.appsFollowSwitch)
+                migrated = UserCodexHomeRules.pairingDefault(accounts: migrated, userCodexHome: own?.value,
+                                                             defaultCodexHome: defaultCodex,
+                                                             folderExists: { folders.folderExists($0) }) ?? migrated
             }
             let codexFolders = folders.codexFolders()
             let hook = installer.state()

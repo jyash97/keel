@@ -58,15 +58,28 @@ extension AppModel {
         // The active account's folder goes first (slot -1), so the menu bar badge you see first is the
         // account new terminals use. Only the sort order changes; badge letters use the stable slot.
         let activeDir = config.activeAccount?.claudeDir
+        // A "Same as" folder's numbers are its account's (Config.linkedFolders): no badge of its own, and it stands in
+        // (named and coloured as that account) only while the account itself has no numbers.
+        let linked = linkedFolderTargets()
+        let ownDirs = Set(claudeLimits.map { ProfileDiscovery.normalize($0.profileDir) })
+        let shownLimits = claudeLimits.filter { limits in
+            guard let target = linked[ProfileDiscovery.normalize(limits.profileDir)] else { return true }
+            return !ownDirs.contains(target)
+        }
         func stableSlot(_ dir: String) -> Int { profiles.firstIndex { $0.dir == dir } ?? Int.max }
-        func slot(_ dir: String) -> Int { dir == activeDir ? -1 : stableSlot(dir) }
+        func slot(_ dir: String) -> Int {
+            if dir == activeDir { return -1 }
+            if let target = linked[ProfileDiscovery.normalize(dir)], let active = activeDir,
+               target == ProfileDiscovery.normalize(active) { return -1 }
+            return stableSlot(dir)
+        }
         func stableOrder(_ a: ProfileLimits, _ b: ProfileLimits) -> Bool {
             let slotA = stableSlot(a.profileDir)
             let slotB = stableSlot(b.profileDir)
             if slotA != slotB { return slotA < slotB }
             return a.profileDir < b.profileDir
         }
-        let ordered = claudeLimits.sorted { a, b in
+        let ordered = shownLimits.sorted { a, b in
             let slotA = slot(a.profileDir)
             let slotB = slot(b.profileDir)
             if slotA != slotB { return slotA < slotB }
@@ -75,8 +88,8 @@ extension AppModel {
         // The account that owns the folder names it (Settings > Accounts is where the name is
         // edited); a folder with no account falls back to the profile's label.
         func account(for limits: ProfileLimits) -> Account? {
-            AccountRules.account(forClaudeDir: limits.profileDir, accounts: config.accounts,
-                                 defaultClaudeDir: paths.defaultClaudeDir)
+            AccountRules.account(forClaudeDir: linked[ProfileDiscovery.normalize(limits.profileDir)] ?? limits.profileDir,
+                                 accounts: config.accounts, defaultClaudeDir: paths.defaultClaudeDir)
         }
         func label(for limits: ProfileLimits) -> String {
             let profile = profiles.first { $0.dir == limits.profileDir }
@@ -86,7 +99,7 @@ extension AppModel {
 
         // Badge letters are handed out in the STABLE order, not the display order, so switching the
         // active account never swaps the letters of two accounts that start with the same initial.
-        let stableEntries = claudeLimits.sorted(by: stableOrder).map { limits -> (dir: String, label: String, profileIndex: Int?) in
+        let stableEntries = shownLimits.sorted(by: stableOrder).map { limits -> (dir: String, label: String, profileIndex: Int?) in
             (dir: limits.profileDir, label: label(for: limits),
              profileIndex: profiles.firstIndex { $0.dir == limits.profileDir })
         }
@@ -99,20 +112,50 @@ extension AppModel {
                                         colorIndex: account(for: limits)?.colorIndex ?? profile?.colorIndex,
                                         limits: limits))
         }
-        if let codex = codexLimits {
+        // Codex: the active account's own folder first (`activeCodexProvider`, only there while the tick read another
+        // folder), then the folder the tick read (`codexLimits`). Each is its own outlined provider, so the Now tab makes
+        // one card per folder and the menu bar's first Codex badge is the active account's.
+        if let own = activeCodexProvider { result.append(own) }
+        if let codex = codexLimits,
+           activeCodexProvider.map({ AccountRules.codexMatchKey($0.limits.profileDir) })
+               != AccountRules.codexMatchKey(codex.profileDir) {
             result.append(UsageProvider(name: codexName(for: codex), badge: AgentBadge(letter: "X", style: .outlined),
                                         colorIndex: nil, limits: codex))
         }
         return result
     }
 
-    /// "Codex", or "Codex · Work" when the numbers come from a running session's folder that is not
-    /// the active account's (so the row never looks like the active account's usage).
+    /// The ACTIVE account's own Codex numbers, as a provider, while the tick read another Codex folder.
+    ///
+    /// Why: the tick reads the folder a running Codex session uses (`codexLimits`), which can be another account's (or a
+    /// CODEX_HOME no account owns). With two or more accounts the tick then also reads the active account's own folder
+    /// (`activeCodexLimits`), so its numbers do not vanish while Codex runs elsewhere.
+    ///
+    /// For the Now tab: this is the provider of the active account's Codex card. Its `limits.profileDir` is the active
+    /// account's Codex folder as Keel stores it (`AccountRules.codexFolder(of:defaultCodexHome:)`, cleaned), so
+    /// `NowGrouping.codexCardId(home: provider.limits.profileDir)` is that card's id. Its name is "Codex" (the active
+    /// account's own). nil with one account, when the tick already read the active folder (`codexLimits` is then the
+    /// active account's, under its plain "Codex" name), when that folder has no numbers yet, or when the active account
+    /// has no Codex sign-in of its own (it shares another account's folder: `AccountRules.codexSharedWith`).
+    /// `usageProviders` lists it before the provider of `codexLimits`, never twice for one folder.
+    var activeCodexProvider: UsageProvider? {
+        guard let own = activeCodexLimits else { return nil }
+        return UsageProvider(name: codexName(for: own), badge: AgentBadge(letter: "X", style: .outlined),
+                             colorIndex: nil, limits: own)
+    }
+
+    /// Whose Codex numbers these are. "Codex" with one account, and for the active account's own folder. With two or more
+    /// accounts, any other folder says whose sign-in it holds (`AccountRules.codexOwner`: an account with no Codex folder
+    /// of its own uses ~/.codex, which is the default account's): "Codex · Work", or the folder for a CODEX_HOME no
+    /// account owns ("Codex · ~/.codex-lab"). So the row never looks like the active account's usage when it is not.
     private func codexName(for limits: ProfileLimits) -> String {
-        let activeHome = ProfileDiscovery.normalize(config.activeAccount?.codexHome ?? paths.defaultCodexDir)
-        let shown = ProfileDiscovery.normalize(limits.profileDir)
-        guard shown != activeHome, let label = codexAccountLabel(forFolder: shown) else { return "Codex" }
-        return "Codex · \(label)"
+        guard config.accounts.count > 1 else { return "Codex" }
+        let folder = ProfileDiscovery.normalize(limits.profileDir)
+        guard let owner = AccountRules.codexOwner(ofFolder: folder, accounts: config.accounts,
+                                                  defaultCodexHome: paths.defaultCodexDir) else {
+            return "Codex · " + accountDisplayPath(folder)
+        }
+        return owner.id == config.activeAccount?.id ? "Codex" : "Codex · \(owner.label)"
     }
 
     // MARK: - Naming an account (shared by resets, the usage history and credits)

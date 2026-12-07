@@ -83,6 +83,9 @@ at most every 60 s, or when the folder to read changes
         -> CodexLimitsReader.read(codexHome:) -> ProfileLimits?
            <CODEX_HOME>/sessions/YYYY/MM/DD/*.jsonl, 7 latest day folders, newest 12 files first,
            last 256 KB of each, newest line with "rate_limits"; stops at the first file that has it
+  with two or more accounts, also AccountRules.activeCodexFolderToRead(...) -> AppModel.activeCodexLimits
+           (the active account's own folder while Codex runs in another; the reader's cache keeps the readings
+           of the 2 folders read last, so reading both each minute does not read every tail again)
 ```
 
 **Reset detection.**

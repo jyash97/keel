@@ -57,12 +57,15 @@ account apart. Colour is never the only signal.
 **How.**
 
 ```
-AppModel (@Published) claudeLimits [ProfileLimits], codexLimits ProfileLimits?, profiles, config.accounts
+AppModel (@Published) claudeLimits [ProfileLimits], codexLimits ProfileLimits?, activeCodexLimits ProfileLimits?,
+                      profiles, config.accounts
         |
 AppModel.usageProviders  (computed; no storage)
    sort claudeLimits: active account folder first, then stable profile slot, then path
    names, badge letters, colour index from accounts or profiles
-   + the Codex provider if codexLimits exists
+   + activeCodexProvider (the active account's own Codex folder, only while the tick read another one)
+   + the Codex provider if codexLimits exists (never a second time for one folder: AccountRules.codexMatchKey)
+   a "Same as" folder (Config.linkedFolders) is named as its account and has no badge while the account has numbers
         v
    [UsageProvider { name, badge: AgentBadge, colorIndex, limits }]
         |-- AppModel.updateMenuBar        first two + "+N", tooltip lines, MenuBarState.usages
@@ -145,7 +148,7 @@ arrive with the tick (`codexReading`), so no extra file is read.
 | `AppModel+Spend.swift` | `loadSpend` / `shutdownSpend`, `spendSources` (work queue), `observeSpend` (main, every tick), the two private notification steps, `spendAccountLabel`, `creditsTooltipLines`, `anyAccountOnCredits`, the four Settings intents (`setNotifyCredits`, `setNotifyTokenBurn`, `setBurnDollarsPerHour`, `setBurnTokensPerHour`). |
 | `SpendInputBuilder.swift` | Pure: `CodexConversationReading`, `SpendTickSources`, `SpendTickInputs`, `SpendInputBuilder.build` and `SpendWords` (the tooltip line, the `credits:` and `burn:` ids, the burn tone). Tested in `SpendAppTests`. |
 | `UsageChartModel.swift` | `UsageDayBar` and `UsageChartModel`: the plain values the Now tab draws. |
-| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders`, the private `codexName(for:)`, and the three helpers every usage feature names an account with: `claudeAccountFolder` (the cleaned folder a Claude profile is keyed by), `claudeAccountLabel(forFolder:)` and `codexAccountLabel(forFolder:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
+| `UsageProviders.swift` | `AgentBadge` (letter and filled or outlined style), `UsageProvider` (name, badge, colour index, limits, `headlinePercent(now:)`, `summary(now:)` for the tooltip), and `extension AppModel` with `usageProviders`, `activeCodexProvider` (the active account's own Codex numbers while the tick read another folder), the private `codexName(for:)` ("Codex", or "Codex · <owner>" from `AccountRules.codexOwner` for another account's folder, or the folder for one no account uses), and the three helpers every usage feature names an account with: `claudeAccountFolder` (the cleaned folder a Claude profile is keyed by), `claudeAccountLabel(forFolder:)` and `codexAccountLabel(forFolder:)`. The badges are drawn by `MenuBarIcon` (AppKit, in `App/`) and `AgentBadgeView` (SwiftUI, in `DesignSystem/Indicators.swift`). |
 
 ## Permissions, safety and privacy
 

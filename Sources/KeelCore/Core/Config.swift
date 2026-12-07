@@ -30,6 +30,15 @@ public enum AppearanceMode: String, Codable, Equatable, CaseIterable {
     case system
 }
 
+/// Decodes one value of `linkedFolders`, or nil when it is not text, so one bad entry does not cost the others.
+private struct LossyText: Decodable {
+    let value: String?
+
+    init(from decoder: Decoder) throws {
+        value = try? decoder.singleValueContainer().decode(String.self)
+    }
+}
+
 /// Decodes one entry of `accounts`, or nil when that entry is unusable, so one bad entry in a
 /// hand-edited config.json does not cost the user the others.
 private struct LossyAccount: Decodable {
@@ -89,6 +98,11 @@ public struct Config: Equatable, Codable {
     public var accounts: [Account]
     /// Which account new terminals use. nil or an unknown id means the default account.
     public var activeAccountId: String?
+    /// Claude folders that are NOT accounts but count as one ("Same as Default" in the setup's folders step or in
+    /// Settings > Accounts > Found on this Mac): folder path -> account id. Their sessions and limits show under that
+    /// account (one card, one set of limits). Keel never touches the folder. Older files get none; entries that are
+    /// not text, or have an empty folder or id, are dropped on their own (see ClaudeFolderLinks).
+    public var linkedFolders: [String: String]
     /// "Apps opened from the Dock follow the switch": the switch also runs `launchctl setenv`.
     /// Off by default.
     public var appsFollowSwitch: Bool
@@ -205,7 +219,9 @@ public struct Config: Equatable, Codable {
                 notifyCredits: Bool = true, notifyTokenBurn: Bool = true, pauseBeforeCredits: Bool = false,
                 burnDollarsPerHour: Double = Config.defaultBurnDollarsPerHour,
                 burnTokensPerHour: Int = Config.defaultBurnTokensPerHour,
-                colorAccountBadges: Bool = true, deleteMergedBranches: Bool = false) {
+                colorAccountBadges: Bool = true, deleteMergedBranches: Bool = false,
+                linkedFolders: [String: String] = [:]) {
+        self.linkedFolders = linkedFolders
         self.colorAccountBadges = colorAccountBadges
         self.deleteMergedBranches = deleteMergedBranches
         self.notifyCredits = notifyCredits
@@ -272,6 +288,7 @@ public struct Config: Equatable, Codable {
         case notifyCredits, notifyTokenBurn, pauseBeforeCredits, burnDollarsPerHour, burnTokensPerHour
         case colorAccountBadges
         case deleteMergedBranches
+        case linkedFolders
     }
 
     /// Tolerant decoder: missing keys fall back to defaults, values are clamped.
@@ -390,6 +407,16 @@ public struct Config: Equatable, Codable {
         colorAccountBadges = (try? c.decodeIfPresent(Bool.self, forKey: .colorAccountBadges)) ?? d.colorAccountBadges
         // Delete merged branches with old worktrees: missing or wrong-typed means off (branches stay).
         deleteMergedBranches = (try? c.decodeIfPresent(Bool.self, forKey: .deleteMergedBranches)) ?? d.deleteMergedBranches
+        // Linked folders: missing or wrong-typed means none; a value that is not text, an empty folder or an empty id
+        // is dropped on its own, and a folder is kept without its trailing slash.
+        let rawLinks = (try? c.decodeIfPresent([String: LossyText].self, forKey: .linkedFolders)) ?? [:]
+        var links: [String: String] = [:]
+        for (folder, item) in rawLinks {
+            let key = ProfileDiscovery.normalize(folder)
+            guard !key.isEmpty, let id = item.value, !id.isEmpty else { continue }
+            links[key] = id
+        }
+        linkedFolders = links
     }
 
     /// The default "using tokens fast" line without rate limits: $15 an hour for Claude Code.

@@ -221,5 +221,10 @@ final class SessionLimitNoticesTests: XCTestCase {
         XCTAssertEqual(GuardTargets.codexFolders(accounts: accounts, defaultHome: "/h/.codex", defaultExists: false),
                        ["/h/.codex-work"])
         XCTAssertEqual(GuardTargets.codexFolders(accounts: [], defaultHome: "/h/.codex", defaultExists: false), [])
+        // "//" in a path is the same folder: one guard target, not two.
+        let doubled = accounts + [Account(id: "three", label: "Three", colorIndex: 3, claudeDir: "/h/.claude-three",
+                                          codexHome: "/h//.codex-work", isDefault: false)]
+        XCTAssertEqual(GuardTargets.codexFolders(accounts: doubled, defaultHome: "/h/.codex", defaultExists: true),
+                       ["/h/.codex", "/h/.codex-work"])
     }
 }

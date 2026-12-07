@@ -100,6 +100,13 @@ struct FoundProfileModel: Identifiable, Equatable {
     var hooksConnected: Bool
     /// The naming card, while "Add" has it open for this folder (nil otherwise).
     var nameCard: NameSetupCardModel?
+    /// "Last signed in as me@work.com" while the naming card is open: the email in the folder's `.claude.json`, read
+    /// for the card's name chips anyway (memory only, never logged). nil without an email or without the card.
+    var lastSignedInAs: String? = nil
+    /// That email is the one an account Keel lists is signed in to: the warning above the naming card. nil otherwise.
+    var sameLoginWarning: String? = nil
+    /// "Same as Default" goes with the warning: the account with the same login is the one a "Same as" folder counts as.
+    var sameAsDefaultTitle: String? = nil
 }
 
 /// The "Name this account" card: one sentence, the name chips and the text the field starts with.
@@ -176,15 +183,6 @@ struct AddAccountCardModel: Equatable {
     var isBusy: Bool
 }
 
-/// The card with the next steps after an account was added: sign in, and the "Show limits and status" switch.
-struct NewAccountCardModel: Equatable {
-    var accountId: String
-    var label: String
-    var hasCodex: Bool
-    /// "Show limits and status" is already on for it.
-    var hooksConnected: Bool
-}
-
 /// "New terminals use the selected account": its state, the note, and the exact line for Advanced.
 struct ShellHookModel: Equatable {
     /// The switch shows on: Keel's block is in the shell file, or the user added the line by hand.
@@ -208,7 +206,8 @@ struct AccountsSettingsModel {
     var foundTitle: String?
     var foundExpanded: Bool
     var found: [FoundProfileModel]
-    var newAccount: NewAccountCardModel?
+    /// The card after Add account (what is left to sign in, and its buttons); NewAccountCard.swift draws it.
+    var newAccount: NewAccountStepsModel?
     /// One warning per group of accounts that share a Claude login, each with its fix buttons.
     var sharedLoginWarnings: [SharedLoginWarningModel]
     /// One calm note when a variable or apiKeyHelper makes accounts use one sign-in; nil when none was found.

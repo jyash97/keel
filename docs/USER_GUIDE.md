@@ -30,8 +30,9 @@ image and drag Keel to Applications again, replacing the old copy.
 
 ## First run
 
-1. Click the Keel icon in the menu bar. The first time the panel opens it shows a short setup in three screens, at your own pace (nothing advances by itself):
-   - **1 of 3, "What do you want Keel to do?"** One line says what Keel found ("Found Claude Code (Work, Personal) and Codex · 2 agents running"). Then tick what helps: *Don't run out of usage* (limits in the menu bar, agents pause at 90%), *Know when an agent needs me* (a notification when an agent waits or asks, with a jump to it), *Keep my Mac fast* (pause agents when memory is very tight; ticked at first on a Mac with 16 GB or less), *Free up disk space* (find old copies of projects agents made; nothing is removed without you) and *Keep the Mac awake on long runs* (only while an agent works, stops at 25% battery). The button counts your ticks ("Set up 3 things"; with none it says "Skip setup").
+1. Click the Keel icon in the menu bar. The first time the panel opens it shows a short setup in three screens (four when Keel finds more than one Claude folder), at your own pace (nothing advances by itself):
+   - **1 of 3, "What do you want Keel to do?"** One line says what Keel found ("Found Claude Code (Work, Personal) and Codex · 2 agents running"). Then tick what helps: *Don't run out of usage* (limits in the menu bar, agents pause at 90%), *Know when an agent needs me* (a notification when an agent waits or asks, with a jump to it), *Keep my Mac fast* (pause agents when memory is very tight; ticked at first on a Mac with 16 GB or less), *Free up disk space* (find old copies of projects agents made; nothing is removed without you) and *Keep the Mac awake on long runs* (only while an agent works, stops at 25% battery). The button counts your ticks ("Set up 3 things"; with none it says "Skip setup"). When `~/.claude` is the only Claude folder, this screen also says "Keel found your Claude Code folder: ~/.claude" with a name for it (Default, or pick one of the suggestions); it is Claude Code's own folder, so it always stays in Keel, and you can rename it any time.
+   - **2 of 4, "Keel found more Claude folders"** (only when Keel finds Claude folders besides `~/.claude`, such as `~/.claude-work`; the next screens then read "3 of 4" and "4 of 4"). The first row is `~/.claude` with its name. Each other folder shows its path, who it is signed in to and how many sessions run in it, and three choices: **Separate account** (its own account in Keel, with its own limits), **Same as Default** (the same login as `~/.claude`: Keel shows it as part of Default, one account and one set of limits) or **Ignore** (Keel leaves it alone). Keel picks for you from what it reads: the same email as `~/.claude` is Same as Default, a different login is Separate account, the folder your shell sets `CLAUDE_CONFIG_DIR` to is Separate account, and a name like `~/.claude-backup` or anything Keel could not check is Ignore. Your pick always wins. Nothing in the folders changes; only Keel's own list does. **Skip for now** writes nothing. You can change each choice later in **Settings > Accounts > Found on this Mac**.
    - **2 of 3, "Here's what changes"** One plain line per change, such as "Adds a status line and hooks to Claude Code for Work and Personal (a backup is kept)", "Pauses agents at 90% of a limit" or "Asks macOS to allow notifications", and the exact files under **Details**. **Turn on** makes the changes; **Back** changes nothing. This screen is left out when none of your goals edits an agent's files.
    - **3 of 3, "You're set."** One row per goal says what is on now ("Limits on for Work and Personal · numbers appear after Claude's next reply") or why it did not work, with **Try again**. If you use Codex and chose a pause goal it adds "One more step for Codex: in a Codex session, type /hooks and choose Trust for Keel." **Open at login** is on (turn it off here if you like), **Share anonymous usage stats** is off, and **Open Keel** closes the setup. Keel is free and needs no sign-up. At the bottom, **Star on GitHub** opens Keel's GitHub page in your browser, if you'd like to help; the setup stays open and it is not needed.
    **Skip for now** (top right) leaves without changing anything. Keel asks macOS to allow notifications only when you tick *Know when an agent needs me*, or the first time it has something to tell you. **Settings > Advanced > Show the introduction again** plays the screens again: nothing is ticked and nothing changes until you tick goals and press the button.
@@ -98,6 +99,35 @@ With **Session limits** on (v0.7.0), Connect also adds two more hooks, `PreToolU
 
 To undo: open Settings, open the account and switch off **Show limits and status** (it removes Keel's hooks and restores your original status line; a `settings.json` that Keel created and that is empty afterwards is removed). The backup restores the file as it was before your last Connect, so copying it back (`cp ~/.claude/settings.json.keel-backup ~/.claude/settings.json`) also drops any change you made to the file since.
 
+## Backups (and how to restore by hand)
+
+Keel keeps copies of your settings in `~/Library/Application Support/Keel/Backups/`, one folder per backup, named by
+the time it was made (`2026-12-07 14.40.12`). A backup is made once at the first launch, before Keel changes a
+`settings.json` (turning **Show limits and status** on or off, its own hook updates, the pause guard, permission
+prompts) or a Codex `hooks.json`, before **Add account** and **Use everywhere**, before **Keep every account up to
+date** links skills, before **New terminals use the selected account** is turned on or off, and when you press
+**Back up now** in Settings > Backups. The first-launch backup runs in the background; Keel changes no settings file
+until it is done. If nothing changed since the newest backup, Keel uses that one again instead of making a copy.
+If a backup cannot be made, Keel says "Couldn't back up first: ..." and asks before it changes anything.
+The newest ten automatic backups are kept; the first-launch one and the ones you made stay until you delete them.
+
+Inside a backup the files are laid out by where they came from: `claude/.claude/settings.json`,
+`claude/.claude-work/commands/...`, `home/.claude.json`, `codex/.codex/config.toml`. A backup holds settings only:
+never a sign-in (Claude Code keeps yours in the Keychain), a conversation, your prompt history or a secret value. Where
+a file had a key or a token, the copy says `<removed by Keel: secret>`. Shell startup files such as `~/.zshrc` are not
+copied at all (they often hold keys); `manifest.json` lists their size and fingerprint so you can tell whether they
+changed. Each file Keel edits also keeps its one-time `<file>.keel-backup` next to it, as before.
+
+There is no Restore button: you choose what goes back. To restore a file:
+
+1. Press **Show in Finder** in Settings > Backups and open the backup you want. `README.txt` lists every file and the
+   place it goes.
+2. Quit Claude Code and Codex.
+3. Copy the file back, for example
+   `cp ~/Library/Application\ Support/Keel/Backups/2026-12-07\ 14.40.12/claude/.claude/settings.json ~/.claude/settings.json`.
+   If the copy shows `<removed by Keel: secret>` anywhere, put your own value back there.
+4. Start Claude Code or Codex again.
+
 ## Accounts (work and personal)
 
 An account is one Claude Code folder plus the Codex folder that goes with it, with a name and a colour. Claude Code
@@ -108,18 +138,21 @@ Keel never moves, copies or reads a sign-in.
 **Keep work in `~/.claude` and add a personal account.**
 
 1. On the first launch `~/.claude` becomes one account called "Default" (rename it to "Work" in its row in
-   **Settings > Accounts**). Other Claude folders Keel finds wait under **Found on this Mac** until you add them.
+   **Settings > Accounts**). Default always stays in Keel: Remove is not offered for it. Other Claude folders Keel
+   finds are listed under **Found on this Mac**, each with three choices: **Separate account** (asks for a name, then
+   adds it), **Same as Default** (the same login: its sessions and numbers show on Default's card) or **Ignore**.
    Nothing in `~/.claude` or `~/.claude.json` is changed.
 2. In **Settings > Accounts**, type `Personal` under the list and press **Add**. The card says which two folders it makes:
    `~/.claude-personal` and `~/.codex-personal`, new, empty and readable only by you. An existing folder of that name is
    used as it is. The optional "Copy my commands and instructions from Work" copies `commands/`, `agents/`, Codex
    `prompts/`, `CLAUDE.md` and `AGENTS.md` once, into the new folders only; it never copies sign-ins, history or MCP
    servers and never overwrites anything. **Add** makes the folders; your work folders are only read.
-3. The **Next: sign in to Personal** card appears. **Sign in to Claude** opens a NEW Terminal or iTerm2 window for
-   Personal and prints `CLAUDE_CONFIG_DIR` as that window really has it, with the value it should have
-   (`/Users/you/.claude-personal`). If the two match, type `claude`, then `/login`. If they do not match (your terminal
-   runs another shell, or a startup file sets the variable again), close the window and do not sign in there: you would
-   sign in the work folder. **Sign in to Codex** runs `codex login` only when `CODEX_HOME` in that window is
+3. The card under the list shows what is left for Personal. **Sign in to Claude** opens a NEW Terminal or iTerm2
+   window for Personal. Only when `CLAUDE_CONFIG_DIR` there really is `~/.claude-personal` does it start
+   `claude auth login`; otherwise it says why it did not, and nothing is signed in. Your browser decides which Claude
+   account signs in: if it is signed in to another one, sign out of claude.ai there first, or use a private window. For
+   another terminal app, or when macOS did not let Keel open Terminal, **Copy sign-in command** gives a line that sets
+   the folder itself. **Sign in to Codex** runs `codex login` only when `CODEX_HOME` in that window is
    `~/.codex-personal`; otherwise it prints why it did not run. The row then reads "Claude signed in" (Keel reads the
    email in `~/.claude-personal/.claude.json`; for the work account it reads `~/.claude.json`).
 4. Switch with the pill in the header, the menu bar icon's right-click menu, or **Use** in Settings. New terminals use

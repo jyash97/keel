@@ -240,10 +240,19 @@ public enum ShellHookRules {
         return text + block + "\n"
     }
 
-    /// Removes exactly the marked block(s), the marker lines included, and nothing else. Every line
-    /// that stays keeps its own line break, so a file with mixed endings comes back unchanged.
-    /// Because `insert` adds only those lines (and a line break first if the file did not end with
-    /// one), removing right after inserting gives back the original text.
+    /// True for a line inside a marked block that Keel wrote: the line that sources Keel's (or Tend's)
+    /// active-account file, in any of the forms Keel ever wrote (`if [ -f ... ]; then . ...; fi`, or the older
+    /// `[ -f ... ] && . ...`). Any other line between the markers was typed by the user and is kept.
+    static func isKeelBlockLine(_ trimmed: String) -> Bool {
+        trimmed == posixSourceLine || trimmed == legacyPosixSourceLine
+            || (!trimmed.hasPrefix("#") && sourcesKeelFile(trimmed))
+    }
+
+    /// Removes the marked block(s): the two marker lines and Keel's own source line. A line the user typed
+    /// between the markers is kept where it was (it is theirs; Keel never deletes it). Every line that stays
+    /// keeps its own line break, so a file with mixed endings comes back unchanged. Because `insert` adds
+    /// only Keel's lines (and a line break first if the file did not end with one), removing right after
+    /// inserting gives back the original text.
     public static func remove(from text: String) -> String {
         guard state(of: text) == .present else { return text }
         var kept: [TextLine] = []
@@ -260,6 +269,8 @@ public enum ShellHookRules {
                     inside = false
                     // The end marker has no line break only when it is the very last line.
                     blockEndedTheFile = line.terminator.isEmpty
+                } else if !isKeelBlockLine(trimmed) {
+                    kept.append(line)   // typed by the user inside Keel's block: theirs, kept
                 }
                 continue
             }
@@ -282,8 +293,9 @@ public enum ShellHookRules {
     }
 
     /// Rewrites blocks written before v0.9.0 to the current block, in place: the two marker lines and
-    /// the source line change, every other line and every line break stays. Text without such a block
-    /// (or a damaged one) comes back unchanged. `remove` of the result equals `remove` of the input.
+    /// the source line change, every other line and every line break stays (a line the user typed inside the
+    /// old block stays inside the new one, before Keel's source line). Text without such a block (or a damaged
+    /// one) comes back unchanged. `remove` of the result equals `remove` of the input.
     public static func upgradeLegacy(in text: String) -> String {
         guard hasLegacyBlock(text) else { return text }
         var out: [TextLine] = []
@@ -314,7 +326,7 @@ public enum ShellHookRules {
                     } else {
                         out.append(line)
                     }
-                } else if insideLegacy {
+                } else if insideLegacy && isKeelBlockLine(trimmed) {
                     if innerTerminator == nil { innerTerminator = line.terminator }
                 } else {
                     out.append(line)
@@ -343,12 +355,16 @@ public enum ShellHookRules {
                 continue
             }
             if inside || trimmed.hasPrefix("#") { continue }
-            if trimmed.contains("Keel/active-account.sh") || trimmed.contains("Keel/active-account.fish")
-                || trimmed.contains("Tend/active-account.sh") || trimmed.contains("Tend/active-account.fish") {   // old name, kept so files from Tend still load
-                return true
-            }
+            if sourcesKeelFile(trimmed) { return true }
         }
         return false
+    }
+
+    /// True when a trimmed, non-comment line names one of Keel's active-account files (the line a user adds by
+    /// hand; also used by ShellHookRules+UserLines.swift to find where Keel's line runs).
+    static func sourcesKeelFile(_ trimmed: String) -> Bool {
+        trimmed.contains("Keel/active-account.sh") || trimmed.contains("Keel/active-account.fish")
+            || trimmed.contains("Tend/active-account.sh") || trimmed.contains("Tend/active-account.fish")   // old name, kept so files from Tend still load
     }
 
     // MARK: - Quoting

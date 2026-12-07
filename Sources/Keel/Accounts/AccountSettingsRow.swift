@@ -1,7 +1,8 @@
 // AccountSettingsRow.swift
 // Layer: UI (SwiftUI). One account's row in Settings > Accounts: dot, name and status line; opened in
 // place it holds the rename field with the three colour dots, the "Show limits and status" switch,
-// Open terminal, Sign in to Codex and Remove. Pure rendering of AccountSettingsRowModel (AccountRows.swift).
+// Open terminal, Sign in to Codex and Remove. Pure rendering of AccountSettingsRowModel (AccountRows.swift). The
+// Default account (~/.claude) is never removed: its row has a quiet note in Remove's place, not a greyed-out button.
 import SwiftUI
 import KeelCore
 
@@ -18,6 +19,8 @@ struct AccountSettingsRow: View {
     let onSignInToClaude: () -> Void
     let onToggleHooks: () -> Void
     let onRemove: () -> Void
+    /// Shown instead of Remove (the Default account: `AccountText.defaultFolderNote`); nil shows Remove.
+    let removeNote: String?
 
     /// Text typed in the name field; saved on Return, when the field loses focus and when the row closes.
     @State private var draft: String
@@ -35,7 +38,8 @@ struct AccountSettingsRow: View {
          onLoginToCodex: @escaping () -> Void,
          onSignInToClaude: @escaping () -> Void,
          onToggleHooks: @escaping () -> Void,
-         onRemove: @escaping () -> Void) {
+         onRemove: @escaping () -> Void,
+         removeNote: String? = nil) {
         self.model = model
         self.onToggle = onToggle
         self.onRename = onRename
@@ -46,6 +50,7 @@ struct AccountSettingsRow: View {
         self.onSignInToClaude = onSignInToClaude
         self.onToggleHooks = onToggleHooks
         self.onRemove = onRemove
+        self.removeNote = removeNote
         _draft = State(initialValue: model.label)
         _draftBase = State(initialValue: model.label)
     }
@@ -143,7 +148,9 @@ struct AccountSettingsRow: View {
                 }
             }
             if model.claudeNeedsSignIn {
-                Text("To sign in to Claude, open a terminal, type claude, then /login.")
+                // Never "open a terminal and type /login": a terminal the user opened runs as whatever account its
+                // shell set, and /login there would replace THAT account's sign-in.
+                Text(AccountText.signInHint(label: model.label))
                     .font(Typo.meta)
                     .foregroundStyle(Tk.text3)
                     .lineSpacing(2)
@@ -220,17 +227,36 @@ struct AccountSettingsRow: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
-            Button("Open terminal", action: onOpenTerminal)
-                .buttonStyle(KeelButtonStyle(kind: .secondary))
-            if model.showsCodexSignIn {
-                Button("Sign in to Codex", action: onLoginToCodex)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button("Open terminal", action: onOpenTerminal)
                     .buttonStyle(KeelButtonStyle(kind: .secondary))
+                if model.showsCodexSignIn {
+                    Button("Sign in to Codex", action: onLoginToCodex)
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
+                Spacer(minLength: 4)
+                if removeNote == nil {
+                    Button("Remove", action: onRemove)
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .disabled(!model.canRemove)
+                }
             }
-            Spacer(minLength: 4)
-            Button("Remove", action: onRemove)
-                .buttonStyle(KeelButtonStyle(kind: .ghost))
-                .disabled(!model.canRemove)
+            if let note = removeNote {
+                // A lock and why, where Remove would be: a disabled button with no reason looks broken.
+                HStack(alignment: .firstTextBaseline, spacing: Sp.dotGap) {
+                    Image(systemName: "lock")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Tk.text3)
+                        .centeredOnCapHeight(Typo.labelSize)
+                        .accessibilityHidden(true)
+                    Text(note)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text3)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 

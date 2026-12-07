@@ -18,7 +18,8 @@ struct AccountDropdown: View {
     let switching: SwitchingHelpModel
     let onSelect: (String) -> Void
     let onTerminal: (String) -> Void
-    /// Remove from Keel (the list only), after the confirm card. Offered while there are two or more accounts.
+    /// Remove from Keel (the list only), after the confirm card. Offered while there are two or more accounts,
+    /// never for the Default account (~/.claude).
     let onRemove: (String) -> Void
     let onManage: () -> Void
     /// "Turn on" under the summary while new terminals do not follow the switch.

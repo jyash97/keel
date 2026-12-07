@@ -50,8 +50,14 @@ final class SettingsFileSafetyTests: XCTestCase {
         let connected = try parse(fm.contents(atPath: real))
         XCTAssertTrue(ClaudeSettingsEditor.isConnected(connected as? [String: Any] ?? [:]))
         XCTAssertEqual(connected["model"] as? String, "opus")
-        let backup = try XCTUnwrap(fm.contents(atPath: real + ".keel-backup"), "the backup sits next to the real file")
+        // The real file is in a dotfiles folder: the backup goes to Keel's own folder, never next to it (it could be
+        // committed there with the keys in `env`).
+        let backupPath = integration.linkBackupPath(for: integration.settingsURL(profileDir: profile))
+        XCTAssertTrue(backupPath.hasPrefix(paths.supportDir + "/link-backups/"))
+        let backup = try XCTUnwrap(fm.contents(atPath: backupPath), "the backup sits in Keel's own folder")
         XCTAssertEqual(backup, Data(original.utf8), "the backup is the file exactly as it was")
+        XCTAssertFalse(fm.fileExists(atPath: real + ".keel-backup"), "nothing is written into the dotfiles folder")
+        XCTAssertEqual(((try? fm.attributesOfItem(atPath: backupPath))?[.posixPermissions] as? NSNumber)?.intValue, 0o600)
 
         try integration.disconnect(profileDir: profile)
 

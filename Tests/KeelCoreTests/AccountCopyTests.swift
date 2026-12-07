@@ -505,6 +505,29 @@ final class AccountCopyTests: XCTestCase {
         XCTAssertTrue(try String(contentsOfFile: folders.src.claudeDir + "/settings.json", encoding: .utf8).contains("apiKeyHelper"))
     }
 
+    /// The source account's folder is a link (dotfiles), and the saved status line is kept under the folder's real
+    /// path only (the key the status line wrapper falls back to): the copy still gets the user's own line.
+    func testCopierFindsTheSavedStatusLineUnderTheRealPath() throws {
+        let root = try GitFixture.realPath(makeTemp())
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let real = root + "/dotfiles/claude"
+        let json = #"{"statusLine":{"type":"command","command":"\"/x/keel-statusline.sh\""}}"#
+        try write(json, to: real + "/settings.json")
+        let src = AccountCopyFolders(claudeDir: root + "/.claude-linked", codexHome: nil)
+        let dst = AccountCopyFolders(claudeDir: root + "/.claude-new", codexHome: nil)
+        try link(src.claudeDir, to: real)
+        try FileManager.default.createDirectory(atPath: dst.claudeDir, withIntermediateDirectories: true, attributes: nil)
+        let paths = Paths(home: root)
+        try write("my-line.sh", to: paths.origStatusLineDir + "/" + Paths.origKey(forProfileDir: real))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.origStatusLineDir + "/"
+            + Paths.origKey(forProfileDir: src.claudeDir)), "only the real-path key holds it")
+        let outcome = AccountCopier(paths: paths).run(plan: makePlan(src, dst, rows: [.settings]))
+        XCTAssertTrue(outcome.failedPaths.isEmpty)
+        let text = try String(contentsOfFile: dst.claudeDir + "/settings.json", encoding: .utf8)
+        XCTAssertTrue(text.contains("my-line.sh"))
+        XCTAssertFalse(text.contains("keel-statusline"))
+    }
+
     func testCopierRefusesInvalidSettings() throws {
         let root = try makeTemp()
         defer { try? FileManager.default.removeItem(atPath: root) }

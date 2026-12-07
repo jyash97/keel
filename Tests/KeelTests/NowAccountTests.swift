@@ -37,6 +37,28 @@ final class NowGroupingTests: XCTestCase {
         XCTAssertEqual(grouped.other, [5, 6, 7], "no account, no card: Other sessions, in the order given")
     }
 
+    func testASameAsDefaultFoldersSessionIsListedOnTheDefaultCard() {
+        let linkedDir = home + "/.claude-personal"
+        let defaultCard = NowGrouping.claudeCardId(dir: defaultClaude)
+        let sessions = [
+            session(1, .claudeCode),                                    // ~/.claude itself
+            session(2, .claudeCode, configDir: linkedDir + "/"),        // the "Same as Default" folder
+            session(3, .claudeCode, configDir: home + "/.claude-lab")   // a folder with no card and no link
+        ]
+        let grouped = NowViewModel.groupSessions(sessions, cardIds: [defaultCard],
+                                                 linked: [linkedDir: defaultClaude],
+                                                 defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex)
+        XCTAssertEqual(grouped.byCard[defaultCard], [1, 2], "the linked folder's session is on the Default card")
+        XCTAssertNil(grouped.byCard[NowGrouping.claudeCardId(dir: linkedDir)], "no card of its own")
+        XCTAssertEqual(grouped.other, [3])
+
+        // Without the account's card the session is still listed, under Other sessions.
+        let noCard = NowViewModel.groupSessions(sessions, cardIds: [], linked: [linkedDir: defaultClaude],
+                                                defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex)
+        XCTAssertTrue(noCard.byCard.isEmpty)
+        XCTAssertEqual(noCard.other, [1, 3, 2])
+    }
+
     func testTheUsageKeyFollowsTheHistoryAndSharedLogins() {
         let work = NowGrouping.claudeCardId(dir: "/Users/me/.claude-work")
         let shared = ["/Users/me/.claude-work": "/Users/me/.claude"]
@@ -274,5 +296,136 @@ final class NowCardMergeTests: XCTestCase {
         XCTAssertEqual(merged.meters.count, 1)
         XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
         XCTAssertTrue(merged.showsControls)
+    }
+}
+
+// MARK: - Two or more accounts: which cards stay drawn in full
+
+final class NowAccountFoldTests: XCTestCase {
+    private let home = "/Users/me"
+    private var defaultClaude: String { home + "/.claude" }
+    private var work: String { home + "/.claude-work" }
+    private var personal: String { home + "/.claude-personal" }
+    private var defaultCodex: String { home + "/.codex" }
+    private var workCodex: String { home + "/.codex-work" }
+
+    /// Personal has no Codex folder of its own: it uses ~/.codex, which is Default's. Listed first on purpose: the
+    /// default account still owns the folder.
+    private var accounts: [Account] {
+        [Account(id: "personal", label: "Personal", colorIndex: 1, claudeDir: personal, codexHome: nil, isDefault: false),
+         Account(id: "default", label: "Default", colorIndex: 0, claudeDir: defaultClaude, codexHome: defaultCodex,
+                 isDefault: true),
+         Account(id: "work", label: "Work", colorIndex: 2, claudeDir: work, codexHome: workCodex, isDefault: false)]
+    }
+
+    private var keys: NowViewModel.AccountCardKeys {
+        NowViewModel.accountCardKeys(accounts, shared: [:], defaultCodexHome: defaultCodex)
+    }
+
+    private func key(_ dir: String) -> String {
+        NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: dir), shared: [:])
+    }
+
+    private func row(_ id: Int, dot: SessionDot) -> SessionRowModel {
+        SessionRowModel(id: Int32(id), pid: Int32(id), name: "s\(id)", subtitle: "", help: "", dot: dot,
+                        statusWord: "", contextText: nil, contextFraction: nil, contextTone: .neutral,
+                        amountText: nil, amountFraction: nil, budgetPauseId: nil)
+    }
+
+    private func card(_ dir: String, codex: Bool = false, active: [SessionRowModel] = [],
+                      idle: [SessionRowModel] = []) -> AccountCardModel {
+        let id = codex ? NowGrouping.codexCardId(home: dir) : NowGrouping.claudeCardId(dir: dir)
+        return AccountCardModel(id: id, isCodex: codex, name: dir, usageKey: codex ? id : key(dir),
+                                badge: AgentBadge(letter: "C", style: .filled), meters: [],
+                                offersTurnOn: false, showsControls: false, pauseLabel: "", pauseEntries: [],
+                                budgetLabel: "", budgetEntries: [], showsUsage: true, usageExpanded: false,
+                                activeRows: active, idleRows: idle, idleOpen: false, idleTitle: "")
+    }
+
+    private func fold(_ cards: [AccountCardModel], active: String, claudeDir: String)
+        -> (cards: [AccountCardModel], otherAccounts: [String])? {
+        NowViewModel.foldOtherAccounts(cards, claudeKey: key(claudeDir), activeAccountId: active, keys: keys)
+    }
+
+    func testASharedCodexFolderBelongsToTheDefaultAccount() {
+        XCTAssertEqual(keys.owner(of: card(defaultCodex, codex: true))?.id, "default")
+        XCTAssertEqual(keys.owner(of: card(workCodex, codex: true))?.id, "work")
+        XCTAssertEqual(keys.owner(of: card(personal))?.id, "personal")
+        XCTAssertNil(keys.owner(of: card(home + "/.codex-lab", codex: true)))
+        XCTAssertNil(keys.owner(of: card(home + "/.claude-found")))
+    }
+
+    func testTheActiveAccountLeadsAndOtherAccountsFold() {
+        let cards = [card(defaultClaude, active: [row(1, dot: .working)]), card(defaultCodex, codex: true),
+                     card(work), card(workCodex, codex: true)]
+        let folded = fold(cards, active: "work", claudeDir: work)
+        XCTAssertEqual(folded?.cards.map { $0.id }, [NowGrouping.claudeCardId(dir: work),
+                                                     NowGrouping.codexCardId(home: workCodex)])
+        XCTAssertEqual(folded?.otherAccounts.count, 2)
+        // The shared limit controls ride on the first card of each tool.
+        XCTAssertEqual(folded?.cards.map { $0.showsControls }, [true, true])
+    }
+
+    func testANeedsYouSessionAndAFolderNoAccountUsesStayInFull() {
+        let cards = [card(work), card(defaultClaude, active: [row(1, dot: .needsYou)]),
+                     card(home + "/.codex-lab", codex: true, active: [row(2, dot: .working)]),
+                     card(home + "/.claude-found", idle: [row(3, dot: .idle)]), card(defaultCodex, codex: true)]
+        let folded = fold(cards, active: "work", claudeDir: work)
+        XCTAssertEqual(folded?.cards.map { $0.id }, [NowGrouping.claudeCardId(dir: work),
+                                                     NowGrouping.claudeCardId(dir: defaultClaude),
+                                                     NowGrouping.codexCardId(home: home + "/.codex-lab"),
+                                                     NowGrouping.claudeCardId(dir: home + "/.claude-found")])
+        XCTAssertEqual(folded?.otherAccounts.count, 1)
+    }
+
+    func testAnAccountThatSharesDefaultsCodexHasNoCodexCardOfItsOwn() {
+        let cards = [card(personal), card(defaultCodex, codex: true), card(defaultClaude)]
+        let folded = fold(cards, active: "personal", claudeDir: personal)
+        XCTAssertEqual(folded?.cards.map { $0.id }, [NowGrouping.claudeCardId(dir: personal)])
+        XCTAssertEqual(folded?.otherAccounts.count, 2)
+    }
+
+    func testWithNoCardOfTheActiveAccountNothingFolds() {
+        XCTAssertNil(fold([card(defaultClaude), card(defaultCodex, codex: true)], active: "work", claudeDir: work))
+    }
+
+    func testTheBusyAccountIsNamedOnTheFirstCardOnlyWhenTheActiveOneHasNoSession() {
+        let busy = card(defaultClaude, active: [row(1, dot: .working)])
+        let folded = fold([card(work), busy], active: "work", claudeDir: work)
+        XCTAssertEqual(folded?.cards.first?.sessionsElsewhere,
+                       "Your sessions are running in Default. Switch to Default to see them here.")
+        let quietThere = fold([card(work, idle: [row(2, dot: .idle)]), busy], active: "work", claudeDir: work)
+        XCTAssertNil(quietThere?.cards.first?.sessionsElsewhere)
+        // Only idle sessions elsewhere: nothing is running there.
+        let idleElsewhere = fold([card(work), card(defaultClaude, idle: [row(3, dot: .idle)])], active: "work",
+                                 claudeDir: work)
+        XCTAssertNil(idleElsewhere?.cards.first?.sessionsElsewhere)
+    }
+
+    func testCodexCardsNameTheirOwnerWithTwoOrMoreAccounts() {
+        let path: (String) -> String = { $0.replacingOccurrences(of: "/Users/me", with: "~") }
+        XCTAssertEqual(NowViewModel.codexCardName(home: defaultCodex, fallback: "Codex", accountCount: 3, keys: keys,
+                                                  displayPath: path), "Codex \u{00B7} Default")
+        XCTAssertEqual(NowViewModel.codexCardName(home: home + "/.codex-lab", fallback: "Codex", accountCount: 3,
+                                                  keys: keys, displayPath: path), "Codex \u{00B7} ~/.codex-lab")
+        XCTAssertEqual(NowViewModel.codexCardName(home: defaultCodex, fallback: "Codex", accountCount: 1, keys: keys,
+                                                  displayPath: path), "Codex")
+    }
+
+    func testAMergedCardKeepsAStatusLineWarningFromEitherFolder() {
+        var warned = card(work)
+        warned.hint = "Keel's status line isn't running in api, so limits can't be read."
+        warned.hintIsWarning = true
+        warned.hintDetail = "Fix it."
+        warned.turnOnTitle = "Turn on again"
+        warned.claudeDir = work
+        var plain = card(personal)
+        plain.hint = "Limits appear after Claude's next reply."
+        let merged = NowViewModel.merged(plain, with: warned, label: "Work")
+        XCTAssertTrue(merged.hintIsWarning)
+        XCTAssertEqual(merged.hint, warned.hint)
+        XCTAssertEqual(merged.hintDetail, "Fix it.")
+        XCTAssertEqual(merged.turnOnTitle, "Turn on again")
+        XCTAssertEqual(merged.claudeDir, work)
     }
 }

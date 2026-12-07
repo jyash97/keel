@@ -120,7 +120,10 @@ enum TerminalLauncher {
     /// Runs `script` with /usr/bin/osascript on a background queue. macOS counts Keel as the app
     /// asking (osascript is Keel's child), so the Automation prompt and its permission say "Keel".
     /// The first script for each app gets a long timeout (the prompt); after that, `timeout`.
-    private static func runAppleScript(_ script: String, appId: String, timeout: TimeInterval, what: String) {
+    /// - done: runs on the main thread with true when the script ran, false when it failed, was refused (the
+    ///   Automation prompt answered "Don't Allow", or turned off in System Settings) or timed out.
+    private static func runAppleScript(_ script: String, appId: String, timeout: TimeInterval, what: String,
+                                       done: ((Bool) -> Void)? = nil) {
         scriptQueue.async {
             let limit = answered.contains(appId) ? timeout : firstRunTimeout
             let result = Shell.run(executable: "/usr/bin/osascript", args: ["-e", script], timeout: limit)
@@ -129,6 +132,10 @@ enum TerminalLauncher {
             if result.ok { markGranted(appId) }
             if !result.ok {
                 NSLog("Keel: could not \(what) (exit \(result.exitCode)\(result.timedOut ? ", timed out" : ""))")
+            }
+            if let done = done {
+                let ok = result.ok
+                DispatchQueue.main.async { done(ok) }
             }
         }
     }
@@ -139,7 +146,10 @@ enum TerminalLauncher {
     /// once, per app, for permission to control it. Terminal opens a new window with a plain `do script`
     /// (never `in window 1`, which could be a restored window); iTerm2 gets `create window with default
     /// profile` and `write text` into that new window's current session.
-    static func openTerminal(_ launch: TerminalLaunch) {
+    /// - completion: runs on the main thread with false when the window could not be opened (a refused or
+    ///   unanswered Automation prompt, or the app failed), so the caller can say so: the panel has closed by then,
+    ///   and a sign-in that silently never starts looks like a broken button.
+    static func openTerminal(_ launch: TerminalLaunch, completion: ((Bool) -> Void)? = nil) {
         let command = appleScriptEscape(launch.command)
         let title = appleScriptEscape(launch.title)
         let script: String
@@ -174,7 +184,8 @@ enum TerminalLauncher {
             end tell
             """
         }
-        runAppleScript(script, appId: launch.app.bundleId, timeout: 10, what: "open \(launch.app.displayName)")
+        runAppleScript(script, appId: launch.app.bundleId, timeout: 10, what: "open \(launch.app.displayName)",
+                       done: completion)
     }
 
     /// Escapes backslashes and double quotes for use inside an AppleScript string.

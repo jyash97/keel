@@ -53,6 +53,11 @@ final class AppModel: ObservableObject {
     @Published var leakAlerts: [LeakAlert] = []
     @Published var claudeLimits: [ProfileLimits] = []
     @Published var codexLimits: ProfileLimits? = nil
+    /// The ACTIVE account's own Codex numbers while `codexLimits` holds another folder's (a session runs under another
+    /// account, or under a CODEX_HOME no account owns). nil with one account, when `codexLimits` already is the active
+    /// account's folder, or when the active account shares another account's Codex folder (no sign-in of its own).
+    /// The Now tab shows it through `activeCodexProvider` (Usage/UsageProviders.swift). Main thread.
+    @Published var activeCodexLimits: ProfileLimits? = nil
     /// The usage-limit resets Keel noticed, newest first, at most 20 (see Usage/AppModel+Resets.swift).
     @Published var recentResets: [LimitResetEvent] = []
     /// The daily usage history: points of each account's weekly limit used per day, numbers only (see
@@ -79,6 +84,9 @@ final class AppModel: ObservableObject {
     /// would key the second folder on its own and leave an orphan entry). Main thread.
     var accountIdentitiesLoaded = false
     @Published var profiles: [ClaudeProfile] = []
+    /// Claude folders whose limits can't arrive because Keel's status line does not run there, and why (keyed by
+    /// `ProfileDiscovery.matchKey`; see Now/AppModel+StatusLineCheck.swift). Main thread.
+    @Published var statusLineProblems: [String: StatusLineProblem] = [:]
     @Published var config: Config
     /// Session limits: the pauses that hold right now (see SessionLimits/AppModel+SessionLimits.swift).
     /// Empty while the feature is off. The Now tab shows them with a Resume button each.
@@ -765,6 +773,10 @@ final class AppModel: ObservableObject {
         var codexCache: CodexUsageReading?
         var lastCodexRead = Date.distantPast
         var lastCodexHome: String?
+        /// The active account's own Codex folder's reading, read in the same once-a-minute step while `codexCache` is
+        /// another folder's (see the tick); nil otherwise. `lastActiveCodexHome` is that folder at the last read.
+        var activeCodexCache: CodexUsageReading?
+        var lastActiveCodexHome: String?
         /// Last time each session's CPU showed activity (see SessionActivity).
         var sessionActivity: [String: Date] = [:]
         /// The same, built from the "turn" CPU (every non-MCP process, any age). Used for sessions whose newest hook
@@ -787,6 +799,8 @@ final class AppModel: ObservableObject {
         /// When the last tick finished (system uptime, seconds), so the timer fire merged during a slow tick is
         /// skipped (see `timerFired`).
         var lastTickEnded: TimeInterval?
+        /// Whether Keel's status line runs where Claude Code runs (Now/AppModel+StatusLineCheck.swift).
+        var statusLine = StatusLineCheckMemory()
     }
 
     /// `TickRhythm.open` while the panel is open. When it is closed: `pressure` under Elevated / Critical
@@ -911,20 +925,44 @@ final class AppModel: ObservableObject {
         let runningHomes = AccountRules.runningCodexHomes(
             sessionHomes: processReport.agents.filter { $0.kind == .codex }.map { $0.codexHome },
             defaultHome: paths.defaultCodexDir)
-        let codexHome = AccountRules.codexFolderToRead(
-            running: runningHomes, activeHome: cfg.activeAccount?.codexHome ?? paths.defaultCodexDir)
-        if now.timeIntervalSince(tickMemory.lastCodexRead) >= 60 || codexHome != tickMemory.lastCodexHome {
+        let activeCodexHome = cfg.activeAccount.map {
+            AccountRules.codexFolder(of: $0, defaultCodexHome: paths.defaultCodexDir)
+        } ?? paths.defaultCodexDir
+        let codexHome = AccountRules.codexFolderToRead(running: runningHomes, activeHome: activeCodexHome)
+        // With two or more accounts the Now tab shows the active account's Codex card. When a session elsewhere decided
+        // which folder is read above, the active account's own folder is read too, so its card does not vanish (and
+        // its numbers reach the pause step below). Both reads are cached by the reader: unchanged files are not read.
+        let ownCodexHome = AccountRules.activeCodexFolderToRead(readFolder: codexHome, active: cfg.activeAccount,
+                                                                accounts: cfg.accounts,
+                                                                defaultCodexHome: paths.defaultCodexDir)
+        if now.timeIntervalSince(tickMemory.lastCodexRead) >= 60 || codexHome != tickMemory.lastCodexHome
+            || ownCodexHome != tickMemory.lastActiveCodexHome {
             // Keep the last known numbers when nothing newer is found (they show "as of …").
             if let fresh = codexReader.readDetailed(codexHome: codexHome) {
                 tickMemory.codexCache = fresh
             } else if let old = tickMemory.codexCache {
                 // The folder has no numbers. The old ones belong to another folder: keep them only
                 // while a Codex session still runs there, otherwise they describe no one.
-                let oldHome = ProfileDiscovery.normalize(old.limits.profileDir)
-                if oldHome != codexHome && !runningHomes.contains(oldHome) { tickMemory.codexCache = nil }
+                let oldKey = AccountRules.codexMatchKey(old.limits.profileDir)
+                if oldKey != AccountRules.codexMatchKey(codexHome)
+                    && !runningHomes.contains(where: { AccountRules.codexMatchKey($0) == oldKey }) {
+                    tickMemory.codexCache = nil
+                }
+            }
+            if let own = ownCodexHome {
+                if let fresh = codexReader.readDetailed(codexHome: own) {
+                    tickMemory.activeCodexCache = fresh
+                } else if let old = tickMemory.activeCodexCache,
+                          AccountRules.codexMatchKey(old.limits.profileDir) != AccountRules.codexMatchKey(own) {
+                    // Another account's numbers (the active account changed): they are not this one's.
+                    tickMemory.activeCodexCache = nil
+                }
+            } else {
+                tickMemory.activeCodexCache = nil
             }
             tickMemory.lastCodexRead = now
             tickMemory.lastCodexHome = codexHome
+            tickMemory.lastActiveCodexHome = ownCodexHome
         }
 
         // Profiles: every 10 seconds (60 while memory is very tight), or right after something changed.
@@ -963,8 +1001,10 @@ final class AppModel: ObservableObject {
                                                  codexVerdicts: codexVerdicts,
                                                  codexConversations: workCodexConversations, now: now)
         // Session limits: decide what to pause and keep the guard files in step.
+        // Both Codex readings: a guarded active folder can be paused even while another folder is the one read.
         let limitPauses = evaluateSessionLimits(claudeLimits: claudeLimits, codexLimits: tickMemory.codexCache?.limits,
                                                 codexCredits: tickMemory.codexCache?.credits,
+                                                moreCodex: tickMemory.activeCodexCache.map { [$0] } ?? [],
                                                 sessions: sessions, config: cfg, now: now)
         // Memory pause: hold the working agents while the polled pressure is tight (after the limit step, so
         // the memory guard file is written last).
@@ -978,6 +1018,9 @@ final class AppModel: ObservableObject {
             holdActive: memoryPauseTick.status != nil || freezeTick.frozenCount > 0, limitPauses: limitPauses, now: now)
         // Session name and branch: only while the panel is open (see AppModel+Details.swift).
         updateSessionDetails(sessions: sessions, now: now)
+        // Is Keel's status line running where Claude Code runs? Without it no limits arrive (Now/AppModel+StatusLineCheck.swift).
+        let statusLineProblems = checkStatusLine(sessions: sessions, statuses: files.statuses, events: files.events,
+                                                 profiles: workProfiles, now: now, memory: &tickMemory.statusLine)
 
         // "Quiet for a while": the sessions and quiet processes that hold memory and do nothing.
         tickMemory.quietClocks = IdleReportRules.updateQuietClocks(previous: tickMemory.quietClocks,
@@ -1010,10 +1053,13 @@ final class AppModel: ObservableObject {
                                 threadOwners: workThreadOwners, codexReading: tickMemory.codexCache,
                                 claudeLoginTags: claudeLoginTags, limitPauses: limitPauses,
                                 memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
+        result.statusLineProblems = statusLineProblems
         // Usage credits and token burn (Usage/AppModel+Spend.swift): what the main thread needs, copied here.
         result.spend = spendSources(statuses: files.statuses, events: files.events, sessions: sessions,
                                     codexReadFolder: codexHome, claudeLimits: claudeLimits)
-        DispatchQueue.main.async { [weak self, result] in self?.apply(result) }
+        // The active account's own Codex numbers travel next to the result (only `codexLimits` is part of TickResult).
+        let activeCodex = tickMemory.activeCodexCache?.limits
+        DispatchQueue.main.async { [weak self, result] in self?.apply(result, activeCodexLimits: activeCodex) }
 
         // Docker, on its own queue so a slow `docker` never delays the numbers above. Only does
         // anything while the Memory tab is open, at most every 30 seconds (120 while memory is very tight), and
@@ -1028,7 +1074,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Applying results (main thread)
 
-    private func apply(_ r: TickResult) {
+    private func apply(_ r: TickResult, activeCodexLimits activeCodex: ProfileLimits? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         if memory != r.memory { memory = r.memory }
         // Skip the write when nothing but the scan time changed (common: nothing happens in 2 s), so no
@@ -1045,7 +1091,9 @@ final class AppModel: ObservableObject {
         if leakAlerts != r.leaks { leakAlerts = r.leaks }
         if claudeLimits != r.claudeLimits { claudeLimits = r.claudeLimits }
         if codexLimits != r.codexLimits { codexLimits = r.codexLimits }
+        if activeCodexLimits != activeCodex { activeCodexLimits = activeCodex }
         if profiles != r.profiles { profiles = r.profiles }
+        if statusLineProblems != r.statusLineProblems { statusLineProblems = r.statusLineProblems }
         // The memory hold, frozen commands and the memory notification come first (they need `report` and
         // `sessions` above, nothing below), so they go out before any other work of this tick on a slow Mac.
         let pauseNotified = applyMemoryPause(r.memoryPause)

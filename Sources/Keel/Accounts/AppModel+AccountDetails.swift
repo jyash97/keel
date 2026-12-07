@@ -108,9 +108,22 @@ extension AppModel {
         if newAccountId == id { newAccountId = nil }
         updateMenuBar(now: Date())
         if wasActive, let next = config.activeAccount {
+            // A restart card from an earlier switch names an account that is gone now.
+            editorsToRestart = []
             refreshSoon()
-            applyAccountToDisk(next) { [weak self] result in
-                if let problem = result.problem { self?.settingsError = problem }
+            // Like a switch: when the files cannot be written, the removed account's files are written back, so new
+            // terminals keep one known account, and the message says which (it replaces the toast below). With the
+            // shell hook off new terminals never read the files: Settings shows the problem and the toast stays.
+            applyAccountToDisk(next, restoring: account) { [weak self] result in
+                guard let self = self else { return }
+                if let problem = result.problem { self.settingsError = problem }
+                guard result.filesError != nil else { return }
+                self.trackError(.config, .writeFailed)
+                guard self.shellHookFollows else { return }
+                let sentence = result.restored
+                    ? AccountText.switchFailedRestored(target: next.label, previous: account.label)
+                    : AccountText.switchFailedUnwritten(target: next.label)
+                self.showToast(sentence, isError: true)
             }
             showToast(AccountText.removed(label: account.label, nowUsing: next.label))
         } else {
@@ -179,15 +192,20 @@ extension AppModel {
 
     // MARK: - Editors that keep their account until restarted
 
-    /// "Restart Cursor": asks first, then quits it gracefully and opens it again.
+    /// "Restart Cursor": asks first, then quits it gracefully and opens it again. Quitting the editor ends the agent
+    /// sessions running inside it (its terminals and its Claude Code or Codex extension), so the card names them and
+    /// is drawn as destructive then: Return does not confirm it, Esc and Cancel keep the editor running.
     func requestRestartEditor(_ editor: EditorApp) {
         let name = config.activeAccount?.label ?? AccountText.theActiveAccount
+        let inside = sessions.filter { $0.kind.isAgent && AccountText.runsInside(editor: editor, host: $0.host) }
+        let names = inside.map { AccountText.editorSessionName(agent: $0.kind.label, folder: $0.cwd) }
         requestConfirm(ConfirmRequest(
             title: AccountText.restartEditorTitle(name: editor.name),
-            message: AccountText.restartEditorMessage(name: editor.name, account: name),
+            message: AccountText.restartEditorMessage(name: editor.name, account: name, sessions: names),
             details: ConfirmCard.folded(AccountText.restartEditorDetails),
             confirmLabel: AccountText.restartEditorConfirm(name: editor.name),
-            onConfirm: { [weak self] in self?.restartEditor(editor) }))
+            onConfirm: { [weak self] in self?.restartEditor(editor) },
+            isDestructive: !names.isEmpty, cancelIsDefault: !names.isEmpty))
     }
 
     private func restartEditor(_ editor: EditorApp) {
@@ -220,8 +238,8 @@ extension AppModel {
         if list.isEmpty { return }
         let now = Date()
         refreshCodexStates(for: list, now: now, force: forceCodex)
-        // `claude auth status` (each account at most every 10 minutes) and, once per launch, `claude --version`.
-        refreshClaudeLogins(now: now)
+        // `claude --version` once per launch, then `claude auth status` on its schedule (see below).
+        scheduleClaudeLoginChecks(now: now)
         // Credential variables, apiKeyHelper and the user's own CLAUDE_CONFIG_DIR: when the panel or Settings opens.
         if full { scanAccountEnvironment() }
         if accountRefreshBusy { return }
@@ -258,6 +276,50 @@ extension AppModel {
             DispatchQueue.main.async {
                 self?.applyAccountDetails(identities: foundIdentities, hook: foundHook, follows: foundFollows,
                                           codexFolders: foundFolders)
+            }
+        }
+    }
+
+    /// When Claude Code is asked about each login without anyone opening a row (the asking itself is
+    /// `refreshClaudeLogins` in AppModel+AccountLogin; opening a row asks at once through `forcing:`):
+    ///   - first `claude --version` alone, once per launch, so the rules below know the version;
+    ///   - then only on Claude Code 2.1.317 or later (`ClaudeLoginRules.timedChecksAllowed`): older versions could
+    ///     exit `claude auth status` before a slow token refresh was saved, which signed the folder out, so they are
+    ///     asked only when a row is opened;
+    ///   - an account is due when it was never asked in this run (or was reset: a Keel sign-in terminal, a new email in
+    ///     `.claude.json`) or its last answer is 30 minutes old;
+    ///   - an account with a Claude session running is held back (`ClaudeLoginRules.heldBack`): Keel does not refresh a
+    ///     sign-in while a session of that account may be refreshing it too.
+    private func scheduleClaudeLoginChecks(now: Date) {
+        if !claudeVersionRead {
+            readClaudeVersion()
+            return
+        }
+        guard !claudeAuthBusy, ClaudeLoginRules.timedChecksAllowed(versionOutput: claudeVersionOutput) else { return }
+        let running = sessions.filter { $0.kind == .claudeCode }.map { $0.configDir }
+        let busy = ClaudeLoginRules.busyAccountIds(claudeSessionDirs: running, accounts: config.accounts,
+                                                   defaultClaudeDir: paths.defaultClaudeDir)
+        var anyDue = false
+        for account in config.accounts {
+            guard ClaudeLoginRules.isDue(lastAsked: lastClaudeAuthCheck[account.id], now: now, force: false) else { continue }
+            if busy.contains(account.id) {
+                lastClaudeAuthCheck[account.id] = ClaudeLoginRules.heldBack(now: now)
+            } else {
+                anyDue = true
+            }
+        }
+        if anyDue { refreshClaudeLogins(now: now) }
+    }
+
+    /// `claude --version` on `accountCheckQueue`, once per launch (again after Update Claude Code).
+    private func readClaudeVersion() {
+        claudeVersionRead = true
+        let checker = claudeLogin
+        accountCheckQueue.async { [weak self] in
+            let version = checker.versionOutput()
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if version != self.claudeVersionOutput { self.claudeVersionOutput = version }
             }
         }
     }

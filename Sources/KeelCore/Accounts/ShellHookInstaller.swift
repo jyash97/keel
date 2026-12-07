@@ -11,8 +11,11 @@
 //     symlink into a dotfiles folder: the backup holds the real file's content but is never
 //     placed inside your dotfiles repository;
 //   - symlinks are resolved (a dotfiles setup keeps its link; the real file is edited);
-//   - writes are atomic and keep the file's permissions (0644 for a file Keel creates);
-//   - Disconnect removes exactly the marked block and keeps the backup. A file that Keel created
+//   - writes are atomic and keep the file's permissions (0644 for a file Keel creates). A file that is
+//     read-only, locked (uchg) or hard-linked, a pipe, a file over 8 MB, or a link to a file that is gone is
+//     refused with a plain message (UserFileGuard). Each file's edit holds Keel's lock file and is redone from a
+//     fresh read when the file changed between Keel's read and its write;
+//   - Disconnect removes the marked block (a line you typed inside it stays) and keeps the backup. A file that Keel created
 //     (no backup exists) and that holds nothing but Keel's own block is removed again; a file with
 //     anything else in it is only edited;
 //   - zsh with a custom ZDOTDIR is not edited at all (zsh would not read ~/.zshrc): Connect
@@ -171,6 +174,50 @@ public struct ShellHookInstaller {
         return found
     }
 
+    /// One file to look at for `userLinesThatWin`.
+    private struct LaterFile {
+        var path: String
+        /// The shell reads the whole file after Keel's line (see `ShellHookRules.namesSetAfterHook`).
+        var hookRunsFirst: Bool
+        /// Only a variable that `env` clears counts (fish's universal variables: Keel's global value hides
+        /// one, but `set -e -g` leaves it in place, so it shows again).
+        var onlyCleared: Bool
+    }
+
+    /// The user's own lines that a new terminal of `shell` runs AFTER Keel's line and that set a folder variable of
+    /// `env`, one entry per file: those lines win, so new terminals keep the user's value instead of the account's.
+    /// Keel never edits them; the switch toast says so. zsh: lines after Keel's block in ~/.zshrc, and ~/.zlogin (a
+    /// login shell, which is what Terminal, iTerm2 and Ghostty start, reads it after ~/.zshrc). bash: lines after
+    /// the block in each file it is in. fish: config.fish (read after conf.d), and an exported universal variable in
+    /// fish_variables when `env` clears that variable. Empty for another shell, and for zsh with a custom ZDOTDIR
+    /// (Keel cannot tell which files zsh then reads).
+    public func userLinesThatWin(shell: ShellKind, env: AccountEnvironment) -> [ShellHookUserExport] {
+        let names = env.folderVariables.map { $0.name }
+        let cleared = Set(env.folderVariables.filter { $0.value == nil }.map { $0.name })
+        var files: [LaterFile] = []
+        switch shell {
+        case .other:
+            return []
+        case .zsh:
+            if zdotdirSource() != nil { return [] }
+            files = targets(for: .zsh).map { LaterFile(path: $0, hookRunsFirst: false, onlyCleared: false) }
+            files.append(LaterFile(path: paths.home + "/.zlogin", hookRunsFirst: true, onlyCleared: false))
+        case .bash:
+            files = targets(for: .bash).map { LaterFile(path: $0, hookRunsFirst: false, onlyCleared: false) }
+        case .fish:
+            files = [LaterFile(path: paths.home + "/.config/fish/config.fish", hookRunsFirst: true, onlyCleared: false),
+                     LaterFile(path: paths.home + "/.config/fish/fish_variables", hookRunsFirst: true, onlyCleared: true)]
+        }
+        var found: [ShellHookUserExport] = []
+        for file in files {
+            guard let text = readText(resolved(file.path)) else { continue }
+            var hits = ShellHookRules.namesSetAfterHook(in: text, watched: names, hookRunsFirst: file.hookRunsFirst)
+            if file.onlyCleared { hits = hits.filter { cleared.contains($0) } }
+            if !hits.isEmpty { found.append(ShellHookUserExport(path: displayPath(file.path), names: hits)) }
+        }
+        return found
+    }
+
     /// The backup file for `path`: right next to it (a symlink is not followed). An older backup
     /// (`.tend-backup`, from before v0.9.0) is the one returned when only that exists.
     public static func backupPath(forFile path: String) -> String {
@@ -205,11 +252,16 @@ public struct ShellHookInstaller {
             throw AccountError.shellUnsupported
         case .fish:
             let path = ShellHookRules.fishFile(home: paths.home)
-            let existing = resolved(path)
-            if fm.fileExists(atPath: existing.path) && !fishFileIsOurs(at: existing) {
-                throw AccountError.writeFailed("\(path) already exists and was not made by Keel")
+            try UserFileGuard.checkNotDanglingLink(path)
+            try UserFileEdit.run(lockPath: lockPath) {
+                let existing = resolved(path)
+                let (data, stamp) = try UserFileGuard.readData(existing.path)
+                if data != nil && !fishFileIsOurs(at: existing) {
+                    throw AccountError.writeFailed("\(path) already exists and was not made by Keel")
+                }
+                // The real file (a link into a dotfiles folder stays a link).
+                try write(ShellHookRules.fishFileContent(), to: existing, expecting: stamp)
             }
-            try write(ShellHookRules.fishFileContent(), to: URL(fileURLWithPath: path))
             // The file Tend wrote would source the same account file a second time.
             if legacyFishFileIsOurs() { try? fm.removeItem(atPath: ShellHookRules.legacyFishFile(home: paths.home)) }
             return [path]
@@ -221,19 +273,21 @@ public struct ShellHookInstaller {
                                                      exists: { FileManager.default.fileExists(atPath: $0) })
             var changed: [String] = []
             for path in targets {
-                if try addBlock(toPath: path) { changed.append(path) }
+                if try UserFileEdit.run(lockPath: lockPath, { try addBlock(toPath: path) }) { changed.append(path) }
             }
             return changed
         }
     }
 
     private func addBlock(toPath path: String) throws -> Bool {
+        // A link to a file that is gone: refused, never replaced by a plain file.
+        try UserFileGuard.checkNotDanglingLink(path)
         let url = resolved(path)
-        let existed = fm.fileExists(atPath: url.path)
+        let (data, stamp) = try UserFileGuard.readData(url.path)
+        let existed = data != nil
         var original = ""
-        if existed {
-            guard let data = fm.contents(atPath: url.path),
-                  let text = String(data: data, encoding: .utf8) else {
+        if let data = data {
+            guard let text = String(data: data, encoding: .utf8) else {
                 throw AccountError.unreadable(path)
             }
             original = text
@@ -243,11 +297,13 @@ public struct ShellHookInstaller {
             // A block from before v0.9.0 gets the new markers and source line, in place. Its backup (if
             // the file had one) already exists, so no new one is made.
             guard ShellHookRules.hasLegacyBlock(original) else { return false }
-            try write(ShellHookRules.upgradeLegacy(in: original), to: url)
+            try write(ShellHookRules.upgradeLegacy(in: original), to: url, expecting: stamp)
             return true
         case .damaged: throw AccountError.damagedBlock(path)
         case .absent: break
         }
+        // A read-only, locked or hard-linked file: refused before the backup is made.
+        try UserFileGuard.checkWritable(url.path)
         // The backup comes first. If it cannot be made, nothing is changed.
         if existed {
             // Next to the path the shell reads, not next to the real file behind a symlink.
@@ -260,7 +316,7 @@ public struct ShellHookInstaller {
                 }
             }
         }
-        try write(ShellHookRules.insert(into: original), to: url)
+        try write(ShellHookRules.insert(into: original), to: url, expecting: stamp)
         return true
     }
 
@@ -276,7 +332,7 @@ public struct ShellHookInstaller {
                 if try removeFishFile(at: path) { changed.append(path) }
                 continue
             }
-            if try removeBlock(fromPath: path) { changed.append(path) }
+            if try UserFileEdit.run(lockPath: lockPath, { try removeBlock(fromPath: path) }) { changed.append(path) }
         }
         let legacyFish = ShellHookRules.legacyFishFile(home: paths.home)
         if legacyFishFileIsOurs() {
@@ -325,12 +381,15 @@ public struct ShellHookInstaller {
 
     private func removeBlock(fromPath path: String) throws -> Bool {
         let url = resolved(path)
-        guard let text = readText(url), ShellHookRules.state(of: text) == .present else { return false }
+        guard case .file(let data, let stamp) = UserFileGuard.read(url.path),
+              let text = String(data: data, encoding: .utf8),
+              ShellHookRules.state(of: text) == .present else { return false }
         let updated = ShellHookRules.remove(from: text)
         if onlyHoldsKeelBlock(path: path, text: text) {
             // Keel made this file at Connect (there was nothing to back up) and it holds exactly what
             // Keel wrote into a new file, byte for byte: remove it instead of leaving an empty file.
             // A file with anything else in it, even only blank lines, is edited, never deleted.
+            try UserFileGuard.checkUnchanged(url.path, since: stamp)
             do {
                 try fm.removeItem(at: url)
             } catch {
@@ -338,7 +397,7 @@ public struct ShellHookInstaller {
             }
             return true
         }
-        try write(updated, to: url)
+        try write(updated, to: url, expecting: stamp)
         return true
     }
 
@@ -355,14 +414,18 @@ public struct ShellHookInstaller {
 
     // MARK: - File helpers
 
+    /// Keel's lock file: one edit of a user's file at a time, across copies of Keel (FileLock).
+    private var lockPath: String { FileLock.path(supportDir: paths.supportDir) }
+
     /// Where the file really is (symlinks followed), so a dotfiles link is kept.
     private func resolved(_ path: String) -> URL {
         URL(fileURLWithPath: path).resolvingSymlinksInPath()
     }
 
-    /// The file as text; nil when it is missing or is not UTF-8 text.
+    /// The file as text; nil when it is missing, is not UTF-8 text, or is not a file Keel reads (a pipe, a file
+    /// over 8 MB: see UserFileGuard).
     private func readText(_ url: URL) -> String? {
-        guard let data = fm.contents(atPath: url.path) else { return nil }
+        guard case .file(let data, _) = UserFileGuard.read(url.path) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -379,8 +442,11 @@ public struct ShellHookInstaller {
     }
 
     /// Atomic write that keeps the file's permissions (0644 for a new file) and makes the folder
-    /// first when needed (~/.config/fish/conf.d).
-    private func write(_ text: String, to url: URL) throws {
+    /// first when needed (~/.config/fish/conf.d). Refused for a read-only, locked or hard-linked file, and redone
+    /// from a fresh read (`UserFileEdit.run`) when the file is no longer what was read (`stamp`; nil: no file).
+    private func write(_ text: String, to url: URL, expecting stamp: FileStamp?) throws {
+        try UserFileGuard.checkWritable(url.path)
+        try UserFileGuard.checkUnchanged(url.path, since: stamp)
         let existing = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber
         do {
             try fm.createDirectory(atPath: url.deletingLastPathComponent().path, withIntermediateDirectories: true)

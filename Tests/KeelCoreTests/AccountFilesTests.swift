@@ -160,39 +160,95 @@ final class AccountFilesTests: XCTestCase {
         XCTAssertFalse(line.contains("set -e CODEX_HOME"))
     }
 
-    func testSignInToClaudeShowsTheLiveFolderInsteadOfHidingIt() {
-        let note = TerminalCommandRules.claudeSignInNote(account: workAccount, home: "/Users/y", shell: .zsh)
-        XCTAssertEqual(note, "clear; echo 'Keel: this terminal is Work. CLAUDE_CONFIG_DIR is now:' \"$CLAUDE_CONFIG_DIR\"; "
-                       + "echo 'It should be /Users/y/.claude-work.'; "
-                       + "echo 'If it is, type claude, then /login. If not, close this window and do not sign in here.'")
-        let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: note)
+    func testSignInToClaudeRunsOnlyInTheAccountsOwnFolder() {
+        let command = TerminalCommandRules.claudeLoginCommand(account: workAccount, home: "/Users/y", shell: .zsh)
+        let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"
+        let intro = "Keel: signing in Work. Your browser decides which Claude account signs in. If it is signed in to"
+            + " another account, sign out of claude.ai there first, or open the sign-in page in a private window."
+        XCTAssertEqual(command, "clear; " + check + " && echo '" + intro + "'; "
+                       + check + " && claude auth login && echo 'Keel: Work is signed in. You can close this window.'; "
+                       + check + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so"
+                       + " Keel did not start the sign-in. Close this window and try again from Keel.'")
+        let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: command)
         XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; "))
-        XCTAssertTrue(line.hasSuffix("do not sign in here.'"))
-        // The default account: the variable should be empty.
-        let standard = TerminalCommandRules.claudeSignInNote(account: defaultAccount, home: "/Users/y", shell: .bash)
-        XCTAssertTrue(standard.contains("echo 'It should be empty (Claude Code then uses ~/.claude).'"))
-        // A name with a quote stays one quoted word, for sh and for fish.
+        XCTAssertTrue(line.hasSuffix("try again from Keel.'"))
+        // Never "type claude, then /login" in a terminal that may run as another account.
+        XCTAssertFalse(command.contains("/login"))
+    }
+
+    func testSignInToClaudeForTheDefaultAccountNeedsAnEmptyVariable() {
+        let standard = TerminalCommandRules.claudeLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
+        XCTAssertTrue(standard.hasPrefix("clear; [ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Default. "))
+        XCTAssertTrue(standard.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth login && echo "))
+        XCTAssertTrue(standard.hasSuffix("[ -z \"$CLAUDE_CONFIG_DIR\" ] || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not empty, so Keel did not start the sign-in. Close this window and try again from Keel.'"))
+    }
+
+    func testSignInToClaudeOnAnOldVersionStartsClaudeAndPrintsTheNotes() {
+        // Before 2.1.290 first-run setup shows its login prompt anyway, so the sign-in is `claude` itself.
+        let old = TerminalCommandRules.claudeLoginCommand(account: workAccount, home: "/Users/y", shell: .zsh,
+                                                          authLogin: false,
+                                                          notes: ["ANTHROPIC_API_KEY is set in ~/.zshrc."])
+        let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"
+        XCTAssertTrue(old.contains("; " + check + " && echo 'ANTHROPIC_API_KEY is set in ~/.zshrc.'; " + check + " && claude; "))
+        XCTAssertFalse(old.contains("claude auth login"))
+        XCTAssertFalse(old.contains("is signed in. You can close this window"))
+    }
+
+    func testSignInToClaudeQuotesOddNamesForEachShell() {
         let odd = Account(id: "odd", label: "O'Neil", colorIndex: 0, claudeDir: "/Users/y/.claude-o'neil",
                           codexHome: nil, isDefault: false)
-        XCTAssertTrue(TerminalCommandRules.claudeSignInNote(account: odd, home: "/Users/y", shell: .zsh)
-            .contains("echo 'Keel: this terminal is O'\\''Neil. CLAUDE_CONFIG_DIR is now:' \"$CLAUDE_CONFIG_DIR\""))
-        XCTAssertTrue(TerminalCommandRules.claudeSignInNote(account: odd, home: "/Users/y", shell: .fish)
-            .contains("echo 'It should be /Users/y/.claude-o\\'neil.'"))
+        let zsh = TerminalCommandRules.claudeLoginCommand(account: odd, home: "/Users/y", shell: .zsh)
+        XCTAssertTrue(zsh.contains("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-o'\\''neil' ] && echo 'Keel: signing in O'\\''Neil. "))
+        let fish = TerminalCommandRules.claudeLoginCommand(account: odd, home: "/Users/y", shell: .fish)
+        XCTAssertTrue(fish.contains("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-o\\'neil' ] && echo 'Keel: signing in O\\'Neil. "))
+        XCTAssertTrue(fish.contains("is not /Users/y/.claude-o\\'neil, so Keel did not start the sign-in."))
+    }
+
+    func testTheCopiedSignInCommandCarriesTheFolderItself() {
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: workAccount, home: "/Users/y", shell: .zsh),
+                       "CLAUDE_CONFIG_DIR='/Users/y/.claude-work' claude auth login")
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: workAccount, home: "/Users/y", shell: .fish),
+                       "env CLAUDE_CONFIG_DIR='/Users/y/.claude-work' claude auth login")
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: workAccount, home: "/Users/y", shell: .other,
+                                                                authLogin: false),
+                       "env CLAUDE_CONFIG_DIR='/Users/y/.claude-work' claude")
+        // The default account: the variable is removed for that one command (a subshell keeps the terminal's own).
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: defaultAccount, home: "/Users/y", shell: .bash),
+                       "(unset CLAUDE_CONFIG_DIR; claude auth login)")
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: defaultAccount, home: "/Users/y", shell: .fish),
+                       "env -u CLAUDE_CONFIG_DIR claude auth login")
+        // The user's own kept text for the default account, exactly.
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: defaultAccount, home: "/Users/y", shell: .zsh,
+                                                                keepDefaultConfigDir: "/Users/y/.claude/"),
+                       "CLAUDE_CONFIG_DIR='/Users/y/.claude/' claude auth login")
+        XCTAssertEqual(TerminalCommandRules.copyableCodexLogin(account: workAccount, home: "/Users/y", shell: .zsh),
+                       "CODEX_HOME='/Users/y/.codex-work' codex login")
+        XCTAssertEqual(TerminalCommandRules.copyableCodexLogin(account: defaultAccount, home: "/Users/y", shell: .zsh),
+                       "(unset CODEX_HOME; codex login)")
+        let odd = Account(id: "odd", label: "Odd", colorIndex: 0, claudeDir: "/Users/y/.claude-o'x",
+                          codexHome: nil, isDefault: false)
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: odd, home: "/Users/y", shell: .zsh),
+                       "CLAUDE_CONFIG_DIR='/Users/y/.claude-o'\\''x' claude auth login")
     }
 
     func testSignInToCodexRunsOnlyWhenCodexHomeIsTheAccountsFolder() {
         let command = TerminalCommandRules.codexLoginCommand(account: workAccount, home: "/Users/y", shell: .zsh)
-        XCTAssertEqual(command, "[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ] && codex login; "
-                       + "[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ] || echo 'Keel: CODEX_HOME in this terminal is not "
+        let check = "[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ]"
+        XCTAssertEqual(command, check + " && echo 'Keel: signing in Work to Codex. Your browser decides which ChatGPT"
+                       + " account signs in. If it is signed in to another account, sign out there first, or open the"
+                       + " sign-in page in a private window.'; "
+                       + check + " && codex login; "
+                       + check + " || echo 'Keel: CODEX_HOME in this terminal is not "
                        + "/Users/y/.codex-work, so codex login did not run. Close this window and try again from Keel.'")
         // An account on ~/.codex (the default account): the variable must be empty.
         let standard = TerminalCommandRules.codexLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
-        XCTAssertTrue(standard.hasPrefix("[ -z \"$CODEX_HOME\" ] && codex login; [ -z \"$CODEX_HOME\" ] || echo "))
+        XCTAssertTrue(standard.hasPrefix("[ -z \"$CODEX_HOME\" ] && echo 'Keel: signing in Default to Codex. "))
+        XCTAssertTrue(standard.contains("; [ -z \"$CODEX_HOME\" ] && codex login; [ -z \"$CODEX_HOME\" ] || echo "))
         // fish quoting.
         let odd = Account(id: "odd", label: "Odd", colorIndex: 0, claudeDir: "/Users/y/.claude-odd",
                           codexHome: "/Users/y/.codex-o'x", isDefault: false)
         XCTAssertTrue(TerminalCommandRules.codexLoginCommand(account: odd, home: "/Users/y", shell: .fish)
-            .hasPrefix("[ \"$CODEX_HOME\" = '/Users/y/.codex-o\\'x' ] && codex login; "))
+            .hasPrefix("[ \"$CODEX_HOME\" = '/Users/y/.codex-o\\'x' ] && echo "))
         let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: command)
         XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; export CODEX_HOME='/Users/y/.codex-work'; "))
         XCTAssertFalse(line.contains("clear"))

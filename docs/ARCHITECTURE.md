@@ -28,7 +28,7 @@ what it is, why, how data flows, the files in reading order, permissions, perfor
 
 | Folder | What it does | Screen |
 | --- | --- | --- |
-| [`Core`](../Sources/KeelCore/Core/README.md) | `Config` and `ConfigStore`, `Paths`, `Shell` (every git and other command), `Libproc`, `Fmt`, `BuildConfig`, `SelfUsage`, `BackupFiles`, the process models (`ProcModels`), the login item rules, the Keel mark's path data. | everywhere |
+| [`Core`](../Sources/KeelCore/Core/README.md) | `Config` and `ConfigStore`, `Paths`, `Shell` (every git and other command), `Libproc`, `Fmt`, `BuildConfig`, `SelfUsage`, `BackupFiles`, the safe edits of a user's settings files (`FileLock`, `UserFileGuard`: one edit at a time, bounded reads, "changed since Keel read it", `.keel-backup` of a linked file in Keel's `link-backups/`), the snapshot backups in Keel's `Backups/` folder (`BackupService`, `BackupRules`, `BackupFilters`, `BackupManifest`), the process models (`ProcModels`), the login item rules, the Keel mark's path data. | everywhere |
 | [`Sessions`](../Sources/KeelCore/Sessions/README.md) | Session status (Working, Idle, Needs you), the Claude Code scripts (`KeelScripts`), hook and status parsers, `ClaudeIntegration` and the `settings.json` editor (every Keel hook in Claude Code goes through them), branch, terminal location, stuck-subagent files and rules. | Now, Jump |
 | [`Codex`](../Sources/KeelCore/Codex/README.md) | Codex status from its rollout log, thread matching, the background service index, command trees. | Now, Memory |
 | [`Usage`](../Sources/KeelCore/Usage/README.md) | Claude profile discovery, Codex limits, silent reset detection, usage credits past a limit (`SpendRules`), sessions using tokens fast (`BurnRules`), the menu bar glyph choice. | Now, menu bar |
@@ -148,7 +148,7 @@ Full text, with the reasons: [SAFETY_AND_MEMORY.md](SAFETY_AND_MEMORY.md). Keel 
 
 - Native AppKit and SwiftUI only: no web views, no packages, no database. Settings and caches are small JSON files.
 - One timer. The SwiftUI tree exists only while the popover is open; screen view models are made on first use.
-- Only file tails are read (Codex logs, 64 KB or 256 KB); transcripts never. Caches and clocks are pruned to live pids every tick.
+- Only file tails are read (64 KB or 256 KB). Codex keeps its limit numbers only in its session logs, so Keel reads the end of the newest ones in memory and keeps just those numbers; it never keeps, shows or sends any text of a transcript, and never opens Claude Code's. Caches and clocks are pruned to live pids every tick.
 - No timers, repeating animations or `GeometryReader` inside views (the short transitions of `Motion.swift` run only when something changes, then stop). Background work is `qos: .utility`.
 - An unchanged tick result is not written back, so nothing re-renders for nothing. Screen-only data is dropped when the panel closes.
 - Every destructive action has a confirm card that lists exactly what will happen. Old worktrees go to the Trash by default (after the safety re-checks; the Cleanup tab can delete them for good instead), while `node_modules` and protected worktrees go to the Trash; `rm -rf` runs only on a folder Keel renamed itself, behind a path guard; branches only when "Delete merged PR branches" is ticked, and only with `git branch -d`; no `--force`.

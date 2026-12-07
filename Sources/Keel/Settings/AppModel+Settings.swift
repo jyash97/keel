@@ -127,14 +127,16 @@ extension AppModel {
     /// With Session limits on, the guard hooks go in as well (Connect is what makes a profile watchable).
     /// - toast: false when a caller says the result itself (the first-launch setup lists it on its last screen).
     /// - completion: called on the main thread when the edit is done: nil on success, else the error's words.
-    func connectProfile(_ profile: ClaudeProfile, toast: Bool = true, completion: ((String?) -> Void)? = nil) {
+    /// - skipBackup: the person saw "Couldn't back up first" and chose Go on (the snapshot of Connect is skipped).
+    func connectProfile(_ profile: ClaudeProfile, toast: Bool = true, skipBackup: Bool = false,
+                        completion: ((String?) -> Void)? = nil) {
         settingsError = nil
         let withGuard = guardWanted
         let allowWait = config.pauseOnMemory != .off
         actionQueue.async { [weak self] in
             guard let self = self else { return }
             do {
-                try self.claude.connect(profileDir: profile.dir)
+                try self.claude.connect(profileDir: profile.dir, skipBackup: skipBackup)
                 if withGuard { try self.claude.addGuard(profileDir: profile.dir, allowWait: allowWait) }
                 DispatchQueue.main.async {
                     if withGuard {
@@ -149,6 +151,17 @@ extension AppModel {
                     self.markProfilesDirty()
                     completion?(nil)
                 }
+            } catch let error as BackupError where completion == nil && !skipBackup {
+                // The snapshot before the change could not be made, so nothing was written. The card asks; Go on
+                // connects without it, Cancel leaves the file as it is. Asked once: a second failure (the guard's own
+                // snapshot on the retry) is shown as an error below, so the card never comes back in a loop. The
+                // first-launch setup passes a completion and gets the words, as for any other error.
+                DispatchQueue.main.async {
+                    self.askToGoOnWithoutBackup(reason: error.reason,
+                                                doing: "show limits and status for \(profile.label)") { [weak self] in
+                        self?.connectProfile(profile, toast: toast, skipBackup: true)
+                    }
+                }
             } catch {
                 DispatchQueue.main.async {
                     self.settingsError = error.localizedDescription
@@ -160,16 +173,25 @@ extension AppModel {
         }
     }
 
-    func disconnectProfile(_ profile: ClaudeProfile) {
+    /// - skipBackup: the person saw "Couldn't back up first" and chose Go on.
+    func disconnectProfile(_ profile: ClaudeProfile, skipBackup: Bool = false) {
         settingsError = nil
         actionQueue.async { [weak self] in
             guard let self = self else { return }
             do {
-                try self.claude.disconnect(profileDir: profile.dir)
+                try self.claude.disconnect(profileDir: profile.dir, skipBackup: skipBackup)
                 DispatchQueue.main.async {
                     self.showToast("Stopped showing limits for \(profile.label). Your settings were restored.")
                     self.track(.accountDisconnected(.claude))
                     self.markProfilesDirty()
+                }
+            } catch let error as BackupError where !skipBackup {
+                // Nothing was written. Go on disconnects without the snapshot; Cancel changes nothing.
+                DispatchQueue.main.async {
+                    self.askToGoOnWithoutBackup(reason: error.reason,
+                                                doing: "stop showing limits for \(profile.label)") { [weak self] in
+                        self?.disconnectProfile(profile, skipBackup: true)
+                    }
                 }
             } catch {
                 DispatchQueue.main.async {

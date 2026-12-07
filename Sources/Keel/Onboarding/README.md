@@ -13,11 +13,27 @@ Written for a senior React/TypeScript developer who is new to Swift.
 
 | File | What it is |
 |---|---|
-| `OnboardingView.swift` | The header (Keel mark, "Skip for now") and the switch between the three screens. |
-| `OnboardingScenes.swift` | The three screens: `GoalsScreen`, `ChangesScreen`, `DoneScreen`, with the goal rows, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
+| `OnboardingView.swift` | The header (Keel mark, "Skip for now") and the switch between the screens. |
+| `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `ChangesScreen`, `DoneScreen`, with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
 | `OnboardingViewModel.swift` | What the screens read (found line, goal rows, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
 | `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, **`applyOnboardingGoals(_:)`**, Skip / Open Keel (`completeOnboarding`, `finishOnboarding`), `restartOnboarding()` (Settings > Advanced > "Play introduction") and the migration notice that waits until the setup is done. |
 | `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of screens 1 and 3; the boat settles once. |
+
+## The folders step (between screens 1 and 2, only when needed)
+
+When Keel found Claude folders besides ~/.claude that are not accounts yet (`OnboardingFolders.showsStep`), "Set up N things"
+(or "Continue" with nothing ticked) leads to **Keel found more Claude folders** (eyebrows then read "of 4"). One row per folder:
+~/.claude first ("Keel found your Claude Code folder: ~/.claude", name chips, the name field and "This is Claude Code's own
+folder, so it always stays in Keel. You can rename it any time."), then each other folder with its path, who it is signed in
+to ("Checking..." until `checkOnboardingFolders` is back: the `.claude.json` email and `claude auth status`, on
+`accountCheckQueue`; the step never waits), its running sessions and **Separate account / Same as <Default> / Ignore** with a
+line saying what the chosen one means. A folder the user's own shell sets CLAUDE_CONFIG_DIR to says so and starts as
+Separate account; a name like ~/.claude-backup starts as Ignore (KeelCore `OnboardingFolders.defaultChoice` explains every
+default). **Back** / **Continue**; nothing is written on this screen. The choices and the Default name are applied when the
+setup moves on to the last screen (`applyOnboardingFolderChoices` -> `applyClaudeFolderChoice` in
+Accounts/AppModel+AddAccount.swift): Separate = `addFoundProfile`, Same as = `Config.linkedFolders`, Ignore = nothing. Only
+~/.claude, accounts and folders chosen Separate or Same as get "Show limits and status" (`onboardingSetUpFolders`). With only
+~/.claude, screen 1 shows the same name block under the found line instead.
 
 ## The three screens
 
@@ -80,10 +96,11 @@ at launch by an earlier version, are never asked again. `notification_permission
 
 ## Skip, Open Keel and "Play introduction"
 
-- **Skip for now** (header, screens 1 and 2) writes nothing, marks the setup seen (`Config.onboardingDone`), leaves the
+- **Skip for now** (header, every screen but the last) writes nothing, marks the setup seen (`Config.onboardingDone`), leaves the
   usage-stats consent undecided and sends `onboarding_skipped` (`at_step` 1 to 3). It is not shown on screen 3: the setup is done.
 - **Open Keel** applies Open at login as the switch shows (the existing login item path, with its "Keel is not in your
-  Applications folder" note) and the stats switch as the person left it, then marks the setup seen and sends `onboarding_completed`.
+  Applications folder" note; a failure, or a copy that cannot open at login from where it is, comes back as the first toast)
+  and the stats switch as the person left it, then marks the setup seen and sends `onboarding_completed`.
 - **Play introduction** (Settings > Advanced) shows the screens again. Nothing is ticked, Open at login shows what it is now, and
   nothing is applied until the person ticks goals and presses the button. People who already saw the setup do not see it again:
   `Config.onboardingDone` is unchanged (a Bool that old files decode as false, so Tend upgraders see it once).

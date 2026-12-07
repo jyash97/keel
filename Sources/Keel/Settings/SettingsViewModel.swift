@@ -116,10 +116,25 @@ final class SettingsViewModel: ObservableObject {
 
     /// The switch shows what the system says: on only when Keel will really open at login.
     var loginItemOn: Bool { app.loginItemStatus.isOn }
-    /// One plain line under "Open at login" while the launch agent file is doing the job.
+    /// True while a change is on its way to macOS: the switch ignores taps, and its caption says so.
+    private var loginItemBusy = false {
+        willSet { objectWillChange.send() }
+    }
+    /// The last use of the switch that did not end as asked: what was asked, and the sentence to show.
+    private var loginItemAnswer: (wanted: Bool, text: String)? = nil {
+        willSet { objectWillChange.send() }
+    }
+    /// One plain line under "Open at login": "Checking with macOS..." while busy, or how Keel opens while the
+    /// launch agent does the job.
     var loginItemCaption: String? {
-        app.loginItemStatus == .launchAgent
-            ? "Opens at login through a backup method, because macOS did not accept Keel as a login item." : nil
+        if loginItemBusy { return LoginItemText.working }
+        return app.loginItemStatus == .launchAgent ? LoginItemText.agentCaption : nil
+    }
+    /// Why the switch did not change, with the next step. Shown right under the switch, where it was used (the
+    /// note at the top of Settings is out of sight there). Gone once the switch shows what was asked.
+    var loginItemProblem: String? {
+        guard let answer = loginItemAnswer, app.loginItemStatus.isOn != answer.wanted else { return nil }
+        return answer.text
     }
     /// The exact words (with the folder) for the "Details" under that line; nil unless the line shows.
     var loginItemDetail: String? {
@@ -128,8 +143,9 @@ final class SettingsViewModel: ObservableObject {
     /// True while macOS waits for the user to allow Keel in System Settings > Login Items.
     var loginItemNeedsApproval: Bool { app.loginItemStatus == .needsApproval }
     var loginItemApprovalLine: String { LoginItemText.approval }
-    /// The note when Keel runs from a temporary location or outside Applications; nil when all is well.
+    /// The note when Keel runs from a temporary copy, a disk image or outside Applications; nil when all is well.
     var loginItemPlaceNote: String? { LoginItemText.placeNote(for: app.appLocation) }
+    var loginItemPlaceTitle: String { LoginItemText.placeTitle }
 
     // MARK: - Notification status and the test (the first rows of Alerts and prompts)
 
@@ -622,6 +638,20 @@ final class SettingsViewModel: ObservableObject {
         (path as NSString).abbreviatingWithTildeInPath
     }
 
+    // MARK: - Backups (Settings > Backups; see Settings/BackupsActions.swift)
+
+    var backupsSectionTitle: String { BackupText.sectionTitle }
+    var backupsTitle: String { BackupText.rowTitle }
+    /// When the last backup was made, what goes in, and that restoring is copying a file back by hand.
+    var backupsCaption: String {
+        BackupText.caption(last: app.lastBackupDate, now: Date(), problem: app.backupProblem)
+    }
+    var backupBusy: Bool { app.backupBusy }
+    var backUpNowTitle: String { app.backupBusy ? BackupText.backingUp : BackupText.backUpNow }
+    var showBackupsTitle: String { BackupText.showInFinder }
+    func backUpNow() { app.backUpNow() }
+    func showBackupsInFinder() { app.showBackupsInFinder() }
+
     // MARK: - Support Keel
 
     /// "If Keel helps, a star on GitHub helps other people find it."
@@ -638,7 +668,16 @@ final class SettingsViewModel: ObservableObject {
     /// - direction: +1 or -1. GB move by 1, the battery floor by 5 %.
     func stepLeakThreshold(_ direction: Int) { app.setLeakThresholdGB(leakThresholdGB + direction) }
     func stepBatteryFloor(_ direction: Int) { app.setAwakeBatteryFloor(batteryFloor + 5 * direction) }
-    func setLoginItem(_ on: Bool) { app.setLoginItem(on) }
+    func setLoginItem(_ on: Bool) {
+        guard !loginItemBusy else { return }
+        loginItemBusy = true
+        loginItemAnswer = nil
+        app.setLoginItem(on) { [weak self] result in
+            guard let self = self else { return }
+            self.loginItemBusy = false
+            if let text = result.error { self.loginItemAnswer = (wanted: on, text: text) }
+        }
+    }
     func openLoginItemsSettings() { app.openLoginItemsSettings() }
     func showAppInFinder() { app.revealAppInFinder() }
     func openApplicationsFolder() { app.openApplicationsFolder() }

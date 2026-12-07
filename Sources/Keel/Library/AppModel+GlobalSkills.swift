@@ -10,7 +10,9 @@
 //     plain reason; the technical link line is kept per row for its tooltip)
 //   - linking the global skills into a new account right after Add account made it
 // Every action plans first (on libraryQueue), then shows ONE confirm card that lists every link it will make
-// or remove; Confirm runs exactly that plan. A skill is never moved, copied, edited or deleted. Keel makes and
+// or remove; Confirm runs exactly that plan, after a snapshot backup (Settings/BackupsActions.swift). Turning
+// "Keep every account up to date" on backs up first too, and so does every refresh that may link skills on its
+// own (`refresh(snapshot:input:)`). A skill is never moved, copied, edited or deleted. Keel makes and
 // removes symbolic links, and every link is written to the ledger (skill-links.json). All file work runs on
 // libraryQueue, the one writer of the ledger; results come back with DispatchQueue.main.async. No network.
 // Read Sources/Keel/Library/README.md ("Global skills") first.
@@ -27,10 +29,43 @@ struct GlobalSkillsInput {
 }
 
 extension GlobalSkillsService {
+    /// The snapshot backup taken before "Keep every account up to date" links skills into Claude folders on its own;
+    /// it is given those folders. Set once at launch (Settings/BackupsActions.swift `prepareBackups`), read on
+    /// libraryQueue. nil in tests and before launch: then no backup is taken.
+    static var backupBeforeAutomaticLinks: ((_ claudeDirs: [String]) throws -> Void)?
+
     /// `refresh` with what the app collected in `AppModel.globalSkillsInput()`.
-    func refresh(snapshot: LibrarySnapshot, input: GlobalSkillsInput) -> GlobalSkillsState {
-        refresh(snapshot: snapshot, accounts: input.accounts, worktrees: input.worktrees,
-                codexLabels: input.codexLabels, codexHomes: input.codexHomes)
+    /// When "Keep every account up to date" is on and there are skills it may link, a snapshot backup comes first
+    /// (`backupBeforeAutomaticLinks`, which reuses the newest backup when nothing changed). When none could be made,
+    /// this refresh links nothing on its own: the service only syncs into the accounts it is given, so it is given
+    /// none, and the next refresh tries again. Settings > Backups says why.
+    /// - skipBackup: the caller backed up just before (a Use everywhere change, the switch), or the person saw
+    ///   "Couldn't back up first" and chose Go on.
+    func refresh(snapshot: LibrarySnapshot, input: GlobalSkillsInput, skipBackup: Bool = false) -> GlobalSkillsState {
+        var accounts = input.accounts
+        if !skipBackup, !accounts.isEmpty, let backUp = GlobalSkillsService.backupBeforeAutomaticLinks {
+            let summary = self.summary()
+            if summary.syncOn && summary.globalCount > 0 {
+                do {
+                    try backUp(accounts.map { (account: SkillAccountRef) -> String in account.claudeDir })
+                } catch {
+                    NSLog("Keel: no backup before linking skills on their own, so nothing is linked this time")
+                    accounts = []
+                }
+            }
+        }
+        var state = refresh(snapshot: snapshot, accounts: accounts, worktrees: input.worktrees,
+                            codexLabels: input.codexLabels, codexHomes: input.codexHomes)
+        if accounts.isEmpty && !input.accounts.isEmpty {
+            // Still counted, so the rows do not read as if there were no accounts. Which accounts lack a skill is
+            // known again after the next refresh.
+            let fm = FileManager.default
+            state.accountCount = input.accounts.filter { (account: SkillAccountRef) -> Bool in
+                var isFolder: ObjCBool = false
+                return fm.fileExists(atPath: account.claudeDir, isDirectory: &isFolder) && isFolder.boolValue
+            }.count
+        }
+        return state
     }
 }
 
@@ -130,7 +165,9 @@ extension AppModel {
                     confirmLabel: confirmLabel,
                     onConfirm: { [weak self] in
                         onConfirmed?()
-                        self?.runGlobalSkillsPlan(plan)
+                        // A snapshot backup of the skills folders first (when it fails, a card asks whether to go on).
+                        self?.backUpFirst(.beforeUseEverywhere, doing: "change which skills are used everywhere",
+                                          then: { self?.runGlobalSkillsPlan(plan) })
                     },
                     isDestructive: !critical.isEmpty))
             }
@@ -147,7 +184,9 @@ extension AppModel {
         let snapshot = librarySnapshot
         libraryQueue.async { [weak self] in
             let result = service.run(plan: plan)
-            let state = service.refresh(snapshot: snapshot, input: input)
+            // Backed up before the card's plan ran (or the person chose Go on): no second snapshot for what the
+            // refresh may link on its own right after.
+            let state = service.refresh(snapshot: snapshot, input: input, skipBackup: true)
             DispatchQueue.main.async { self?.finishGlobalSkillsChange(state: state, outcome: result.outcome) }
         }
     }
@@ -231,7 +270,26 @@ extension AppModel {
     /// are linked into every Claude account that lacks them, now and after each scan (so also into an account added
     /// later); anything else waits for "Link into Claude". It never turns Use everywhere on for another skill.
     /// Off: nothing new is linked; links already made stay. No confirm: it only links what you approved.
+    /// On makes links at once, so a snapshot backup comes first (when it fails, the card asks whether to go on;
+    /// Cancel leaves the switch off). Off changes only Keel's own ledger: no backup.
     func setKeepGlobalSkillsInSync(_ on: Bool) {
+        guard hasGlobalSkills, !isChangingGlobalSkills, !isScanningLibrary else { return }
+        guard on else {
+            applyKeepGlobalSkillsInSync(false)
+            return
+        }
+        // Busy while the backup runs, so the switch cannot be pressed twice.
+        isChangingGlobalSkills = true
+        backUpFirst(.beforeUseEverywhere, doing: "keep every account up to date",
+                    onFailure: { [weak self] in self?.isChangingGlobalSkills = false },
+                    then: { [weak self] in
+                        self?.isChangingGlobalSkills = false
+                        self?.applyKeepGlobalSkillsInSync(true)
+                    })
+    }
+
+    /// The switch's change itself, on libraryQueue (after the backup when turning on).
+    private func applyKeepGlobalSkillsInSync(_ on: Bool) {
         guard hasGlobalSkills, !isChangingGlobalSkills, !isScanningLibrary else { return }
         isChangingGlobalSkills = true
         let service = globalSkillsService
@@ -239,7 +297,8 @@ extension AppModel {
         let snapshot = librarySnapshot
         libraryQueue.async { [weak self] in
             service.setKeepInSync(on)
-            let state = service.refresh(snapshot: snapshot, input: input)
+            // On: backed up just before, or the person chose Go on. Off: nothing is linked.
+            let state = service.refresh(snapshot: snapshot, input: input, skipBackup: true)
             DispatchQueue.main.async { self?.finishSyncChange(state: state, on: on) }
         }
     }

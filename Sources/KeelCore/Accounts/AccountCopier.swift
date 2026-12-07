@@ -434,10 +434,11 @@ public struct AccountCopier {
             return AccountCopyItemResult(item: item, entries: 0, leftOut: 0,
                                          failed: [display + " (not valid JSON)"])
         case .object(let dictionary):
-            // The user's own status line, saved when the source account was connected.
+            // The user's own status line, saved when the source account was connected. Looked up the way the status
+            // line wrapper does it: under the folder as given, then under its real path (a folder reached through a
+            // link, two profiles that are one folder), so the copy never ends up with Keel's line or none.
             let sourceDir = ProfileDiscovery.normalize((item.from as NSString).deletingLastPathComponent)
-            let origFile = paths.origStatusLineDir + "/" + Paths.origKey(forProfileDir: sourceDir)
-            let original = try? String(contentsOfFile: origFile, encoding: .utf8)
+            let original = ClaudeIntegration(paths: paths).savedStatusLineCommand(profileDir: sourceDir)
             let prepared = AccountCopyPlan.settingsForCopy(dictionary, originalStatusLine: original)
             if prepared.settings.isEmpty {
                 return AccountCopyItemResult(item: item, entries: 0, leftOut: 0, failed: [],

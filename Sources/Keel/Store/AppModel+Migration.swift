@@ -37,7 +37,7 @@ extension AppModel {
         let deferred = legacyAppRunning
         workQueue.async {
             if deferred {
-                integration.refreshScriptsIfInstalled()
+                if let kept = integration.refreshScriptsIfInstalled() { self.tellEditedStatusLineKept(kept) }
                 return
             }
             // Every Claude Code profile Keel knows of: the default, ~/.claude-* folders, the accounts', the
@@ -75,8 +75,9 @@ extension AppModel {
                     LegacyMigration.markCodexRetrustPending()
                 }
             }
-            // Bring Keel's Claude scripts up to date if they were installed by an older version.
-            integration.refreshScriptsIfInstalled()
+            // Bring Keel's Claude scripts up to date if they were installed by an older version. A status line
+            // script the person had edited is kept as a copy first; they are told once where it is.
+            if let kept = integration.refreshScriptsIfInstalled() { self.tellEditedStatusLineKept(kept) }
             // ... and the hook entries of the Connected profiles (the question entry, PreToolUse with the
             // matcher AskUserQuestion, came with a later version). Only Keel's own missing entries are added.
             // A file Keel cannot read stays as it is (Connect shows the problem when it is pressed).
@@ -84,6 +85,21 @@ extension AppModel {
             // Codex folders Keel already manages (guard or ask entry) get the two subagent entries too. A folder
             // or file that Keel does not manage is never created or changed.
             for home in homes { _ = try? codex.syncSubagent(codexHome: home) }
+        }
+    }
+
+    /// Any queue. keel-statusline.sh had been edited, so Keel kept that version at `copyPath` before putting its own
+    /// back. Said once: a toast now when the panel is open, else when it next opens (`configNotice`, which
+    /// `panelDidOpen` shows once). At launch the panel is almost always closed, and a toast then would be missed.
+    func tellEditedStatusLineKept(_ copyPath: String) {
+        let text = ClaudeIntegration.editedStatusLineNotice(copyPath: copyPath)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.panelOpen {
+                self.showToast(text)
+            } else {
+                self.configNotice = self.configNotice.map { $0 + " " + text } ?? text
+            }
         }
     }
 

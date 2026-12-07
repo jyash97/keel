@@ -228,7 +228,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     @objc private func switchAccountFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        model.switchAccount(to: id)
+        model.switchAccount(to: id, source: .menuBar)
     }
 
     @objc private func openTerminalFromMenu(_ sender: NSMenuItem) {

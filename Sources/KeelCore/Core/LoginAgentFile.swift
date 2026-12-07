@@ -1,8 +1,9 @@
 // LoginAgentFile.swift
 // Layer: KeelCore / Core / services.
-// The fallback for Open at login: one small launch agent file in ~/Library/LaunchAgents, written only
-// when macOS refuses the login item, and removed when the item is turned off (or the system takes it).
-// It runs `/usr/bin/open -a <Keel.app>` at the next login. Takes Paths, so tests use a temporary home.
+// The launch agent behind Open at login: one small file in ~/Library/LaunchAgents. It runs
+// `/usr/bin/open -b app.keel.mac` at the next login, so it does not care where Keel is or which build it is.
+// An ad-hoc build uses it as the way to open at login; a Developer ID build only when macOS refuses the login
+// item. Removed when Open at login is turned off. Takes Paths, so tests use a temporary home.
 import Foundation
 
 public struct LoginAgentFile {
@@ -16,10 +17,15 @@ public struct LoginAgentFile {
 
     public var isInstalled: Bool { FileManager.default.fileExists(atPath: paths.loginAgentFile) }
 
+    /// Missing, current (today's command for this bundle id) or stale (an older file, written again on repair).
+    public func state(bundleId: String) -> LoginAgentState {
+        LoginItemRules.agentState(data: FileManager.default.contents(atPath: paths.loginAgentFile), bundleId: bundleId)
+    }
+
     /// Writes the file (atomically, 0644, creating ~/Library/LaunchAgents when it is missing). Writing it
-    /// again with a new app path replaces the old text.
-    public func install(bundlePath: String) throws {
-        let data = try LoginItemRules.agentPlistData(bundlePath: bundlePath)
+    /// again replaces the old text.
+    public func install(bundleId: String) throws {
+        let data = try LoginItemRules.agentPlistData(bundleId: bundleId)
         try FileManager.default.createDirectory(atPath: paths.loginAgentDir, withIntermediateDirectories: true)
         try data.write(to: URL(fileURLWithPath: paths.loginAgentFile), options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: paths.loginAgentFile)

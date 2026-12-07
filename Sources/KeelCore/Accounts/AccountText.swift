@@ -40,13 +40,31 @@ public enum AccountText {
     public static let dockNotUpdated = "Apps opened from the Dock could not be updated."
 
     /// "Could not switch to Work. New terminals still use Personal." (the old account's files were put back)
-    public static func switchFailedRestored(target: String, previous: String) -> String {
-        "Could not switch to \(target). New terminals still use \(previous)."
+    /// - terminalsFollow: the shell hook is on. Without it new terminals never read Keel's file, so the sentence
+    ///   names the selected account instead.
+    public static func switchFailedRestored(target: String, previous: String, terminalsFollow: Bool = true) -> String {
+        if !terminalsFollow { return "Could not switch to \(target). \(previous) is still the selected account." }
+        return "Could not switch to \(target). New terminals still use \(previous)."
     }
 
     /// The files could not be written and the old ones could not be put back either.
-    public static func switchFailedUnwritten(target: String) -> String {
-        "Could not switch to \(target). Keel could not write the account file, so new terminals may use \(target)."
+    public static func switchFailedUnwritten(target: String, terminalsFollow: Bool = true) -> String {
+        if !terminalsFollow { return "Could not switch to \(target). Keel could not write the account file." }
+        return "Could not switch to \(target). Keel could not write the account file, so new terminals may use \(target)."
+    }
+
+    /// The switch toast when the user's own shell file sets a folder variable AFTER Keel's line
+    /// (ShellHookInstaller.userLinesThatWin): that line wins in new terminals, and Keel does not touch it.
+    /// "Switched to Work. Your ~/.zshrc sets CLAUDE_CONFIG_DIR after Keel's line, so new terminals use your value,
+    /// not Work's. Keel leaves your file as it is."
+    public static func switchedButUserLineWins(label: String, path: String, names: [String]) -> String {
+        "Switched to \(label). Your \(path) sets \(names.joined(separator: " and ")) after Keel's line, so new terminals use your value, not \(label)'s. Keel leaves your file as it is."
+    }
+
+    /// Added to the switch toast when the account's own Claude folder is gone. Claude Code makes CLAUDE_CONFIG_DIR
+    /// again when it starts, empty, so the account is signed out there.
+    public static func claudeFolderGone(label: String) -> String {
+        "\(label)'s Claude folder is gone: Claude Code will start with an empty one and ask you to sign in."
     }
 
     /// The title of the notification for a failed switch from the menu bar.
@@ -75,9 +93,15 @@ public enum AccountText {
     public static let runningEditorsKeep = "Running editors keep their account."
 
     /// "VS Code keeps its account until restarted." / "VS Code and Cursor keep their account until restarted."
-    public static func editorsKeepAccount(names: [String]) -> String {
-        if names.count == 1 { return names[0] + " keeps its account until restarted." }
-        return AccountCopyReport.join(names) + " keep their account until restarted."
+    /// - terminalsFollow: new terminals follow the switch (the shell hook). A terminal opened inside the editor is
+    ///   one of them, so only the editor itself (and its Claude extension) waits for the restart; the sentence says so:
+    ///   "VS Code keeps its account until restarted. New terminals inside it already use the new account."
+    public static func editorsKeepAccount(names: [String], terminalsFollow: Bool = false) -> String {
+        let one = names.count == 1
+        var text = one ? names[0] + " keeps its account until restarted."
+                       : AccountCopyReport.join(names) + " keep their account until restarted."
+        if terminalsFollow { text += " New terminals inside \(one ? "it" : "them") already use the new account." }
+        return text
     }
 
     // MARK: - Apps opened from the Dock
@@ -93,6 +117,17 @@ public enum AccountText {
     }
 
     public static let dockNoLongerFollows = "Apps opened from the Dock no longer use the selected account."
+
+    /// Added to the "now follows" toast when launchd already had a value Keel did not set (LaunchctlEnv's snapshot).
+    /// Names only, never the value.
+    public static func dockSavedEarlierValues(names: [String]) -> String {
+        "Keel saved the \(names.joined(separator: " and ")) launchd already had (set outside Keel) and puts it back when you turn this off."
+    }
+
+    /// The toast after turning the setting off when Keel put launchd's earlier value back.
+    public static func dockRestoredEarlierValues(names: [String]) -> String {
+        "Apps opened from the Dock no longer use the selected account. Keel put back the \(names.joined(separator: " and ")) launchd had before."
+    }
 
     /// Terminal and iTerm2 are apps too: with the Dock setting on and new terminals not connected, a terminal
     /// app that was already running keeps the account it started with. Said in the toast and under the Dock
@@ -162,6 +197,10 @@ public enum AccountText {
     public static func defaultStays(label: String) -> String {
         "\(label) is your main Claude Code folder (~/.claude), so it always stays. You can rename it."
     }
+
+    /// The Default account's open row in Settings, where other accounts have Remove: why there is no Remove.
+    public static let defaultFolderNote =
+        "Claude Code\u{2019}s own folder (~/.claude). It always stays, so Remove isn\u{2019}t offered. Rename it to anything."
 
     public static func keepAtLeastOne(label: String) -> String {
         "Keel needs at least one account, so \(label) stays."
@@ -339,7 +378,7 @@ public enum AccountText {
             "Nothing is sent anywhere.",
             "Sets the status line to a Keel script. Your current status line, if any, keeps running through it.",
             "Adds Keel hooks for session events. Your existing hooks are kept.",
-            "Saves a backup first: settings.json.keel-backup (the file as it is right now).",
+            "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder when the file is reached through a link.",
             "Rewrites the file with its keys in alphabetical order.",
             "File: \(file)"
         ]
@@ -351,8 +390,30 @@ public enum AccountText {
         "Restart \(name)?"
     }
 
-    public static func restartEditorMessage(name: String, account: String) -> String {
-        "\(name) will quit and reopen, so it starts with \(account)."
+    /// - sessions: the agent sessions running inside the editor (`editorSessionName`). Quitting the editor ends them
+    ///   (its terminals and its Claude Code or Codex extension go with it), so the card names them.
+    public static func restartEditorMessage(name: String, account: String, sessions: [String] = []) -> String {
+        let first = "\(name) will quit and reopen, so it starts with \(account)."
+        guard !sessions.isEmpty else { return first }
+        let shown = sessions.prefix(3).joined(separator: ", ")
+        let more = sessions.count > 3 ? " and \(sessions.count - 3) more" : ""
+        let what = sessions.count == 1 ? "the agent session" : "the \(sessions.count) agent sessions"
+        return first + " This ends \(what) running in it: \(shown)\(more)."
+    }
+
+    /// One session in that list: "Claude Code in keel" (the agent and its folder's name), or the agent alone.
+    public static func editorSessionName(agent: String, folder: String?) -> String {
+        guard let folder = folder, !folder.isEmpty else { return agent }
+        let name = (folder as NSString).lastPathComponent
+        return name.isEmpty || name == "/" ? agent : agent + " in " + name
+    }
+
+    /// True when a session whose `host` (the app it runs in, from the process tree) is `host` runs inside `editor`.
+    /// VS Code and VS Code Insiders both show up as "VS Code", so either matches it.
+    public static func runsInside(editor: EditorApp, host: String?) -> Bool {
+        guard let host = host, !host.isEmpty else { return false }
+        if host == editor.name { return true }
+        return host == "VS Code" && editor.name.hasPrefix("VS Code")
     }
 
     public static let restartEditorDetails = [
@@ -394,6 +455,10 @@ public enum AccountText {
         var text: String
         if let label = accountLabel {
             text = "\(name) is set in \(source). While it is set, \(label) uses the key it gives instead of its own sign-in, so switching to \(label) does not change who Claude Code bills."
+        } else if name == "ANTHROPIC_API_KEY" {
+            // Docs (Authentication precedence): an interactive session asks once per folder whether to use the key and
+            // remembers the answer; `claude -p` always uses it.
+            text = "\(name) is set in \(source). Claude Code asks once in each account whether to use it. Where you said yes, and in every claude -p run, that key is billed instead of the account's sign-in."
         } else {
             text = "\(name) is set in \(source). While it is set, every account uses that one sign-in, so switching accounts does not change who Claude Code bills."
         }
@@ -429,6 +494,14 @@ public enum AccountText {
     public static func defaultConfigDirWarning(source: String, value: String, defaultName: String) -> String {
         let who = source == "launchctl" ? "Your launchctl environment" : "Your \(source)"
         return "\(who) sets CLAUDE_CONFIG_DIR to \(value). Claude Code treats that as a separate sign-in from leaving it unset, so with this on, new terminals for \(defaultName) may ask you to sign in again."
+    }
+
+    /// The message of the "New terminals use the selected account" card when the user's own file sets
+    /// CLAUDE_CONFIG_DIR to a folder that is not ~/.claude: new terminals would leave that folder.
+    public static func ownConfigDirWarning(path: String, activeName: String) -> String {
+        "Your \(path) sets CLAUDE_CONFIG_DIR. With this on, new terminals use \(activeName) instead. If that folder"
+            + " is another account, make it one first (Settings > Accounts > Found on this Mac, Separate account) and"
+            + " select it."
     }
 
     /// The second button on that card: turn the hook on, and the default account keeps the user's value.
@@ -487,18 +560,34 @@ public enum AccountText {
         "Add \"" + label + "\"?"
     }
 
-    public static let addSentence = "Keel will make a new, empty account for Claude Code and Codex. Your current account does not change."
+    /// The card's one sentence for a new folder, with Codex (`addCardSentence` words the other cases).
+    public static let addSentence = "Keel will make a new account for Claude Code and Codex, with its own sign-in. Your current account does not change."
     public static let addConfirm = "Add"
+
+    /// The card's one sentence.
+    /// - existingClaudePath: the Claude folder as shown ("~/.claude-work") when it is already on this Mac: Keel adds
+    ///   it as it is, with whatever sign-in and history it holds, instead of saying "new".
+    /// - codex: Codex is on this Mac, so the account gets a Codex folder too.
+    public static func addCardSentence(existingClaudePath: String?, codex: Bool) -> String {
+        if let path = existingClaudePath {
+            return "\(path) is already on this Mac, so Keel adds it as it is, with its own sign-in and history. Nothing in it changes."
+        }
+        let tools = codex ? "Claude Code and Codex" : "Claude Code"
+        return "Keel will make a new account for \(tools), with its own sign-in. Your current account does not change."
+    }
 
     /// "new, empty" or "already there, used as it is": what happens to one of the two folders.
     public static func folderNote(created: Bool) -> String {
         created ? "new, empty" : "already there, used as it is"
     }
 
-    /// "~/.claude-work (new, empty) and ~/.codex-work (already there, used as it is)".
-    public static func addFolders(claudePath: String, claudeCreated: Bool, codexPath: String,
+    /// "~/.claude-work (new, empty) and ~/.codex-work (already there, used as it is)"; only the Claude folder when
+    /// `codexPath` is nil (Codex is not on this Mac).
+    public static func addFolders(claudePath: String, claudeCreated: Bool, codexPath: String?,
                                   codexCreated: Bool) -> String {
-        "\(claudePath) (\(folderNote(created: claudeCreated))) and \(codexPath) (\(folderNote(created: codexCreated)))"
+        let claude = "\(claudePath) (\(folderNote(created: claudeCreated)))"
+        guard let codex = codexPath else { return claude }
+        return claude + " and \(codex) (\(folderNote(created: codexCreated)))"
     }
 
     /// About past sessions. `sourceLabel` is the account the copy comes from (empty when there is none).
@@ -510,10 +599,13 @@ public enum AccountText {
     }
 
     /// The numbered list under "What happens".
-    public static func addSteps(folders: String, history: String, switchingSummary: String) -> [String] {
+    /// - folderCount: 1 when only the Claude folder is set up (Codex is not on this Mac).
+    public static func addSteps(folders: String, history: String, switchingSummary: String,
+                                folderCount: Int = 2) -> [String] {
         [
-            "Keel sets up two folders: " + folders + ". Only you can open the new ones. Your current account is not changed.",
-            "You sign in once inside the new account: Sign in to Claude opens a terminal (run claude, then /login), and Sign in to Codex finishes in the browser.",
+            (folderCount == 1 ? "Keel sets up one folder: " : "Keel sets up two folders: ") + folders
+                + ". Only you can open the new ones. Your current account is not changed.",
+            "You sign in once inside the new account. Each Sign in button opens a terminal set to it and starts the sign-in; it finishes in your browser, which decides the account.",
             history,
             switchingSummary,
             "Sign-ins stay where they are: Keel never moves or copies them. To show who is signed in, it reads the email in .claude.json and asks Claude Code and Codex whether you are signed in. Switching only changes which folder new sessions use."

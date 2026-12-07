@@ -40,6 +40,43 @@ extension ShellHookRules {
         return watched.filter { found.contains($0) }
     }
 
+    /// The names among `watched` that a non-comment line sets AFTER Keel's line has run, in the order of `watched`:
+    /// after the end of Keel's last marked block, or after a line that sources Keel's file by hand. Such a line runs
+    /// last, so it wins over the account Keel wrote, and a switch does not change that variable in new terminals.
+    /// A line before Keel's does not count (Keel's line replaces or clears what it set).
+    /// - hookRunsFirst: the shell reads this whole file after Keel's line (~/.zlogin after ~/.zshrc, fish's config.fish
+    ///   and fish_variables after conf.d), so a line counts from the top, unless the file sources Keel's file itself.
+    public static func namesSetAfterHook(in text: String, watched: [String], hookRunsFirst: Bool = false) -> [String] {
+        var found = Set<String>()
+        var hookSeen = hookRunsFirst
+        var inside = false
+        for line in splitLines(text) {
+            let trimmed = line.content.trimmingCharacters(in: .whitespaces)
+            if isBegin(trimmed) {
+                inside = true
+                continue
+            }
+            if isEnd(trimmed) {
+                // Keel's line has just run: only what comes after it can win.
+                inside = false
+                hookSeen = true
+                found.removeAll()
+                continue
+            }
+            if inside || trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+            if sourcesKeelFile(trimmed) {
+                hookSeen = true
+                found.removeAll()
+                continue
+            }
+            for name in watched where setsVariable(trimmed, name: name) {
+                found.insert(name)
+            }
+        }
+        guard hookSeen else { return [] }
+        return watched.filter { found.contains($0) }
+    }
+
     /// The trimmed non-comment lines that are not inside Keel's marked block.
     static func linesOutsideBlock(_ text: String) -> [String] {
         var result: [String] = []

@@ -1,6 +1,7 @@
 // AccountPill.swift
 // Layer: UI (SwiftUI). The small pill in the panel header, right after "Keel": the colour dot and the
-// name of the account new terminals use ("Work"). Clicking it opens the dropdown (AccountDropdown).
+// name of the selected account ("Work"): the one the Now tab shows, and the one new terminals use once
+// "New terminals use the selected account" is on. Clicking it opens the dropdown (AccountDropdown).
 // The name is always written, so the colour is never the only signal. No animation: it changes
 // colour on hover and swaps its chevron (down / up) instead of rotating it.
 import AppKit

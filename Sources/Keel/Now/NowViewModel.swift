@@ -39,6 +39,8 @@ final class NowViewModel: ObservableObject {
         var provider: UsageProvider?
         /// A Claude folder whose "Show limits and status" is off: no numbers can come until it is turned on.
         var needsConnect: Bool
+        /// The Claude folder of the card; nil for Codex.
+        var dir: String? = nil
     }
 
     /// Everything under "Your accounts" and "Other sessions": one card per Claude account and per Codex home
@@ -49,10 +51,19 @@ final class NowViewModel: ObservableObject {
         let now = Date()
         let settings = app.config.sessionLimits
         let sessions = orderedSessions
-        let shells = cardShells(sessions: sessions)
-        let grouped = NowGrouping.group(sessions: sessions, cardIds: Set(shells.map { $0.id }),
-                                        defaultClaudeDir: app.paths.defaultClaudeDir,
-                                        defaultCodexHome: app.paths.defaultCodexDir)
+        // Claude folders signed in to one login are one account in the usage history (the same map AppModel's chart
+        // models use, so a card always finds its chart by key).
+        let sharedFolders = app.usageSharedFolders()
+        // Which account each card belongs to (Codex cards are named by it, and the per-account view folds by it).
+        let accountKeys = Self.accountCardKeys(app.config.accounts, shared: sharedFolders,
+                                               defaultCodexHome: app.paths.defaultCodexDir)
+        // "Same as <account>" folders (Config.linkedFolders) have no card of their own: their sessions are listed on
+        // the card of the account they count as.
+        let linked = app.linkedFolderTargets()
+        let shells = cardShells(sessions: sessions, keys: accountKeys, linked: linked)
+        let grouped = Self.groupSessions(sessions, cardIds: Set(shells.map { $0.id }), linked: linked,
+                                         defaultClaudeDir: app.paths.defaultClaudeDir,
+                                         defaultCodexHome: app.paths.defaultCodexDir)
         let byPid = Dictionary(sessions.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         func rows(_ pids: [Int32], showTool: Bool) -> [SessionRowModel] {
             pids.compactMap { byPid[$0] }.map { row(for: $0, showTool: showTool, now: now, settings: settings) }
@@ -62,9 +73,6 @@ final class NowViewModel: ObservableObject {
         }
 
         let charts = shells.isEmpty ? [] : app.usageChartModels
-        // Claude folders signed in to one login are one account in the usage history (the same map AppModel's chart
-        // models use, so a card always finds its chart by key).
-        let sharedFolders = app.usageSharedFolders()
         let pauses = app.limitPauses
 
         var cards: [AccountCardModel] = []
@@ -74,21 +82,30 @@ final class NowViewModel: ObservableObject {
             let parts = split(rows(grouped.byCard[shell.id] ?? [], showTool: false))
             let pause = pauses.first { $0.target.id == shell.id }
             let meters = shell.limits.map { Self.meters(limits: $0, pause: pause, settings: settings, now: now) } ?? []
+            var staleNote: String? = nil
+            if let limits = shell.limits, now.timeIntervalSince(limits.asOf) > 600 {
+                staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
+            }
+            let offersTurnOn = !shell.isCodex && meters.isEmpty && shell.needsConnect
             var hint: String? = nil
-            var offersTurnOn = false
-            if !shell.isCodex && meters.isEmpty {
+            var hintDetail: String? = nil
+            var turnOnTitle: String? = nil
+            // Keel's status line does not reach Keel for this folder (Now/AppModel+StatusLineCheck.swift): say why and
+            // what to do, also under old numbers, instead of waiting for "the next reply" for ever.
+            let problem = shell.dir.flatMap { app.statusLineProblem(forClaudeDir: $0) }
+            if let problem = problem, meters.isEmpty || staleNote != nil {
+                hint = StatusLineText.hint(problem)
+                hintDetail = StatusLineText.fix(problem)
+                if problem.keelCanFix { turnOnTitle = StatusLineText.turnOnAgain }
+            } else if !shell.isCodex && meters.isEmpty {
                 if shell.needsConnect {
                     hint = "Claude limits are not shown yet."
-                    offersTurnOn = true
+                    turnOnTitle = turnOnLabel
                 } else {
                     hint = "Limits appear after Claude's next reply."
                 }
             }
             let showsControls = !offersTurnOn && controlsShown.insert(shell.isCodex).inserted
-            var staleNote: String? = nil
-            if let limits = shell.limits, now.timeIntervalSince(limits.asOf) > 600 {
-                staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
-            }
             let usageKey = NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders)
             let card = AccountCardModel(
                 id: shell.id, isCodex: shell.isCodex, name: shell.name,
@@ -97,6 +114,8 @@ final class NowViewModel: ObservableObject {
                 meters: meters, staleNote: staleNote,
                 resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
                 hint: hint, offersTurnOn: offersTurnOn,
+                claudeDir: shell.dir, turnOnTitle: turnOnTitle, hintIsWarning: problem != nil && hint != nil,
+                hintDetail: hintDetail, hintDetailOpen: app.panelUI.nowOpen.contains("fix:" + shell.id),
                 pauseId: pause?.id,
                 pauseNote: pause.map { Self.pauseNote($0, now: now) },
                 showsControls: showsControls,
@@ -121,24 +140,17 @@ final class NowViewModel: ObservableObject {
             cards.append(card)
         }
 
-        // With two or more accounts the tab shows the account in use: its Claude card (with any folder signed in to
-        // the same login, merged above) and its Codex card. Every other card becomes one line.
+        // With two or more accounts the tab shows the account in use (its Claude card, with any folder signed in to the
+        // same login merged above, and the card of the Codex folder it owns) and the cards that must stay in reach;
+        // every other card becomes one line (`foldOtherAccounts`).
         var otherAccounts: [String] = []
         if app.config.accounts.count > 1, let active = app.activeAccount {
             let claudeKey = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: active.claudeDir),
                                                  shared: sharedFolders)
-            let codexId = NowGrouping.codexCardId(home: active.codexHome ?? app.paths.defaultCodexDir)
-            let kept = cards.filter { $0.isCodex ? $0.id == codexId : $0.usageKey == claudeKey }
-            if !kept.isEmpty {
-                let keptIds = Set(kept.map { $0.id })
-                otherAccounts = cards.filter { !keptIds.contains($0.id) }.map { Self.otherAccountLine($0) }
-                cards = kept
-                // The shared limit controls ride on the first card of each tool that is still shown.
-                var toolsWithControls = Set<Bool>()
-                for index in cards.indices {
-                    cards[index].showsControls = !cards[index].offersTurnOn
-                        && toolsWithControls.insert(cards[index].isCodex).inserted
-                }
+            if let folded = Self.foldOtherAccounts(cards, claudeKey: claudeKey, activeAccountId: active.id,
+                                                   keys: accountKeys) {
+                cards = folded.cards
+                otherAccounts = folded.otherAccounts
             }
         }
 
@@ -148,6 +160,122 @@ final class NowViewModel: ObservableObject {
                                 otherIdleTitle: "\(other.idle.count) idle",
                                 summary: sessionSummary, hasSessions: !sessions.isEmpty,
                                 otherAccounts: otherAccounts)
+    }
+
+    /// The sessions sorted into the cards (`NowGrouping.group`), with the sessions of a "Same as" folder (`linked`:
+    /// folder -> the Claude folder of the account it counts as) moved to that account's card, or to "Other sessions"
+    /// when the account has no card.
+    static func groupSessions(_ sessions: [AgentSession], cardIds: Set<String>, linked: [String: String],
+                              defaultClaudeDir: String, defaultCodexHome: String) -> NowGrouping.Grouped {
+        let linkedIds = Set(linked.keys.map { NowGrouping.claudeCardId(dir: $0) })
+        var grouped = NowGrouping.group(sessions: sessions, cardIds: cardIds.union(linkedIds),
+                                        defaultClaudeDir: defaultClaudeDir, defaultCodexHome: defaultCodexHome)
+        for (folder, target) in linked {
+            let from = NowGrouping.claudeCardId(dir: folder)
+            // A folder that has a card of its own (it became an account) keeps its sessions.
+            guard !cardIds.contains(from), let pids = grouped.byCard.removeValue(forKey: from) else { continue }
+            let to = NowGrouping.claudeCardId(dir: target)
+            if cardIds.contains(to) { grouped.byCard[to, default: []] += pids } else { grouped.other += pids }
+        }
+        return grouped
+    }
+
+    /// Which account each card belongs to. Claude: by usage key (folders on one login share it). Codex: by folder
+    /// (`AccountRules.codexMatchKey`, so a link to a folder is that folder, as Codex sees it); an account without a
+    /// Codex folder of its own uses `defaultCodexHome`, and a folder two accounts use belongs to the default account
+    /// first, then the first in the list (the owner `AccountRules.codexOwner` and `codexSharedWith` name, so Settings,
+    /// the menu bar and the Now tab agree whose Codex sign-in it is).
+    struct AccountCardKeys: Equatable {
+        var claude: [String: Account] = [:]
+        var codex: [String: Account] = [:]
+
+        /// The account a card belongs to; nil for a folder no Keel account uses.
+        func owner(of card: AccountCardModel) -> Account? {
+            card.isCodex ? codex[NowViewModel.codexFolderKey(cardId: card.id)] : claude[card.usageKey]
+        }
+    }
+
+    static func accountCardKeys(_ accounts: [Account], shared: [String: String],
+                                defaultCodexHome: String) -> AccountCardKeys {
+        var keys = AccountCardKeys()
+        for account in accounts.filter({ $0.isDefault }) + accounts.filter({ !$0.isDefault }) {
+            let claude = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: account.claudeDir), shared: shared)
+            if keys.claude[claude] == nil { keys.claude[claude] = account }
+            let codex = AccountRules.codexMatchKey(AccountRules.codexFolder(of: account, defaultCodexHome: defaultCodexHome))
+            if keys.codex[codex] == nil { keys.codex[codex] = account }
+        }
+        return keys
+    }
+
+    /// The folder of a Codex card ("codex:/Users/me/.codex-work"), as a match key.
+    static func codexFolderKey(cardId: String) -> String {
+        let prefix = "codex:"
+        let folder = cardId.hasPrefix(prefix) ? String(cardId.dropFirst(prefix.count)) : cardId
+        return AccountRules.codexMatchKey(folder)
+    }
+
+    /// The name of a Codex card. With one account "Codex" (`fallback`, the provider's name); with two or more always
+    /// whose sign-in it is: "Codex \u{00B7} Default", or the folder for one no account uses ("Codex \u{00B7} ~/.codex-lab").
+    static func codexCardName(home: String, fallback: String, accountCount: Int, keys: AccountCardKeys,
+                              displayPath: (String) -> String) -> String {
+        guard accountCount > 1 else { return fallback }
+        if let owner = keys.codex[AccountRules.codexMatchKey(home)] { return "Codex \u{00B7} \(owner.label)" }
+        return "Codex \u{00B7} " + displayPath(home)
+    }
+
+    /// True for a card of the account in use: its Claude card (by usage key, so a folder on the same login counts) and
+    /// the card of the Codex folder it owns. An account that shares another's Codex folder has no Codex card of its own.
+    static func isActiveAccountCard(_ card: AccountCardModel, claudeKey: String, activeAccountId: String,
+                                    keys: AccountCardKeys) -> Bool {
+        card.isCodex ? keys.owner(of: card)?.id == activeAccountId : card.usageKey == claudeKey
+    }
+
+    /// With two or more accounts, whether a card of another account stays drawn in full instead of becoming one line
+    /// under "Other accounts": a card with a session that needs you (Allow, Deny and Jump must never sit behind a
+    /// switch), and a card whose folder no Keel account uses (the account pill cannot switch to it).
+    static func staysInFull(_ card: AccountCardModel, keys: AccountCardKeys) -> Bool {
+        if card.activeRows.contains(where: { $0.dot == .needsYou }) { return true }
+        return keys.owner(of: card) == nil
+    }
+
+    /// The per-account view: the cards of the account in use first, then the other cards that stay in full
+    /// (`staysInFull`), in their order; every other card as one line (`otherAccountLine`). When the account in use
+    /// lists no session but a folded account runs one, its first card says where ("Your sessions are running in
+    /// Work..."). The shared limit controls ride on the first card of each tool that is shown. nil when the account in
+    /// use has no card at all: then every card stays as it is.
+    static func foldOtherAccounts(_ cards: [AccountCardModel], claudeKey: String, activeAccountId: String,
+                                  keys: AccountCardKeys) -> (cards: [AccountCardModel], otherAccounts: [String])? {
+        let mine = cards.filter { isActiveAccountCard($0, claudeKey: claudeKey, activeAccountId: activeAccountId, keys: keys) }
+        guard !mine.isEmpty else { return nil }
+        let others = cards.filter { !isActiveAccountCard($0, claudeKey: claudeKey, activeAccountId: activeAccountId, keys: keys) }
+        let shown = others.filter { staysInFull($0, keys: keys) }
+        let folded = others.filter { !staysInFull($0, keys: keys) }
+        var result = mine + shown
+        if let busy = busyAccountLabel(mine: mine, folded: folded, keys: keys), let first = result.indices.first {
+            result[first].sessionsElsewhere = sessionsElsewhereLine(account: busy)
+        }
+        var toolsWithControls = Set<Bool>()
+        for index in result.indices {
+            result[index].showsControls = !result[index].offersTurnOn
+                && toolsWithControls.insert(result[index].isCodex).inserted
+        }
+        return (cards: result, otherAccounts: folded.map { otherAccountLine($0) })
+    }
+
+    /// The account whose sessions run while the account in use has none (its cards list no session at all), taken
+    /// from the first folded card with a running session; nil otherwise.
+    static func busyAccountLabel(mine: [AccountCardModel], folded: [AccountCardModel],
+                                 keys: AccountCardKeys) -> String? {
+        guard mine.allSatisfy({ $0.activeRows.isEmpty && $0.idleRows.isEmpty }) else { return nil }
+        for card in folded where !card.activeRows.isEmpty {
+            if let owner = keys.owner(of: card) { return owner.label }
+        }
+        return nil
+    }
+
+    /// "Your sessions are running in Work. Switch to Work to see them here."
+    static func sessionsElsewhereLine(account: String) -> String {
+        "Your sessions are running in \(account). Switch to \(account) to see them here."
     }
 
     /// One line for an account that is not in use: its name, what needs you or works there, and its fuller limit.
@@ -176,10 +304,22 @@ final class NowViewModel: ObservableObject {
         lead.idleRows = first.idleRows + second.idleRows
         lead.idleTitle = "\(lead.idleRows.count) idle"
         lead.idleOpen = first.idleOpen || second.idleOpen
+        // A warning that Keel's status line is not running in one of the two folders is kept, with its button.
+        // `hintDetailOpen` stays the lead's own: "How to fix" toggles "fix:<lead id>", the key it was read from.
+        if !lead.hintIsWarning, let warned = [first, second].first(where: { $0.hintIsWarning }) {
+            lead.hint = warned.hint
+            lead.hintDetail = warned.hintDetail
+            lead.hintIsWarning = true
+            lead.turnOnTitle = warned.turnOnTitle
+            lead.claudeDir = warned.claudeDir
+        }
         return lead
     }
 
-    private func cardShells(sessions: [AgentSession]) -> [CardShell] {
+    /// - linked: "Same as" folders -> the Claude folder of the account they count as (`AppModel.linkedFolderTargets`).
+    ///   Such a folder never gets a card of its own; its numbers or its session stand in for that account's card.
+    private func cardShells(sessions: [AgentSession], keys: AccountCardKeys,
+                            linked: [String: String] = [:]) -> [CardShell] {
         var shells: [CardShell] = []
         var seen = Set<String>()
         func add(_ shell: CardShell) {
@@ -199,6 +339,11 @@ final class NowViewModel: ObservableObject {
             owner(ofClaudeDir: dir)?.label ?? profile(forDir: dir)?.label
                 ?? ProfileDiscovery.defaultLabel(forDir: dir, home: app.paths.home)
         }
+        // With two or more accounts a Codex card always names whose sign-in it is (`codexCardName`).
+        func codexName(home: String, fallback: String) -> String {
+            Self.codexCardName(home: home, fallback: fallback, accountCount: accounts.count, keys: keys,
+                               displayPath: { self.app.accountDisplayPath($0) })
+        }
         func initial(_ label: String) -> String {
             let letter = label.first.map { String($0).uppercased() } ?? "C"
             return letter == "X" ? "C" : letter
@@ -211,18 +356,23 @@ final class NowViewModel: ObservableObject {
                 badge: provider?.badge ?? AgentBadge(letter: initial(name), style: .filled),
                 colorIndex: provider?.colorIndex ?? owner(ofClaudeDir: dir)?.colorIndex ?? profile(forDir: dir)?.colorIndex,
                 limits: provider?.limits, provider: provider,
-                needsConnect: profile(forDir: dir).map { !$0.isConnected } ?? false)
+                needsConnect: profile(forDir: dir).map { !$0.isConnected } ?? false, dir: dir)
         }
 
         let providers = app.usageProviders
         for provider in providers where provider.badge.style == .filled {
-            add(claudeShell(dir: provider.limits.profileDir, provider: provider))
+            let dir = provider.limits.profileDir
+            add(claudeShell(dir: linked[ProfileDiscovery.normalize(dir)] ?? dir, provider: provider))
         }
         let sessionCards = Set(sessions.compactMap {
             NowGrouping.cardId(for: $0, defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex)
         })
         for found in app.profiles {
             let hasSession = sessionCards.contains(NowGrouping.claudeCardId(dir: found.dir))
+            if let target = linked[ProfileDiscovery.normalize(found.dir)] {
+                if hasSession { add(claudeShell(dir: target, provider: nil)) }
+                continue
+            }
             if hasSession || owner(ofClaudeDir: found.dir) != nil { add(claudeShell(dir: found.dir, provider: nil)) }
         }
         // Claude is on this Mac but nothing above matched: one card, so "Turn on" is still offered.
@@ -231,15 +381,18 @@ final class NowViewModel: ObservableObject {
             let first = wanted.flatMap { profile(forDir: $0) } ?? app.profiles[0]
             add(claudeShell(dir: first.dir, provider: nil))
         }
+        // One card per Codex reading (the folder read for a running session and, with two or more accounts, the active
+        // account's own folder when that is another one).
         for provider in providers where provider.badge.style == .outlined {
+            let name = codexName(home: provider.limits.profileDir, fallback: provider.name)
             add(CardShell(id: NowGrouping.codexCardId(home: provider.limits.profileDir), isCodex: true,
-                          name: provider.name, label: provider.name, badge: provider.badge, colorIndex: nil,
+                          name: name, label: name, badge: provider.badge, colorIndex: nil,
                           limits: provider.limits, provider: provider, needsConnect: false))
         }
         for session in sessions where session.kind == .codex {
             guard let id = NowGrouping.cardId(for: session, defaultClaudeDir: defaultClaude, defaultCodexHome: defaultCodex),
                   !seen.contains(id) else { continue }
-            let name = accounts.count > 1 ? app.account(for: session).map { "Codex \u{00B7} \($0.label)" } ?? "Codex" : "Codex"
+            let name = codexName(home: session.codexHome ?? defaultCodex, fallback: "Codex")
             add(CardShell(id: id, isCodex: true, name: name, label: name,
                           badge: AgentBadge(letter: "X", style: .outlined), colorIndex: nil,
                           limits: nil, provider: nil, needsConnect: false))
@@ -630,8 +783,9 @@ final class NowViewModel: ObservableObject {
         app.dismissSleepNotice()
     }
 
-    /// Folds: "idle:<card id>" (an account's idle sessions, "idle:other" for Other sessions) and "usage:<card id>"
-    /// (14 days instead of the compact chart). Kept in `PanelUIState` so they survive the panel closing.
+    /// Folds: "idle:<card id>" (an account's idle sessions, "idle:other" for Other sessions), "usage:<card id>"
+    /// (14 days instead of the compact chart) and "fix:<card id>" (the status line hint's "How to fix"). Kept in
+    /// `PanelUIState` so they survive the panel closing.
     func toggleOpen(_ key: String) {
         objectWillChange.send()
         if app.panelUI.nowOpen.contains(key) {
@@ -680,8 +834,18 @@ final class NowViewModel: ObservableObject {
         }
     }
 
-    /// "Turn on" on an account whose Claude limits are not connected: the confirm card of Show limits and status.
-    func turnOnLimits() { app.requestTurnOnLimitsAndStatus() }
+    /// The hint's button on a card. "Turn on" (Show limits and status is off) and "Turn on again" (the folder's
+    /// settings.json lost Keel's status line): the confirm card of Show limits and status for the card's folder.
+    /// "Turn on again" when Keel's script is missing: Keel writes its scripts back (AppModel.turnOnStatusLineAgain).
+    /// A folder Keel has no profile for falls back to the current account's.
+    func turnOnLimits(claudeDir: String?) {
+        if let dir = claudeDir,
+           app.profiles.contains(where: { ProfileDiscovery.matchKey($0.dir) == ProfileDiscovery.matchKey(dir) }) {
+            app.turnOnStatusLineAgain(claudeDir: dir)
+        } else {
+            app.requestTurnOnLimitsAndStatus()
+        }
+    }
 
     /// The button's label (the same word as the account row's switch in Settings).
     var turnOnLabel: String { AccountText.turnOn }

@@ -85,15 +85,21 @@ final class AccountSharedLoginTests: XCTestCase {
     func testSignInAgainRunsOnlyInTheAccountsOwnFolder() {
         let work = TerminalCommandRules.claudeReloginCommand(account: workAccount, home: home, shell: .zsh)
         let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"
-        XCTAssertEqual(work, check + " && claude auth logout; " + check + " && claude auth login; " + check
+        // The browser line first: the browser's claude.ai session decides the account, so it must change first.
+        let intro = "Keel: signing in Work. Your browser decides which Claude account signs in. If it is signed in to"
+            + " another account, sign out of claude.ai there first, or open the sign-in page in a private window."
+        XCTAssertEqual(work, check + " && echo '" + intro + "'; "
+                       + check + " && claude auth logout; " + check + " && claude auth login; " + check
                        + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so Keel did not sign out or in. Close this window and try again from Keel.'")
         let unset = TerminalCommandRules.claudeReloginCommand(account: defaultAccount, home: home, shell: .bash)
-        XCTAssertTrue(unset.hasPrefix("[ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth logout; "))
+        XCTAssertTrue(unset.hasPrefix("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Default. "))
+        XCTAssertTrue(unset.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth logout; "))
         XCTAssertTrue(unset.contains("is not empty, so Keel did not sign out"))
         // With the user's own value kept, the check is for that exact text.
         let kept = TerminalCommandRules.claudeReloginCommand(account: defaultAccount, home: home, shell: .fish,
                                                              keepDefaultConfigDir: "/Users/y/.claude/")
-        XCTAssertTrue(kept.hasPrefix("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && claude auth logout; "))
+        XCTAssertTrue(kept.hasPrefix("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && echo "))
+        XCTAssertTrue(kept.contains("; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && claude auth logout; "))
     }
 
     // MARK: - The default account keeps the user's own CLAUDE_CONFIG_DIR
@@ -119,9 +125,12 @@ final class AccountSharedLoginTests: XCTestCase {
         let line = TerminalCommandRules.setupCommand(account: defaultAccount, home: home, shell: .zsh, extra: nil,
                                                      keepDefaultConfigDir: "~/.claude")
         XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='~/.claude'; "))   // a quoted ~ stays a ~
-        let note = TerminalCommandRules.claudeSignInNote(account: defaultAccount, home: home, shell: .zsh,
-                                                         keepDefaultConfigDir: kept)
-        XCTAssertTrue(note.contains("It should be /Users/y/.claude/."))
+        let note = TerminalCommandRules.claudeLoginCommand(account: defaultAccount, home: home, shell: .zsh,
+                                                           keepDefaultConfigDir: kept)
+        XCTAssertTrue(note.contains("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && claude auth login"))
+        XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: defaultAccount, home: home, shell: .zsh,
+                                                                keepDefaultConfigDir: kept),
+                       "CLAUDE_CONFIG_DIR='/Users/y/.claude/' claude auth login")
         // Without the setting nothing changed.
         XCTAssertTrue(ActiveAccountWriter.shContent(for: defaultAccount, home: home).contains("unset CLAUDE_CONFIG_DIR\n"))
     }
@@ -145,8 +154,11 @@ final class AccountSharedLoginTests: XCTestCase {
                        "Your ~/.zshrc sets CLAUDE_CONFIG_DIR to ~/.claude. Claude Code treats that as a separate sign-in from leaving it unset, so with this on, new terminals for Default may ask you to sign in again.")
         XCTAssertTrue(AccountText.defaultConfigDirWarning(source: "launchctl", value: "~/.claude", defaultName: "Home")
             .hasPrefix("Your launchctl environment sets CLAUDE_CONFIG_DIR to ~/.claude."))
+        // An API key is asked about once per account in a session, and always used by claude -p (docs).
         XCTAssertEqual(AccountText.credentialOverrideNote(name: "ANTHROPIC_API_KEY", source: "~/.zshrc", accountLabel: nil, more: []),
-                       "ANTHROPIC_API_KEY is set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who Claude Code bills.")
+                       "ANTHROPIC_API_KEY is set in ~/.zshrc. Claude Code asks once in each account whether to use it. Where you said yes, and in every claude -p run, that key is billed instead of the account's sign-in.")
+        XCTAssertEqual(AccountText.credentialOverrideNote(name: "CLAUDE_CODE_OAUTH_TOKEN", source: "~/.zshrc", accountLabel: nil, more: []),
+                       "CLAUDE_CODE_OAUTH_TOKEN is set in ~/.zshrc. While it is set, every account uses that one sign-in, so switching accounts does not change who Claude Code bills.")
         XCTAssertTrue(AccountText.credentialOverrideNote(name: "ANTHROPIC_API_KEY", source: "~/.zshrc", accountLabel: nil,
                                                          more: ["ANTHROPIC_PROFILE (launchctl)"])
             .hasSuffix(" Also set: ANTHROPIC_PROFILE (launchctl)."))

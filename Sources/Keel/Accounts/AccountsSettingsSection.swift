@@ -7,8 +7,11 @@
 // status" switch (the old Connect / Disconnect of the Claude hooks, still behind its confirm card), Open
 // terminal, Sign in to Codex (only when Codex is not signed in) and Remove. Below the list: the shared-login
 // warning (with "Sign in again in <account>"), one calm note when a variable or apiKeyHelper makes accounts use one
-// sign-in, a quiet line when Claude Code is too old for separate sign-ins, the "Next: sign in" card after Add, one
-// line for Claude folders found on this Mac, the Add form, and the one switch "New terminals use the selected account".
+// sign-in, a quiet line when Claude Code is too old for separate sign-ins, the new-account card after Add
+// (NewAccountCard.swift: what is left to sign in, Copy sign-in command, Update Claude Code), one
+// line for Claude folders found on this Mac (each with Separate account / Same as Default / Ignore, as in the setup),
+// the Add form, and the one switch "New terminals use the selected account". The Default account's open row has a
+// quiet note instead of Remove: it is Claude Code's own folder and always stays.
 //
 // Pure rendering of AccountsSettingsModel (AccountRows.swift); every action goes to AccountsViewModel.
 // Every button is a KeelButtonStyle button or has its own .contentShape. Only the shared folds and the press
@@ -46,10 +49,12 @@ struct AccountsSettingsSection: View {
                                        onRename: { vm.rename(row.id, to: $0) },
                                        onColor: { vm.setColor(row.id, index: $0) },
                                        onMakeActive: { vm.makeActive(row.id) },
-                                       // Not signed in yet: the row says "open a terminal, type claude, then
-                                       // /login", so the window shows which folder it uses first.
+                                       // Not signed in yet: the terminal starts the sign-in itself, and only when
+                                       // its CLAUDE_CONFIG_DIR really is this account's (TerminalCommandRules).
+                                       // While Claude Code is too old for a sign-in per account, a plain terminal
+                                       // (the sign-in would only bring the "update first" toast).
                                        onOpenTerminal: {
-                                           if row.claudeNeedsSignIn {
+                                           if row.claudeNeedsSignIn && !vm.claudeNeedsUpdate {
                                                vm.signInToClaude(row.id)
                                            } else {
                                                vm.openTerminal(row.id)
@@ -58,7 +63,8 @@ struct AccountsSettingsSection: View {
                                        onLoginToCodex: { vm.loginToCodex(row.id) },
                                        onSignInToClaude: { vm.signInToClaude(row.id) },
                                        onToggleHooks: { vm.toggleClaudeHooks(row.id) },
-                                       onRemove: { vm.remove(row.id) })
+                                       onRemove: { vm.remove(row.id) },
+                                       removeNote: vm.removeNote(for: row.id))
                 }
             }
             ForEach(model.sharedLoginWarnings) { warning in
@@ -74,7 +80,19 @@ struct AccountsSettingsSection: View {
                     .padding(.top, Sp.heading)
             }
             if let card = model.newAccount {
-                nextSteps(card)
+                NewAccountCard(model: card,
+                               onClaude: { action in
+                                   switch action {
+                                   case .signIn: vm.signInToClaude(card.accountId)
+                                   case .signInAgain: vm.signInAgain(card.accountId)
+                                   case .update: vm.updateClaudeCode()
+                                   }
+                               },
+                               onCodex: { vm.loginToCodex(card.accountId) },
+                               onCopyClaude: { vm.copySignInCommand(card.accountId, codex: false) },
+                               onCopyCodex: { vm.copySignInCommand(card.accountId, codex: true) },
+                               onToggleHooks: { vm.toggleClaudeHooks(card.accountId) },
+                               onDone: { vm.dismissNewAccount() })
                     .padding(.top, Sp.heading)
             }
             if let title = model.foundTitle {
@@ -120,6 +138,31 @@ struct AccountsSettingsSection: View {
         .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.warnSoft))
     }
 
+    /// Above the naming card of a found folder that was last signed in as the same Claude account as a listed one: the
+    /// sentence and, when that account is Default, "Same as Default" (the choice that fits such a folder).
+    private func sameLoginNote(_ text: String, sameAsTitle: String?, onSameAs: @escaping () -> Void) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 12))
+                .foregroundStyle(Tk.warnText)
+                .frame(width: 16, height: 16)
+                .centeredOnCapHeight(Typo.labelSize)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text)
+                    .font(Typo.meta)
+                    .foregroundStyle(Tk.text2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let title = sameAsTitle {
+                    Button(title, action: onSameAs)
+                        .buttonStyle(KeelButtonStyle(kind: .secondary))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     /// A quiet line under the accounts: an icon and one or two sentences, no colour of its own.
     private func quietNote(_ text: String, icon: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
@@ -140,58 +183,11 @@ struct AccountsSettingsSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// After Add: sign in (two buttons), the "Show limits and status" switch with its one sentence (the
-    /// switch still opens the confirm card), and Done.
-    private func nextSteps(_ card: NewAccountCardModel) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Next: sign in to \(card.label)")
-                    .font(Typo.name)
-                    .foregroundStyle(Tk.text)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button("Done") { vm.dismissNewAccount() }
-                    .buttonStyle(KeelButtonStyle(kind: .ghost))
-            }
-            HStack(spacing: 8) {
-                Button("Sign in to Claude") { vm.signInToClaude(card.accountId) }
-                    .buttonStyle(KeelButtonStyle(kind: .primary))
-                if card.hasCodex {
-                    Button("Sign in to Codex") { vm.loginToCodex(card.accountId) }
-                        .buttonStyle(KeelButtonStyle(kind: .secondary))
-                }
-                Spacer(minLength: 0)
-            }
-            Text("A new terminal window opens and shows which folder it uses. For Claude, type claude, then /login.")
-                .font(Typo.meta)
-                .foregroundStyle(Tk.text3)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AccountText.limitsSwitchTitle)
-                        .font(Typo.body)
-                        .foregroundStyle(Tk.text)
-                    Text(AccountText.limitsSwitchCaption)
-                        .font(Typo.meta)
-                        .foregroundStyle(Tk.text3)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Switch(isOn: card.hooksConnected, label: AccountText.limitsSwitchTitle, onChange: { _ in vm.toggleClaudeHooks(card.accountId) })
-            }
-        }
-        .padding(Sp.rowH)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Rad.group, style: .continuous).fill(Tk.raise))
-    }
-
-    /// "Found 2 more Claude accounts on this Mac · Add": one line that opens the list.
+    /// "Found 2 more Claude accounts on this Mac · Choose": one line that opens the list. Each folder has the setup's
+    /// three choices: Separate account (opens the naming card), Same as <Default> and Ignore.
     private func foundGroup(title: String, model: AccountsSettingsModel) -> some View {
         RowGroup {
-            DisclosureRow(title: title, expanded: model.foundExpanded, trailing: "Add") { vm.toggleFound() }
+            DisclosureRow(title: title, expanded: model.foundExpanded, trailing: "Choose") { vm.toggleFound() }
             if model.foundExpanded {
                 Hairline(inset: Sp.rowH)
                 DividedList(items: model.found, inset: Sp.rowH) { item in
@@ -208,13 +204,30 @@ struct AccountsSettingsSection: View {
                                     .buttonStyle(KeelButtonStyle(kind: .ghost))
                                     .help("Take Keel out of this account's Claude settings")
                             }
-                            if item.nameCard == nil {
-                                // Opens the naming card; the folder is added only when the name is saved.
-                                Button("Add") { vm.addFound(item.id) }
-                                    .buttonStyle(KeelButtonStyle(kind: .secondary))
-                            }
+                        }
+                        if item.nameCard == nil {
+                            // "Separate account" opens the naming card; the folder is added only when the name is saved.
+                            SegmentedChoice(choices: vm.foundChoices(item.id), style: .inset,
+                                            label: "How Keel uses \(item.label)",
+                                            onSelect: { vm.chooseFound(item.id, choiceId: $0) })
+                            Text(vm.foundChoiceCaption(item.id, label: item.label))
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text3)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         if let card = item.nameCard {
+                            if let line = item.lastSignedInAs {
+                                Text(line)
+                                    .font(Typo.meta)
+                                    .foregroundStyle(Tk.text3)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            if let warning = item.sameLoginWarning {
+                                sameLoginNote(warning, sameAsTitle: item.sameAsDefaultTitle,
+                                              onSameAs: { vm.useFoundAsSameAsDefault(item.id) })
+                            }
                             NameSetupCard(model: card,
                                           onSave: { vm.saveFoundName(item.id, name: $0) },
                                           onDismiss: { vm.cancelFoundNaming() })

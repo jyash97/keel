@@ -1,6 +1,8 @@
 // AccountRules.swift
 // Layer: KeelCore / Accounts (pure rules). No files, no processes, no clock: everything here is a
 // function from values to values, so it is unit tested without a disk (Tests/KeelCoreTests/Account*).
+// One exception, for matching only: `codexMatchKey` follows symbolic links in a Codex folder's path (it reads
+// link targets, never a file's contents), because Codex itself canonicalizes CODEX_HOME.
 //
 // What lives here: the slug of a name, the first-run migration from Claude profiles to accounts, the
 // rules for asking the user to name a setup Keel found (needsNaming, nameSuggestions, orgName), the
@@ -309,7 +311,9 @@ public enum AccountRules {
     /// or Codex folder that an account already has gets "-2", "-3" ... (so a new account never shares
     /// a Codex login with an account that was paired with `~/.codex-<slug>` by hand). nil when the name
     /// is empty.
-    public static func proposal(name: String, home: String, accounts: [Account],
+    /// - codexInUse: false when Codex is not on this Mac (`codexInUse(...)`): then no Codex folder is created
+    ///   (`createCodexHome` false). A `~/.codex-<slug>` that already exists is still used as it is.
+    public static func proposal(name: String, home: String, accounts: [Account], codexInUse: Bool = true,
                                 exists: (String) -> Bool) -> AccountProposal? {
         let label = cleanLabel(name)
         guard !label.isEmpty else { return nil }
@@ -327,7 +331,20 @@ public enum AccountRules {
         let claudeDir = home + "/.claude-" + id
         let codexHome = home + "/.codex-" + id
         return AccountProposal(id: id, label: label, claudeDir: claudeDir, codexHome: codexHome,
-                               createClaudeDir: !exists(claudeDir), createCodexHome: !exists(codexHome))
+                               createClaudeDir: !exists(claudeDir), createCodexHome: codexInUse && !exists(codexHome))
+    }
+
+    /// True when Codex is on this Mac: the `codex` program was found, or a Codex folder already exists (~/.codex, or
+    /// one an account uses). Add account then makes a Codex folder for the new account; otherwise it makes none and
+    /// the new account shows no Codex buttons (it can be paired later under Advanced).
+    public static func codexInUse(programFound: Bool, codexFolders: [String], exists: (String) -> Bool) -> Bool {
+        programFound || codexFolders.contains { exists($0) }
+    }
+
+    /// The Codex folder a new account is paired with: its proposed folder when that exists after the folders were made
+    /// (made now, or already there), else none (CODEX_HOME is then cleared, and Codex would use ~/.codex).
+    public static func codexHomeAfterAdd(_ proposal: AccountProposal, exists: (String) -> Bool) -> String? {
+        exists(proposal.codexHome) ? proposal.codexHome : nil
     }
 
     // MARK: - Codex pairing choices
@@ -363,23 +380,49 @@ public enum AccountRules {
         return accounts.first { ProfileDiscovery.matchKey($0.claudeDir) == wanted }
     }
 
-    /// The account whose Codex folder a Codex session runs in (nil or empty = the default folder).
+    /// The account whose Codex folder a Codex session runs in (nil or empty = the default folder). The same owner as
+    /// `codexOwner`: an account with no Codex folder of its own uses the default one, and of two accounts on one
+    /// folder the default account wins.
     public static func account(forCodexHome home: String?, accounts: [Account], defaultCodexHome: String) -> Account? {
-        var wanted = defaultCodexHome
-        if let home = home, !home.isEmpty { wanted = home }
-        wanted = ProfileDiscovery.matchKey(wanted)
-        return accounts.first { account in
-            guard let codex = account.codexHome else { return false }
-            return ProfileDiscovery.matchKey(codex) == wanted
-        }
+        codexOwner(ofFolder: home, accounts: accounts, defaultCodexHome: defaultCodexHome)
     }
 
     // MARK: - Two accounts on one Codex folder
 
+    /// The account a Codex folder belongs to, whose Codex sign-in its numbers and sessions are. nil or empty `folder`
+    /// is the default folder (`defaultCodexHome`, ~/.codex: what Codex uses with no CODEX_HOME). Of the accounts that
+    /// use the folder (one with no Codex folder of its own uses the default one, because CODEX_HOME is cleared for it),
+    /// the default account first, then the first in the list: the same owner `codexSharedWith` names, so every screen
+    /// agrees whose sign-in a folder holds. nil when no account uses the folder (a CODEX_HOME set by hand).
+    public static func codexOwner(ofFolder folder: String?, accounts: [Account], defaultCodexHome: String) -> Account? {
+        var wanted = defaultCodexHome
+        if let folder = folder, !ProfileDiscovery.normalize(folder).isEmpty { wanted = folder }
+        let key = codexMatchKey(wanted)
+        let users = accounts.filter { codexMatchKey(codexFolder(of: $0, defaultCodexHome: defaultCodexHome)) == key }
+        return users.first(where: { $0.isDefault }) ?? users.first
+    }
+
+    /// The Codex folder an account really uses: its own, or `defaultCodexHome` when it has none (or an empty one).
+    public static func codexFolder(of account: Account, defaultCodexHome: String) -> String {
+        guard let own = account.codexHome, !ProfileDiscovery.normalize(own).isEmpty else { return defaultCodexHome }
+        return own
+    }
+
+    /// The key two spellings of one Codex folder share, for MATCHING only: `ProfileDiscovery.matchKey` ("//" and a
+    /// trailing "/" do not matter), with symbolic links followed. Codex canonicalizes CODEX_HOME before it uses it (and
+    /// names its keyring sign-in after the canonical path), so `~/.codex-work -> ~/.codex` is one folder and one
+    /// sign-in. Never store, write or export the key: Keel keeps the text the user gave (a link stays a link).
+    /// A relative or empty path is only cleaned (resolving it would use Keel's own working folder).
+    public static func codexMatchKey(_ folder: String) -> String {
+        let clean = ProfileDiscovery.matchKey(folder)
+        guard clean.hasPrefix("/") else { return clean }
+        return ProfileDiscovery.matchKey(URL(fileURLWithPath: clean).resolvingSymlinksInPath().path)
+    }
+
     /// The Codex folder an account really uses, as a matching key: its own folder, or ~/.codex when it has
     /// none (CODEX_HOME is then cleared, so Codex uses ~/.codex).
     static func codexFolderKey(of account: Account, home: String) -> String {
-        ProfileDiscovery.matchKey(account.codexHome ?? (home + "/.codex"))
+        codexMatchKey(codexFolder(of: account, defaultCodexHome: home + "/.codex"))
     }
 
     /// The account whose Codex sign-in `account` shares: another account that uses the same Codex folder and
@@ -424,21 +467,42 @@ public enum AccountRules {
     /// The Codex folders that running Codex sessions use, cleaned and sorted. A session started
     /// without CODEX_HOME (nil) uses `defaultHome`, so it counts as that folder.
     public static func runningCodexHomes(sessionHomes: [String?], defaultHome: String) -> [String] {
-        var seen = Set<String>()
+        var cleaned = Set<String>()
         for home in sessionHomes {
             let value = (home ?? "").isEmpty ? defaultHome : (home ?? defaultHome)
-            seen.insert(ProfileDiscovery.normalize(value))
+            cleaned.insert(ProfileDiscovery.normalize(value))
         }
-        return seen.sorted()
+        // Two spellings of one folder ("/a//b", or a link to it: `codexMatchKey`) are one folder; the first spelling
+        // in sorted order stands for it, so the result does not depend on the order the sessions were seen in.
+        var keys = Set<String>()
+        return cleaned.sorted().filter { keys.insert(codexMatchKey($0)).inserted }
     }
 
     /// Which Codex folder the usage row reads: the active account's when a session runs there,
     /// otherwise the first running folder in sorted order (so two running folders never make the row
     /// flip), and with no Codex running at all, the active account's folder (the row follows the switch).
+    /// Folders are compared by `codexMatchKey`; the active one is returned in its own spelling (cleaned).
     public static func codexFolderToRead(running: [String], activeHome: String) -> String {
         let active = ProfileDiscovery.normalize(activeHome)
-        if running.contains(active) { return active }
+        let activeKey = codexMatchKey(active)
+        if running.contains(where: { codexMatchKey($0) == activeKey }) { return active }
         return running.first ?? active
+    }
+
+    /// The active account's own Codex folder (cleaned), when the tick must read it as well as `readFolder` (the folder
+    /// `codexFolderToRead` chose): with two or more accounts the Now tab shows the active account's Codex card, and a
+    /// session under another account (or under a CODEX_HOME no account owns) made the tick read that folder instead.
+    /// nil with fewer than two accounts, when `readFolder` is the active account's folder, or when the active account
+    /// has no Codex sign-in of its own (`codexOwner` of its folder is another account: they share one folder, whose
+    /// numbers are that account's, not this one's).
+    public static func activeCodexFolderToRead(readFolder: String, active: Account?, accounts: [Account],
+                                               defaultCodexHome: String) -> String? {
+        guard accounts.count > 1, let active = active else { return nil }
+        let own = ProfileDiscovery.normalize(codexFolder(of: active, defaultCodexHome: defaultCodexHome))
+        guard codexMatchKey(own) != codexMatchKey(readFolder),
+              codexOwner(ofFolder: own, accounts: accounts, defaultCodexHome: defaultCodexHome)?.id == active.id
+        else { return nil }
+        return own
     }
 
     // MARK: - The environment an account stands for
@@ -493,14 +557,15 @@ public enum AccountRules {
 
     /// The calm warning for one group, with the accounts' names: "Work and Personal are signed in ...". Claude
     /// Code keeps one sign-in per folder, so the same email in two folders means the same account was signed in
-    /// twice: usually from a terminal of the other account, or through a variable that applies to every account
-    /// (Settings lists such a variable under the accounts when Keel finds one). The fix is a button per account
-    /// (`sharedLoginFixTargets`).
+    /// twice. Most often the browser was still signed in to claude.ai as the first account, and the sign-in reuses
+    /// that session (anthropics/claude-code#87922), so "Sign in again" alone would sign the same account in again: the
+    /// sentence says to sign out in the browser first. A variable set for every terminal can also cause it (Settings
+    /// lists one under the accounts when Keel finds it). The fix is a button per account (`sharedLoginFixTargets`).
     public static func sharedLoginWarning(labels: [String]) -> String {
         let names = labels.count <= 1 ? (labels.first ?? "Two accounts") : AccountCopyReport.join(labels)
-        return names + " are signed in to the same Claude account. Usually one of them was signed in from a terminal"
-            + " of the other account, or a variable set for every terminal picks the sign-in (listed below if Keel"
-            + " found one). Sign in again in the account that should use another login."
+        return names + " are signed in to the same Claude account. This usually happens when the browser was already"
+            + " signed in to that account. Sign out of claude.ai in your browser, or use a private window, then press"
+            + " Sign in again. A variable set for every terminal can also cause it (listed below if Keel found one)."
     }
 
     /// The accounts of a shared-login group that get a "Sign in again in <account>" button: all but the one that

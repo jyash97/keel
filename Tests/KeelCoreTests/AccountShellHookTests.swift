@@ -79,8 +79,29 @@ final class AccountShellHookTests: XCTestCase {
     }
 
     func testRemoveKeepsEverythingOutsideTheBlock() {
-        let text = "before\n" + ShellHookRules.beginMarker + "\nwhatever\n" + ShellHookRules.endMarker + "\nafter\n"
+        let text = "before\n" + ShellHookRules.beginMarker + "\n" + ShellHookRules.posixSourceLine + "\n"
+            + ShellHookRules.endMarker + "\nafter\n"
         XCTAssertEqual(ShellHookRules.remove(from: text), "before\nafter\n")
+    }
+
+    /// A line the user typed between Keel's markers is theirs: Disconnect takes out only the markers and Keel's
+    /// source line, and the typed line stays where it was.
+    func testRemoveKeepsALineTypedInsideTheBlock() {
+        let text = "before\n" + ShellHookRules.beginMarker + "\nexport EDITOR=vim\n" + ShellHookRules.posixSourceLine
+            + "\n\n" + ShellHookRules.endMarker + "\nafter\n"
+        XCTAssertEqual(ShellHookRules.remove(from: text), "before\nexport EDITOR=vim\n\nafter\n")
+        // A comment that names Keel's file is the user's too.
+        let commented = ShellHookRules.beginMarker + "\n# Keel/active-account.sh is sourced below\n"
+            + ShellHookRules.posixSourceLine + "\n" + ShellHookRules.endMarker + "\n"
+        XCTAssertEqual(ShellHookRules.remove(from: commented), "# Keel/active-account.sh is sourced below\n")
+    }
+
+    /// The file did not end with a line break when Keel added its block; a line typed inside it stays, and the
+    /// break Keel added before its block goes again with the block.
+    func testRemoveKeepsATypedLineInABlockThatEndsTheFile() {
+        let text = "alias a=b\n" + ShellHookRules.beginMarker + "\nexport X=1\n" + ShellHookRules.posixSourceLine + "\n"
+            + ShellHookRules.endMarker
+        XCTAssertEqual(ShellHookRules.remove(from: text), "alias a=b\nexport X=1")
     }
 
     func testRemoveWithNoBlockChangesNothing() {
@@ -102,7 +123,7 @@ final class AccountShellHookTests: XCTestCase {
         let begin = ShellHookRules.beginMarker
         let end = ShellHookRules.endMarker
         // A mostly-LF file with one CRLF line and a block in the middle: nothing may turn into CRLF.
-        let text = "one\r\ntwo\n" + begin + "\r\nx\n" + end + "\r\nthree\nfour"
+        let text = "one\r\ntwo\n" + begin + "\r\n" + ShellHookRules.posixSourceLine + "\n" + end + "\r\nthree\nfour"
         XCTAssertEqual(ShellHookRules.remove(from: text), "one\r\ntwo\nthree\nfour")
         let mostlyLF = "a\nb\r\nc\n"
         let inserted = ShellHookRules.insert(into: mostlyLF)

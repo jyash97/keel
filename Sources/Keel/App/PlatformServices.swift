@@ -153,6 +153,10 @@ final class PlatformServices: PlatformActions {
         TerminalLauncher.openTerminal(launch)
     }
 
+    func openTerminal(_ launch: TerminalLaunch, completion: @escaping (Bool) -> Void) {
+        TerminalLauncher.openTerminal(launch, completion: completion)
+    }
+
     func isITerm2Installed() -> Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: TerminalApp.iterm2.bundleId) != nil
     }

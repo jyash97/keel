@@ -1,7 +1,8 @@
 // AppModel+ShellHook.swift
 // Layer: Features. The shell hook ("New terminals use the selected account"): Connect / Disconnect
 // after a confirm card that lists exactly which files change, and the line the user can copy to add
-// by hand. The files are written on `accountQueue`, ordered with every other account job.
+// by hand. The files are written on `accountQueue`, ordered with every other account job, after a snapshot
+// backup (`backUpFirst`, Settings/BackupsActions.swift).
 // Before the Connect card, the environment is scanned once more: when the user's own file (or launchd) sets
 // CLAUDE_CONFIG_DIR to the default folder, the card says that the default account would clear it (Claude Code
 // treats that as another sign-in) and offers "Turn on and keep it" (`Config.defaultAccountKeepsConfigDir`).
@@ -52,11 +53,16 @@ extension AppModel {
         }
         // A fresh look at the user's own CLAUDE_CONFIG_DIR first (off the main thread), then the card.
         scanAccountEnvironment(force: true) { [weak self] report in
-            self?.showConnectShellHookCard(shell: shell, report: report)
+            // And at the user's own CODEX_HOME, which the default account keeps (AppModel+UserCodexHome.swift).
+            self?.findUserCodexHomeToKeep(shell: shell) { codexKept in
+                self?.showConnectShellHookCard(shell: shell, report: report, codexKept: codexKept)
+            }
         }
     }
 
-    private func showConnectShellHookCard(shell: ShellKind, report: AccountEnvironmentReport) {
+    /// - codexKept: the user's own CODEX_HOME the default account will keep when the hook is turned on (nil: none).
+    private func showConnectShellHookCard(shell: ShellKind, report: AccountEnvironmentReport,
+                                          codexKept: UserCodexHomeSetting? = nil) {
         let installer = shellHookInstaller
         let targets = installer.targets(for: shell)
         var details: [String] = []
@@ -84,6 +90,7 @@ extension AppModel {
         for entry in installer.userExports(for: shell) {
             details.append(AccountText.hookUserExport(path: entry.path, names: entry.names, shellIsFish: shell == .fish))
         }
+        if let kept = codexKept { details.append(userCodexHomeDetail(kept)) }
         details.append(AccountText.hookDisconnectNote(shellIsFish: shell == .fish))
         var message = AccountText.connectHookMessage
         var alternateLabel: String? = nil
@@ -99,15 +106,28 @@ extension AppModel {
             onAlternate = { [weak self] in
                 // The files are rewritten for the kept value first (accountQueue), then the hook is added.
                 self?.setDefaultAccountKeepsConfigDir(true, value: value)
+                self?.keepUserCodexHome(codexKept)
                 self?.connectShellHook(shell)
             }
+        }
+        // The user's own CLAUDE_CONFIG_DIR names ANOTHER folder (~/.claude-personal): with the hook on, new terminals
+        // use the active account's folder instead, and that folder's CLAUDE.md, skills and sign-in would look lost.
+        // Say so in the card's message, not only under Details. (fish: the user's line wins, the Details line says so.)
+        if report.defaultConfigDir == nil, shell != .fish,
+           let own = installer.userExports(for: shell).first(where: { $0.names.contains("CLAUDE_CONFIG_DIR") }),
+           let active = config.activeAccount {
+            message = AccountText.ownConfigDirWarning(path: own.path, activeName: active.label)
         }
         requestConfirm(ConfirmRequest(
             title: AccountText.connectHookTitle,
             message: message,
             details: ConfirmCard.folded([AccountText.connectHookLead(shellName: shell.displayName)] + details),
             confirmLabel: AccountText.turnOn,
-            onConfirm: { [weak self] in self?.connectShellHook(shell) },
+            onConfirm: { [weak self] in
+                // Before the hook: the default account's files already export the kept CODEX_HOME when it goes on.
+                self?.keepUserCodexHome(codexKept)
+                self?.connectShellHook(shell)
+            },
             shownEvent: .accountConnectShown(.shell),
             alternateLabel: alternateLabel,
             onAlternate: onAlternate))
@@ -139,7 +159,19 @@ extension AppModel {
         }
     }
 
+    /// A snapshot backup first (Settings/BackupsActions.swift): the shell files are only fingerprinted there (size
+    /// and SHA-256, never their text, which often holds keys), next to the Claude and Codex settings as they are.
+    /// The edit itself stays an exact block with its own `.keel-backup`. When no backup can be made, the card asks
+    /// whether to go on; Cancel changes nothing.
     private func connectShellHook(_ shell: ShellKind) {
+        let files = shellHookInstaller.targets(for: shell).map { accountDisplayPath($0) }
+        let place = files.isEmpty ? "the shell hook" : "the shell hook in " + files.joined(separator: ", ")
+        backUpFirst(.beforeConnecting(folder: place), doing: "turn on the shell hook", then: { [weak self] in
+            self?.connectShellHookNow(shell)
+        })
+    }
+
+    private func connectShellHookNow(_ shell: ShellKind) {
         let installer = shellHookInstaller
         accountQueue.async { [weak self] in
             var problem: String? = nil
@@ -159,7 +191,14 @@ extension AppModel {
         }
     }
 
+    /// A snapshot backup first, as for Connect.
     private func disconnectShellHook() {
+        backUpFirst(.beforeDisconnecting(folder: "the shell hook"), doing: "turn off the shell hook", then: { [weak self] in
+            self?.disconnectShellHookNow()
+        })
+    }
+
+    private func disconnectShellHookNow() {
         let installer = shellHookInstaller
         let shell = currentShell()
         accountQueue.async { [weak self] in

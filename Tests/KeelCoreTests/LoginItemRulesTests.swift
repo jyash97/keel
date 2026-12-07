@@ -1,7 +1,7 @@
 // LoginItemRulesTests.swift
-// Unit tests for LoginItemRules (where the app runs, what to repair at launch, when the fallback is
-// needed, the launch agent text), LoginAgentFile (on a temporary home) and the Config fields behind
-// "Open at login".
+// Unit tests for LoginItemRules (where the app runs, which way it opens at login, what to repair at launch,
+// when the fallback is needed, the launch agent text), LoginItemText, LoginAgentFile (on a temporary home) and
+// the Config fields behind "Open at login".
 import XCTest
 @testable import KeelCore
 
@@ -37,6 +37,19 @@ final class LoginItemRulesTests: XCTestCase {
         XCTAssertEqual(LoginItemRules.location(bundlePath: "/Users/yash/tend/.build/debug", home: home), .notAnApp)
     }
 
+    func testDiskImageIsNeverAPlaceToOpenFrom() {
+        // A disk image is read-only; an unknown /Volumes answer counts as one too (an eject would kill the item).
+        XCTAssertEqual(LoginItemRules.location(bundlePath: "/Volumes/Keel/Keel.app", home: home, volumeIsReadOnly: true), .diskImage)
+        XCTAssertEqual(LoginItemRules.location(bundlePath: "/Volumes/Keel/Keel.app", home: home), .diskImage)
+        // An external disk that can be written to is a normal folder.
+        XCTAssertEqual(LoginItemRules.location(bundlePath: "/Volumes/Work/Apps/Keel.app", home: home, volumeIsReadOnly: false), .elsewhere)
+        // The read-only answer only matters under /Volumes.
+        XCTAssertEqual(LoginItemRules.location(bundlePath: "/Applications/Keel.app", home: home, volumeIsReadOnly: true), .applications)
+        // A translocated copy stays translocated, whatever the volume says.
+        XCTAssertEqual(LoginItemRules.location(bundlePath: translocatedPath, home: home, volumeIsReadOnly: true), .translocated)
+        XCTAssertEqual(LoginItemRules.location(bundlePath: "/Volumes/Keel/README.txt", home: home, volumeIsReadOnly: true), .notAnApp)
+    }
+
     func testTranslocatedWinsOverEverythingElse() {
         // Even a path that also sits under a user's Applications folder is not trusted when translocated.
         let path = "/Users/yash/Applications/AppTranslocation/X/d/Keel.app"
@@ -46,20 +59,66 @@ final class LoginItemRulesTests: XCTestCase {
     func testWhoNeedsAMoveAndWhoMayRegister() {
         XCTAssertTrue(LoginItemRules.needsMove(.translocated))
         XCTAssertTrue(LoginItemRules.needsMove(.elsewhere))
+        XCTAssertTrue(LoginItemRules.needsMove(.diskImage))
         XCTAssertFalse(LoginItemRules.needsMove(.applications))
         XCTAssertFalse(LoginItemRules.needsMove(.notAnApp))
         XCTAssertTrue(LoginItemRules.canRegister(.applications))
         XCTAssertTrue(LoginItemRules.canRegister(.elsewhere))
         XCTAssertFalse(LoginItemRules.canRegister(.translocated))
+        XCTAssertFalse(LoginItemRules.canRegister(.diskImage))
         XCTAssertFalse(LoginItemRules.canRegister(.notAnApp))
     }
 
     func testNotesFollowTheLocation() {
         XCTAssertEqual(LoginItemText.placeNote(for: .translocated), LoginItemText.translocated)
         XCTAssertEqual(LoginItemText.placeNote(for: .elsewhere), LoginItemText.elsewhere)
+        XCTAssertEqual(LoginItemText.placeNote(for: .diskImage), LoginItemText.diskImage)
         XCTAssertNil(LoginItemText.placeNote(for: .applications))
         XCTAssertNil(LoginItemText.placeNote(for: .notAnApp))
-        XCTAssertTrue(LoginItemText.translocated.contains("temporary location"))
+        XCTAssertTrue(LoginItemText.translocated.contains("temporary copy"))
+        XCTAssertTrue(LoginItemText.diskImage.contains("disk image"))
+        XCTAssertTrue(LoginItemText.placeTitle.contains("Applications"))
+    }
+
+    func testTurningOnWhereItCannotWorkSaysWhyAndWhatToDo() {
+        XCTAssertEqual(LoginItemText.cannotTurnOn(for: .diskImage),
+                       "Keel is running from the disk image. Drag it to Applications, open it from there, then turn this on.")
+        XCTAssertTrue(LoginItemText.cannotTurnOn(for: .translocated)?.contains("Applications") ?? false)
+        XCTAssertNotNil(LoginItemText.cannotTurnOn(for: .notAnApp))
+        XCTAssertNil(LoginItemText.cannotTurnOn(for: .applications))
+        XCTAssertNil(LoginItemText.cannotTurnOn(for: .elsewhere))
+    }
+
+    func testFailureNamesTheReasonAndTheNextStep() {
+        XCTAssertEqual(LoginItemText.failed("Operation not permitted"),
+                       "Could not change Open at login: Operation not permitted. You can add Keel by hand in System Settings > General > Login Items.")
+        // A reason that already ends a sentence gets no second full stop.
+        XCTAssertTrue(LoginItemText.failed("macOS kept it on.").hasPrefix("Could not change Open at login: macOS kept it on. You"))
+    }
+
+    func testCopyKeepsTheHouseStyle() {
+        let fixed: [String] = [LoginItemText.translocated, LoginItemText.diskImage, LoginItemText.elsewhere,
+                               LoginItemText.approval, LoginItemText.agentCaption, LoginItemText.launchAgent,
+                               LoginItemText.working, LoginItemText.placeTitle, LoginItemText.failed("x")]
+        let places: [LoginItemLocation] = [.translocated, .diskImage, .notAnApp]
+        let answers: [String] = places.compactMap { LoginItemText.cannotTurnOn(for: $0) }
+        XCTAssertEqual(answers.count, 3)
+        for text in fixed + answers {
+            let lower = text.lowercased()
+            XCTAssertFalse(lower.contains("simply"), text)
+            XCTAssertFalse(lower.contains(" just "), text)
+            XCTAssertFalse(lower.hasPrefix("we ") || lower.contains(" we "), text)
+        }
+    }
+
+    // MARK: - Which way (ad hoc or Developer ID)
+
+    func testSigningFollowsTheTeamIdentifier() {
+        XCTAssertEqual(LoginItemRules.signing(teamIdentifier: "ABCDE12345"), .developerID)
+        XCTAssertEqual(LoginItemRules.signing(teamIdentifier: nil), .adHoc)
+        XCTAssertEqual(LoginItemRules.signing(teamIdentifier: ""), .adHoc)
+        XCTAssertTrue(LoginItemRules.prefersLaunchAgent(.adHoc))
+        XCTAssertFalse(LoginItemRules.prefersLaunchAgent(.developerID))
     }
 
     // MARK: - Fallback decision
@@ -163,29 +222,86 @@ final class LoginItemRulesTests: XCTestCase {
         XCTAssertEqual(heal(intent: true, .notRegistered, stored: app, storedStamp: "a", currentStamp: "b"), .register)
     }
 
+    // MARK: - Self-heal for an ad-hoc build (the launch agent)
+
+    private func healAdHoc(intent: Bool, _ status: LoginItemSystemStatus, agent: LoginAgentState,
+                           stored: String? = "/Applications/Keel.app",
+                           location: LoginItemLocation = .applications) -> LoginItemHeal {
+        LoginItemRules.selfHeal(intent: intent, status: status, storedPath: stored, currentPath: app, location: location,
+                                storedStamp: "1|10|5", currentStamp: "2|20|6", signing: .adHoc, agent: agent)
+    }
+
+    func testAdHocWithACurrentAgentAndNoSystemRecordIsLeftAlone() {
+        // The steady state: a new build (other stamp) changes nothing, because the agent opens Keel by bundle id.
+        XCTAssertEqual(healAdHoc(intent: true, .notRegistered, agent: .current), .nothing)
+        XCTAssertEqual(healAdHoc(intent: true, .notFound, agent: .current), .nothing)
+    }
+
+    func testAdHocWritesTheAgentWhenItIsMissingOrOld() {
+        XCTAssertEqual(healAdHoc(intent: true, .notRegistered, agent: .missing), .useAgent)
+        XCTAssertEqual(healAdHoc(intent: true, .notFound, agent: .stale), .useAgent)
+    }
+
+    func testAdHocMovesAnEnabledSystemRecordToTheAgent() {
+        // macOS's record for an ad-hoc build can say "enabled" and still not open the new copy; and with the agent
+        // in place it would be a second way in. Either way: the agent, and the record goes.
+        XCTAssertEqual(healAdHoc(intent: true, .enabled, agent: .missing), .useAgent)
+        XCTAssertEqual(healAdHoc(intent: true, .enabled, agent: .current), .useAgent)
+        // Turned on by v0.9.0 (no stored choice, no path): moved too.
+        XCTAssertEqual(healAdHoc(intent: false, .enabled, agent: .missing, stored: nil), .useAgent)
+    }
+
+    func testAdHocNeverGoesAroundApprovalOrAnOffChoice() {
+        XCTAssertEqual(healAdHoc(intent: true, .requiresApproval, agent: .missing), .nothing)
+        XCTAssertEqual(healAdHoc(intent: false, .notRegistered, agent: .missing), .nothing)
+        XCTAssertEqual(healAdHoc(intent: false, .notRegistered, agent: .stale), .nothing)
+        // Enabled outside Keel after Keel stored a choice: not Keel's to change.
+        XCTAssertEqual(healAdHoc(intent: false, .enabled, agent: .missing), .nothing)
+    }
+
+    func testAdHocOnADiskImageOrTranslocatedIsNeverTouched() {
+        XCTAssertEqual(healAdHoc(intent: true, .notRegistered, agent: .missing, location: .diskImage), .nothing)
+        XCTAssertEqual(healAdHoc(intent: true, .enabled, agent: .stale, location: .translocated), .nothing)
+    }
+
+    func testDeveloperIDIgnoresTheAgentState() {
+        // The default signing is Developer ID: the earlier rules hold whatever the file says.
+        XCTAssertEqual(LoginItemRules.selfHeal(intent: true, status: .enabled, storedPath: app, currentPath: app,
+                                               location: .applications, signing: .developerID, agent: .missing), .nothing)
+        XCTAssertEqual(LoginItemRules.selfHeal(intent: true, status: .notFound, storedPath: app, currentPath: app,
+                                               location: .applications, signing: .developerID, agent: .current), .register)
+    }
+
     // MARK: - The launch agent file
 
-    func testAgentPlistHasTheFourKeys() throws {
-        let data = try LoginItemRules.agentPlistData(bundlePath: "/Applications/Keel.app")
+    func testAgentPlistHasTheFourKeysAndOpensByBundleId() throws {
+        let data = try LoginItemRules.agentPlistData(bundleId: "app.keel.mac")
         let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         let plist = try XCTUnwrap(object as? [String: Any])
         XCTAssertEqual(plist["Label"] as? String, "app.keel.mac.login")
-        XCTAssertEqual(plist["ProgramArguments"] as? [String], ["/usr/bin/open", "-a", "/Applications/Keel.app"])
+        // By bundle id, never a path: it keeps working after an update or a move.
+        XCTAssertEqual(plist["ProgramArguments"] as? [String], ["/usr/bin/open", "-b", "app.keel.mac"])
         XCTAssertEqual(plist["RunAtLoad"] as? Bool, true)
         XCTAssertEqual(plist["LimitLoadToSessionType"] as? String, "Aqua")
         XCTAssertEqual(plist.count, 4)
     }
 
-    func testAgentPlistKeepsSpacesAndSpecialCharactersInThePath() throws {
-        let path = "/Users/yash/My Apps/Keel & Co.app"
-        let data = try LoginItemRules.agentPlistData(bundlePath: path)
-        let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
-        let plist = try XCTUnwrap(object as? [String: Any])
-        XCTAssertEqual((plist["ProgramArguments"] as? [String])?.last, path)
+    func testAgentStateTellsCurrentFromOldAndMissing() throws {
+        let current = try LoginItemRules.agentPlistData(bundleId: "app.keel.mac")
+        XCTAssertEqual(LoginItemRules.agentState(data: current, bundleId: "app.keel.mac"), .current)
+        XCTAssertEqual(LoginItemRules.agentState(data: nil, bundleId: "app.keel.mac"), .missing)
+        // The file older versions wrote: `open -a <path>`.
+        let old: [String: Any] = ["Label": "app.keel.mac.login", "RunAtLoad": true,
+                                  "ProgramArguments": ["/usr/bin/open", "-a", "/Applications/Keel.app"]]
+        let oldData = try PropertyListSerialization.data(fromPropertyList: old, format: .xml, options: 0)
+        XCTAssertEqual(LoginItemRules.agentState(data: oldData, bundleId: "app.keel.mac"), .stale)
+        // Another bundle id, or bytes that are not a property list.
+        XCTAssertEqual(LoginItemRules.agentState(data: current, bundleId: "app.tend.mac"), .stale)
+        XCTAssertEqual(LoginItemRules.agentState(data: Data("not a plist".utf8), bundleId: "app.keel.mac"), .stale)
     }
 
     private func temporaryHome() throws -> String {
-        let dir = NSTemporaryDirectory() + "keel-login-test-" + UUID().uuidString
+        let dir = GitFixture.realPath(NSTemporaryDirectory()) + "/keel-login-test-" + UUID().uuidString
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(atPath: dir) }
         return dir
@@ -200,29 +316,36 @@ final class LoginItemRulesTests: XCTestCase {
         let home = try temporaryHome()
         let file = LoginAgentFile(paths: Paths(home: home))
         XCTAssertFalse(file.isInstalled)
-        try file.install(bundlePath: "/Applications/Keel.app")
+        XCTAssertEqual(file.state(bundleId: "app.keel.mac"), .missing)
+        try file.install(bundleId: "app.keel.mac")
         XCTAssertTrue(file.isInstalled)
+        XCTAssertEqual(file.state(bundleId: "app.keel.mac"), .current)
         let data = try XCTUnwrap(FileManager.default.contents(atPath: file.path))
         let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         let plist = try XCTUnwrap(object as? [String: Any])
         XCTAssertEqual(plist["Label"] as? String, LoginItemRules.agentLabel)
     }
 
-    func testInstallAgainReplacesThePath() throws {
+    func testInstallReplacesAnOlderFile() throws {
         let home = try temporaryHome()
         let file = LoginAgentFile(paths: Paths(home: home))
-        try file.install(bundlePath: "/Users/yash/Downloads/Keel.app")
-        try file.install(bundlePath: "/Applications/Keel.app")
+        try FileManager.default.createDirectory(atPath: Paths(home: home).loginAgentDir, withIntermediateDirectories: true)
+        let old: [String: Any] = ["Label": "app.keel.mac.login", "ProgramArguments": ["/usr/bin/open", "-a", "/x/Keel.app"]]
+        let oldData = try PropertyListSerialization.data(fromPropertyList: old, format: .xml, options: 0)
+        try oldData.write(to: URL(fileURLWithPath: file.path))
+        XCTAssertEqual(file.state(bundleId: "app.keel.mac"), .stale)
+        try file.install(bundleId: "app.keel.mac")
+        XCTAssertEqual(file.state(bundleId: "app.keel.mac"), .current)
         let data = try XCTUnwrap(FileManager.default.contents(atPath: file.path))
         let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         let plist = try XCTUnwrap(object as? [String: Any])
-        XCTAssertEqual((plist["ProgramArguments"] as? [String])?.last, "/Applications/Keel.app")
+        XCTAssertEqual((plist["ProgramArguments"] as? [String])?.last, "app.keel.mac")
     }
 
     func testRemoveDeletesTheFileAndIsQuietWhenItIsGone() throws {
         let home = try temporaryHome()
         let file = LoginAgentFile(paths: Paths(home: home))
-        try file.install(bundlePath: "/Applications/Keel.app")
+        try file.install(bundleId: "app.keel.mac")
         try file.remove()
         XCTAssertFalse(file.isInstalled)
         XCTAssertNoThrow(try file.remove())

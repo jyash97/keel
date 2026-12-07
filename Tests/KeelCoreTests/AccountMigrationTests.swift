@@ -143,6 +143,30 @@ final class AccountMigrationTests: XCTestCase {
         XCTAssertEqual(proposal?.createCodexHome, false)
     }
 
+    func testWithoutCodexNoCodexFolderIsMade() {
+        // Codex is not on this Mac: the Claude folder is made, the Codex one is not (no Codex buttons later either).
+        let proposal = AccountRules.proposal(name: "Work", home: home, accounts: [], codexInUse: false, exists: { _ in false })
+        XCTAssertEqual(proposal?.createClaudeDir, true)
+        XCTAssertEqual(proposal?.createCodexHome, false)
+        XCTAssertEqual(proposal?.codexHome, "/Users/y/.codex-work")   // the name it would have, for later
+        // After Add the account is paired only with a Codex folder that is there.
+        if let made = proposal {
+            XCTAssertNil(AccountRules.codexHomeAfterAdd(made, exists: { _ in false }))
+            XCTAssertEqual(AccountRules.codexHomeAfterAdd(made, exists: { $0 == "/Users/y/.codex-work" }), "/Users/y/.codex-work")
+        } else {
+            XCTFail("no proposal")
+        }
+        // With Codex, nothing changed.
+        XCTAssertEqual(AccountRules.proposal(name: "Work", home: home, accounts: [], exists: { _ in false })?.createCodexHome, true)
+    }
+
+    func testCodexIsInUseWhenTheProgramOrAFolderIsThere() {
+        XCTAssertTrue(AccountRules.codexInUse(programFound: true, codexFolders: [], exists: { _ in false }))
+        XCTAssertTrue(AccountRules.codexInUse(programFound: false, codexFolders: ["/Users/y/.codex"],
+                                              exists: { $0 == "/Users/y/.codex" }))
+        XCTAssertFalse(AccountRules.codexInUse(programFound: false, codexFolders: ["/Users/y/.codex"], exists: { _ in false }))
+    }
+
     func testProposalAvoidsAnIdOrFolderAnAccountAlreadyHas() {
         let taken = [account("work", "Work")]
         XCTAssertEqual(AccountRules.proposal(name: "Work!", home: home, accounts: taken, exists: { _ in false })?.id, "work-2")
@@ -285,9 +309,11 @@ final class AccountMigrationTests: XCTestCase {
 
     func testTheWarningSaysWhatToDo() {
         let text = AccountRules.sharedLoginWarning(labels: ["Work", "Personal"])
-        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account. Usually one of them was signed in from a terminal of the other account, or a variable set for every terminal picks the sign-in (listed below if Keel found one). Sign in again in the account that should use another login.")
+        XCTAssertEqual(text, "Work and Personal are signed in to the same Claude account. This usually happens when the browser was already signed in to that account. Sign out of claude.ai in your browser, or use a private window, then press Sign in again. A variable set for every terminal can also cause it (listed below if Keel found one).")
         // It no longer blames Claude Code for keeping one login for all folders: each folder has its own.
         XCTAssertFalse(text.contains("versions"))
+        // The browser decides the account (anthropics/claude-code#87922), so the fix starts there.
+        XCTAssertTrue(text.contains("Sign out of claude.ai in your browser"))
         XCTAssertTrue(AccountRules.sharedLoginWarning(labels: ["A", "B", "C"]).hasPrefix("A, B and C are signed in"))
     }
 }

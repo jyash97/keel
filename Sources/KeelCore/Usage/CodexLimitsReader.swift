@@ -106,7 +106,8 @@ public final class CodexLimitsReader {
     /// The reading of each rollout file at its last look, keyed by path, with the file's size and modification time
     /// then and the Codex folder it was read for. A file that has not changed since is not read again: with no Codex
     /// running, the once-a-minute look is then a few directory listings and no file reads. Forgotten when the file
-    /// leaves the newest files (`recentSessionFiles`), so this holds at most a dozen small entries.
+    /// leaves the newest files of its folder (`recentSessionFiles`), or its folder is no longer one of the
+    /// `keptHomes` read last, so this holds at most two dozen small entries.
     private struct CachedReading {
         var size: Int
         var modified: Date
@@ -114,6 +115,11 @@ public final class CodexLimitsReader {
         var reading: CodexUsageReading?
     }
     private var readingCache: [String: CachedReading] = [:]
+    /// The Codex folders read last, newest first, at most `keptHomes`. The tick reads two folders a minute with two
+    /// or more accounts (the one a session runs in and the active account's own, AppModel.tick), so a read of one
+    /// must not throw away the other's readings: each minute would then read up to 24 tails of 256 KB again.
+    private var recentHomes: [String] = []
+    static let keptHomes = 2
     /// The tick reads on the work queue; the lock only guards the cache in case another queue ever reads too.
     private let cacheLock = NSLock()
 
@@ -146,9 +152,18 @@ public final class CodexLimitsReader {
         defer { cacheLock.unlock() }
         let home = codexHome ?? paths.codexHome
         let files = recentSessionFiles(in: home + "/sessions")
-        // Only the files listed now can be asked for again.
+        // Of this folder, only the files listed now can be asked for again. Another folder's readings stay while
+        // that folder is one of the `keptHomes` read last.
         let listed = Set(files.map { $0.url.path })
-        readingCache = readingCache.filter { listed.contains($0.key) }
+        recentHomes.removeAll { $0 == home }
+        recentHomes.insert(home, at: 0)
+        if recentHomes.count > CodexLimitsReader.keptHomes {
+            recentHomes.removeLast(recentHomes.count - CodexLimitsReader.keptHomes)
+        }
+        let kept = Set(recentHomes)
+        readingCache = readingCache.filter { entry in
+            entry.value.home == home ? listed.contains(entry.key) : kept.contains(entry.value.home)
+        }
         for (index, entry) in files.enumerated() {
             guard var result = cachedReading(entry, home: home) else { continue }
             var others: [CodexUsageReading] = []

@@ -19,7 +19,8 @@
 //
 // With "keep my CLAUDE_CONFIG_DIR" (Config.defaultAccountKeepsConfigDir) the default account exports the
 // user's own text (`export CLAUDE_CONFIG_DIR='/Users/y/.claude'`) instead of unsetting it: see
-// AccountRules.environment.
+// AccountRules.environment. A user's own CODEX_HOME is kept by pairing the default account with that folder
+// (UserCodexHome.swift), so the default account then says `export CODEX_HOME='/Users/y/.config/codex'`.
 import Foundation
 
 public struct ActiveAccountWriter {

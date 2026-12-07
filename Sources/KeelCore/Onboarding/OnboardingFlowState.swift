@@ -19,6 +19,19 @@ public struct OnboardingFlowState: Equatable {
     public var results: [OnboardingGoalResult]
     /// The "Open at login" switch as the person left it; nil = not touched yet.
     public var openAtLogin: Bool?
+    /// True once the folders step was on screen: the eyebrows count it ("of 4") and Back on screen 2 goes to it.
+    public var foldersShown: Bool
+    /// The folders step: what the person picked for each folder (keyed by its path). A folder not in here follows
+    /// `OnboardingFolders.defaultChoice`. Applied only when the setup moves on to the last screen.
+    public var folderChoices: [String: ClaudeFolderChoice]
+    /// Who each folder is signed in to, as the check comes back (keyed by path). Memory only.
+    public var folderLogins: [String: OnboardingFolderLogin]
+    /// The name typed or picked for the Default account (~/.claude); nil = not touched. Applied with the folder
+    /// choices, so Skip still writes nothing.
+    public var defaultName: String?
+    /// The folder the person's shell sets CLAUDE_CONFIG_DIR to, once the shell files were read (nil: none, or not
+    /// read yet). That folder starts as "Separate account".
+    public var shellFolder: OnboardingShellFolder?
 
     public init(isReplay: Bool = false) {
         self.screen = .goals
@@ -27,6 +40,30 @@ public struct OnboardingFlowState: Equatable {
         self.applying = []
         self.results = []
         self.openAtLogin = nil
+        self.foldersShown = false
+        self.folderChoices = [:]
+        self.folderLogins = [:]
+        self.defaultName = nil
+        self.shellFolder = nil
+    }
+
+    // MARK: - The folders step
+
+    /// What Keel knows about a folder's login now (checking until the answer is in).
+    public func login(for dir: String) -> OnboardingFolderLogin {
+        folderLogins[dir] ?? .checking
+    }
+
+    /// The choice of one row: what the person picked, else the default for what Keel knows (see
+    /// `OnboardingFolders.defaultChoice`). `defaultDir` is ~/.claude, whose login the others are compared with.
+    /// `linked`: the folder is already "Same as" in Config (a replay).
+    public func folderChoice(_ folder: OnboardingFolder, defaultDir: String, linked: Bool) -> ClaudeFolderChoice {
+        if let picked = folderChoices[folder.dir] { return picked }
+        let usedByShell = shellFolder.map { ProfileDiscovery.matchKey($0.dir) == ProfileDiscovery.matchKey(folder.dir) }
+            ?? false
+        return OnboardingFolders.defaultChoice(login: login(for: folder.dir), defaultLogin: login(for: defaultDir),
+                                               linked: linked, isReplay: isReplay, usedByShell: usedByShell,
+                                               looksLikeCopy: OnboardingFolders.looksLikeCopy(folder.dir))
     }
 
     // MARK: - Screen 1

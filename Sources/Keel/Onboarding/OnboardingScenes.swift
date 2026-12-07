@@ -1,15 +1,19 @@
 // OnboardingScenes.swift
-// Layer: UI / Onboarding. The three screens of the first-launch setup, drawn from OnboardingViewModel. Nothing
+// Layer: UI / Onboarding. The screens of the first-launch setup, drawn from OnboardingViewModel. Nothing
 // here keeps state, starts work or moves by itself; the live things are the goal rows (whole row is a button),
-// the primary buttons, Back, Try again and the two switches.
+// the primary buttons, Back, Try again, the two switches, the folder choices and the Default account's name.
 //
-//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found, five goal rows, "Set up N things"
+//   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 3, what Keel found (and, with only ~/.claude, its
+//                                                  name), five goal rows, "Set up N things"
+//   FoldersScreen  "Keel found more Claude folders" only with folders besides ~/.claude: one row per folder (who it
+//                                                  is signed in to, its sessions, Separate account / Same as / Ignore;
+//                                                  ~/.claude's row names the Default account), Back / Continue
 //   ChangesScreen  "Here's what changes"           one bullet per change, Details (exact files), Back / Turn on
 //   DoneScreen     "You're set."                   one row per goal with its result, Open at login, usage stats, Star on GitHub, Open Keel
 //
-// Keyboard: Return is the primary button on screens 1 and 3 (it only sets up or closes, nothing destructive; on screen 2
-// Return is deliberately NOT "Turn on": that screen is the consent, so it takes a click). Esc is Skip on screen 1
-// and Back on screen 2.
+// Keyboard: Return is the primary button on screens 1 and 3 and on the folders step (it only sets up, moves on or
+// closes, nothing destructive; on screen 2 Return is deliberately NOT "Turn on": that screen is the consent, so it
+// takes a click). Esc is Skip on screen 1 and Back on the folders step and screen 2.
 // Colour: neutral, amber for a problem (always with its cause in words) and green for a check.
 import SwiftUI
 import KeelCore
@@ -151,6 +155,12 @@ struct GoalsScreen: View {
                         .foregroundStyle(Tk.text2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 12)
+                    if let name = vm.goalsDefaultName {
+                        SoftBox {
+                            DefaultNameBlock(model: name, detail: nil, onName: { vm.setDefaultName($0) })
+                        }
+                        .padding(.top, 10)
+                    }
                     RowGroup {
                         DividedList(items: vm.goalRows, inset: Sp.rowH) { row in
                             GoalRowView(row: row, onTap: { vm.toggle(row.goal) })
@@ -213,6 +223,201 @@ private struct GoalRowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(row.accessibilityLabel))
         .accessibilityValue(Text(row.isOn ? "Selected" : "Not selected"))
+    }
+}
+
+// MARK: - The folders step
+
+/// Shown only when Keel found Claude folders besides ~/.claude: how to use each one. Nothing is written here; the
+/// choices are applied when the setup moves on to the last screen.
+struct FoldersScreen: View {
+    @ObservedObject var vm: OnboardingViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IntroScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingFolders.title,
+                                  subtitle: OnboardingFolders.subtitle)
+                    RowGroup {
+                        DividedList(items: vm.folderRows, inset: Sp.rowH) { row in
+                            FolderRowView(row: row,
+                                          onChoose: { vm.chooseFolder(row.id, choiceId: $0) },
+                                          onName: { vm.setDefaultName($0) })
+                        }
+                    }
+                    .padding(.top, 16)
+                }
+                .padding(.horizontal, Intro.side)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            HStack {
+                Button(action: { vm.back() }) { Text(OnboardingModel.backWord) }
+                    .buttonStyle(KeelButtonStyle(kind: .ghost))
+                    .keyboardShortcut(.cancelAction)
+                Spacer(minLength: 0)
+                Button(action: { vm.continueFromFolders() }) { Text(OnboardingFolders.continueWord) }
+                    .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, Intro.side)
+            .padding(.vertical, 16)
+        }
+        .task {
+            await MainActor.run {
+                vm.screenShown(.folders)
+                vm.announce(vm.title(of: .folders))
+                vm.checkFolders()
+            }
+        }
+    }
+}
+
+/// One folder: its name, path, who it is signed in to and its sessions, then the three choices with a line saying
+/// what the chosen one means. The ~/.claude row names the Default account instead (it has no choice).
+private struct FolderRowView: View {
+    let row: OnboardingFolderRowModel
+    let onChoose: (String) -> Void
+    let onName: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let name = row.defaultName {
+                DefaultNameBlock(model: name, detail: row.detail, onName: onName)
+            } else {
+                VStack(alignment: .leading, spacing: Sp.lineGap) {
+                    Text(row.title)
+                        .font(Typo.name)
+                        .foregroundStyle(Tk.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(row.path)
+                        .font(Typo.monoSmall)
+                        .foregroundStyle(Tk.text2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(row.detail)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = row.fixedNote {
+                    Text(note)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = row.note {
+                    Text(note)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !row.choices.isEmpty {
+                    SegmentedChoice(choices: row.choices, style: .inset, label: "How Keel uses \(row.title)",
+                                    onSelect: onChoose)
+                }
+                if let caption = row.caption {
+                    Text(caption)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.vertical, Sp.rowV)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "Keel found your Claude Code folder: ~/.claude", name chips, the name field and why the folder always stays. On
+/// the folders step's first row (with its login and sessions line as `detail`) and on screen 1 when ~/.claude is the
+/// only Claude folder. The name is kept in the flow and applied when the setup moves on to the last screen.
+private struct DefaultNameBlock: View {
+    let model: OnboardingDefaultNameModel
+    let detail: String?
+    let onName: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Sp.lineGap) {
+                Text(model.foundLine)
+                    .font(Typo.name)
+                    .foregroundStyle(Tk.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = detail {
+                    Text(detail)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !model.chips.isEmpty {
+                // Two columns, so up to four chips stay inside the box whatever their length.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
+                          alignment: .leading, spacing: 6) {
+                    ForEach(model.chips, id: \.self) { chip in
+                        IntroNameChip(title: chip, isChosen: isChosen(chip), action: { onName(chip) })
+                    }
+                }
+            }
+            TextField("Name", text: Binding(get: { model.name }, set: { onName($0) }))
+                .textFieldStyle(.plain)
+                .font(Typo.body)
+                .foregroundStyle(Tk.text)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.bg))
+                .accessibilityLabel(Text("Name for the account of this folder"))
+            Text(model.staysLine)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func isChosen(_ chip: String) -> Bool {
+        model.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == chip.lowercased()
+    }
+}
+
+/// One name chip (as on the "Name this account" card). A chosen chip is a step lighter and carries a tick, so it is
+/// not colour only.
+private struct IntroNameChip: View {
+    let title: String
+    let isChosen: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if isChosen {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Tk.text)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(Typo.label)
+                    .foregroundStyle(Tk.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: 28)
+            .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous)
+                .fill(isChosen ? Tk.raise3 : Tk.raise2))
+            // Hit area rule: the whole chip.
+            .contentShape(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Use the name \(title)"))
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
     }
 }
 

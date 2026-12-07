@@ -202,7 +202,18 @@ Format: **Decision**: why. *(where it lives)*
   account (only `loggedIn` and `authMethod` kept; at most every 10 minutes, only where `.claude.json` exists),
   `claude --version` once per launch (below 2.1.88: one quiet line), and one note when `ANTHROPIC_API_KEY` and the
   other credential variables are set in a shell file or `launchctl`, or an `apiKeyHelper` in an account's settings.json.
-  Never a value, never an unset. *(ClaudeAuthStatus, AccountEnvironmentScan)*
+  Never a value, never an unset. *(ClaudeAuthStatus, AccountEnvironmentScan)* *Changed (unreleased):* kept now are
+  `loggedIn`, `authMethod` and, in memory only, the email, which corrects a stale `.claude.json` in the shared-login
+  warning. A check is never stopped early: Keel waits 30 s, then leaves it to finish. On a timer only from 2.1.317
+  (older versions could exit before a slow token refresh was saved and sign the folder out; there only an opened row
+  asks), every 30 minutes at most and never while that account has a Claude session running; still only where
+  `.claude.json` exists. *(ClaudeLoginRules, AppModel+AccountDetails.scheduleClaudeLoginChecks)*
+- **Sign-in lines never tell anyone to sign in from their own terminal (unreleased).** A terminal the user opened may
+  run as another account, and the sign-in lands in whatever folder its `CLAUDE_CONFIG_DIR` names. Every sign-in runs in
+  a terminal Keel set to the account (and checks the variable there before it starts), or through Copy sign-in
+  command, which sets the folder on the command itself; and each one says the browser decides which Claude or ChatGPT
+  account signs in. While Claude Code keeps one sign-in for every folder (older than 2.1.88), Keel offers Update Claude
+  Code instead of a sign-in. *(TerminalCommandRules.claudeLoginCommand, ClaudeLoginText, NewAccountCard)*
 - **The user's own `CLAUDE_CONFIG_DIR=~/.claude` is kept on request, as written.** Unsetting it for the default account
   would move those terminals to another Keychain entry; the shell hook's card warns and offers "Turn on and keep it"
   (`Config.defaultAccountKeepsConfigDir`), which exports exactly the user's text everywhere Keel writes the default
@@ -819,7 +830,7 @@ both READMEs; the decisions are here.
   work runs on `actionQueue`, not on the main thread; it stays quiet unless something fails. *(LoginItemRules.selfHeal,
   AppModel+LoginItem)*
 - **A fallback launch agent, last.** Only when the status is still `notRegistered` / `notFound` after registering and
-  the app is not translocated: `~/Library/LaunchAgents/app.keel.mac.login.plist` (`/usr/bin/open -a <Keel.app>`,
+  the app is not translocated: `~/Library/LaunchAgents/app.keel.mac.login.plist` (`/usr/bin/open -a <Keel.app>`; `open -b app.keel.mac` since 2026-12,
   `RunAtLoad`, `LimitLoadToSessionType` `Aqua`). It needs no `launchctl`. It is removed when the switch goes off and
   when macOS later takes the login item, so the app is never asked to open twice. Never written while approval is
   pending, and removed (at launch and after a register) once macOS says it waits for approval, so the file never
@@ -834,6 +845,79 @@ both READMEs; the decisions are here.
   and an unreadable executable (no stamp) never triggers it, so it cannot repeat. *(LoginItemRules.selfHeal, LoginItem)*
 - **Not done:** repairing a login item that belongs to the old Tend app id (`app.tend.mac`); the system keeps that
   record under the old app and Keel cannot reach it.
+
+## Open at login for ad-hoc builds, and failures shown at the switch (2026-12)
+
+A friend's Mac: the switch was off, turning it on did nothing visible. Two causes, both fixed.
+- **The answer was out of sight.** A failed On went to the red note at the top of Settings, while the user was
+  scrolled down to Mac. Now the switch's answer (the reason and the next step) shows right under the switch
+  (`SettingsViewModel.loginItemProblem`), the caption says "Checking with macOS..." while the change is on its way,
+  and a copy that cannot open at login is answered at once instead of waiting behind the action queue. The repair at
+  launch still uses the top note, which is in view when Settings opens. *(AppModel+LoginItem, SettingsViewModel)*
+- **Never from a disk image.** A path under /Volumes on a read-only (or unknown) volume is `diskImage`: no login item,
+  no agent, and the note says to drag Keel to Applications and open it from there. A writable external disk is a
+  normal folder. An unsigned disk image is also translocated, and since macOS 13.3.1 a quarantined app can be
+  translocated even after a move into Applications, so the translocated note says to drag Keel on its own into
+  Applications, or to the Desktop and back if it is there already. *(LoginItemRules.location, LoginItemText)*
+- **An ad-hoc build opens through the launch agent, by bundle id.** Background Task Management attributes a login
+  item to its signer; an ad-hoc app has no team, only the hash of that one build, and every update is a new hash.
+  Reports: an unsigned build gets `.notFound` and a new "Login Item Added" at every build (sindresorhus/LaunchAtLogin
+  #100); Apple DTS on the forums says ad-hoc ("Sign to Run Locally") signing causes SMAppService trouble, and a login
+  item that loses its permission at restart points to signing. So a build with no team identifier (read with
+  `SecCodeCopySigningInformation`; unreadable counts as ad hoc) writes `~/Library/LaunchAgents/app.keel.mac.login.plist`
+  running `/usr/bin/open -b app.keel.mac`. The program is Apple's, nothing in it names Keel's path or signature, so it
+  survives updates and moves. A Developer ID build keeps SMAppService first and the agent as the fallback.
+  *(LoginItemRules.prefersLaunchAgent, LoginItem)*
+- **One way at a time.** When the agent is written, Keel unregisters its own SMAppService record, so Keel is opened
+  once. The repair at launch moves an ad-hoc build to the agent (`.useAgent`: an old `open -a <path>` file, a missing
+  file, or an `enabled` system record); with a current agent and no system record it does nothing, whatever the build
+  stamp says. `requiresApproval` is still never worked around. If the agent file cannot be written, SMAppService is
+  tried as before. *(LoginItemRules.selfHeal)*
+- **The switch shows the truth.** For an ad-hoc build the switch is on when the agent file is there, whatever macOS
+  says about its own record. The one thing Keel cannot see is the user turning the agent off under Allow in the
+  Background (only `sudo sfltool dumpbtm` shows that), so the caption says where to look.
+- **Known limit:** `open -b` lets Launch Services pick the copy when there are several with the same bundle id (it
+  prefers the newest version); a build folder copy on a developer's Mac can win over /Applications.
+
+## Edits of your files that never lose anything (2026-12)
+
+From the data-safety audit (`acct-dataloss`): every way a Keel write could lose something a user saved.
+- **Disconnect never removes your own status line.** Keel keeps your whole `statusLine` object (type, command,
+  padding, any other key) in `orig-statusline/<key>.json`, the command in `<key>` as before, under two keys: the folder
+  as Keel knows it and its real path (`realpath`). The wrapper looks up the first, then the second (`pwd -P`), so a
+  folder reached through a link or spelled with `//` still finds it. When neither copy is there (Keel's folder wiped,
+  two profiles that are one folder), Disconnect reads the status line back from the `.keel-backup` made before
+  Connect when it is not Keel's. The saved copy is deleted only after the line is back in the file, or once the file
+  no longer runs Keel's status line. Only `type` and `command` come from the saved object; other keys keep what the
+  file has now. *(ClaudeIntegration.savedStatusLine, ClaudeSettingsEditor.restoredStatusLine, KeelScripts.statusLine)*
+- **No lost update.** Every read-modify-write of settings.json, hooks.json and a shell file holds an advisory `flock`
+  on `<support folder>/.edit.lock` (another copy of Keel waits up to 3 seconds, then "Another copy of Keel is changing
+  your settings right now"), and checks just before the write that size, modification time and SHA-256 are still
+  what it read. If Claude Code wrote the file in between, Keel reads it again and redoes its change (three tries, then
+  "changed while Keel was editing it", nothing written). *(FileLock, UserFileGuard, UserFileEdit)*
+- **Refused, not replaced.** A read-only file, a locked one (`uchg`/`schg`), one with a second hard link, a link to a
+  file that is gone, a pipe or a file over 8 MB is left exactly as it is with a plain message. An atomic write would
+  have bypassed the lock, split the hard link or turned the link into a plain file without a word.
+- **Backups stay out of dotfiles repositories.** When settings.json or hooks.json is reached through a link (the file
+  or its folder), its `.keel-backup` goes to `<support folder>/link-backups/` (0700/0600), not next to the real file
+  where it could be committed with the keys in `env`. Older backups next to the real file still count.
+- **Codex hooks keep their positions.** Codex keys hook trust and on/off state by position
+  (`<path>:<event>:<group>:<handler>`). Keel's edits of hooks.json now keep every group at its index: an emptied
+  group stays as `{"hooks": []}` (dropped at the end of a list), a new or moved Keel group takes the first free place.
+  Claude's settings.json does not key by position and is unchanged. *(CodexHooksEditor.keepingPositions)*
+- **Who made hooks.json** is recorded in `codex-hooks-origins.json`, not guessed from a missing backup (the old sign
+  is used only for a file Keel has no record of). *(CodexHooksFile.madeByKeel)*
+- **An edited status line script is kept.** Before keel-statusline.sh is rewritten (launch, Connect), a file that
+  matches no Keel version (a list of SHA-256s, `KeelScripts.knownStatusLineSHA256`, checked by a test) is copied
+  beside it as `keel-statusline.sh.user-edited-<date>`; `refreshScriptsIfInstalled` returns that path so the app can
+  say so once.
+- **Lines typed inside the shell block stay.** Disconnect removes the two markers and Keel's source line; any other
+  line between them is the user's and stays where it was. *(ShellHookRules.remove)*
+- **Global skills: look again right before unlinking.** A ledger link is removed only when `lstat`/`readlink` just
+  before `unlink` still show it pointing where Keel recorded. *(GlobalSkillsService.unlinkIfStill)*
+- **Restart editor names what it ends.** Quitting VS Code, Cursor or Windsurf ends the agent sessions running in its
+  terminals and extensions; the card names them ("This ends the 2 agent sessions running in it: Claude Code in keel,
+  Codex in site.") and is drawn as destructive then, so Return does not confirm it. *(AccountText.restartEditorMessage)*
 
 ## Free (v0.10.0)
 
