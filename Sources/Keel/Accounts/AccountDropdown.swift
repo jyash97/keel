@@ -5,7 +5,9 @@
 //
 // One row per account: colour dot, name, "Current" on the active one and one plain status line ("Claude
 // signed in · Codex signed in"). Clicking the row switches. The terminal icon at the end opens a new
-// terminal as that account WITHOUT switching. The row is one button and the icon another (never nested).
+// terminal as that account WITHOUT switching. With two or more accounts, a trash icon (shown on hover, always there
+// for VoiceOver) and the row's right-click menu remove the account from Keel's list, after the confirm card; its
+// folders stay. The row is one button and each icon another (never nested).
 // The footer opens Settings, where the accounts are.
 import SwiftUI
 import KeelCore
@@ -16,6 +18,8 @@ struct AccountDropdown: View {
     let switching: SwitchingHelpModel
     let onSelect: (String) -> Void
     let onTerminal: (String) -> Void
+    /// Remove from Keel (the list only), after the confirm card. Offered while there are two or more accounts.
+    let onRemove: (String) -> Void
     let onManage: () -> Void
     /// "Turn on" under the summary while new terminals do not follow the switch.
     let onTurnOnTerminals: () -> Void
@@ -61,9 +65,10 @@ struct AccountDropdown: View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { Hairline(inset: Sp.rowH) }
-                AccountDropdownRow(model: row,
+                AccountDropdownRow(model: row, canRemove: rows.count > 1,
                                    onSelect: { onSelect(row.id) },
-                                   onTerminal: { onTerminal(row.id) })
+                                   onTerminal: { onTerminal(row.id) },
+                                   onRemove: { onRemove(row.id) })
             }
         }
     }
@@ -106,14 +111,19 @@ struct AccountDropdown: View {
 
 private struct AccountDropdownRow: View {
     let model: AccountRowModel
+    let canRemove: Bool
     let onSelect: () -> Void
     let onTerminal: () -> Void
+    let onRemove: () -> Void
     @State private var hovering = false
 
-    init(model: AccountRowModel, onSelect: @escaping () -> Void, onTerminal: @escaping () -> Void) {
+    init(model: AccountRowModel, canRemove: Bool, onSelect: @escaping () -> Void, onTerminal: @escaping () -> Void,
+         onRemove: @escaping () -> Void) {
         self.model = model
+        self.canRemove = canRemove
         self.onSelect = onSelect
         self.onTerminal = onTerminal
+        self.onRemove = onRemove
     }
 
     var body: some View {
@@ -153,9 +163,23 @@ private struct AccountDropdownRow: View {
             .accessibilityLabel(model.isCurrent ? "\(model.label), current account" : "Switch to \(model.label)")
             IconButton(systemName: "terminal", help: "Open a new terminal window as \(model.label)",
                        isDestructive: false, action: onTerminal)
-                .padding(.trailing, 6)
+                .padding(.trailing, canRemove ? 0 : 6)
+            if canRemove {
+                // Shown on hover so the list stays calm; still there (and read) for the keyboard and VoiceOver.
+                IconButton(systemName: "trash", help: "Remove \(model.label) from Keel (its folders stay)",
+                           isDestructive: true, action: onRemove)
+                    .opacity(hovering ? 1 : 0)
+                    .padding(.trailing, 6)
+            }
         }
         .background(hovering ? Tk.raise2 : Color.clear)
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Open a New Terminal as \(model.label)", action: onTerminal)
+            if canRemove {
+                Divider()
+                Button("Remove \(model.label) from Keel\u{2026}", action: onRemove)
+            }
+        }
     }
 }

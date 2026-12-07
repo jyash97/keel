@@ -12,8 +12,8 @@
 //   - AppModel+AccountLogin.swift: `claude auth status` and `claude --version`, the scan for variables that make
 //     every account use one sign-in, "keep my CLAUDE_CONFIG_DIR", and the shared-login groups for the pauses.
 //
-// Start-up: on the first launch of v0.4.0, build the accounts from the Claude profiles that exist
-// (AccountRules.migrate); on every launch, write the active-account files again and repeat the
+// Start-up: on the first launch, make the Default account (AccountRules.migrate; other folders wait under
+// Found on this Mac); on every launch, write the active-account files again and repeat the
 // `launchctl` calls (they do not survive a reboot).
 //
 // The stored state is declared in AppModel.swift (an extension cannot add stored properties).

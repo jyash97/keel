@@ -229,3 +229,50 @@ final class NowCardBuilderTests: XCTestCase {
         XCTAssertEqual(NowViewModel.summary(needsYou: 0, working: 0, idle: 0), "")
     }
 }
+
+// MARK: - Two folders, one Claude login: one card
+
+final class NowCardMergeTests: XCTestCase {
+    private func row(_ id: Int, idle: Bool = false) -> SessionRowModel {
+        SessionRowModel(id: Int32(id), pid: Int32(id), name: "s\(id)", subtitle: "", help: "", dot: idle ? .idle : .working,
+                        statusWord: idle ? "Idle" : "Working", contextText: nil, contextFraction: nil,
+                        contextTone: .neutral, amountText: nil, amountFraction: nil, budgetPauseId: nil,
+                        subagentLine: nil, subagentStuck: false, burnLine: nil, burnTone: nil)
+    }
+
+    private func card(_ id: String, name: String, meters: Bool, active: [SessionRowModel] = [],
+                      idle: [SessionRowModel] = [], controls: Bool = false) -> AccountCardModel {
+        let meter = AccountMeterModel(id: "five", window: "5-hour", percentText: "100%", fraction: 1, tone: .neutral,
+                                      pauseAt: nil, resetText: "resets 12:50 pm", spoken: "5-hour: 100% used")
+        return AccountCardModel(id: id, isCodex: false, name: name, usageKey: "claude:/Users/me/.claude-personal",
+                                badge: AgentBadge(letter: "C", style: .filled), meters: meters ? [meter] : [],
+                                offersTurnOn: false, showsControls: controls, pauseLabel: "", pauseEntries: [],
+                                budgetLabel: "", budgetEntries: [], showsUsage: true, usageExpanded: false,
+                                activeRows: active, idleRows: idle, idleOpen: false, idleTitle: "\(idle.count) idle")
+    }
+
+    func testTheCardWithNumbersLeadsAndBothNamesAndAllSessionsAreKept() {
+        let personal = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true,
+                            idle: [row(1, idle: true)], controls: true)
+        let other = card("claude:default", name: "Claude \u{00B7} Default", meters: false,
+                         active: [row(2)], idle: [row(3, idle: true)])
+        let merged = NowViewModel.merged(personal, with: other, label: "Default")
+        XCTAssertEqual(merged.id, "claude:personal")
+        XCTAssertEqual(merged.name, "Claude \u{00B7} Personal & Default")
+        XCTAssertEqual(merged.meters.count, 1)
+        XCTAssertTrue(merged.showsControls)
+        XCTAssertEqual(merged.activeRows.map { $0.id }, [2])
+        XCTAssertEqual(merged.idleRows.map { $0.id }, [1, 3])
+        XCTAssertEqual(merged.idleTitle, "2 idle")
+    }
+
+    func testWhenOnlyTheSecondHasNumbersItLeadsButTheNamesKeepTheirOrder() {
+        let first = card("claude:default", name: "Claude \u{00B7} Default", meters: false, controls: true)
+        let second = card("claude:personal", name: "Claude \u{00B7} Personal", meters: true)
+        let merged = NowViewModel.merged(first, with: second, label: "Personal")
+        XCTAssertEqual(merged.id, "claude:personal")
+        XCTAssertEqual(merged.meters.count, 1)
+        XCTAssertEqual(merged.name, "Claude \u{00B7} Default & Personal")
+        XCTAssertTrue(merged.showsControls)
+    }
+}

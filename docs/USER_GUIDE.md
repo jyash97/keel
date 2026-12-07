@@ -107,8 +107,9 @@ Keel never moves, copies or reads a sign-in.
 
 **Keep work in `~/.claude` and add a personal account.**
 
-1. On the first launch Keel lists the setup it finds: `~/.claude` becomes one account called "Default" (rename it to
-   "Work" in its row in **Settings > Accounts**). Nothing in `~/.claude` or `~/.claude.json` is changed.
+1. On the first launch `~/.claude` becomes one account called "Default" (rename it to "Work" in its row in
+   **Settings > Accounts**). Other Claude folders Keel finds wait under **Found on this Mac** until you add them.
+   Nothing in `~/.claude` or `~/.claude.json` is changed.
 2. In **Settings > Accounts**, type `Personal` under the list and press **Add**. The card says which two folders it makes:
    `~/.claude-personal` and `~/.codex-personal`, new, empty and readable only by you. An existing folder of that name is
    used as it is. The optional "Copy my commands and instructions from Work" copies `commands/`, `agents/`, Codex

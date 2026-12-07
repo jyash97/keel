@@ -65,26 +65,25 @@ final class AccountMigrationTests: XCTestCase {
 
     // MARK: - Migration
 
-    func testMigrationPairsCodexFoldersThatExist() {
+    func testFirstRunMakesOnlyTheDefaultAccountAndListsTheOtherFolders() {
         let profiles = [profile("/Users/y/.claude", "Default", color: 0),
                         profile("/Users/y/.claude-work", "Work", color: 1),
                         profile("/Users/y/.claude-client", "Client", color: 2)]
-        let existing: Set<String> = ["/Users/y/.codex-work"]
-        let accounts = AccountRules.migrate(profiles: profiles, home: home, codexFolderExists: { existing.contains($0) })
-        XCTAssertEqual(accounts.map { $0.id }, ["default", "work", "client"])
-        XCTAssertEqual(accounts.map { $0.label }, ["Default", "Work", "Client"])
-        XCTAssertEqual(accounts.map { $0.colorIndex }, [0, 1, 2])
+        let accounts = AccountRules.migrate(profiles: profiles, home: home, codexFolderExists: { _ in true })
+        XCTAssertEqual(accounts.map { $0.id }, ["default"])
+        XCTAssertEqual(accounts[0].label, "Default")
+        XCTAssertTrue(accounts[0].isDefault)
+        XCTAssertEqual(accounts[0].claudeDir, "/Users/y/.claude")
         XCTAssertEqual(accounts[0].codexHome, "/Users/y/.codex")
-        XCTAssertEqual(accounts[1].codexHome, "/Users/y/.codex-work")
-        XCTAssertNil(accounts[2].codexHome)
-        XCTAssertEqual(accounts.map { $0.isDefault }, [true, false, false])
-        XCTAssertEqual(accounts[1].claudeDir, "/Users/y/.claude-work")
+        // The other folders wait under Found on this Mac.
+        XCTAssertEqual(AccountRules.unlisted(profiles: profiles, accounts: accounts).map { $0.dir },
+                       ["/Users/y/.claude-work", "/Users/y/.claude-client"])
     }
 
-    func testMigrationAlwaysHasTheDefaultAccountFirst() {
+    func testFirstRunHasTheDefaultAccountEvenWithoutItsFolder() {
         let accounts = AccountRules.migrate(profiles: [profile("/Users/y/.claude-work", "Work", color: 1)], home: home,
                                             codexFolderExists: { _ in false })
-        XCTAssertEqual(accounts.map { $0.id }, ["default", "work"])
+        XCTAssertEqual(accounts.map { $0.id }, ["default"])
         XCTAssertTrue(accounts[0].isDefault)
         let empty = AccountRules.migrate(profiles: [], home: home, codexFolderExists: { _ in false })
         XCTAssertEqual(empty.map { $0.id }, ["default"])
@@ -92,23 +91,19 @@ final class AccountMigrationTests: XCTestCase {
         XCTAssertEqual(empty[0].codexHome, "/Users/y/.codex")
     }
 
-    func testMigrationDropsRepeatedFoldersAndKeepsIdsUnique() {
-        let profiles = [profile("/Users/y/.claude", "Default"),
-                        profile("/Users/y/.claude-work", "Work"),
-                        profile("/Users/y/.claude-work/", "Work again"),
-                        profile("/Users/y/.claude-Work", "Other case")]
-        let accounts = AccountRules.migrate(profiles: profiles, home: home, codexFolderExists: { _ in false })
-        XCTAssertEqual(accounts.count, 3)
-        XCTAssertEqual(Set(accounts.map { $0.id }).count, 3)
+    func testFirstRunKeepsTheNameKeelAlreadyKnewForTheDefaultFolder() {
+        let accounts = AccountRules.migrate(profiles: [profile("/Users/y/.claude/", "Main", color: 2),
+                                                       profile("/Users/y/.claude-work", "Work")],
+                                            home: home, codexFolderExists: { _ in false })
+        XCTAssertEqual(accounts.count, 1)
+        XCTAssertEqual(accounts[0].label, "Main")
     }
 
-    func testMigrationOfAFolderOutsideHomePairsWithNothing() {
+    func testFirstRunNeverMakesAnAccountForAFolderOutsideHome() {
         let accounts = AccountRules.migrate(profiles: [profile("/work/claude-x", "X")], home: home,
                                             codexFolderExists: { _ in true })
-        let other = accounts.first { $0.claudeDir == "/work/claude-x" }
-        XCTAssertNotNil(other)
-        XCTAssertNil(other?.codexHome)
-        XCTAssertFalse(other?.isDefault ?? true)
+        XCTAssertNil(accounts.first { $0.claudeDir == "/work/claude-x" })
+        XCTAssertEqual(accounts.map { $0.id }, ["default"])
     }
 
     func testFoldersTendFoundButNoAccountUsesAreListed() {
@@ -123,12 +118,10 @@ final class AccountMigrationTests: XCTestCase {
         try fm.createDirectory(atPath: tmp + "/.codex-work", withIntermediateDirectories: true)
         defer { try? fm.removeItem(atPath: tmp) }
         let profiles = [ClaudeProfile(dir: tmp + "/.claude", label: "Default", colorIndex: 0, isConnected: false, isDefault: true),
-                        ClaudeProfile(dir: tmp + "/.claude-work", label: "Work", colorIndex: 1, isConnected: false, isDefault: false),
-                        ClaudeProfile(dir: tmp + "/.claude-lab", label: "Lab", colorIndex: 2, isConnected: false, isDefault: false)]
+                        ClaudeProfile(dir: tmp + "/.claude-work", label: "Work", colorIndex: 1, isConnected: false, isDefault: false)]
         let accounts = AccountDiscovery(paths: Paths(home: tmp)).migrate(profiles: profiles)
-        XCTAssertEqual(accounts.first { $0.id == "work" }?.codexHome, tmp + "/.codex-work")
-        XCTAssertNil(accounts.first { $0.id == "lab" }?.codexHome)
-        XCTAssertEqual(accounts.first { $0.id == "default" }?.codexHome, tmp + "/.codex")
+        XCTAssertEqual(accounts.map { $0.id }, ["default"])
+        XCTAssertEqual(accounts.first?.codexHome, tmp + "/.codex")
     }
 
     // MARK: - Add account

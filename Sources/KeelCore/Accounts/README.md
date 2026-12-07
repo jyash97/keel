@@ -65,11 +65,14 @@ and can take it out again, and the readers are small async data sources.
 
 ## The rules in plain words
 
-- **Migration (first launch with no accounts yet).** One account per Claude profile that exists, with its name
-  and colour. `.claude` pairs with `.codex`. `.claude-x` pairs with `.codex-x` if that folder exists,
-  otherwise with nothing (CODEX_HOME is then cleared for that account, so Codex uses ~/.codex). The default account is always
-  there. The active account starts as the default one. Later, a profile folder that no account uses
-  is listed in Settings as "Found on this Mac" with an Add button.
+- **Migration (first launch with no accounts yet).** The Default account only (`~/.claude`, paired with `~/.codex`),
+  with the name and colour Keel already knew for it. It is always there and starts as the active account. Every other
+  Claude folder Keel finds is listed in Settings as "Found on this Mac" with an Add button, and becomes an account
+  only when the person adds it: making one per folder gave two accounts for one person when an old or extra folder
+  was signed in to the same Claude login. When added, `.claude-x` pairs with `.codex-x` if that folder exists,
+  otherwise with nothing (CODEX_HOME is then cleared for that account, so Codex uses ~/.codex).
+- **One card per Claude login.** Two accounts signed in to the same Claude login share one set of limits, so the Now
+  tab shows them as one card ("Claude · Personal & Default") with the sessions of both (`NowViewModel.merged`).
 - **Ids.** The id is a slug of the folder name ("work", "client-x") and never changes when the name
   does. Names are cut to 24 characters and cleaned of line breaks, control characters and the
   right-to-left overrides, because the name ends up in `KEEL_ACCOUNT`. Emoji keep their joiners, so a

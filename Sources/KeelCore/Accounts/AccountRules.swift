@@ -152,29 +152,17 @@ public enum AccountRules {
                        isDefault: isDefault)
     }
 
-    /// First run: one account per Claude profile, in the profiles' order (default first). The
-    /// default account is always there, even when ~/.claude does not exist yet.
+    /// First run: the Default account only (~/.claude, with its name and colour if Keel already knew the folder). It
+    /// is there even when ~/.claude does not exist yet. Other Claude folders Keel finds are NOT made accounts: they are
+    /// listed under Settings > Found on this Mac (`unlisted`) for the person to add. Adding every folder made two
+    /// accounts for one person when an old or extra folder was signed in to the same Claude login.
     public static func migrate(profiles: [ClaudeProfile], home: String,
                                codexFolderExists: (String) -> Bool) -> [Account] {
         let defaultDir = home + "/.claude"
-        var ordered = profiles
-        if !ordered.contains(where: { ProfileDiscovery.normalize($0.dir) == defaultDir }) {
-            ordered.insert(ClaudeProfile(dir: defaultDir, label: "Default", colorIndex: 0,
-                                         isConnected: false, isDefault: true), at: 0)
-        }
-        var accounts: [Account] = []
-        var usedIds = Set<String>()
-        var usedDirs = Set<String>()
-        for profile in ordered {
-            let dir = ProfileDiscovery.normalize(profile.dir)
-            if usedDirs.contains(dir) { continue }
-            let account = makeAccount(from: profile, home: home, usedIds: usedIds,
-                                      codexFolderExists: codexFolderExists)
-            usedIds.insert(account.id)
-            usedDirs.insert(dir)
-            accounts.append(account)
-        }
-        return accounts
+        let known = profiles.first { ProfileDiscovery.normalize($0.dir) == defaultDir }
+        let profile = known ?? ClaudeProfile(dir: defaultDir, label: "Default", colorIndex: 0,
+                                             isConnected: false, isDefault: true)
+        return [makeAccount(from: profile, home: home, usedIds: [], codexFolderExists: codexFolderExists)]
     }
 
     /// Claude profiles Keel can see that no account uses (a folder made later, or one whose account

@@ -5,6 +5,14 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **One account to start with.** The first launch makes only the Default account; other Claude folders Keel finds
+  are listed under Settings › Accounts › Found on this Mac until you add them. Before, every folder became an
+  account, which showed one person as two.
+- **One card per Claude login.** Two accounts signed in to the same Claude login are shown as one card on the Now tab,
+  with the sessions of both.
+- **Remove an account from the account list.** Hover over an account in the list under the header pill and click the
+  trash icon, or right-click it. Keel asks first, and only removes it from its list; the folders stay.
+
 ## [1.0.0] - 2026-12-07
 
 - **Removing an old worktree keeps its branch.** Cleanup now only removes the folder (and git's record of it). To

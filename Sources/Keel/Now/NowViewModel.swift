@@ -90,7 +90,7 @@ final class NowViewModel: ObservableObject {
                 staleNote = "As of \(Fmt.relative(from: limits.asOf, now: now))"
             }
             let usageKey = NowGrouping.usageKey(cardId: shell.id, shared: sharedFolders)
-            cards.append(AccountCardModel(
+            let card = AccountCardModel(
                 id: shell.id, isCodex: shell.isCodex, name: shell.name,
                 usageKey: usageKey,
                 badge: shell.badge, colorIndex: shell.colorIndex,
@@ -111,7 +111,14 @@ final class NowViewModel: ObservableObject {
                 usageExpanded: app.panelUI.nowOpen.contains("usage:" + shell.id),
                 activeRows: parts.active, idleRows: parts.idle,
                 idleOpen: app.panelUI.nowOpen.contains("idle:" + shell.id),
-                idleTitle: "\(parts.idle.count) idle"))
+                idleTitle: "\(parts.idle.count) idle")
+            // Two Claude folders signed in to one Claude login are one account (one usage key, one set of limits):
+            // one card with both names and every session, never two cards that say the same thing.
+            if !card.isCodex, let at = cards.firstIndex(where: { !$0.isCodex && $0.usageKey == card.usageKey }) {
+                cards[at] = Self.merged(cards[at], with: card, label: shell.label)
+                continue
+            }
+            cards.append(card)
         }
 
         let other = split(rows(grouped.other, showTool: true))
@@ -119,6 +126,20 @@ final class NowViewModel: ObservableObject {
                                 otherIdleOpen: app.panelUI.nowOpen.contains("idle:other"),
                                 otherIdleTitle: "\(other.idle.count) idle",
                                 summary: sessionSummary, hasSessions: !sessions.isEmpty)
+    }
+
+    /// One card for two Claude folders that share a login. The card with numbers leads (the first one, unless only the
+    /// second has meters); the name lists both, in order ("Claude \u{00B7} Personal & Default"); every session of both
+    /// is listed.
+    static func merged(_ first: AccountCardModel, with second: AccountCardModel, label: String) -> AccountCardModel {
+        var lead = first.meters.isEmpty && !second.meters.isEmpty ? second : first
+        lead.showsControls = first.showsControls || second.showsControls
+        lead.name = first.name + " & " + label
+        lead.activeRows = first.activeRows + second.activeRows
+        lead.idleRows = first.idleRows + second.idleRows
+        lead.idleTitle = "\(lead.idleRows.count) idle"
+        lead.idleOpen = first.idleOpen || second.idleOpen
+        return lead
     }
 
     private func cardShells(sessions: [AgentSession]) -> [CardShell] {

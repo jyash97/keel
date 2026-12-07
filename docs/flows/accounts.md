@@ -2,7 +2,7 @@
 
 ```
  launch   AppModel.start -> startAccounts
-            first launch: ProfileDiscovery -> AccountDiscovery.migrate -> config.accounts, activeAccountId
+            first launch: ProfileDiscovery -> AccountDiscovery.migrate -> the Default account only (others: Found on this Mac)
             every launch: ActiveAccountWriter.write (+ LaunchctlEnv when the Dock setting is on)
  switch   AccountPill / AccountDropdown / menu bar submenu / Settings -> AccountsViewModel
             -> AppModel.switchAccount: activeAccountId changes at once (config.json), menu bar order too

@@ -60,6 +60,11 @@ final class AccountsViewModel: ObservableObject {
     func switchTo(_ id: String) { app.switchAccount(to: id, source: .header) }
     func openTerminal(_ id: String) { app.openTerminal(forAccount: id) }
     func manageAccounts() { app.openAccountSettings() }
+    /// The dropdown's Remove: the list closes, then the same confirm card as Settings > Remove (the list only).
+    func removeFromDropdown(_ id: String) {
+        app.accountsDropdownOpen = false
+        app.requestRemoveAccount(id)
+    }
 
     // MARK: - The editor restart card
 

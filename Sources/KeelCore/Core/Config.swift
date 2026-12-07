@@ -85,7 +85,7 @@ public struct Config: Equatable, Codable {
     /// Off by default; it only applies while `notifyLimitReset` is on.
     public var notifyScheduledReset: Bool
     /// The accounts (a Claude folder plus its Codex folder, a name and a colour). Empty until the
-    /// first launch of v0.4.0 builds them from the Claude profiles it finds (see AccountRules.migrate).
+    /// first launch makes the Default account (see AccountRules.migrate); the rest are added by the person.
     public var accounts: [Account]
     /// Which account new terminals use. nil or an unknown id means the default account.
     public var activeAccountId: String?
