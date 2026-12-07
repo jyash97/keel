@@ -19,6 +19,8 @@ struct AccountRowModel: Identifiable, Equatable {
     var isCurrent: Bool
     /// "Claude signed in · Codex signed in", "Claude not signed in".
     var statusLine: String
+    /// The Default account (~/.claude): it can never be removed from Keel's list.
+    var isDefault: Bool = false
 }
 
 /// One choice in the list of Codex folders an account can use (Settings > Advanced).

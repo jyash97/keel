@@ -158,6 +158,11 @@ public enum AccountText {
 
     // MARK: - Remove an account
 
+    /// The Default account is ~/.claude, Claude Code's own folder: Keel always keeps it in its list.
+    public static func defaultStays(label: String) -> String {
+        "\(label) is your main Claude Code folder (~/.claude), so it always stays. You can rename it."
+    }
+
     public static func keepAtLeastOne(label: String) -> String {
         "Keel needs at least one account, so \(label) stays."
     }

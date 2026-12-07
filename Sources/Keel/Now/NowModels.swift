@@ -144,6 +144,9 @@ struct NowAccountsModel {
     /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session.
     var summary: String
     var hasSessions: Bool
+    /// With two or more accounts the tab shows the account in use only; every other card is one line here
+    /// ("Claude · Work · 1 needs you · 2 working · 5-hour 45%"), so nothing that needs you is out of sight.
+    var otherAccounts: [String] = []
 }
 
 /// One line of "Worth a look": the amount first, one line of why, and where it leads.

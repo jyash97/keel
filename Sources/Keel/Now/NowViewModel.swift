@@ -121,11 +121,48 @@ final class NowViewModel: ObservableObject {
             cards.append(card)
         }
 
+        // With two or more accounts the tab shows the account in use: its Claude card (with any folder signed in to
+        // the same login, merged above) and its Codex card. Every other card becomes one line.
+        var otherAccounts: [String] = []
+        if app.config.accounts.count > 1, let active = app.activeAccount {
+            let claudeKey = NowGrouping.usageKey(cardId: NowGrouping.claudeCardId(dir: active.claudeDir),
+                                                 shared: sharedFolders)
+            let codexId = NowGrouping.codexCardId(home: active.codexHome ?? app.paths.defaultCodexDir)
+            let kept = cards.filter { $0.isCodex ? $0.id == codexId : $0.usageKey == claudeKey }
+            if !kept.isEmpty {
+                let keptIds = Set(kept.map { $0.id })
+                otherAccounts = cards.filter { !keptIds.contains($0.id) }.map { Self.otherAccountLine($0) }
+                cards = kept
+                // The shared limit controls ride on the first card of each tool that is still shown.
+                var toolsWithControls = Set<Bool>()
+                for index in cards.indices {
+                    cards[index].showsControls = !cards[index].offersTurnOn
+                        && toolsWithControls.insert(cards[index].isCodex).inserted
+                }
+            }
+        }
+
         let other = split(rows(grouped.other, showTool: true))
         return NowAccountsModel(cards: cards, otherActive: other.active, otherIdle: other.idle,
                                 otherIdleOpen: app.panelUI.nowOpen.contains("idle:other"),
                                 otherIdleTitle: "\(other.idle.count) idle",
-                                summary: sessionSummary, hasSessions: !sessions.isEmpty)
+                                summary: sessionSummary, hasSessions: !sessions.isEmpty,
+                                otherAccounts: otherAccounts)
+    }
+
+    /// One line for an account that is not in use: its name, what needs you or works there, and its fuller limit.
+    /// "Claude \u{00B7} Work \u{00B7} 1 needs you \u{00B7} 2 working \u{00B7} 5-hour 45%"
+    static func otherAccountLine(_ card: AccountCardModel) -> String {
+        var parts = [card.name]
+        let needsYou = card.activeRows.filter { $0.dot == .needsYou }.count
+        let working = card.activeRows.filter { $0.dot == .working }.count
+        if needsYou > 0 { parts.append("\(needsYou) needs you") }
+        if working > 0 { parts.append("\(working) working") }
+        if needsYou == 0 && working == 0 && !card.idleRows.isEmpty { parts.append("\(card.idleRows.count) idle") }
+        if let top = card.meters.max(by: { $0.fraction < $1.fraction }) {
+            parts.append("\(top.window) \(top.percentText)")
+        }
+        return parts.joined(separator: " \u{00B7} ")
     }
 
     /// One card for two Claude folders that share a login. The card with numbers leads (the first one, unless only the

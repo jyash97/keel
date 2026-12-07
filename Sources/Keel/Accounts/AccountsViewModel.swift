@@ -51,7 +51,8 @@ final class AccountsViewModel: ObservableObject {
         let activeId = app.activeAccount?.id
         return app.accounts.map { (account: Account) -> AccountRowModel in
             AccountRowModel(id: account.id, label: account.label, colorIndex: account.colorIndex,
-                            isCurrent: account.id == activeId, statusLine: statusLine(for: account))
+                            isCurrent: account.id == activeId, statusLine: statusLine(for: account),
+                            isDefault: account.isDefault)
         }
     }
 
@@ -106,7 +107,8 @@ final class AccountsViewModel: ObservableObject {
                 claudeNeedsSignIn: !app.claudeSignedIn(account.id),
                 hooksConnected: app.claudeProfile(for: account).isConnected,
                 showsCodexSignIn: !sharesCodex && (codex == .notSignedIn || codex == .unknown),
-                canRemove: accounts.count > 1,
+                // The Default account (~/.claude) is never removed from the list.
+                canRemove: accounts.count > 1 && !account.isDefault,
                 claudeLoginLine: claudeLoginLine(login, account: account, overrides: overrides),
                 offersClaudeSignIn: login == .notSignedIn)
         }

@@ -64,6 +64,11 @@ extension AppModel {
     /// Settings > Remove: removes the account from Keel's list only, after a confirm card.
     func requestRemoveAccount(_ id: String) {
         guard let account = config.accounts.first(where: { $0.id == id }) else { return }
+        // The Default account is ~/.claude, Claude Code's own folder: it always stays in Keel's list.
+        if account.isDefault {
+            showToast(AccountText.defaultStays(label: account.label))
+            return
+        }
         if config.accounts.count <= 1 {
             showToast(AccountText.keepAtLeastOne(label: account.label))
             return
@@ -86,7 +91,8 @@ extension AppModel {
     }
 
     private func removeAccount(_ id: String) {
-        guard let account = config.accounts.first(where: { $0.id == id }), config.accounts.count > 1 else { return }
+        guard let account = config.accounts.first(where: { $0.id == id }), config.accounts.count > 1,
+              !account.isDefault else { return }
         let wasActive = config.activeAccount?.id == id
         track(.accountRemoved)
         updateConfig { c in

@@ -144,6 +144,23 @@ struct NowView: View {
                         AccountCardView(model: card, vm: vm)
                             .keelTransition(.listItem)
                     }
+                    // The accounts not in use: one quiet line each (switch with the pill to see one in full).
+                    if !accounts.otherAccounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Other accounts")
+                                .font(Typo.label)
+                                .foregroundStyle(Tk.text2)
+                            ForEach(accounts.otherAccounts, id: \.self) { line in
+                                Text(line)
+                                    .font(Typo.caption)
+                                    .foregroundStyle(Tk.text3)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.horizontal, Sp.rowH)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
         } else if !accounts.hasSessions {

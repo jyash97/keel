@@ -5,7 +5,7 @@
 //
 // One row per account: colour dot, name, "Current" on the active one and one plain status line ("Claude
 // signed in · Codex signed in"). Clicking the row switches. The terminal icon at the end opens a new
-// terminal as that account WITHOUT switching. With two or more accounts, a trash icon (shown on hover, always there
+// terminal as that account WITHOUT switching. For any account but Default, with two or more accounts, a trash icon (shown on hover, always there
 // for VoiceOver) and the row's right-click menu remove the account from Keel's list, after the confirm card; its
 // folders stay. The row is one button and each icon another (never nested).
 // The footer opens Settings, where the accounts are.
@@ -65,7 +65,7 @@ struct AccountDropdown: View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { Hairline(inset: Sp.rowH) }
-                AccountDropdownRow(model: row, canRemove: rows.count > 1,
+                AccountDropdownRow(model: row, canRemove: rows.count > 1 && !row.isDefault,
                                    onSelect: { onSelect(row.id) },
                                    onTerminal: { onTerminal(row.id) },
                                    onRemove: { onRemove(row.id) })
