@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Keel is now licensed under the GNU GPL v3 or later** (it was MIT). It stays free and open source; copies and
+  changed versions that are shared must stay open under the same license.
 - Keel no longer asks for sponsorship or coffee; the setup's last screen and Settings only offer to star Keel on GitHub.
 - **Each account's menu bar badge takes its colour.** With two or more Claude accounts, the badge of each one is filled
   with its colour from Settings > Accounts (blue, purple or pink); the letter stays, and the numbers still turn amber and

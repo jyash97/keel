@@ -51,8 +51,9 @@ export default function TermsPage() {
               and no paid version.
             </p>
             <p style={{ marginTop: '10px' }}>
-              Keel's source code is open under the MIT license, which lets you use, copy and change it. Please download
-              Keel from this website or its GitHub releases, and don't pass off a changed copy as Keel.
+              Keel's source code is open under the GNU General Public License v3 (or later), which lets you use, copy
+              and change it; if you share a changed copy, its source must be shared under the same license. Please
+              download Keel from this website or its GitHub releases, and don't pass off a changed copy as Keel.
             </p>
           </div>
         </section>

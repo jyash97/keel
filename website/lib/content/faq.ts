@@ -16,7 +16,7 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     // The id predates the question's wording; ids stay stable for analytics.
     id: 'why-free',
     q: 'Is it free?',
-    a: 'Yes. Every feature is free, with no account and no paid version. Keel is open source (MIT), and you can build it yourself from the code on GitHub.',
+    a: 'Yes. Every feature is free, with no account and no paid version. Keel is open source (GNU GPL v3), and you can build it yourself from the code on GitHub.',
   },
   {
     // Also answers what the old "Does Keel collect data?" question (id `analytics`) did.

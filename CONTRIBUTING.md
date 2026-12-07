@@ -77,4 +77,5 @@ bundle, an MCP context-size estimate, config history, a "Rescue" button on prote
 caches" on the Cleanup tab, and an in-app updater (Keel only announces new versions). Open an issue before
 starting on one.
 
-By contributing you agree that your contributions are licensed under the [MIT license](LICENSE).
+By contributing you agree that your contributions are licensed under the [GNU GPL v3 or later](LICENSE), like the rest
+of Keel.

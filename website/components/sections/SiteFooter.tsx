@@ -45,7 +45,7 @@ export function SiteFooter() {
               Terms of use
             </a>{' '}
             <a href={site.repoUrl} target="_blank" rel="noopener" data-analytics="github">
-              Open source (MIT)
+              Open source (GPL v3)
             </a>
           </nav>
           <nav className="foot-col" aria-label="Support">

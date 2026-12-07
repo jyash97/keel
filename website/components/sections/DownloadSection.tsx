@@ -61,7 +61,7 @@ function FactIcon({ d }: { d: string }) {
 }
 
 const facts: { icon: string; text: string }[] = [
-  { icon: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5', text: 'Free and open source (MIT)' },
+  { icon: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5', text: 'Free and open source (GPL v3)' },
   {
     icon: 'M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20c.6-3.4 3.3-5.5 7-5.5s6.4 2.1 7 5.5M4 4l16 16',
     text: 'No account',
