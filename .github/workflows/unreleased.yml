@@ -1,6 +1,7 @@
-# The latest build of main, after every push that passes CI: not a release.
+# The latest build of main, after every push that changes the app: not a release. It does not wait for CI's
+# tests (CI still runs them on the same push and shows its own result).
 #
-#   - Builds a universal Keel.app from the commit CI just tested and puts it on ONE rolling GitHub pre-release,
+#   - Builds a universal Keel.app from the pushed commit and puts it on ONE rolling GitHub pre-release,
 #     tag "unreleased", as Keel-unreleased.dmg (plus its SHA-256). Each push replaces the previous build.
 #   - Its notes list what is on main but not released yet: the [Unreleased] section of CHANGELOG.md and the commits
 #     since the last release tag.
@@ -15,10 +16,10 @@
 name: Unreleased build
 
 on:
-  workflow_run:
-    workflows: ['CI']
-    types: [completed]
+  push:
     branches: [main]
+    # The website deploys on its own (website.yml); a push that only changes it doesn't need a new app.
+    paths-ignore: ['website/**']
   workflow_dispatch:
 
 permissions:
@@ -32,12 +33,6 @@ concurrency:
 
 jobs:
   unreleased:
-    # A CI run that passed for a push to main, or a run started by hand from the Actions tab.
-    if: >-
-      github.event_name == 'workflow_dispatch' || (
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main')
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -48,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Still the newest commit on main?
@@ -56,7 +51,7 @@ jobs:
         run: |
           MAIN="$(git ls-remote origin refs/heads/main | cut -f1)"
           if [ "$MAIN" != "$(git rev-parse HEAD)" ]; then
-            echo "::notice::main has moved on since this CI run; the newer run builds it."
+            echo "::notice::main has moved on since this push; the newer run builds it."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
