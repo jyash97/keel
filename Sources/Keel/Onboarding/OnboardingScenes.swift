@@ -12,6 +12,8 @@
 //                                                  ~/.claude's row names its account, "Always kept"), Back / Continue
 //   TerminalsScreen "Should new terminals use the  only with two or more accounts and the shell hook off: what it means,
 //                  account you pick?"              the exact lines and file, Not now / Turn on (Settings' path)
+//   TabTitlesScreen "Name terminal tabs by        only with two or more accounts and the setting off: tagged Optional,
+//                   account?"                      drawn tabs, three lines, Not now / Turn on (Settings' switch)
 //   StatusLineScreen "Turn on Keel's status line"  not in the first setup: one row per account whose status line is off
 //                                                  or lost, the drawn status line, Not now / Turn on for N accounts
 //   BackupScreen   "Back up your settings first"   always: the picture, "Recommended", what is in the backup and what
@@ -658,6 +660,110 @@ struct TerminalsScreen: View {
                 vm.announce(OnboardingTerminals.title)
             }
         }
+    }
+}
+
+// MARK: - The tab titles step
+
+/// "Name terminal tabs by account?": after the terminals step, only with two or more accounts and the setting off
+/// (KeelCore `OnboardingTabTitles`). Tagged Optional. Drawn tabs with the person's own account names, three short
+/// lines, where to change it later, then Not now / Turn on. Turn on sets the same setting as Settings > Advanced and
+/// goes on; nothing waits.
+struct TabTitlesScreen: View {
+    @ObservedObject var vm: OnboardingViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IntroScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingTabTitles.title,
+                                  subtitle: OnboardingTabTitles.subtitle, titleTag: OnboardingTabTitles.optionalTag)
+                    TabTitlesPreviewBox(titles: vm.tabTitlesPreview)
+                        .padding(.top, 16)
+                    SoftBox {
+                        ForEach(Array(OnboardingTabTitles.lines.enumerated()), id: \.offset) { _, text in
+                            HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
+                                Circle()
+                                    .fill(Tk.text3)
+                                    .frame(width: 5, height: 5)
+                                    .centeredOnCapHeight(Typo.bodySize)
+                                    .accessibilityHidden(true)
+                                Text(text)
+                                    .font(Typo.body)
+                                    .foregroundStyle(Tk.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.top, 12)
+                    Text(OnboardingTabTitles.laterLine)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                }
+                .padding(.horizontal, Intro.side)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            HStack {
+                // Esc is Not now here (on without it, counted as seen).
+                Button(action: { vm.skipTabTitles() }) { Text(OnboardingTabTitles.notNowWord) }
+                    .buttonStyle(KeelButtonStyle(kind: .ghost))
+                    .keyboardShortcut(.cancelAction)
+                Spacer(minLength: 0)
+                Button(action: { vm.turnOnTabTitles() }) { Text(OnboardingTabTitles.turnOnWord) }
+                    .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+            }
+            .padding(.horizontal, Intro.side)
+            .padding(.vertical, 16)
+        }
+        .task {
+            await MainActor.run {
+                vm.screenShown(.tabtitles)
+                vm.announce(OnboardingTabTitles.title)
+            }
+        }
+    }
+}
+
+/// A terminal window's tab bar, drawn: one tab per title, the first one selected. Decoration with a label for
+/// VoiceOver ("Tabs named Personal · fix-login and Work · api").
+private struct TabTitlesPreviewBox: View {
+    let titles: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(Array(titles.enumerated()), id: \.offset) { index, title in
+                    Text(title)
+                        .font(Typo.monoSmall)
+                        .foregroundStyle(index == 0 ? Tk.terminalText : Tk.terminalDim)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                        .background(index == 0 ? Tk.terminalText.opacity(0.08) : Color.clear)
+                    if index < titles.count - 1 {
+                        Rectangle().fill(Tk.terminalDim.opacity(0.35)).frame(width: 1)
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Rectangle().fill(Tk.terminalDim.opacity(0.35)).frame(height: 1)
+            Text("$ claude")
+                .font(Typo.monoSmall)
+                .foregroundStyle(Tk.terminalText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.terminalBg))
+        .clipShape(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Tabs named " + titles.joined(separator: " and ")))
     }
 }
 

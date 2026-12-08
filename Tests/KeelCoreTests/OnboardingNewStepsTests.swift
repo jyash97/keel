@@ -103,7 +103,7 @@ final class OnboardingNewStepsTests: XCTestCase {
     // MARK: - Order, ids, eyebrows, Back and Esc
 
     func testTheNewStepsPlaces() {
-        XCTAssertEqual(M.setupOrder, [.goals, .folders, .terminals, .backup, .statusline, .changes, .done])
+        XCTAssertEqual(M.setupOrder, [.goals, .folders, .terminals, .tabtitles, .backup, .statusline, .changes, .done])
         XCTAssertEqual(M.Screen.terminals.id, "terminals")
         XCTAssertEqual(M.Screen.statusline.id, "statusline")
         XCTAssertEqual(M.number(.terminals), 6, "added at the end: no other analytics number moves")
@@ -113,7 +113,7 @@ final class OnboardingNewStepsTests: XCTestCase {
         XCTAssertEqual(M.escape(.terminals), .skipStep, "Esc is Not now")
         XCTAssertEqual(M.escape(.statusline), .skipStep, "Esc is Not now")
         // Back never lands on them: neither holds a choice for the screens after it.
-        let full = M.order(showsFolders: true, showsTerminals: true, showsStatusLine: true)
+        let full = M.order(showsFolders: true, showsTerminals: true, showsStatusLine: true, showsTabTitles: true)
         XCTAssertEqual(full, M.setupOrder)
         XCTAssertEqual(M.previous(before: .changes, in: full), .folders)
         XCTAssertEqual(M.previous(before: .changes, in: [.goals, .terminals, .backup, .changes, .done]), .goals)
@@ -132,9 +132,10 @@ final class OnboardingNewStepsTests: XCTestCase {
         // The first setup with two accounts and no folder to choose for: the status line step never comes there.
         let first = S.stepsToShow(seen: [], applying: S.applying(facts: SetupStepFacts(
             accounts: 2, shell: .zsh, firstSetup: true, statusLineAccountsToFix: 1)))
-        XCTAssertEqual(first, [.goals, .terminals, .backup, .changes, .done])
-        XCTAssertEqual(M.eyebrow(.terminals, steps: first), "2 of 5")
-        XCTAssertEqual(M.eyebrow(.done, steps: first), "5 of 5")
+        XCTAssertEqual(first, [.goals, .terminals, .tabtitles, .backup, .changes, .done])
+        XCTAssertEqual(M.eyebrow(.terminals, steps: first), "2 of 6")
+        XCTAssertEqual(M.eyebrow(.tabtitles, steps: first), "3 of 6")
+        XCTAssertEqual(M.eyebrow(.done, steps: first), "6 of 6")
         // One account: the setup it always had.
         XCTAssertEqual(M.order(), [.goals, .backup, .changes, .done])
         XCTAssertEqual(M.eyebrow(.backup), "2 of 4")
@@ -145,7 +146,8 @@ final class OnboardingNewStepsTests: XCTestCase {
     func testAnUpgraderWithTwoAccountsSeesTheTerminalsStepOnce() {
         // The setup of the build before: every step of that time seen.
         let seen = ["goals", "changes", "done", "folders", "backup"]
-        let applying = S.applying(facts: SetupStepFacts(hasFoldersToChoose: true, accounts: 2, shell: .zsh))
+        let applying = S.applying(facts: SetupStepFacts(hasFoldersToChoose: true, accounts: 2, shell: .zsh,
+                                                        tabTitlesOn: true))
         let steps = S.stepsToShow(seen: seen, applying: applying)
         XCTAssertEqual(steps, [.terminals])
         XCTAssertEqual(S.newEyebrow(.terminals, steps: steps), "New in Keel \u{00B7} 1 of 1")
@@ -166,7 +168,7 @@ final class OnboardingNewStepsTests: XCTestCase {
         let personalOff = OnboardingStatusLine.rows([folder("/h/.claude", "Work", connected: true),
                                                      folder("/h/.claude-personal", "Personal", connected: false)])
         let facts = SetupStepFacts(hasFoldersToChoose: true, accounts: 2, shell: .zsh, terminalsHookOn: false,
-                                   firstSetup: false, statusLineAccountsToFix: personalOff.count)
+                                   firstSetup: false, statusLineAccountsToFix: personalOff.count, tabTitlesOn: true)
         let steps = S.stepsToShow(seen: seen, applying: S.applying(facts: facts))
         XCTAssertEqual(steps, [.folders, .terminals, .backup, .statusline])
         XCTAssertEqual(S.newEyebrow(.statusline, steps: steps), "New in Keel \u{00B7} 4 of 4")
@@ -176,6 +178,43 @@ final class OnboardingNewStepsTests: XCTestCase {
         XCTAssertEqual(S.stepsToShow(seen: seen, applying: S.applying(facts: hookOn)), [.folders, .backup, .statusline])
         // Its last step ends the run ("All set."): there is no consent screen without screen 1.
         XCTAssertNil(M.next(after: .statusline, in: steps))
+    }
+
+    func testTheTabTitlesStepIsOptionalAndComesOnceWithTwoAccounts() {
+        XCTAssertFalse(S.applies(.tabtitles, facts: SetupStepFacts(accounts: 1)), "one account")
+        XCTAssertTrue(S.applies(.tabtitles, facts: SetupStepFacts(accounts: 2)), "two accounts, the setting off")
+        XCTAssertTrue(S.applies(.tabtitles, facts: SetupStepFacts(accounts: 2, shell: .other)), "any shell")
+        XCTAssertFalse(S.applies(.tabtitles, facts: SetupStepFacts(accounts: 2, tabTitlesOn: true)), "already on")
+        XCTAssertEqual(M.Screen.tabtitles.id, "tabtitles")
+        XCTAssertEqual(M.number(.tabtitles), 8, "added at the end: no other analytics number moves")
+        XCTAssertEqual(M.escape(.tabtitles), .skipStep, "Esc is Not now")
+        XCTAssertTrue(M.passedOverByBack.contains(.tabtitles), "Back never lands on it")
+        // Someone who updates with two accounts and the hook on already: only this step, once.
+        let seen = ["goals", "changes", "done", "folders", "backup", "terminals"]
+        let applying = S.applying(facts: SetupStepFacts(accounts: 2, terminalsHookOn: true))
+        let steps = S.stepsToShow(seen: seen, applying: applying)
+        XCTAssertEqual(steps, [.tabtitles])
+        XCTAssertEqual(S.newEyebrow(.tabtitles, steps: steps), "New in Keel \u{00B7} 1 of 1")
+        let after = S.seen(after: .passed(.tabtitles, next: nil), steps: steps, seen: seen)
+        XCTAssertEqual(S.stepsToShow(seen: after, applying: applying), [])
+        // With the hook off too: both, terminals first.
+        XCTAssertEqual(S.stepsToShow(seen: ["goals", "changes", "done", "folders", "backup"],
+                                     applying: S.applying(facts: SetupStepFacts(accounts: 2))),
+                       [.terminals, .tabtitles])
+    }
+
+    func testTheTabTitlesStepsWords() {
+        XCTAssertEqual(OnboardingTabTitles.optionalTag, "Optional")
+        XCTAssertTrue(OnboardingTabTitles.laterLine.hasPrefix("Off unless you turn it on."))
+        XCTAssertTrue(OnboardingTabTitles.laterLine.contains("Settings \u{203A} Advanced"))
+        XCTAssertEqual(OnboardingTabTitles.previewTitles(accountNames: ["Personal", "Work", "Lab"]),
+                       ["Personal \u{00B7} fix-login", "Work \u{00B7} api"])
+        XCTAssertEqual(OnboardingTabTitles.previewTitles(accountNames: ["Yash"]),
+                       ["Yash \u{00B7} fix-login", "Personal \u{00B7} api"], "fewer than two: a stand-in fills in")
+        XCTAssertEqual(OnboardingTabTitles.previewTitles(accountNames: []),
+                       ["Personal \u{00B7} fix-login", "Work \u{00B7} api"])
+        XCTAssertEqual(OnboardingTabTitles.previewTitles(accountNames: ["Line\nbreak", "Work"]).first,
+                       "Linebreak \u{00B7} fix-login", "cleaned as a real title")
     }
 
     func testAnUpgraderWhoseStatusLineWasReplacedSeesTheStepOnce() {

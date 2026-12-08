@@ -1,7 +1,7 @@
 // SetupSteps.swift
 // Layer: KeelCore / Onboarding / rules (pure: lists of ids in, lists of steps out; no files, no clock).
 // The setup remembers which steps the person has been through, one by one (`Config.setupStepsSeen`, a list of the
-// steps' fixed ids: "goals", "folders", "backup", "changes", "done", "terminals", "statusline"). That is what lets a later version show ONLY a new
+// steps' fixed ids: "goals", "folders", "backup", "changes", "done", "terminals", "statusline", "tabtitles"). That is what lets a later version show ONLY a new
 // step to people who already did the setup:
 //
 //   first launch      every step that applies, as before (the panel opens by itself)
@@ -40,15 +40,20 @@ public struct SetupStepFacts: Equatable {
     public var firstSetup: Bool
     /// The accounts whose Keel status line is off, replaced or missing its script (`OnboardingStatusLine.rows`).
     public var statusLineAccountsToFix: Int
+    /// "Show the account in terminal tab titles" is on already (`Config.accountInTabTitles`): the tab titles step has
+    /// nothing to offer.
+    public var tabTitlesOn: Bool
 
     public init(hasFoldersToChoose: Bool = false, accounts: Int = 1, shell: ShellKind = .zsh,
-                terminalsHookOn: Bool? = false, firstSetup: Bool = false, statusLineAccountsToFix: Int = 0) {
+                terminalsHookOn: Bool? = false, firstSetup: Bool = false, statusLineAccountsToFix: Int = 0,
+                tabTitlesOn: Bool = false) {
         self.hasFoldersToChoose = hasFoldersToChoose
         self.accounts = accounts
         self.shell = shell
         self.terminalsHookOn = terminalsHookOn
         self.firstSetup = firstSetup
         self.statusLineAccountsToFix = statusLineAccountsToFix
+        self.tabTitlesOn = tabTitlesOn
     }
 }
 
@@ -70,7 +75,8 @@ public enum SetupSteps {
     /// True when a step has something to show on this Mac now. The backup step always applies; the folders step only
     /// with a folder or an account to choose for; the terminals step only with two or more accounts (a choice of
     /// account for new terminals means nothing with one), a shell Keel can set up (zsh, bash, fish) and the hook known
-    /// to be off (not while Keel has not read the shell files yet); the status line step only outside the first setup, with an account whose Keel status line is off or lost.
+    /// to be off (not while Keel has not read the shell files yet); the tab titles step only with two or more accounts (the
+    /// account in a tab's name tells nothing with one) and the setting off; the status line step only outside the first setup, with an account whose Keel status line is off or lost.
     /// The consent screen always counts (it is skipped at run time when no ticked goal edits a file, and keeps its
     /// place in the count).
     public static func applies(_ step: OnboardingModel.Screen, facts: SetupStepFacts) -> Bool {
@@ -79,6 +85,7 @@ public enum SetupSteps {
         case .folders: return facts.hasFoldersToChoose
         case .terminals: return facts.accounts >= 2 && facts.shell != .other && facts.terminalsHookOn == false
         case .statusline: return !facts.firstSetup && facts.statusLineAccountsToFix > 0
+        case .tabtitles: return facts.accounts >= 2 && !facts.tabTitlesOn
         }
     }
 

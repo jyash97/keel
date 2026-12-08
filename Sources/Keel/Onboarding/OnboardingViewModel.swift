@@ -353,6 +353,17 @@ final class OnboardingViewModel: ObservableObject {
     /// "Not now" (and Esc): on without it; the step counts as seen.
     func skipTerminals() { app.skipOnboardingStep() }
 
+    // MARK: - The tab titles step
+
+    /// The drawn tabs: "Personal · fix-login", "Work · api" with the person's own account names.
+    var tabTitlesPreview: [String] {
+        OnboardingTabTitles.previewTitles(accountNames: app.onboardingTabTitleNames())
+    }
+
+    func turnOnTabTitles() { app.turnOnOnboardingTabTitles() }
+    /// "Not now" (and Esc): on without it; the step counts as seen.
+    func skipTabTitles() { app.skipOnboardingStep() }
+
     // MARK: - The status line step
 
     /// One row per account whose Keel status line is off, replaced or missing its script.

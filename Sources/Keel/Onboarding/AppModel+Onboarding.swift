@@ -90,7 +90,8 @@ extension AppModel {
                               shell: currentShell(),
                               terminalsHookOn: hookOn,
                               firstSetup: !config.onboardingDone,
-                              statusLineAccountsToFix: onboardingStatusLineRows().count)
+                              statusLineAccountsToFix: onboardingStatusLineRows().count,
+                              tabTitlesOn: config.accountInTabTitles)
     }
 
     /// How many accounts there are once the folders step's choices are applied (`SetupSteps.accountsAfterChoices`):
@@ -123,9 +124,13 @@ extension AppModel {
             }
         }
         guard flow.screen == .goals || flow.screen == .folders else { return steps }
-        let seenBefore = flow.isNewSteps && config.setupStepsSeen.contains(OnboardingModel.Screen.terminals.id)
-        let terminals = SetupSteps.applies(.terminals, facts: facts) && !seenBefore
-        return OnboardingModel.setupOrder.filter { $0 == .terminals ? terminals : steps.contains($0) }
+        // The terminals and tab titles steps both follow the account count the folders step's choices make.
+        let followsChoices: Set<OnboardingModel.Screen> = [.terminals, .tabtitles]
+        return OnboardingModel.setupOrder.filter { step in
+            guard followsChoices.contains(step) else { return steps.contains(step) }
+            let seenBefore = flow.isNewSteps && config.setupStepsSeen.contains(step.id)
+            return SetupSteps.applies(step, facts: facts) && !seenBefore
+        }
     }
 
     /// "2 of 5", or "New in Keel · 1 of 2" in a run after an update.
@@ -477,6 +482,22 @@ extension AppModel {
     func onboardingTerminalsWaiting() {
         guard showsOnboarding, onboardingFlow.screen == .terminals, onboardingFlow.terminals == .working else { return }
         onboardingFlow.terminals = .notStarted
+    }
+
+    // MARK: - The tab titles step
+
+    /// The account names the tab titles step draws its tabs with ("Personal · fix-login"), in Keel's order.
+    func onboardingTabTitleNames() -> [String] {
+        config.accounts.map { TabTitleRules.label(for: $0) }
+    }
+
+    /// "Turn on" on the tab titles step: the same setting as Settings' switch ("Show the account in terminal tab
+    /// titles"; AppModel+TabTitles writes Keel's own files), then on to the next step. No toast: the setup is the
+    /// confirmation.
+    func turnOnOnboardingTabTitles() {
+        guard showsOnboarding, onboardingFlow.screen == .tabtitles else { return }
+        if !config.accountInTabTitles { updateConfig { $0.accountInTabTitles = true } }
+        goOnboarding(from: .tabtitles)
     }
 
     // MARK: - The status line step

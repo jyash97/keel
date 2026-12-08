@@ -24,6 +24,7 @@ the app only reads facts from the Mac (`OnboardingFacts`) and does the work.
 | 1 | What do you want Keel to do? | "Pick what helps. You can change any of it later." What Keel found in one line, five goal rows (a checkbox, a title, a quiet line), the primary button "Set up N things" (or "Continue" with none ticked). |
 | (2) | Keel found more Claude folders | Only when there is a Claude folder or an account besides ~/.claude (see below); the eyebrows then count "of 5". "Your Claude folders" when every other folder is an account. |
 | (terminals) | Should new terminals use the account you pick? | Only with two or more accounts (counting the folders step's choices), zsh, bash or fish, and the shell hook not on (`SetupSteps.applies`, `accountsAfterChoices`). What it means, the exact lines and file (`OnboardingTerminals.blockLines`, `fileLine`), how it comes out again, Not now / Turn on (Settings' connect path; the problem under the buttons). |
+| (tabtitles) | Name terminal tabs by account? | Only with two or more accounts (counting the folders step's choices) and "Show the account in terminal tab titles" off. Tagged Optional: drawn tabs with the person's account names (`OnboardingTabTitles.previewTitles`), three lines, where to change it later, Not now / Turn on (the setting; Keel's own files only). |
 | 2 | Back up your settings first | Recommended. What is in the backup (from `BackupRules.plan`) and what never is, where it is kept, Skip / Back up now (then Continue). Always shown. |
 | (statusline) | Turn on Keel's status line | Never in the first setup. An account's status line off, replaced or missing its script (`OnboardingStatusLine.rows`; ignored folders and project overrides never count): one row each with its state, the drawn status line (`StatusLinePreview`), Not now / Turn on for N accounts (the usual card, then `connectProfile` per folder). |
 | 3 | Here's what changes | One plain bullet per change, the drawn status line (`StatusLinePreview`) when "Show limits and status" is turned on, a Details fold with the exact files, Back / Turn on. **Skipped** when no ticked goal edits a file (`OnboardingModel.skipsChangesScreen`). |
@@ -32,14 +33,14 @@ the app only reads facts from the Mac (`OnboardingFacts`) and does the work.
 The eyebrow is "1 of 4" ... "4 of 4", also when the consent screen was skipped ("1 of 5" ... "5 of 5" with the folders
 step). The order is `OnboardingModel.setupOrder` (`order(showsFolders:)` for the full setup); Back on the consent screen
 goes past the backup step to the choices (`previous(before:in:)`, `screen(before:foldersShown:)`). Analytics numbers stay
-fixed per screen (`number`): 1 goals, 2 changes, 3 done, 4 folders, 5 backup, 6 terminals, 7 statusline. The order is
-goals, folders, terminals, backup, statusline, changes, done; Back never lands on the backup, terminals or status line
+fixed per screen (`number`): 1 goals, 2 changes, 3 done, 4 folders, 5 backup, 6 terminals, 7 statusline, 8 tabtitles. The order is
+goals, folders, terminals, tabtitles, backup, statusline, changes, done; Back never lands on the backup, terminals, tab titles or status line
 step (`passedOverByBack`), and Esc on each of them is its own Skip / Not now. The terminals step follows the folders
 step's choices while the person is on screen 1 or the folders step, and is fixed once they go past it.
 
 ## Steps remembered one by one
 
-Every step has a fixed id (`Screen.id`: "goals", "folders", "backup", "changes", "done", "terminals", "statusline"), and `Config.setupStepsSeen`
+Every step has a fixed id (`Screen.id`: "goals", "folders", "backup", "changes", "done", "terminals", "statusline", "tabtitles"), and `Config.setupStepsSeen`
 lists the ones the person got past (`SetupSteps.seen(after:steps:seen:)`): Continue, the step's own Skip, the setup going
 on without it (the consent screen when nothing edits a file), Open Keel, or "Skip for now" (every step of the run).
 **Later** marks nothing. Ids this version does not know are kept.
@@ -92,6 +93,7 @@ that is already on changes nothing and is reported as already on. A replay ("Run
 | `OnboardingGoals.swift` | `OnboardingGoal` (id, title, caption), `OnboardingFound` and `OnboardingFacts` (what the app reads), `OnboardingGoals` (offered, default ticks by memory size, the found line, the primary button's count, `plan(goals:facts:)`, `codexTrustNote`, the words of each result), `OnboardingPlan`, `OnboardingChange`, `OnboardingDetailGroup`, `OnboardingGoalResult`. |
 | `OnboardingBackup.swift` | The backup step: its words, `inItLines` ("What's in the backup", built from `BackupRules.plan`: one line per Claude folder, ~/.claude.json, one per Codex folder), `neverLines` (sign-ins, conversations, secret values with `BackupFilters.placeholder`'s words, shell files), the button and result words, and `OnboardingBackupState` (not started, running, done, failed). |
 | `OnboardingFlowState.swift` | The value the app keeps while the setup runs: the screen, the backup step's state, what the person ticked by hand, what is being set up, the results, the Open at login switch, the kind of run (`SetupRun`: first, replay, newSteps) and its steps, and the folders step (picks, logins, the shell's CLAUDE_CONFIG_DIR folder, ~/.claude's name, the rows seen when Continue was pressed, whether the account list changed). |
+| `OnboardingTabTitles.swift` | The tab titles step: the words (title, the Optional tag, three lines, where to change it later) and the drawn tabs' titles (`previewTitles`). |
 | `OnboardingTerminals.swift` | The terminals step: `OnboardingTerminalsState` (not started, working, failed), the words, the file line, the exact lines (`blockLines`, the same as `ShellHookRules.insert` / `fishFileContent`) and the undo line. |
 | `OnboardingStatusLine.swift` | The status line step: `StatusLineFolderState` (on, off, replaced, script missing), `OnboardingStatusLineFolder`, `rows` (one per account; ignored folders and project overrides never count), `OnboardingStatusLineState`, the words. |
 | `StatusLinePreview.swift` | The drawn status line's sample (`sample(account:)`, which must match `KeelScripts.statusLine`'s output; a test runs the real script against it), the prompt line and the caption. |

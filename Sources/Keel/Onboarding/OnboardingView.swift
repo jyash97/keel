@@ -40,6 +40,7 @@ struct OnboardingView: View {
                 case .backup: BackupScreen(vm: vm).keelTransition(.reveal)
                 case .terminals: TerminalsScreen(vm: vm).keelTransition(.reveal)
                 case .statusline: StatusLineScreen(vm: vm).keelTransition(.reveal)
+                case .tabtitles: TabTitlesScreen(vm: vm).keelTransition(.reveal)
                 case .changes: ChangesScreen(vm: vm).keelTransition(.reveal)
                 case .done: DoneScreen(vm: vm).keelTransition(.reveal)
                 }
