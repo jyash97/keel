@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-08
+
 - **"Not signed in" where you see the account.** An account that is not signed in to Claude says so at the top of its
   card on the Now tab ("Personal isn't signed in to Claude yet.", with one account "Claude isn't signed in yet.") with
   **Sign in**, in place of "Keel can't see Personal's usage yet". The same for Codex ("Codex isn't signed in for
