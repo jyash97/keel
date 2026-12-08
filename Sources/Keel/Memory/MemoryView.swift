@@ -149,6 +149,19 @@ struct MemoryView: View {
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        // What "Stop chats editors left behind" stopped by itself: one calm line, no toast.
+                        if let note = model.stoppedNote {
+                            if !model.groups.isEmpty || model.recentNote != nil {
+                                Hairline(inset: Sp.rowH)
+                                    .padding(.vertical, 4)
+                            }
+                            Text(note)
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text3)
+                                .padding(.horizontal, Sp.rowH)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 leftoverButtons(model).padding(.top, 12)
@@ -166,7 +179,7 @@ struct MemoryView: View {
                     .disabled(vm.isStopping)
             }
             // Say what will not happen (spec copy rule).
-            Text("Nothing is stopped until you confirm.")
+            Text(model.promise)
                 .font(Typo.meta)
                 .foregroundStyle(Tk.text3)
                 .frame(maxWidth: .infinity, alignment: .center)

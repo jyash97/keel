@@ -67,6 +67,10 @@ public final class ProcessScanner: ProcessScanning {
         var envTermProgram: String?
         /// A Codex server that listens on a Unix socket: the terminal sessions' daemon (see `ProcInfo.codexListensUnix`).
         var codexListensUnix: Bool
+        /// For Claude Code: the conversation it continues and the spare-worker signature (see `EditorChatArgs`), from
+        /// the full arguments.
+        var claudeSessionId: String?
+        var spareWorker: Bool
     }
 
     private var staticCache: [pid_t: StaticInfo] = [:]
@@ -158,7 +162,8 @@ public final class ProcessScanner: ProcessScanning {
                                   ttyDev: bsd.tty, isSessionLeader: bsd.isSessionLeader,
                                   sdkDriven: info.sdkDriven, envBundleId: info.envBundleId,
                                   envTermProgram: info.envTermProgram,
-                                  codexListensUnix: info.codexListensUnix))
+                                  codexListensUnix: info.codexListensUnix,
+                                  claudeSessionId: info.claudeSessionId, spareWorker: info.spareWorker))
         }
 
         // Forget processes that are gone. Only the dead entries are removed: on most scans none died, and
@@ -278,13 +283,22 @@ public final class ProcessScanner: ProcessScanning {
         } else if kind == .codex {
             resumeId = ProcessClassifier.codexResumeId(args: args)
         }
+        // Claude Code: which conversation it continues (`--resume <id>`; the id is checked before it is kept) and the
+        // signature of an editor extension's spare worker. Also from the full arguments, for the same reason.
+        var claudeSessionId: String?
+        var spareWorker = false
+        if kind == .claudeCode {
+            claudeSessionId = EditorChatArgs.sessionId(args: args)
+            spareWorker = EditorChatArgs.isSpareWorker(args: args)
+        }
         let info = StaticInfo(startSec: bsd.startSec, name: bsd.name, path: path,
                               displayName: ProcessClassifier.displayName(name: bsd.name, path: path), kind: kind,
                               command: command, configDir: configDir, codexHome: codexHome,
                               commandLine: commandLine, envOrigin: envOrigin, leftoverKind: leftoverKind,
                               codexServiceRole: codexRole, codexRemoteControl: remoteControl,
                               codexResumeId: resumeId, sdkDriven: sdkDriven, envBundleId: envBundleId,
-                              envTermProgram: envTermProgram, codexListensUnix: listensUnix)
+                              envTermProgram: envTermProgram, codexListensUnix: listensUnix,
+                              claudeSessionId: claudeSessionId, spareWorker: spareWorker)
         staticCache[pid] = info
         return info
     }

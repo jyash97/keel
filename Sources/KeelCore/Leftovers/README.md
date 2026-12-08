@@ -27,8 +27,11 @@ or AppKit.
   1 h or 2 h in Settings) and hold at least 200 MB. One stop icon each, no "stop all".
 - **Left behind by Cursor** (editor chats left behind, `LeftBehindRules`): at the top of "Left running by agents",
   one group per editor ("Left behind by Cursor" over "49 Claude Code chats · quiet 12 h"), one row per chat
-  ("Cursor reloaded or closed its window · quiet 12 h", or "No activity for 12 h · may still be open in a tab"), one
-  stop icon for the group and one per chat. These sessions are not in "Quiet for a while".
+  ("Cursor reloaded or closed its window · quiet 12 h", "Another copy of this chat took over · quiet 12 h", "A spare
+  worker the extension never used · quiet 12 h", or "No activity for 12 h · may still be open in a tab"), one
+  stop icon for the group and one per chat. These sessions are not in "Quiet for a while". With Settings > Memory >
+  "Stop chats editors left behind" on (off by default), Keel stops the certain ones by itself after 10 quiet minutes
+  and one line says so: "Keel stopped 12 chats Cursor left behind · 2.4 GB freed".
 - One batched macOS notification for the second list (Settings > Alerts and prompts > "Something stays quiet for a while", on by default).
 
 **Why.** Agents leave things behind: a dev server after the terminal closed, an MCP server whose
@@ -105,8 +108,11 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
 | `LeftoverEngine.swift` | `LeftoverEngine.update` (above), `ProcessChain.ancestors` (up to 32 hops, loop safe), the Codex service in-use logic (`codexServicesInUse`), zombie listing after 5 s, the "is anything below it busy" check (`isQuiet`, shared by leftovers and `findQuiet`), and `findQuiet`. |
 | `LeftoverEngine+ServiceActivity.swift` | The clocks and ports for what runs below a Codex service (`serviceActivity`, `listenPorts`), and saving / restoring them across a relaunch (`activityRecords`, `restoreActivity`). Its stored properties sit in `LeftoverEngine.swift`. |
 | `IdleReportRules.swift` | Pure: the quiet clock per session, the list (kind, name, pid order; `excluding:` leaves out the editor chats left behind), the Now tab summary and line, the batched notification, and the notified-ids bookkeeping (each item once, a 6 hour pause, ids remembered 7 days). |
-| `LeftBehindRules.swift` | Pure: the editor chats an editor left behind. Only an editor's chat panel (or a program in an editor's extension folder), Idle, not held, no running subagent. Certain (`.ownerGone`): the editor let go of it (parent launchd, no terminal) and it is quiet 10 min. Likely: 2 h old, quiet 2 h, no hook event for 2 h (6 h of quiet with no event known), and not the most recently active chat of its editor and folder (always kept: probably the open tab). `groups` (one per editor, id "editor:<host>") and `lastEventTimes` (the newest hook event per session, by the pids in its tree or its conversation id). |
-| `LeftBehindText.swift` | The words for them: group title and subtitle, row line and pill, the confirm card (title, the one sentence, calm or with the /resume advice), the Now tab's folded line and the "Worth a look" title. |
+| `EditorChatArgs.swift` | Pure: from a Claude Code process's FULL arguments, the conversation it continues (`--resume=<id>` / `--resume <id>`, else `--session-id`; nothing with `--fork-session`; kept only when hex digits and dashes, 8 to 64 characters) and the spare-worker signature (`--model default` with `--max-thinking-tokens 0`, no id). `ProcessScanner` stores them as `ProcInfo.claudeSessionId` / `spareWorker`. |
+| `TranscriptClock.swift` | The modification time of a chat's transcript, `<config>/projects/<encoded cwd>/<id>.jsonl` (stat only, never opened): cached per id, re-stat at most once a minute; when the encoded folder misses, the names in `<config>/projects` (listed at most once per 5 minutes per config folder) are tried, at most once per 5 minutes per id. The file system is injectable for tests. Work queue only. |
+| `LeftBehindRules.swift` | Pure: the editor chats an editor left behind. Only an editor's chat panel (or a program in an editor's extension folder), Idle, not held, no running subagent. Certain after 10 quiet minutes: `.replaced` (another copy of a conversation whose newest copy the same editor still holds), `.ownerGone` (the editor let go of it: parent launchd, no terminal), `.spareWorker` (the spare-worker signature, no hook event ever, not the newest spare of its editor and folder). Likely: 2 h old, quiet 2 h, no hook event for 2 h (without a transcript, 6 h of quiet with no event known), and not the most recently active chat of its editor and folder (always kept: probably the open tab). Quiet comes from the transcript's time, the process start, the last hook event and the busy marks when the transcript is known (or for the two certain reasons it says nothing about), else from the quiet clock. `updateBusyMarks` (the last busy CPU reading per editor chat), `groups` (one per editor, id "editor:<host>") and `lastEventTimes` (the newest hook event per session, by the pids in its tree or its conversation id). |
+| `LeftBehindAutoStop.swift` | Pure: the opt-in automatic stop. `select` (`stopsAutomatically`: only chats whose editor let go, quiet 10 min, not tried before), `prune` (forget the tried keys of chats that are gone) and `LeftBehindStopSummary` (what was stopped since launch, memory only). |
+| `LeftBehindText.swift` | The words for them: group title and subtitle, row line and pill, the confirm card (title, the one sentence: calm for each certain reason, or with the /resume advice), the Now tab's folded line, the "Worth a look" title, the Settings row and the "Keel stopped 12 chats Cursor left behind · 2.4 GB freed" line. |
 
 ## Details worth knowing
 
@@ -173,7 +179,11 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
   state of sockets.
 - Nothing is stopped here. The lists feed confirm cards; the stop itself is `StopPlan` and
   `ProcessStopper` (Memory folder): an identity re-check right before each signal, SIGTERM first, then a
-  separate Force quit button for what is still running 3 seconds later.
+  separate Force quit button for what is still running 3 seconds later. The one exception is opt-in
+  (`Config.stopLeftBehindAutomatically`): certain editor chats quiet for 10 minutes are stopped by the tick through the
+  same stopper (SIGTERM only, each chat once).
+- A chat's transcript is only stat-ed (`TranscriptClock`); its path is built from the config folder, the working folder
+  and a checked id, never from anything else in the arguments.
 - The idle notification carries counts and memory, never names or paths. The ids saved to
   `UserDefaults` are `proc:<pid>:<start>` and `session:<pid>:<start>`.
 
@@ -212,7 +222,9 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
 `LeftoverEngineTests`, `ConfigLeftoverTests`), `LanguageLeftoverTests.swift`
 (`LanguageClassifierTests`, `LanguageLeftoverEngineTests`), `IdleReportTests.swift`
 (`QuietCandidateTests`, `IdleReportRulesTests`, `IdleSettingsTests`), `LeftBehindRulesTests.swift`
-(`LeftBehindRulesTests`, `LeftBehindTextTests`), and the service cases in
+(`LeftBehindRulesTests`, `LeftBehindTextTests`), `LeftBehindEvidenceTests.swift` (`EditorChatArgsTests`,
+`TranscriptClockTests`, `LeftBehindEvidenceTests`, `LeftBehindAutoStopTests`, `LeftBehindAutoStopSettingTests`), and
+the service cases in
 `CodexAppServerTests.swift` (`CodexAppServerLeftoverTests`).
 
 ```
@@ -222,6 +234,8 @@ swift test --filter AbandonRulesTests
 swift test --filter IdleReportRulesTests
 swift test --filter QuietCandidateTests
 swift test --filter LeftBehindRulesTests
+swift test --filter LeftBehindEvidenceTests
+swift test --filter TranscriptClockTests
 swift test --filter LanguageLeftoverEngineTests
 swift test --filter CodexAppServerLeftoverTests
 ```

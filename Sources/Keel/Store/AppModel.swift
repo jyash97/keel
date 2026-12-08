@@ -174,6 +174,9 @@ final class AppModel: ObservableObject {
     /// Editor chats the editor left behind (KeelCore LeftBehindRules; Memory/AppModel+LeftBehind.swift). Replaced on
     /// every tick. They are left out of "Quiet for a while", the "AI agents" groups and the Now tab's session rows.
     @Published var leftBehind: [LeftBehindSession] = []
+    /// What "Stop chats editors left behind" (opt-in) has stopped since Keel started: one line on the Memory tab. Memory
+    /// only (Memory/AppModel+LeftBehind.swift).
+    @Published var leftBehindStopped = LeftBehindStopSummary()
     /// The session name (terminal tab title) and git branch of each session, keyed like
     /// `SessionActivity.key`. Filled only while the panel is open and emptied when it closes: the
     /// titles live in memory for as long as the panel shows them (see AppModel+Details.swift).
@@ -421,6 +424,9 @@ final class AppModel: ObservableObject {
     var workSubagentClock = SubagentClock()
     /// What the tick remembers between runs that nothing outside this file reads (see `TickMemory`). workQueue only.
     private var tickMemory = TickMemory()
+    /// Editor chats left behind: busy marks, the transcripts' times and what was stopped automatically
+    /// (Memory/AppModel+LeftBehind.swift). workQueue only.
+    let leftBehindWork = LeftBehindWorkState()
     /// The key of the saved idle clocks of what runs below a Codex service (see `TickMemory.activityRestored`).
     private static let activityKey = "serviceActivityClocks"
     /// The last Claude limits seen per profile folder (reset detection: when to read the login). workQueue only.
@@ -979,6 +985,8 @@ final class AppModel: ObservableObject {
         let leftBehind = evaluateLeftBehind(
             sessions: sessions, quietClocks: tickMemory.quietClocks, events: files.events, limitPauses: limitPauses,
             holdAll: memoryPauseTick.status != nil || freezeTick.frozenCount > 0, subagents: subagentReports, now: now)
+        // Opt-in: stop the ones Keel is sure about by itself (Settings > Memory > "Stop chats editors left behind").
+        autoStopLeftBehind(leftBehind, sessions: sessions, enabled: cfg.stopLeftBehindAutomatically)
         let idleItems = IdleReportRules.items(sessions: sessions, quietClocks: tickMemory.quietClocks,
                                               quiet: quietAll,
                                               thresholdSeconds: cfg.idleThresholdSeconds, now: now,

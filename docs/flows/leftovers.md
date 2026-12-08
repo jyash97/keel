@@ -49,14 +49,22 @@
 Editor chats left behind (a second source of the section, sessions rather than processes):
 
 ```
+ProcessScanner (full arguments, once per process) → EditorChatArgs: ProcInfo.claudeSessionId (--resume <id>, checked),
+   ProcInfo.spareWorker (--model default + --max-thinking-tokens 0, no id) → ReportBuilder → AgentSession
 AppModel.tick → evaluateLeftBehind (Memory/AppModel+LeftBehind.swift)
-   quiet clocks (IdleReportRules), newest hook event per session (LeftBehindRules.lastEventTimes),
+   quiet clocks (IdleReportRules), busy marks (LeftBehindRules.updateBusyMarks),
+   transcript times (TranscriptClock: stat <config>/projects/<encoded cwd>/<id>.jsonl, cached, never read),
+   newest hook event per session (LeftBehindRules.lastEventTimes),
    held sessions (limit pause, memory pause, frozen commands), sessions with a running subagent
-   → LeftBehindRules.judge → TickResult.leftBehind; their keys go to IdleReportRules.items(excluding:)
+   → LeftBehindRules.judge: certain (.replaced older copy, .ownerGone, .spareWorker; quiet 10 min) or likely
+     → TickResult.leftBehind; their keys go to IdleReportRules.items(excluding:)
+   → autoStopLeftBehind (only with Config.stopLeftBehindAutomatically): LeftBehindAutoStop.select (certain, quiet
+     10 min, each chat once) → actionQueue: StopPlan.stoppable → ProcessStopper.terminate (identity re-check, SIGTERM)
+     → 3 s later survivors → main: AppModel.leftBehindStopped ("Keel stopped 12 chats Cursor left behind · 2.4 GB freed")
         │
         ▼ AppModel.leftBehind → MemoryViewModel+LeftBehind (one group per editor, id "editor:<host>", first in
-          the section; out of "AI agents" and the agents' part of the bar) and NowViewModel (one folded line per
-          editor, the "Worth a look" line; out of the session rows and the idle count)
+          the section; out of "AI agents" and the agents' part of the bar; the automatic stop's line) and NowViewModel
+          (one folded line per editor, the "Worth a look" line; out of the session rows and the idle count)
 ```
 
 Rows: `MemoryViewModel.leftoverRow` puts "Quiet for 1h 36m · port 3000" on line 2 (kind only under a minute),

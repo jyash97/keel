@@ -1644,6 +1644,29 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   agent, a working one and one that needs you are never judged.
 - **Also.** An agent root that is itself a leftover (a headless `claude -p` whose starter closed) now counts in its
   session's `leftoverBytes`, so the memory bar no longer counts it twice.
+- **Second round (owner's request, 2026-12-08).** *Slow to show:* the quiet clocks start when Keel starts, so after a
+  launch a likely chat appeared only 2 to 6 hours later. The extension starts `claude ... --resume=<session id>` (or
+  `--resume <id>`); `ProcessScanner` now reads that id from the FULL arguments (`EditorChatArgs`, kept only when it is
+  hex digits and dashes, 8 to 64 characters; never with `--fork-session`), and `TranscriptClock` stats
+  `<config>/projects/<encoded cwd>/<id>.jsonl` (cached per id, re-stat at most once a minute; a listing of
+  `<config>/projects` at most once per 5 minutes per folder, only when the encoded path missed; the file is never
+  opened). With the transcript found, quiet runs from the latest of the process start, the transcript's time, the last
+  hook event, the hook's idle time and the last busy CPU reading (`updateBusyMarks`, which never counts Keel's own start
+  as activity), and the 6-hour "no event known" wait no longer applies. Without it the old rule stands. *Duplicates:*
+  after an extension-host restart two live chats can carry the same id (anthropics/claude-code#75761); every copy but
+  the newest by start time is certain, `.replaced` ("Another copy of this chat took over · quiet 12 h"), quiet from its
+  own evidence (the shared transcript is the newer copy's). *Spare workers:* old builds leaked pre-warmed workers
+  (`--model default` with `--max-thinking-tokens 0`, no id; #15906): certain, `.spareWorker`, after 10 quiet minutes,
+  but only with no hook event ever seen and never the newest spare of its editor and folder while the editor holds it
+  (the extension may hand that one the next chat). *Opt-in stop:* `Config.stopLeftBehindAutomatically` (off),
+  Settings > Memory > "Stop chats editors left behind": the tick stops only chats whose editor let go
+  (`.ownerGone`, nothing can reach them) quiet 10 minutes (`LeftBehindAutoStop`); older copies and spare workers wait
+  for the person, since two open copies of one chat cannot be told apart, through the confirm card's stopper (StopPlan, identity re-check, SIGTERM), each chat at most
+  once, no Force quit, no toast and no notification; the Memory tab keeps one line, "Keel stopped 12 chats Cursor left
+  behind · 2.4 GB freed" (memory only). Likely chats, held, Working, Needs-you and terminal sessions are never stopped.
+  *Risk:* if a Claude Code version writes a resumed conversation to a new file, the old file's time understates the
+  chat's activity; hook events, busy CPU and "the newest chat of a folder is kept" still guard the likely rule, and
+  only `.ownerGone` chats are stopped automatically.
 
 ## The account in terminal tab titles (owner's request, 2026-12-08)
 

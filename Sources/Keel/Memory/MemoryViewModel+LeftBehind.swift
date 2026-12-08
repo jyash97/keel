@@ -4,7 +4,8 @@
 // 12 h"), one row per chat when open, one stop icon for the whole group and one per chat. Both go through a confirm
 // card with one line per chat (size, folder, quiet time). The card is calm when the editor let go of every chat, and
 // destructive-styled as soon as one may still be open in a tab. These sessions are left out of "AI agents" and of the
-// agents' part of the memory bar (they count as left running there).
+// agents' part of the memory bar (they count as left running there). With "Stop chats editors left behind" on, one calm
+// line under the groups says what Keel stopped by itself.
 import Foundation
 import KeelCore
 
@@ -13,6 +14,12 @@ extension MemoryViewModel {
     /// The left-behind groups, by editor name.
     var leftBehindGroupsCore: [LeftBehindGroup] {
         LeftBehindRules.groups(app.leftBehind)
+    }
+
+    /// What "Stop chats editors left behind" stopped since Keel started: "Keel stopped 12 chats Cursor left behind ·
+    /// 2.4 GB freed". nil when it stopped nothing (or is off).
+    var leftBehindStoppedNote: String? {
+        LeftBehindText.autoStopLine(app.leftBehindStopped)
     }
 
     /// Memory of every left-behind chat (moved from "AI agents" to "Left running" in the memory bar).
@@ -44,7 +51,7 @@ extension MemoryViewModel {
         return ProcessRowModel(
             id: chat.pid, name: chat.folderName, nameIsCommand: false,
             tagText: LeftBehindText.tag(chat.certainty),
-            tagTone: chat.certainty == .ownerGone ? .warn : .neutral,
+            tagTone: chat.certainty.isCertain ? .warn : .neutral,
             memoryText: Fmt.bytes(chat.bytes),
             summaryLine: LeftBehindText.rowLine(chat),
             detailLines: details,

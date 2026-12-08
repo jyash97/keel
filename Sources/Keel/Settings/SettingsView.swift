@@ -12,8 +12,8 @@
 //                is watched; then "Tell me when": paid credits, tokens fast (with "Fast use without plan limits" for an
 //                API-key or cloud account), a usage limit resets early (with "Scheduled resets too" and the recent resets)
 //   Memory       "Tell me when memory is" and "Pause agents when memory is" (the same three words; "Also freeze running
-//                commands" while pausing); then "Something left running holds memory", "Counts as left running after"
-//                and "Something grows fast" (with "Counts as fast growth at" while on)
+//                commands" while pausing), "Stop chats editors left behind"; then "Something left running holds memory",
+//                "Counts as left running after" and "Something grows fast" (with "Counts as fast growth at" while on)
 //   Mac          Open at login (off and unusable where it cannot work, with "Move to Applications"), and on a MacBook
 //                the Agent Awake battery floor and lid-closed mode
 //   Appearance   Theme, Menu bar shows, (two or more accounts in AI limits mode) Colour account badges
@@ -565,6 +565,11 @@ struct SettingsView: View {
                     if let error = vm.error(at: .freeze) {
                         controlError(error).settingInset()
                     }
+                }
+                Hairline(inset: Sp.rowH)
+                SettingRow(title: vm.stopLeftBehindTitle, caption: vm.stopLeftBehindCaption) {
+                    Switch(isOn: vm.stopLeftBehindOn, label: vm.stopLeftBehindTitle,
+                           onChange: { vm.setStopLeftBehind($0) })
                 }
             }
             if vm.freezeCommandsVisible {

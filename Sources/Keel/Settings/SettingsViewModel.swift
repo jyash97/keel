@@ -613,6 +613,13 @@ final class SettingsViewModel: ObservableObject {
         app.setFreezeCommands(on)
     }
 
+    /// "Stop chats editors left behind" (off by default): Keel stops by itself only the editor chats it is sure about,
+    /// after 10 quiet minutes (Memory/AppModel+LeftBehind.swift).
+    var stopLeftBehindTitle: String { LeftBehindText.autoStopSettingTitle }
+    var stopLeftBehindCaption: String { LeftBehindText.autoStopSettingCaption }
+    var stopLeftBehindOn: Bool { app.config.stopLeftBehindAutomatically }
+    func setStopLeftBehind(_ on: Bool) { app.setStopLeftBehindAutomatically(on) }
+
     /// "How a memory pause works": what it holds, what it cannot do and what freezing means.
     var memoryPauseDetails: [String] {
         var lines = [MemoryPauseText.settingScope, MemoryPauseText.limitNote]

@@ -182,6 +182,10 @@ struct LeftoversModel {
     var cleanUpLabel: String?
     /// "2 more were left running recently. Keel waits until they are quiet before offering to stop them."
     var recentNote: String?
+    /// "Keel stopped 12 chats Cursor left behind · 2.4 GB freed" (the opt-in automatic stop), nil when nothing was.
+    var stoppedNote: String? = nil
+    /// The line under the buttons: what is not stopped without a confirm (LeftBehindText.stopPromise).
+    var promise: String = "Nothing is stopped until you confirm."
 }
 
 // MARK: - Quiet for a while

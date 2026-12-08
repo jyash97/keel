@@ -250,6 +250,9 @@ public enum ReportBuilder {
         session.rootPpid = root.ppid
         session.rootHasTTY = root.hasTTY
         session.sdkDriven = root.sdkDriven
+        // Which conversation an editor's chat continues, and the spare-worker signature (editor chats left behind).
+        session.claudeSessionId = root.claudeSessionId
+        session.spareWorker = root.spareWorker
         return session
     }
 

@@ -127,6 +127,9 @@ public struct Config: Equatable, Codable {
     /// "Show the account in terminal tab titles" (off by default): tabs read "Personal · fix-login" in terminals Keel
     /// sets up (TabTitleRules).
     public var accountInTabTitles: Bool = false
+    /// Settings > Memory > "Stop chats editors left behind" (off by default): Keel stops by itself the editor chats it
+    /// is sure about once they have been quiet for 10 minutes (Leftovers/LeftBehindAutoStop). Older files get off.
+    public var stopLeftBehindAutomatically: Bool = false
     /// "Keep my CLAUDE_CONFIG_DIR for <Default>": the user's own shell file or launchd sets CLAUDE_CONFIG_DIR to the
     /// default folder, and they chose (on the confirm card of "New terminals use the selected account") that the
     /// default account keeps that value instead of unsetting it. Off by default; older files get off.
@@ -304,6 +307,7 @@ public struct Config: Equatable, Codable {
         case scanRoots, staleDays, worktreeRemoval, worktreeRemovalChosen, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
         case idleMinutes, menuBarMode, warnAt, appearance, notifyIdle, notifyFinished
         case accounts, activeAccountId, appsFollowSwitch, terminalChoice, keptSameLogins, accountInTabTitles
+        case stopLeftBehindAutomatically
         case defaultAccountKeepsConfigDir, defaultAccountConfigDir
         case lidModeEnabled, lidModeWarned, lidModeHours, lidRunOpen
         case notifyLimitReset, notifyScheduledReset, confirmedAccountNames, confirmedNamesSeeded
@@ -386,6 +390,8 @@ public struct Config: Equatable, Codable {
         terminalChoice = (try? c.decodeIfPresent(TerminalChoice.self, forKey: .terminalChoice)) ?? d.terminalChoice
         keptSameLogins = (try? c.decodeIfPresent([String].self, forKey: .keptSameLogins)) ?? d.keptSameLogins
         accountInTabTitles = (try? c.decodeIfPresent(Bool.self, forKey: .accountInTabTitles)) ?? d.accountInTabTitles
+        stopLeftBehindAutomatically = (try? c.decodeIfPresent(Bool.self, forKey: .stopLeftBehindAutomatically))
+            ?? d.stopLeftBehindAutomatically
         // Keep my CLAUDE_CONFIG_DIR: missing or wrong-typed means off; the text is kept exactly (an empty one is none).
         defaultAccountKeepsConfigDir = (try? c.decodeIfPresent(Bool.self, forKey: .defaultAccountKeepsConfigDir))
             ?? d.defaultAccountKeepsConfigDir

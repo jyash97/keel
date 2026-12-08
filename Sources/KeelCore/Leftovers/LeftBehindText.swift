@@ -1,9 +1,10 @@
 // LeftBehindText.swift
 // Layer: KeelCore / Leftovers / words (pure).
 // The words for editor chats left behind (LeftBehindRules.swift), shared by the Memory tab (one group per editor, its
-// rows and its confirm card) and the Now tab (one folded line per editor, the "Worth a look" line). Plain and calm:
-// the amount leads a summary, a certain chat says what happened ("Cursor reloaded or closed its window"), a likely one
-// says what Keel does not know ("may still be open in a tab").
+// rows and its confirm card), the Now tab (one folded line per editor, the "Worth a look" line) and the opt-in
+// automatic stop (its Settings row and the one line about what it stopped). Plain and calm: the amount leads a summary,
+// a certain chat says what happened ("Cursor reloaded or closed its window", "Another copy of this chat took over"), a
+// likely one says what Keel does not know ("may still be open in a tab").
 import Foundation
 
 public enum LeftBehindText {
@@ -44,20 +45,26 @@ public enum LeftBehindText {
         toolChats(group.sessions) + " \u{00B7} quiet " + span(group.shortestQuietSeconds)
     }
 
-    /// The pill on a chat's row: "Left behind" when the editor let go of it, "Quiet" when it may still be open.
+    /// The pill on a chat's row: "Left behind" when Keel is sure, "Quiet" when it may still be open.
     public static func tag(_ certainty: LeftBehindCertainty) -> String {
         switch certainty {
-        case .ownerGone: return "Left behind"
+        case .ownerGone, .replaced, .spareWorker: return "Left behind"
         case .likely: return "Quiet"
         }
     }
 
-    /// Line 2 of a chat's row: "Cursor reloaded or closed its window · quiet 12 h", or "No activity for 12 h · may
-    /// still be open in a tab".
+    /// Line 2 of a chat's row: "Cursor reloaded or closed its window · quiet 12 h", "Another copy of this chat took
+    /// over · quiet 12 h", "A spare worker the extension never used · quiet 12 h", or "No activity for 12 h · may still
+    /// be open in a tab".
     public static func rowLine(_ session: LeftBehindSession) -> String {
+        let quiet = "quiet " + span(session.quietSeconds)
         switch session.certainty {
         case .ownerGone:
-            return "\(session.host) reloaded or closed its window \u{00B7} quiet \(span(session.quietSeconds))"
+            return "\(session.host) reloaded or closed its window \u{00B7} " + quiet
+        case .replaced:
+            return "Another copy of this chat took over \u{00B7} " + quiet
+        case .spareWorker:
+            return "A spare worker the extension never used \u{00B7} " + quiet
         case .likely:
             return "No activity for \(span(session.quietSeconds)) \u{00B7} may still be open in a tab"
         }
@@ -89,12 +96,36 @@ public enum LeftBehindText {
         let one = sessions.count == 1
         let hasLikely = sessions.contains { $0.certainty == .likely }
         guard hasLikely else {
-            if one {
-                return "It uses \(bytes). \(host) reloaded or closed the window that started it, so nothing can reach it "
-                    + "now. Its conversation stays saved."
+            let reasons = Set(sessions.map { $0.certainty })
+            if reasons == [.ownerGone] {
+                if one {
+                    return "It uses \(bytes). \(host) reloaded or closed the window that started it, so nothing can "
+                        + "reach it now. Its conversation stays saved."
+                }
+                return "They use \(bytes). \(host) reloaded or closed the window that started them, so nothing can "
+                    + "reach them now. Their conversations stay saved."
             }
-            return "They use \(bytes). \(host) reloaded or closed the window that started them, so nothing can reach "
-                + "them now. Their conversations stay saved."
+            if reasons == [.replaced] {
+                if one {
+                    return "It uses \(bytes). Another copy of the same chat took over, so nothing talks to this one now. "
+                        + "Its conversation stays saved."
+                }
+                return "They use \(bytes). Another copy of each chat took over, so nothing talks to these now. Their "
+                    + "conversations stay saved."
+            }
+            if reasons == [.spareWorker] {
+                if one {
+                    return "It uses \(bytes). The extension started it as a spare and never used it, so no conversation "
+                        + "is lost."
+                }
+                return "They use \(bytes). The extension started them as spares and never used them, so no "
+                    + "conversation is lost."
+            }
+            if one {
+                return "It uses \(bytes), and nothing can reach it now. Its conversation stays saved."
+            }
+            return "They use \(bytes), and nothing can reach them now: \(host) closed their window, another copy took "
+                + "over, or the extension never used them. Their conversations stay saved."
         }
         // The rule's 2 hours, or less when a chat the editor let go of has been quiet for less: always true.
         let shortest = sessions.map { $0.quietSeconds }.min() ?? 0
@@ -143,4 +174,36 @@ public enum LeftBehindText {
 
     /// The line under the "Worth a look" title.
     public static let worthALookSubtitle = "Editor chats that are doing nothing"
+
+    // MARK: - Stopped automatically (opt-in)
+
+    /// Settings > Memory: the switch.
+    public static let autoStopSettingTitle = "Stop chats editors left behind"
+    /// Settings > Memory: the caption under it.
+    public static let autoStopSettingCaption = "Only chats whose editor window is gone, so nothing can reach them. Keel "
+        + "stops them after 10 quiet minutes and lists what it stopped. Everything else, including chats that may "
+        + "still be open in a tab, waits for you."
+
+    /// The Memory tab's line after an automatic stop: "Keel stopped 12 chats Cursor left behind · 2.4 GB freed"
+    /// ("Cursor and VS Code" for two editors, "your editors" for more). nil when nothing was stopped.
+    public static func autoStopLine(_ summary: LeftBehindStopSummary) -> String? {
+        guard summary.count > 0 else { return nil }
+        let hosts = summary.hosts
+        let who: String
+        switch hosts.count {
+        case 0: who = "your editors"
+        case 1: who = hosts[0]
+        case 2: who = hosts[0] + " and " + hosts[1]
+        default: who = "your editors"
+        }
+        return "Keel stopped \(chats(summary.count)) \(who) left behind \u{00B7} \(Fmt.bytes(summary.bytes)) freed"
+    }
+
+    /// The line under the Memory tab's "Left running by agents" buttons. With the automatic stop on it says what is
+    /// stopped without a confirm; otherwise the usual promise.
+    public static func stopPromise(autoStopOn: Bool) -> String {
+        autoStopOn
+            ? "Keel stops chats editors left behind when it is sure. Nothing else is stopped until you confirm."
+            : "Nothing is stopped until you confirm."
+    }
 }

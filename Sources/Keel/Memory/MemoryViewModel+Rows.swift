@@ -152,14 +152,18 @@ extension MemoryViewModel {
 
         let recent = report.recentlyOrphaned.count
         let freeable = staleBytes + editorBytes
+        // What the opt-in automatic stop stopped: the section stays up for this line even when nothing else is left.
+        let stopped = leftBehindStoppedNote
         return LeftoversModel(
             title: "Left running by agents",
             subtitle: "Processes an agent or terminal started that are quiet and no longer needed.",
             trailing: freeable > 0 ? "\(Fmt.bytes(freeable)) can be freed" : "",
-            isEmpty: all.isEmpty && editors.isEmpty,
+            isEmpty: all.isEmpty && editors.isEmpty && stopped == nil,
             groups: leftBehindGroups(biggest: biggest) + groups,
             cleanUpLabel: stale.isEmpty ? nil : "Stop \(MemoryWords.processes(stale.count)) \u{00B7} \(Fmt.bytes(staleBytes))",
-            recentNote: recent > 0 ? "\(recent) more \(recent == 1 ? "was" : "were") left running recently. Keel waits until \(recent == 1 ? "it is" : "they are") quiet before offering to stop \(recent == 1 ? "it" : "them")." : nil)
+            recentNote: recent > 0 ? "\(recent) more \(recent == 1 ? "was" : "were") left running recently. Keel waits until \(recent == 1 ? "it is" : "they are") quiet before offering to stop \(recent == 1 ? "it" : "them")." : nil,
+            stoppedNote: stopped,
+            promise: LeftBehindText.stopPromise(autoStopOn: app.config.stopLeftBehindAutomatically))
     }
 
     private func leftoverAction(_ list: [Leftover]) -> GroupActionModel? {

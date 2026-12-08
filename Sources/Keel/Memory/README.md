@@ -37,12 +37,17 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    whether Details is open or not.
    **Left behind by Cursor** groups come first in this section (`MemoryViewModel+LeftBehind.swift`, KeelCore
    `LeftBehindRules`): one group per editor, id "editor:<host>", "49 Claude Code chats · quiet 12 h", one row per chat
-   (folder, pill "Left behind" or "Quiet", size, "Cursor reloaded or closed its window · quiet 12 h" or "No activity
+   (folder, pill "Left behind" or "Quiet", size, "Cursor reloaded or closed its window · quiet 12 h", "Another copy of
+   this chat took over · quiet 12 h", "A spare worker the extension never used · quiet 12 h" or "No activity
    for 12 h · may still be open in a tab"), a stop icon for the group and one per chat. Both open a confirm card
    ("Stop 12 Claude Code chats left behind by Cursor?") with one line per chat (size, folder, quiet time), calm when
    the editor let go of every chat and destructive-styled as soon as one may still be open; at the confirm only chats
    that are still left behind are stopped. These sessions are left out of "AI agents" and "Quiet for a while", and
    their memory moves from "AI agents" to "Left running" in the by-owner bar; the section's "can be freed" counts it.
+   With Settings > Memory > "Stop chats editors left behind" on (off by default), the tick stops the certain ones by
+   itself after 10 quiet minutes (`AppModel.autoStopLeftBehind`, no toast, no notification); one calm line under the
+   groups says "Keel stopped 12 chats Cursor left behind · 2.4 GB freed" (`AppModel.leftBehindStopped`, memory only;
+   the section stays up for it), and the line under the buttons says what is stopped without a confirm.
 5. **Quiet for a while**: sessions and processes that did nothing for the threshold, one stop icon each.
 6. **What's using memory**: ONE closed row (`DisclosureRow`; open or closed is `PanelUIState.memoryExplorerExpanded`,
    so it stays as left; `AppModel.showMemorySection("docker")` opens it first because Docker is inside).
@@ -153,8 +158,8 @@ files are the thunks that talk to services and then toast.
 | `MemoryViewModel+Rows.swift` | `memberRow`, `leftoverRow`, `leftovers` (the whole section) and `stopAllAction`. |
 | `MemoryViewModel+Intents.swift` | The click handlers: `requestStopProcess`, `requestGroupAction`, `requestCleanUpAll`, `requestQuit`, `present(targets:notes:)` (builds the confirm card, with the notes about protected or changed processes), jump and show-terminal helpers. |
 | `MemoryViewModel+Idle.swift` | `idleSection` and `requestStopIdle`. |
-| `MemoryViewModel+LeftBehind.swift` | Editor chats left behind: `leftBehindGroups` (one `GroupModel` per editor), their rows, `requestStopLeftBehind` (the group's or one chat's confirm card) and `leftBehindBytes`. `listedAgents` (in `MemoryViewModel.swift`) leaves these sessions out of "AI agents". |
-| `AppModel+LeftBehind.swift` | `evaluateLeftBehind`, called by the tick (work queue): who Keel holds, who runs a subagent, the newest hook event of each session, then `LeftBehindRules.judge`; the result is `AppModel.leftBehind`. |
+| `MemoryViewModel+LeftBehind.swift` | Editor chats left behind: `leftBehindGroups` (one `GroupModel` per editor), their rows, `requestStopLeftBehind` (the group's or one chat's confirm card), `leftBehindBytes` and `leftBehindStoppedNote` (the automatic stop's line). `listedAgents` (in `MemoryViewModel.swift`) leaves these sessions out of "AI agents". |
+| `AppModel+LeftBehind.swift` | `LeftBehindWorkState` (busy marks, the `TranscriptClock`, the chats already stopped automatically; work queue only). `evaluateLeftBehind`, called by the tick (work queue): the busy marks, the transcripts' times (stat only, for idle chats with a known conversation), who Keel holds, who runs a subagent, the newest hook event of each session, then `LeftBehindRules.judge`; the result is `AppModel.leftBehind`. `autoStopLeftBehind` (opt-in): `LeftBehindAutoStop.select`, then the stopper on `actionQueue` (StopPlan, identity re-check, SIGTERM), 3 s later the ended chats go to `AppModel.leftBehindStopped`. `setStopLeftBehindAutomatically` for Settings. |
 | `MemoryViewModel+Service.swift` | The Codex helper group: header breakdown, one row per command tree, the stop icon and the bulk stop, with their confirm cards. |
 | `MemoryViewModel+Offers.swift` | The quiet "Protect your Mac" offer at the top (`pauseOffer`, `openPauseSettings`) and the Docker notes (`dockerNote`, `dockerNoteDetail`). |
 | `MemoryViewModel+Docker.swift` | `dockerSection` (hidden, empty note, list, "as of" note when the reading is older than 90 seconds), the container rows and `requestStopContainer` (a destructive-styled card). |
@@ -198,7 +203,7 @@ files are the thunks that talk to services and then toast.
 The view model and the `AppModel` extensions are not unit tested (they need a live `AppModel` and
 AppKit). The rules they use are, in KeelCore: `StopPlanTests`, `MemoryBreakdownTests`,
 `ReportBuilderTests`, `ReportOrderTests`, `LeftoverEngineTests`, `IdleReportRulesTests`, `LeftBehindRulesTests`,
-`DockerParserTests`, `DockerIdleTrackerTests`, `DockerServiceSafetyTests`.
+`LeftBehindEvidenceTests`, `LeftBehindAutoStopTests`, `DockerParserTests`, `DockerIdleTrackerTests`, `DockerServiceSafetyTests`.
 
 ```
 swift test --filter StopPlanTests

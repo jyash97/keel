@@ -124,6 +124,13 @@ public struct ProcInfo: Equatable {
     /// daemon that terminal `codex` sessions talk to. False for a server an editor extension or an app started over
     /// stdio (it holds only that app's chats; see `CodexServiceRouting`) and for every other process.
     public var codexListensUnix: Bool
+    /// For a Claude Code process: the conversation it continues (`--resume <id>`, or `--session-id`), read from ALL
+    /// the arguments and checked to be shaped like an id (`EditorChatArgs.sessionId`). nil for a new chat and for every
+    /// other process. Two live editor chats with the same id are two copies of one chat (see `LeftBehindRules`).
+    public var claudeSessionId: String?
+    /// For a Claude Code process: the signature of a spare worker an older editor extension started ahead of time
+    /// (`--model default` with `--max-thinking-tokens 0`, no conversation id; `EditorChatArgs.isSpareWorker`).
+    public var spareWorker: Bool
 
     public init(pid: Int32, ppid: Int32, startSec: UInt64, name: String, path: String,
                 footprint: UInt64, cpuPercent: Double, kind: ProcKind, command: String,
@@ -133,8 +140,11 @@ public struct ProcInfo: Equatable {
                 displayName: String? = nil, codexServiceRole: CodexServiceRole? = nil,
                 codexRemoteControl: Bool = false, codexResumeId: String? = nil,
                 ttyDev: UInt32? = nil, isSessionLeader: Bool = false, sdkDriven: Bool = false,
-                envBundleId: String? = nil, envTermProgram: String? = nil, codexListensUnix: Bool = false) {
+                envBundleId: String? = nil, envTermProgram: String? = nil, codexListensUnix: Bool = false,
+                claudeSessionId: String? = nil, spareWorker: Bool = false) {
         self.codexListensUnix = codexListensUnix
+        self.claudeSessionId = claudeSessionId
+        self.spareWorker = spareWorker
         self.sdkDriven = sdkDriven
         self.envBundleId = envBundleId
         self.envTermProgram = envTermProgram
@@ -231,6 +241,12 @@ public struct AgentSession: Equatable, Identifiable {
     public var rootHasTTY: Bool = false
     /// The root is driven through Claude Code's SDK (`ProcInfo.sdkDriven`): an editor's chat panel or an agent app.
     public var sdkDriven: Bool = false
+    /// The conversation the root continues (`ProcInfo.claudeSessionId`): names its transcript file, and two editor
+    /// chats with the same one are two copies of one chat. nil for a new chat and for other tools.
+    public var claudeSessionId: String? = nil
+    /// The root carries the signature of a spare worker an older editor extension started ahead of time
+    /// (`ProcInfo.spareWorker`).
+    public var spareWorker: Bool = false
     /// A short extra line about the status ("Finished · your turn" for a Codex turn that ended).
     /// Filled in by `SessionAssembler`; nil for most sessions.
     public var statusNote: String?
