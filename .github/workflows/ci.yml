@@ -1,11 +1,15 @@
 # Builds and tests every push and pull request on a real Mac, and lists the code that is slowest to compile.
 # It keeps no files: Canary (canary.yml) builds the disk image for every push to main.
+# A push that changes only the website, docs, Markdown or version.json has no Swift to test and does not run it
+# (the Website workflow checks the site).
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['website/**', 'docs/**', '**/*.md', 'version.json', 'LICENSE', '.github/workflows/website.yml']
   pull_request:
+    paths-ignore: ['website/**', 'docs/**', '**/*.md', 'version.json', 'LICENSE', '.github/workflows/website.yml']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -50,18 +54,47 @@ jobs:
             exit 1
           fi
 
-      # The build also times the type checker: any function or expression that takes over 200 ms to type-check
-      # is named in the "Slow to compile" step below (a warning, never a failure). Test uses the same flags, so it
-      # does not compile everything again.
+      # The app and the tests are compiled once, here. The build also times the type checker: any function or
+      # expression that takes over 200 ms to type-check is named in the "Slow to compile" step below (a warning,
+      # never a failure).
       - name: Build
         shell: bash
-        run: swift build $TIMING 2>&1 | tee build-output.txt
+        run: swift build --build-tests $TIMING 2>&1 | tee build-output.txt
 
-      # The full output is long and GitHub's log view loads it in parts; on failure the next step repeats just the
-      # failing lines at the end, so they are easy to find and copy.
+      # The tests run in three groups at the same time, from the build above. Most of the time is a few classes
+      # that run Keel's real shell scripts and wait on real timers (a heartbeat going stale, a pause file expiring),
+      # so the runner's cores are mostly idle: those classes get two groups of their own and everything else runs
+      # beside them (about 25 s instead of 65 s). xctest runs each group: `swift test` locks the build folder, so
+      # three of it would run one after the other. A class renamed later still runs, in the third group. The full
+      # output is long and GitHub's log view loads it in parts; on failure the next step repeats just the failing
+      # lines at the end.
       - name: Test
         shell: bash
-        run: swift test $TIMING 2>&1 | tee test-output.txt
+        run: |
+          BUNDLE="$(swift build --show-bin-path)/KeelPackageTests.xctest"
+          swift test --skip-build --list-tests | grep -E '^[A-Za-z0-9_]+\.[A-Za-z0-9_]+/' | cut -d/ -f1 | sort -u > classes.txt
+          SLOW_1="KeelCoreTests.GuardScriptTests KeelCoreTests.ShellTests KeelCoreTests.ProtectedWorktreeRemoverTests KeelCoreTests.WorktreeDeleteNowTests"
+          SLOW_2="KeelCoreTests.AskScriptTests KeelCoreTests.HookScriptQuestionTests KeelCoreTests.SubagentCommandMaskingTests KeelCoreTests.SubagentScriptTests"
+          only() { printf '%s\n' "$@" | grep -xF -f classes.txt | paste -sd, - || true; }
+          G1="$(only $SLOW_1)"
+          G2="$(only $SLOW_2)"
+          G3="$(printf '%s\n' $SLOW_1 $SLOW_2 | grep -vxF -f - classes.txt | paste -sd, - || true)"
+          echo "$(wc -l < classes.txt | tr -d ' ') test classes in three groups"
+          PIDS=()
+          for n in 1 2 3; do
+            eval "LIST=\$G$n"
+            : > "test-$n.txt"
+            if [ -n "$LIST" ]; then
+              xcrun xctest -XCTest "$LIST" "$BUNDLE" > "test-$n.txt" 2>&1 &
+              PIDS+=($!)
+            fi
+          done
+          STATUS=0
+          for pid in "${PIDS[@]}"; do wait "$pid" || STATUS=1; done
+          cat test-1.txt test-2.txt test-3.txt > test-output.txt
+          cat test-output.txt
+          grep -E "^Test Suite '(All tests|Selected tests)' (passed|failed)|Executed [0-9]+ tests" test-output.txt | tail -n 6 || true
+          exit $STATUS
 
       - name: Failing tests
         if: failure()

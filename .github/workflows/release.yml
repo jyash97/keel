@@ -163,7 +163,8 @@ jobs:
       # The tests already ran in CI on the commit before "Release X.Y.Z" (that commit only changes VERSION and
       # CHANGELOG.md). Running them again here took most of a release's time, so they run only when no passing
       # CI run covers this exact code: the newest commit on the tag's history (up to 30 back) whose CI passed
-      # and that differs from the tag only in VERSION, CHANGELOG.md, version.json or the website.
+      # and that differs from the tag only in VERSION, version.json, the website, docs or Markdown (CI skips pushes
+      # that change only those, so their commits have no run of their own).
       - name: Did CI already pass for this code?
         id: ci
         if: steps.exists.outputs.skip != 'true'
@@ -172,7 +173,7 @@ jobs:
         run: |
           for SHA in $(git rev-list --first-parent --max-count=30 HEAD); do
             CHANGED="$(git diff --name-only "$SHA" HEAD)"
-            if printf '%s\n' "$CHANGED" | grep -vxE 'VERSION|CHANGELOG\.md|version\.json|website/.*|' >/dev/null; then
+            if printf '%s\n' "$CHANGED" | grep -vxE 'VERSION|version\.json|website/.*|docs/.*|.*\.md|LICENSE|' >/dev/null; then
               break   # this commit's code differs from the tag: its CI says nothing about the tag
             fi
             PASSED="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --status success \

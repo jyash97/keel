@@ -23,8 +23,9 @@ name: Canary build
 on:
   push:
     branches: [main]
-    # The website deploys on its own (website.yml); a push that only changes it doesn't need a new app.
-    paths-ignore: ['website/**']
+    # The website deploys on its own (website.yml); a push that only changes it, the docs, Markdown or version.json
+    # doesn't need a new app.
+    paths-ignore: ['website/**', 'docs/**', '**/*.md', 'version.json', 'LICENSE', '.github/workflows/website.yml']
   workflow_dispatch:
 
 permissions:
