@@ -10,7 +10,7 @@
 //                   or editor to the front
 //   - process row:  stop this one process, or a lock when Keel will never stop it (ProcessRowView)
 // Every group header keeps the place of the Jump icon even when it has none (an app group, a leftover
-// group, or a session whose host is unknown), and the rows inside it leave the same room. The idle and
+// group, or a session with nothing to jump to), and the rows inside it leave the same room. The idle and
 // Docker rows leave it too, so every size on the Memory tab ends at the same place.
 // Every stop still opens a confirm card that lists exactly what will be stopped.
 // Motion: opening or closing a group turns its chevron and fades its rows in (a 4 pt drop) or out; in "Left running
@@ -228,7 +228,7 @@ struct GroupRowView: View {
         }
     }
 
-    /// The Jump icon of an agent session; an empty place of the same size when there is none.
+    /// The Jump icon of an agent session that has somewhere to jump to; an empty place of the same size otherwise.
     @ViewBuilder
     private var jumpButton: some View {
         if let jump = model.jump, let onJump = onJump {

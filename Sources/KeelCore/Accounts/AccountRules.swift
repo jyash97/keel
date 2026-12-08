@@ -466,9 +466,13 @@ public enum AccountRules {
 
     /// The Codex folders that running Codex sessions use, cleaned and sorted. A session started
     /// without CODEX_HOME (nil) uses `defaultHome`, so it counts as that folder.
-    public static func runningCodexHomes(sessionHomes: [String?], defaultHome: String) -> [String] {
+    /// - serviceHomes: CODEX_HOME of the Codex servers that hold open conversations (nil: `defaultHome`). A chat in
+    ///   Codex for Cursor / VS Code or in the Codex app runs in such a server, not in a terminal session, so someone
+    ///   who only uses those still gets the limits of the folder they write to.
+    public static func runningCodexHomes(sessionHomes: [String?], serviceHomes: [String?] = [],
+                                         defaultHome: String) -> [String] {
         var cleaned = Set<String>()
-        for home in sessionHomes {
+        for home in sessionHomes + serviceHomes {
             let value = (home ?? "").isEmpty ? defaultHome : (home ?? defaultHome)
             cleaned.insert(ProfileDiscovery.normalize(value))
         }
@@ -530,30 +534,13 @@ public enum AccountRules {
 
     // MARK: - Shared login
 
-    /// Groups of two or more accounts whose Claude email is the same (case does not matter) in two or
-    /// more different Claude folders. Accounts without a known email are never grouped. Two accounts that
-    /// point at the SAME folder (a hand-edited config.json) read the same `.claude.json`, so they are one
-    /// login, not a shared one: only the first account of each folder is counted, and the warning ("sign
-    /// in again in one of them") is never shown for them.
+    /// Groups of two or more accounts on the same Claude login (`SameLoginRules.groups`): the same email (case does not
+    /// matter) in two or more different Claude folders, unless both name an organisation and the names differ (a
+    /// personal plan and a Team seat on one email are two logins). Accounts without a known email are never grouped.
+    /// Two accounts that point at the SAME folder (a hand-edited config.json) read the same `.claude.json`, so they
+    /// are one login, not a shared one: only the first account of each folder is counted.
     public static func sharedLoginGroups(accounts: [Account], identities: [String: ClaudeIdentity]) -> [[Account]] {
-        var order: [String] = []
-        var byEmail: [String: [Account]] = [:]
-        var seenFolders = Set<String>()
-        for account in accounts {
-            guard let raw = identities[account.id]?.emailAddress else { continue }
-            let email = raw.trimmingCharacters(in: .whitespaces).lowercased()
-            if email.isEmpty { continue }
-            let folder = ProfileDiscovery.matchKey(account.claudeDir)
-            if seenFolders.contains(folder) { continue }
-            seenFolders.insert(folder)
-            if byEmail[email] == nil { order.append(email) }
-            byEmail[email, default: []].append(account)
-        }
-        var groups: [[Account]] = []
-        for email in order {
-            if let group = byEmail[email], group.count >= 2 { groups.append(group) }
-        }
-        return groups
+        SameLoginRules.groups(accounts: accounts, identities: identities)
     }
 
     /// The calm warning for one group, with the accounts' names: "Work and Personal are signed in ...". Claude
@@ -562,9 +549,11 @@ public enum AccountRules {
     /// that session (anthropics/claude-code#87922), so "Sign in again" alone would sign the same account in again: the
     /// sentence says to sign out in the browser first. A variable set for every terminal can also cause it (Settings
     /// lists one under the accounts when Keel finds it). The fix is a button per account (`sharedLoginFixTargets`).
-    public static func sharedLoginWarning(labels: [String]) -> String {
+    /// - email: the login they share, named when known ("... the same Claude account (me@x.com).").
+    public static func sharedLoginWarning(labels: [String], email: String? = nil) -> String {
         let names = labels.count <= 1 ? (labels.first ?? "Two accounts") : AccountCopyReport.join(labels)
-        return names + " are signed in to the same Claude account. If you use these folders with one login on purpose,"
+        let login = email.map { " (\($0))" } ?? ""
+        return names + " are signed in to the same Claude account" + login + ". If you use these folders with one login on purpose,"
             + " count them as one account. If not, the browser was probably still signed in to that account: sign out"
             + " of claude.ai in your browser, or use a private window, then press Sign in again. A variable set for"
             + " every terminal can also cause it (listed below if Keel found one)."

@@ -351,8 +351,17 @@ extension AppModel {
         let hosts = sessions.compactMap { $0.host }
         let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
                                                   iterm2Installed: platform.isITerm2Installed())
+        // Who is signed in there, for the line the window prints (the email Settings already shows; never a token),
+        // and the other accounts on the same login.
+        let identities = AccountRules.loginIdentities(fileIdentities: accountIdentities, authStatuses: claudeAuthStates)
+        let shared = AccountRules.sharedLoginGroups(accounts: config.accounts, identities: identities)
+            .first(where: { group in group.contains(where: { $0.id == account.id }) })?
+            .filter { $0.id != account.id }.map { AccountText.displayName($0) } ?? []
+        let login = TerminalLoginNote(email: identities[account.id]?.emailAddress, sharedWith: shared)
         let command = TerminalCommandRules.setupCommand(account: account, home: home, shell: shell,
-                                                        extra: extra, keepDefaultConfigDir: keep)
+                                                        extra: extra, keepDefaultConfigDir: keep, login: login,
+                                                        tabTitles: config.accountInTabTitles,
+                                                        checkScript: installedTerminalCheckScript())
         let title = purpose == .claudeSignInAgain
             ? AccountText.reloginTerminalTitle(label: AccountText.displayName(account))
             : AccountText.terminalTitle(label: AccountText.displayName(account), codexLogin: purpose == .codexLogin)
@@ -366,10 +375,11 @@ extension AppModel {
             let recreated = discovery.recreateMissingCodexFolder(codexHome)
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                // The panel goes first, so nothing of Keel's holds the keyboard when the new window comes forward.
+                self.platform.closePanel()
                 self.platform.openTerminal(launch, completion: { [weak self] ok in
                     if !ok { self?.terminalOpenFailed(launch, signIn: signIn) }
                 })
-                self.platform.closePanel()
                 // The panel is closing, so a toast would not be seen: a notification says it.
                 if recreated { self.tellCodexFolderRecreated(panelClosing: true) }
             }

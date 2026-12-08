@@ -110,6 +110,20 @@ public struct ProcInfo: Equatable {
     public var codexRemoteControl: Bool
     /// For a `.codex` session: the thread id after `resume` / `fork` in its arguments (UUID shaped), else nil.
     public var codexResumeId: String?
+    /// For an agent: an app drives it through Claude Code's SDK (`--input-format stream-json` or
+    /// `--output-format stream-json` in its arguments), as an editor's chat panel or an agent app does. Worked out
+    /// from ALL the arguments (`commandLine` is cut to 160 characters). False for every other process.
+    public var sdkDriven: Bool
+    /// `__CFBundleIdentifier` from the environment: the app the process (or the shell it came from) was started
+    /// by ("com.apple.Terminal"). Read once, with the other environment hints; nil when absent or not read.
+    /// It is inherited, so it can name an app that has since let go of the process (see `HostRules`).
+    public var envBundleId: String?
+    /// `TERM_PROGRAM` from the environment ("iTerm.app", "vscode" ...); nil when absent or not read.
+    public var envTermProgram: String?
+    /// For a `.codexAppServer`: it listens on a Unix socket (`--listen unix://`), so it is the shared background
+    /// daemon that terminal `codex` sessions talk to. False for a server an editor extension or an app started over
+    /// stdio (it holds only that app's chats; see `CodexServiceRouting`) and for every other process.
+    public var codexListensUnix: Bool
 
     public init(pid: Int32, ppid: Int32, startSec: UInt64, name: String, path: String,
                 footprint: UInt64, cpuPercent: Double, kind: ProcKind, command: String,
@@ -118,7 +132,12 @@ public struct ProcInfo: Equatable {
                 isZombie: Bool = false, hasTTY: Bool = false, cpuNanos: UInt64 = 0,
                 displayName: String? = nil, codexServiceRole: CodexServiceRole? = nil,
                 codexRemoteControl: Bool = false, codexResumeId: String? = nil,
-                ttyDev: UInt32? = nil, isSessionLeader: Bool = false) {
+                ttyDev: UInt32? = nil, isSessionLeader: Bool = false, sdkDriven: Bool = false,
+                envBundleId: String? = nil, envTermProgram: String? = nil, codexListensUnix: Bool = false) {
+        self.codexListensUnix = codexListensUnix
+        self.sdkDriven = sdkDriven
+        self.envBundleId = envBundleId
+        self.envTermProgram = envTermProgram
         self.codexServiceRole = codexServiceRole
         self.codexRemoteControl = codexRemoteControl
         self.codexResumeId = codexResumeId
@@ -200,9 +219,18 @@ public struct AgentSession: Equatable, Identifiable {
     public var leftoverBytes: UInt64
     /// CODEX_HOME of the root process (Codex sessions only), for finding its rollout files.
     public var codexHome: String?
-    /// The app the session runs in ("Terminal", "iTerm2", "Cursor", "tmux"), found by walking up
-    /// the parent chain. nil when nothing recognisable is found.
+    /// The name of the app the session runs in ("Terminal", "iTerm2", "Cursor", "tmux"): `hostInfo?.name`, kept
+    /// as a plain string for the screens and rules that only need the name. nil when nothing recognisable is found.
     public var host: String?
+    /// Everything `HostRules` found about the app the session runs in (its kind, bundle id, and whether the session
+    /// has a terminal or is driven from a chat panel). nil when no clue names an app. Filled in by `ReportBuilder`.
+    public var hostInfo: SessionHost? = nil
+    /// The root process's parent pid. 1 (launchd) means whoever started the agent let go of it.
+    public var rootPpid: Int32 = 0
+    /// The root process has a terminal device (a terminal tab, or an editor's own terminal).
+    public var rootHasTTY: Bool = false
+    /// The root is driven through Claude Code's SDK (`ProcInfo.sdkDriven`): an editor's chat panel or an agent app.
+    public var sdkDriven: Bool = false
     /// A short extra line about the status ("Finished · your turn" for a Codex turn that ended).
     /// Filled in by `SessionAssembler`; nil for most sessions.
     public var statusNote: String?
@@ -293,6 +321,11 @@ public struct AgentSession: Equatable, Identifiable {
         self.contextPercent = contextPercent
     }
 
+    /// True when the app that started the session no longer holds it: the root was handed to launchd (parent pid 1)
+    /// and has no terminal. An editor's chat after a reloaded window or a closed chat ends up like this. There is
+    /// nothing to bring forward then, whatever the inherited environment says.
+    public var ownerGone: Bool { rootPpid == 1 && !rootHasTTY }
+
     /// Folder name of the working directory, falling back to the tool name.
     public var folderName: String {
         guard let cwd = cwd, cwd != "/", !cwd.isEmpty else { return kind.label }
@@ -379,10 +412,14 @@ public struct CodexServiceUsage: Equatable, Identifiable {
     public var openThreads: Int
     /// Live processes below the server that are not zombies (the newest 256 at most), by identity only.
     public var commandKeys: [ProcKey]
+    /// The server is the shared background daemon (`--listen unix://`, `ProcInfo.codexListensUnix`) that terminal
+    /// `codex` sessions talk to. False for one an editor extension or an app started for its own chats.
+    public var isDaemon: Bool
 
     public init(pid: Int32, startSec: UInt64, bytes: UInt64, childCount: Int, mcpCount: Int,
                 remoteControl: Bool, codexHome: String?, inUse: Bool = false, openThreads: Int = 0,
-                commandKeys: [ProcKey] = []) {
+                commandKeys: [ProcKey] = [], isDaemon: Bool = false) {
+        self.isDaemon = isDaemon
         self.pid = pid
         self.startSec = startSec
         self.bytes = bytes

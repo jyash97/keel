@@ -62,11 +62,12 @@ final class MemoryViewModel: ObservableObject {
         let total = Double(max(m.total, 1))
         let allApps = (report.aiApps + report.otherApps).map { (name: $0.name, bytes: $0.bytes) }
         // A leftover inside an agent's tree is already part of that agent's total; take it out so it
-        // is counted once, as a Leftover.
-        let agentBytes = report.agents.reduce(UInt64(0)) {
+        // is counted once, as a Leftover. Editor chats left behind count as left running, not as agents.
+        let agentBytes = listedAgents.reduce(UInt64(0)) {
             $0 + ($1.totalBytes > $1.leftoverBytes ? $1.totalBytes - $1.leftoverBytes : 0)
         }
-        let leftoverBytes = report.leftovers.filter { !$0.isZombie }.reduce(UInt64(0)) { $0 + $1.footprint }
+        let leftoverBytes = leftBehindBytes
+            + report.leftovers.filter { !$0.isZombie }.reduce(UInt64(0)) { $0 + $1.footprint }
         let owners = MemoryBreakdown.segments(apps: allApps, agentBytes: agentBytes,
                                               leftoverBytes: leftoverBytes, used: m.used,
                                               rankOrder: frozenRankOrder(allApps))
@@ -135,8 +136,16 @@ final class MemoryViewModel: ObservableObject {
 
     // MARK: - Agent groups
 
+    /// The agent sessions listed under "AI agents": every session but the editor chats left behind (those are one
+    /// group per editor under "Left running by agents", MemoryViewModel+LeftBehind.swift).
+    var listedAgents: [AgentSession] {
+        let left = app.leftBehindKeys
+        guard !left.isEmpty else { return report.agents }
+        return report.agents.filter { !left.contains($0.sessionKey) }
+    }
+
     var agentGroups: [GroupModel] {
-        let agents = report.agents
+        let agents = listedAgents
         let biggest = Double(max(agents.map { $0.totalBytes }.max() ?? 1, 1))
         let leaking = Set(app.leakAlerts.map { $0.pid })
 
@@ -164,8 +173,13 @@ final class MemoryViewModel: ObservableObject {
             // "dunder · Claude Code · Work · Opus 4.1 · iTerm2 · feat/login · 2 h · 3 connected tools": the
             // folder only when the first line shows a name instead; missing parts are left out; the least
             // useful part (the tool count, which the open group lists anyway) is last, so a cut loses it first.
-            let subtitle = SessionLabelRules.subtitle([name == nil ? nil : folder, agent.kind.label, profile, model,
-                                                       agent.host, details?.branch, age, mcp])
+            // An editor's chat panel reads "Claude Code in Cursor" (the host is then not repeated); a session whose
+            // app let go of it says "detached" right after the tool.
+            let target = app.jumpTarget(for: agent)
+            let tool = HostRules.toolInHost(tool: agent.kind.label, host: agent.hostInfo) ?? agent.kind.label
+            let hostPart: String? = agent.hostInfo?.isEditorChat == true ? nil : agent.hostInfo.map { HostRules.label($0) }
+            let subtitle = SessionLabelRules.subtitle([name == nil ? nil : folder, tool, JumpText.detachedWord(target),
+                                                       profile, model, hostPart, details?.branch, age, mcp])
 
             let id = "agent:\(agent.pid)"
             let isOpen = expanded.contains(id)
@@ -177,9 +191,13 @@ final class MemoryViewModel: ObservableObject {
             let subagentLines = SubagentText.detailLines(
                 app.subagentReports(forSessionKey: SessionActivity.key(pid: agent.pid, startSec: agent.startSec)), now: now)
             if !subagentLines.isEmpty { fullText += "\n" + subagentLines.joined(separator: "\n") }
+            // The Jump icon only when there is somewhere to jump to (KeelCore `JumpTargetRules`, the Now tab's rule).
             var jump: GroupJumpModel?
-            if let host = agent.host {
-                jump = GroupJumpModel(help: "Jump to this session in \(host)")
+            if target.hasTarget {
+                jump = GroupJumpModel(help: JumpText.help(target, host: agent.hostInfo))
+            } else if let reason = target.noTargetReason {
+                // No icon: the tooltip says why there is nothing to bring forward.
+                fullText += "\n" + JumpText.noTargetHelp(reason)
             }
             return GroupModel(
                 id: id, title: title, subtitle: subtitle,
@@ -346,7 +364,7 @@ final class MemoryViewModel: ObservableObject {
 
     /// Total memory of all AI agent sessions, shown at the end of the "AI agents" heading.
     var agentsTrailing: String {
-        let total = report.agents.reduce(UInt64(0)) { $0 + $1.totalBytes }
+        let total = listedAgents.reduce(UInt64(0)) { $0 + $1.totalBytes }
         return total > 0 ? Fmt.bytes(total) : ""
     }
 

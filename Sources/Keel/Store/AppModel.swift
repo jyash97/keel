@@ -25,6 +25,7 @@
 //   Sessions/AppModel+Subagents.swift   subagents that may be stuck: the rules, the Now-tab line, the notification
 //   Memory/AppModel+Docker.swift        Docker readings and stopping a container
 //   Memory/AppModel+Stop.swift          stopping processes, Force quit
+//   Memory/AppModel+LeftBehind.swift    editor chats Cursor or VS Code left behind (judged in the tick)
 //   Workspace/AppModel+Workspace.swift  worktree scans and cleanup (+FolderAccess: folders macOS blocks)
 //   SessionLimits/AppModel+SessionLimits.swift  pausing agents near a limit (guard files)
 //   SessionLimits/AppModel+MemoryPause.swift    holding working agents while memory is tight (the memory guard file)
@@ -170,6 +171,9 @@ final class AppModel: ObservableObject {
     /// "Quiet for a while": sessions and processes that have done nothing for the idle threshold and
     /// hold a lot of memory (see IdleReportRules). Replaced on every tick.
     @Published var idleItems: [IdleItem] = []
+    /// Editor chats the editor left behind (KeelCore LeftBehindRules; Memory/AppModel+LeftBehind.swift). Replaced on
+    /// every tick. They are left out of "Quiet for a while", the "AI agents" groups and the Now tab's session rows.
+    @Published var leftBehind: [LeftBehindSession] = []
     /// The session name (terminal tab title) and git branch of each session, keyed like
     /// `SessionActivity.key`. Filled only while the panel is open and emptied when it closes: the
     /// titles live in memory for as long as the panel shows them (see AppModel+Details.swift).
@@ -970,9 +974,15 @@ final class AppModel: ObservableObject {
                                                                    sessions: sessions, now: now)
         // Idle command trees of the Codex background service count too (the engine does not look below it).
         let quietAll = processReport.quiet + serviceQuietProcesses(processReport, thresholdSeconds: cfg.idleThresholdSeconds)
+        // Editor chats left behind (Memory/AppModel+LeftBehind.swift): one group per editor, so they are not listed one
+        // by one in "Quiet for a while" as well.
+        let leftBehind = evaluateLeftBehind(
+            sessions: sessions, quietClocks: tickMemory.quietClocks, events: files.events, limitPauses: limitPauses,
+            holdAll: memoryPauseTick.status != nil || freezeTick.frozenCount > 0, subagents: subagentReports, now: now)
         let idleItems = IdleReportRules.items(sessions: sessions, quietClocks: tickMemory.quietClocks,
                                               quiet: quietAll,
-                                              thresholdSeconds: cfg.idleThresholdSeconds, now: now)
+                                              thresholdSeconds: cfg.idleThresholdSeconds, now: now,
+                                              excluding: Set(leftBehind.map { $0.key }))
 
         // Keel's own footprint every tick (one cheap call); its disk use once a minute, never while memory is very
         // tight (a folder walk on a swapping disk; the last value stays on screen).
@@ -997,6 +1007,7 @@ final class AppModel: ObservableObject {
                                 claudeLoginTags: claudeLoginTags, limitPauses: limitPauses,
                                 memoryPause: memoryPauseTick, freeze: freezeTick, subagents: subagentReports)
         result.statusLineProblems = statusLineProblems
+        result.leftBehind = leftBehind
         // Usage credits and token burn (Usage/AppModel+Spend.swift): what the main thread needs, copied here.
         result.spend = spendSources(statuses: files.statuses, events: files.events, sessions: sessions,
                                     codexReadFolder: codexHome, claudeLimits: claudeLimits)
@@ -1065,6 +1076,7 @@ final class AppModel: ObservableObject {
     private func readCodexIfDue(_ processReport: ProcessReport, config cfg: Config, now: Date) -> String {
         let runningHomes = AccountRules.runningCodexHomes(
             sessionHomes: processReport.agents.filter { $0.kind == .codex }.map { $0.codexHome },
+            serviceHomes: processReport.codexServices.filter { $0.openThreads > 0 }.map { $0.codexHome },
             defaultHome: paths.defaultCodexDir)
         let activeCodexHome = cfg.activeAccount.map {
             AccountRules.codexFolder(of: $0, defaultCodexHome: paths.defaultCodexDir)
@@ -1141,7 +1153,8 @@ final class AppModel: ObservableObject {
         panelUI.pruneExpanded(agentPids: r.report.agents.map { $0.pid },
                               appNames: (r.report.aiApps + r.report.otherApps).map { $0.name },
                               origins: r.report.leftovers.map { $0.origin },
-                              treeIds: serviceTreeIds(r.report))
+                              treeIds: serviceTreeIds(r.report)
+                                + Set(r.leftBehind.map { $0.host }).map { LeftBehindGroup.id(forHost: $0) })
         if codexThreadOwners != r.threadOwners { codexThreadOwners = r.threadOwners }
         if sessions != r.sessions { sessions = r.sessions }
         if leakAlerts != r.leaks { leakAlerts = r.leaks }
@@ -1174,6 +1187,7 @@ final class AppModel: ObservableObject {
         if selfMemory != r.selfMemory { selfMemory = r.selfMemory }
         if let storage = r.selfStorage, selfStorage != storage { selfStorage = storage }
         if idleItems != r.idle { idleItems = r.idle }
+        if leftBehind != r.leftBehind { leftBehind = r.leftBehind }
 
         sendNotifications(for: r)
         // The update check (cheap: the rules run at most once a minute).

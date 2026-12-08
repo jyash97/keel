@@ -78,8 +78,20 @@ struct AccountsSettingsSection: View {
                 }
             }
             ForEach(model.sharedLoginWarnings) { warning in
-                warningCard(warning.text, merges: warning.merges, fixes: warning.fixes)
+                warningCard(warning.text, merges: warning.merges, fixes: warning.fixes, keepKey: warning.keepKey)
                     .padding(.top, Sp.heading)
+            }
+            ForEach(model.keptSameLogins) { kept in
+                HStack(spacing: 8) {
+                    Text(kept.text)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    TextButton(title: "Warn me again", action: { vm.warnSameLoginAgain(kept.id) })
+                }
+                .padding(.horizontal, Sp.rowH)
+                .padding(.top, Sp.heading)
             }
             if let note = model.overrideNote {
                 quietNote(note, icon: "key")
@@ -117,7 +129,8 @@ struct AccountsSettingsSection: View {
     /// Two accounts that report the same Claude email. Calm: an icon, the sentence, "Count <account> as part of
     /// <account>" (one login is one account; a confirm card first, only Keel's list changes) and one button per account
     /// that should sign in again (a terminal opens as that account and runs claude auth logout, then claude auth login).
-    private func warningCard(_ text: String, merges: [SharedLoginFixModel], fixes: [SharedLoginFixModel]) -> some View {
+    private func warningCard(_ text: String, merges: [SharedLoginFixModel], fixes: [SharedLoginFixModel],
+                             keepKey: String) -> some View {
         // The sign sits on the first line's capital letters, however the sentence wraps.
         HStack(alignment: .firstTextBaseline, spacing: Sp.leadGap) {
             Image(systemName: "exclamationmark.triangle")
@@ -132,19 +145,23 @@ struct AccountsSettingsSection: View {
                     .foregroundStyle(Tk.text2)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
+                // Most often the second folder was signed in by mistake, so Sign in again comes first.
+                HStack(spacing: 8) {
+                    ForEach(fixes) { fix in
+                        Button(fix.title) { vm.signInAgain(fix.id) }
+                            .buttonStyle(KeelButtonStyle(kind: .secondary))
+                    }
+                    // Kept on one login on purpose: the warning goes from Settings, the Now tab and the menu bar.
+                    if !keepKey.isEmpty {
+                        Button("Keep both") { vm.keepSameLogin(keepKey) }
+                            .buttonStyle(KeelButtonStyle(kind: .ghost))
+                    }
+                    Spacer(minLength: 0)
+                }
                 // One button per line: the titles name two accounts and would not fit side by side.
                 ForEach(merges) { merge in
                     Button(merge.title) { vm.countAsPartOf(merge.id) }
-                        .buttonStyle(KeelButtonStyle(kind: .secondary))
-                }
-                if !fixes.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(fixes) { fix in
-                            Button(fix.title) { vm.signInAgain(fix.id) }
-                                .buttonStyle(KeelButtonStyle(kind: .ghost))
-                        }
-                        Spacer(minLength: 0)
-                    }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
                 }
             }
             Spacer(minLength: 0)

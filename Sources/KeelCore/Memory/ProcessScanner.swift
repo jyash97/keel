@@ -60,6 +60,13 @@ public final class ProcessScanner: ProcessScanning {
         var codexServiceRole: CodexServiceRole?
         var codexRemoteControl: Bool
         var codexResumeId: String?
+        /// An agent driven through Claude Code's SDK (see `ProcInfo.sdkDriven`), from the full arguments.
+        var sdkDriven: Bool
+        /// `__CFBundleIdentifier` and `TERM_PROGRAM` from the environment (see `HostRules`). Names of apps, never secrets.
+        var envBundleId: String?
+        var envTermProgram: String?
+        /// A Codex server that listens on a Unix socket: the terminal sessions' daemon (see `ProcInfo.codexListensUnix`).
+        var codexListensUnix: Bool
     }
 
     private var staticCache: [pid_t: StaticInfo] = [:]
@@ -148,7 +155,10 @@ public final class ProcessScanner: ProcessScanning {
                                   codexServiceRole: info.codexServiceRole,
                                   codexRemoteControl: info.codexRemoteControl,
                                   codexResumeId: info.codexResumeId,
-                                  ttyDev: bsd.tty, isSessionLeader: bsd.isSessionLeader))
+                                  ttyDev: bsd.tty, isSessionLeader: bsd.isSessionLeader,
+                                  sdkDriven: info.sdkDriven, envBundleId: info.envBundleId,
+                                  envTermProgram: info.envTermProgram,
+                                  codexListensUnix: info.codexListensUnix))
         }
 
         // Forget processes that are gone. Only the dead entries are removed: on most scans none died, and
@@ -226,6 +236,8 @@ public final class ProcessScanner: ProcessScanning {
         var configDir: String?
         var codexHome: String?
         var envOrigin: String?
+        var envBundleId: String?
+        var envTermProgram: String?
 
         // Arguments (and a few environment keys) are read once per process, only for names that
         // could be an agent, an MCP server or a dev tool.
@@ -237,6 +249,8 @@ public final class ProcessScanner: ProcessScanning {
             configDir = parsed.env["CLAUDE_CONFIG_DIR"]
             codexHome = parsed.env["CODEX_HOME"]
             envOrigin = OriginResolver.fromEnv(parsed.env)
+            envBundleId = parsed.env["__CFBundleIdentifier"].flatMap { $0.isEmpty ? nil : $0 }
+            envTermProgram = parsed.env["TERM_PROGRAM"].flatMap { $0.isEmpty ? nil : $0 }
         }
 
         let kind = ProcessClassifier.classify(name: bsd.name, path: path, args: args)
@@ -247,14 +261,20 @@ public final class ProcessScanner: ProcessScanning {
         let joined = ProcessClassifier.classificationText(name: bsd.name, args: args)
         let leftoverKind = LeftoverClassifier.kind(name: bsd.name, path: path, commandLine: joined, kind: kind)
         let commandLine = String(ProcessClassifier.redactedCommandLine(args: args, isAgent: kind.isAgent).prefix(160))
+        // Whether an app drives the agent (an editor's chat panel, an agent app): from ALL the arguments, before they
+        // are dropped, because the flag can sit beyond the 160 characters kept above.
+        let sdkDriven = kind.isAgent && ProcessClassifier.isStreamJsonDriven(args: args)
         // Codex facts come from the arguments (dropped right here): the part of the service this is,
-        // whether it takes remote clients, and the thread id of `codex resume <id>`.
+        // whether it takes remote clients, whether it is the terminal sessions' daemon (`--listen unix://`) or a
+        // server an editor extension or app started over stdio, and the thread id of `codex resume <id>`.
         var codexRole: CodexServiceRole?
         var remoteControl = false
+        var listensUnix = false
         var resumeId: String?
         if kind == .codexAppServer {
             codexRole = ProcessClassifier.codexServiceRole(args: args)
             remoteControl = ProcessClassifier.codexRemoteControl(args: args)
+            listensUnix = ProcessClassifier.codexListensUnix(args: args)
         } else if kind == .codex {
             resumeId = ProcessClassifier.codexResumeId(args: args)
         }
@@ -263,7 +283,8 @@ public final class ProcessScanner: ProcessScanning {
                               command: command, configDir: configDir, codexHome: codexHome,
                               commandLine: commandLine, envOrigin: envOrigin, leftoverKind: leftoverKind,
                               codexServiceRole: codexRole, codexRemoteControl: remoteControl,
-                              codexResumeId: resumeId)
+                              codexResumeId: resumeId, sdkDriven: sdkDriven, envBundleId: envBundleId,
+                              envTermProgram: envTermProgram, codexListensUnix: listensUnix)
         staticCache[pid] = info
         return info
     }

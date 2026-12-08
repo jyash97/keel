@@ -1,6 +1,6 @@
 // AppModel+Actions.swift
-// Layer: Features. Cross-screen actions: the confirm step, jumping to a terminal, and where a click on a banner leads
-// (`NotificationTarget`, pure and tested in Tests/KeelTests/NotificationTargetTests.swift).
+// Layer: Features. Cross-screen actions: the confirm step, Jump (a tab, a terminal, an editor window or an app), and
+// where a click on a banner leads (`NotificationTarget`, pure and tested in Tests/KeelTests/NotificationTargetTests.swift).
 // (Stopping processes lives in AppModel+Stop.swift.) Anything destructive is only reachable through `requestConfirm`.
 import Foundation
 import KeelCore
@@ -52,16 +52,30 @@ extension AppModel {
         confirm = nil
     }
 
-    // MARK: - Terminals and Finder
+    // MARK: - Jump and Finder
 
-    /// Brings the terminal / editor that hosts a session to the front.
+    /// What Jump does for a session (KeelCore `JumpTargetRules`): the rows read it for their button and words, and
+    /// `jumpToSession` acts on it, so what a row promises is what the click does.
+    func jumpTarget(for session: AgentSession) -> JumpTarget {
+        JumpTargetRules.target(for: session, home: paths.home)
+    }
+
+    /// Brings the tab, terminal, editor window or app that hosts a session to the front and closes the panel. A
+    /// session with nothing to jump to does nothing (its row has no button and says why); when the app can't be
+    /// found, the panel stays open with a toast.
     func jumpToSession(pid: Int32) {
-        if platform.activateTerminal(forPid: pid) {
+        guard let session = sessions.first(where: { $0.pid == pid }) ?? report.agents.first(where: { $0.pid == pid }) else {
+            showToast(JumpText.failedToast(host: nil), isError: true)
+            return
+        }
+        let target = jumpTarget(for: session)
+        guard target.hasTarget else { return }
+        if platform.jump(to: target, pid: pid) {
             trackSessionJumped(pid: pid)
             platform.closePanel()
         } else {
             // The panel stays open so the explanation can be read.
-            showToast("Couldn't find the app running this session. If it runs inside tmux, open that terminal yourself.", isError: true)
+            showToast(JumpText.failedToast(host: session.hostInfo), isError: true)
         }
     }
 
@@ -77,12 +91,15 @@ extension AppModel {
         case .memoryTab:
             reviewMemory()
         case .session(let pid, let start):
-            // That exact session (same pid and start time) still runs and its app was found: go there.
-            if sessions.contains(where: { $0.pid == pid && $0.startSec == start }),
-               platform.activateTerminal(forPid: pid) {
-                trackSessionJumped(pid: pid)
-                platform.closePanel()
-                return false
+            // That exact session (same pid and start time) still runs and has somewhere to jump to that was found: go
+            // there. A session with nothing to jump to (its app let go of it) opens the Now tab, where its row says so.
+            if let session = sessions.first(where: { $0.pid == pid && $0.startSec == start }) {
+                let target = jumpTarget(for: session)
+                if target.hasTarget, platform.jump(to: target, pid: pid) {
+                    trackSessionJumped(pid: pid)
+                    platform.closePanel()
+                    return false
+                }
             }
             selectedTab = .now
             showingSettings = false

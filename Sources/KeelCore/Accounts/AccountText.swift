@@ -105,7 +105,7 @@ public enum AccountText {
     }
 
     /// Added to the switch toast when editors are running and a restart would not help.
-    public static let runningEditorsKeep = "Running editors keep their account."
+    public static let runningEditorsKeep = "Running editors keep their account. Turn on \"\(newTerminalsSwitch)\" so a restarted editor picks up the account you choose."
 
     /// "VS Code keeps its account until restarted." / "VS Code and Cursor keep their account until restarted."
     /// - terminalsFollow: new terminals follow the switch (the shell hook). A terminal opened inside the editor is
@@ -152,7 +152,7 @@ public enum AccountText {
     /// The caption under the Dock switch in Settings > Advanced.
     /// - terminalsFollow: new terminals already follow the switch (the shell hook is on).
     public static func dockSwitchCaption(terminalsFollow: Bool) -> String {
-        var text = "VS Code, Cursor and other apps do not read your shell files. This applies only to apps you open after a switch: apps that are already open keep their account until restarted. The Claude desktop app keeps its own sign-in and does not follow it. Off by default."
+        var text = "For apps that do not read your shell setup. VS Code and Cursor read it when they start, so \"\(newTerminalsSwitch)\" already reaches them after a restart. This applies only to apps you open after a switch: apps that are already open keep their account until restarted. The Claude desktop app and apps that start Claude Code their own way may keep their own account. Off by default."
         if !terminalsFollow { text += " " + terminalAppsNote }
         return text
     }
@@ -566,7 +566,7 @@ public enum AccountText {
     /// CLAUDE_CONFIG_DIR to a folder that is not ~/.claude: new terminals would leave that folder.
     public static func ownConfigDirWarning(path: String, activeName: String) -> String {
         "Your \(path) sets CLAUDE_CONFIG_DIR. With this on, new terminals use \(activeName) instead. If that folder"
-            + " is another account, make it one first (Settings > Accounts > Found on this Mac, Separate account) and"
+            + " is another account, make it one first (Settings > Accounts > Other Claude folders, Separate account) and"
             + " select it."
     }
 

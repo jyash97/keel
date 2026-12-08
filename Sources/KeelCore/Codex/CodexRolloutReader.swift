@@ -184,9 +184,11 @@ public final class CodexRolloutReader {
     ///   service index). The search is skipped then.
     /// - hintConfidence: set when the hint comes from the service index: the result then says
     ///   `.service(confidence)`. nil with a hint means the session holds the file itself.
+    /// - excluding: files the folder guess must never pick (conversations an editor extension's or an app's Codex
+    ///   server holds: `CodexRouting.heldOutsideDaemons`). An earlier guess that is one of them is dropped.
     /// Call from one queue only.
     public func read(_ request: CodexRolloutRequest, now: Date, pathHint: String? = nil,
-                     hintConfidence: CodexMatchConfidence? = nil) -> CodexRolloutRead? {
+                     hintConfidence: CodexMatchConfidence? = nil, excluding: Set<String> = []) -> CodexRolloutRead? {
         let key = request.key
         var source = CodexRolloutSource.ownFile
         let located: String?
@@ -194,7 +196,7 @@ public final class CodexRolloutReader {
             located = hint
             if let confidence = hintConfidence { source = .service(confidence) }
         } else {
-            located = locate(request, now: now)
+            located = locate(request, now: now, excluding: excluding)
             if guessed.contains(key) { source = .folderGuess }
         }
         guard let path = located else { return nil }
@@ -253,8 +255,15 @@ public final class CodexRolloutReader {
 
     // MARK: - Finding the file
 
-    private func locate(_ request: CodexRolloutRequest, now: Date) -> String? {
+    private func locate(_ request: CodexRolloutRequest, now: Date, excluding: Set<String>) -> String? {
         let key = request.key
+        // A guess that turned out to be a conversation another Codex server holds (an editor's or an app's chat) is
+        // not this session's: forget it, and look again at the next lookup.
+        if let current = known[key], guessed.contains(key), excluding.contains(current) {
+            known[key] = nil
+            guessed.remove(key)
+            cache[key] = nil
+        }
         // Do not look on every tick: a session without a log would cost a lookup each time.
         if let last = lastLookup[key], now.timeIntervalSince(last) < lookupEvery { return known[key] }
         lastLookup[key] = now
@@ -277,7 +286,7 @@ public final class CodexRolloutReader {
             guessed.remove(key)
             return opened
         }
-        if let path = searchRecentFiles(request) {
+        if let path = searchRecentFiles(request, excluding: excluding) {
             known[key] = path
             guessed.insert(key)
             return path
@@ -317,7 +326,7 @@ public final class CodexRolloutReader {
     }
 
     /// The fallback: a recent rollout whose `session_meta` cwd is this process's cwd.
-    private func searchRecentFiles(_ request: CodexRolloutRequest) -> String? {
+    private func searchRecentFiles(_ request: CodexRolloutRequest, excluding: Set<String>) -> String? {
         guard let cwd = request.cwd, !cwd.isEmpty else { return nil }
         // A session started without CODEX_HOME uses ~/.codex (Keel's own environment says nothing about it).
         let home = request.codexHome ?? paths.defaultCodexDir
@@ -334,7 +343,7 @@ public final class CodexRolloutReader {
                 .prefix(filesPerFolder)
             for name in names {
                 let path = folder + "/" + name
-                if taken.contains(path) { continue }
+                if taken.contains(path) || excluding.contains(path) { continue }
                 guard let attrs = try? fm.attributesOfItem(atPath: path),
                       let modified = attrs[.modificationDate] as? Date else { continue }
                 let born = (attrs[.creationDate] as? Date) ?? modified

@@ -263,9 +263,19 @@ fi
     /// while the file holds a prompt that waits for the person (a question, or a Notification that is not idle, news or
     /// an answer): it would replace the prompt before Keel reads it and the notification would never go out. The main
     /// session's next event ends the wait as before. The file format is unchanged, so the reader needs nothing new.
+    ///
+    /// Tab titles ("Show the account in terminal tab titles", TabTitleRules): on SessionStart, UserPromptSubmit and
+    /// Stop, and only when `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` is 1 (a terminal Keel set up with the setting on) and
+    /// Keel's folder list `tab-titles` exists, the script prints ONE line,
+    /// `{"terminalSequence":"\u001b]0;Personal · fix-login\u0007"}`, which Claude Code (2.1.141 and later, interactive
+    /// sessions) writes to the terminal for it. The account is looked up by CLAUDE_CONFIG_DIR in that list; the
+    /// headline is `session_title` (a /rename title; SessionStart and UserPromptSubmit only), else the branch, else the
+    /// folder. Quotes, backslashes and control characters are dropped, so the line is always valid JSON. Nothing is
+    /// written to disk for it, and the event file is written first, exactly as before. Every other case prints nothing.
     public static let hook = #"""
 #!/bin/sh
-# Keel hook: records the latest Claude Code event per session for Keel. Prints nothing, never fails.
+# Keel hook: records the latest Claude Code event per session for Keel. Never fails. Prints nothing, except one line
+# of tab title JSON on SessionStart, UserPromptSubmit and Stop while "Show the account in terminal tab titles" is on.
 # A subagent's tool event never replaces a prompt that waits for the person (see `waiting`).
 # Saves only: session id, folder, event name, the tool's name (PreToolUse / PostToolUse), for Notification
 # the short message and its kind word, and for StopFailure one word saying why (limit-session, limit-weekly,
@@ -376,6 +386,55 @@ gp=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')
 tmp="$dir/.$sid.$$"
 printf '{"t":%s,"event":"%s","tool":"%s","q":%s,"fail":"%s","cfg":"%s","pid":%s,"gpid":%s,"payload":{"session_id":"%s","cwd":"%s","message":"%s","notification_type":"%s"}}' \
   "$(date +%s)" "$event" "$tool" "$q" "$fail" "$cfgj" "${PPID:-0}" "${gp:-0}" "$sid" "$cwd" "$msg" "$ntype" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+# Tab titles (opt in: "Show the account in terminal tab titles"). Only when this terminal turned Claude Code's own
+# title off and Keel's folder list exists: ONE line of JSON asking Claude Code to set "<account> · <headline>". The
+# headline is the session's /rename title, else the branch (.git/HEAD, no git process; not main, master, trunk or
+# develop), else the folder's name. Stop carries no session title, so it only prints when one is there (the branch
+# would replace a renamed session's title). Quotes, backslashes and control characters are dropped: valid JSON.
+case "$event" in
+  SessionStart|UserPromptSubmit|Stop)
+    tmap="$HOME/Library/Application Support/Keel/tab-titles"
+    if [ "${CLAUDE_CODE_DISABLE_TERMINAL_TITLE:-}" = "1" ] && [ -f "$tmap" ]; then
+      tclean() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177"\\' | sed 's/^ *//; s/ *$//'; }
+      ttab=$(printf '\t')
+      tlabel=""
+      while IFS="$ttab" read -r tf tn; do
+        if [ "$tf" = "$cfg" ]; then tlabel=$(tclean "$tn"); break; fi
+      done < "$tmap"
+      # The whole JSON string (escaped quotes included); \n, \r and \t become spaces and \uXXXX escapes go.
+      tstr=$(printf '%s' "$input" | LC_ALL=C grep -oE '"session_title"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' \
+        | head -n 1 | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\[nrt]/ /g; s/\\u[0-9a-fA-F]\{4\}//g')
+      thead=$(tclean "$tstr")
+      if [ -z "$thead" ] && [ "$event" != "Stop" ]; then
+        tdir="${cwd:-$PWD}"
+        tg=""
+        while [ -n "$tdir" ]; do
+          if [ -f "$tdir/.git/HEAD" ]; then tg="$tdir/.git"; break; fi
+          if [ -f "$tdir/.git" ]; then
+            IFS= read -r tg < "$tdir/.git"
+            tg="${tg#gitdir: }"
+            case "$tg" in /*) ;; *) tg="$tdir/$tg" ;; esac
+            break
+          fi
+          case "$tdir" in */*) tdir="${tdir%/*}" ;; *) tdir="" ;; esac
+        done
+        th=""
+        if [ -n "$tg" ] && [ -r "$tg/HEAD" ]; then IFS= read -r th < "$tg/HEAD"; fi
+        case "$th" in "ref: refs/heads/"*) thead=$(tclean "${th#ref: refs/heads/}") ;; esac
+        case "$thead" in main|master|trunk|develop) thead="" ;; esac
+        if [ -z "$thead" ]; then
+          tbase="${cwd:-$PWD}"
+          tbase="${tbase%/}"
+          thead=$(tclean "${tbase##*/}")
+        fi
+      fi
+      if [ -n "$thead" ]; then
+        if [ -n "$tlabel" ]; then ttitle="$tlabel · $thead"; else ttitle="$thead"; fi
+        printf '{"terminalSequence":"\\u001b]0;%s\\u0007"}\n' "$ttitle"
+      fi
+    fi
+    ;;
+esac
 exit 0
 """#
 
@@ -547,7 +606,20 @@ name=$(printf '%s' "$input" | grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]
 # A question the agent asks you cannot be answered through a hook: the normal flow.
 case "$name" in ''|AskUserQuestion) exit 0 ;; esac
 cap="$3"
-case "$cap" in ''|*[!0-9]*|0*) cap=120 ;; esac
+case "$cap" in
+  ''|*[!0-9]*|0*)
+    cap=120
+    # Codex shows its own prompt only after this hook returns (in a terminal, the editor and the Codex app alike), and
+    # so does a background Claude subagent: a long wait here would hide it. 30 seconds for those.
+    if [ "$tool" = "codex" ]; then cap=30; else case "$input" in *'"agent_id"'*) cap=30 ;; esac; fi
+    # No terminal above the hook (Claude Code in an editor's panel or another app): its own prompt may wait for this
+    # hook too, so the same 30 seconds. The agent is the parent or, through a shell, the grandparent.
+    if [ "$cap" = "120" ]; then
+      t1=$(ps -o tty= -p "$PPID" 2>/dev/null | tr -d ' ')
+      t2=$(ps -o tty= -p "$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -cd '0-9')" 2>/dev/null | tr -d ' ')
+      case "$t1$t2" in ''|'?'|'??'|'?'*'?') cap=30 ;; esac
+    fi ;;
+esac
 [ "${#cap}" -le 4 ] || cap=120
 [ "$cap" -le 540 ] || cap=540
 id=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')

@@ -72,7 +72,11 @@ extension AppModel {
         rt.answered.formIntersection(requests.map { $0.id })
         let alive = AskRules.live(requests, now: now, pidAlive: AppModel.isProcessAlive)
         let open = alive.filter { !rt.answered.contains($0.id) }
-        let pending = AskRules.pending(open, sessions: sessions)
+        // Answered in the terminal or the editor already: hidden like an id Keel answered (until its file is gone).
+        for item in AskRules.pending(open, sessions: sessions) where AskRules.answeredElsewhere(item, sessions: sessions) {
+            rt.answered.insert(item.id)
+        }
+        let pending = AskRules.pending(open.filter { !rt.answered.contains($0.id) }, sessions: sessions)
         // A request from Codex means Codex runs Keel's hook: the person trusted it, so the /hooks hint can go.
         if !rt.codexRequestSeen, requests.contains(where: { $0.agent == .codex }) {
             rt.codexRequestSeen = true
@@ -148,7 +152,9 @@ extension AppModel {
         }
     }
 
-    /// "Answer in terminal": the agent asks as usual, and Keel brings its terminal forward.
+    /// "Answer in Cursor" / "Answer in iTerm2" ("Answer in terminal" when no session matched; the words come from
+    /// KeelCore `JumpText.answerLabel`): the agent asks as usual, and Keel brings forward where it runs, when there is
+    /// somewhere to jump to.
     func answerAskInTerminal(id: String) {
         let pid = askRuntime.known[id]?.sessionPid
         answerAsk(id: id, answer: .terminal, place: .panel)

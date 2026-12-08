@@ -253,6 +253,7 @@ struct PanelView: View {
                             switching: vm.accounts.switchingHelp,
                             onSelect: { vm.accounts.switchTo($0) },
                             onTerminal: { vm.accounts.openTerminal($0) },
+                            onCopyCommand: { vm.accounts.copyTerminalCommand($0) },
                             onSignIn: { vm.accounts.signIn($0, codex: $1) },
                             onRemove: { vm.accounts.removeFromDropdown($0) },
                             onManage: { vm.accounts.manageAccounts() },

@@ -12,7 +12,9 @@
 //     process holds the file open and starts the commands. CodexRolloutReader finds the file.
 //   - Codex with the background service (the default for a terminal `codex`): the SERVICE holds the
 //     file open and starts the commands; the terminal process does neither. CodexServiceIndex lists the
-//     service's open files, CodexThreadMatcher pairs them with the sessions, and the commands are
+//     service's open files, CodexServiceRouting picks the services a session may be paired with (the daemon of
+//     its CODEX_HOME, never an editor extension's or an app's own server when a daemon runs), CodexThreadMatcher
+//     pairs them with the sessions, and the commands are
 //     recognised by the two environment variables Codex gives each of them (CodexCommandProbe,
 //     CodexCommandRules). When the pairing is only a guess, or the command cannot be told, the session
 //     is shown as Working with a calm line and NO notification: a guess never becomes "Needs you".
@@ -69,25 +71,22 @@ extension AppModel {
         codexServiceIndex.refresh(servers: services.map { $0.key }, now: now, force: !fresh.isEmpty)
         codexServiceThreadCounts = codexServiceIndex.openThreadCounts
 
-        // 3. Pair the other sessions with the conversations of the service that has their CODEX_HOME.
-        // ~/.codex, like the tick and the credits step (a session without CODEX_HOME uses it).
+        // 3. Pair the other sessions with the conversations of the services of their CODEX_HOME (~/.codex for a
+        //    session without one, like the tick and the credits step). Only the terminal daemon (`--listen unix://`)
+        //    serves terminal sessions: a server an editor extension or an app started holds that app's own chats.
+        //    A home without a daemon offers all its services, as before (CodexServiceRouting).
         let defaultHome = paths.defaultCodexDir
-        var assignments: [ProcKey: CodexAssignment] = [:]
-        var serviceOf: [ProcKey: CodexServiceUsage] = [:]
-        for service in services {
-            let home = service.codexHome ?? defaultHome
-            let clients = sessions.filter { agent in
-                ownFiles[codexKey(agent)] == nil && serviceOf[codexKey(agent)] == nil
-                    && (agent.codexHome ?? defaultHome) == home
-            }.map { CodexClient(key: codexKey($0), cwd: $0.cwd, resumeId: $0.codexResumeId) }
-            let matched = CodexThreadMatcher.match(clients: clients,
-                                                   threads: codexServiceIndex.threads(forServer: service.pid),
-                                                   previous: codexAssignments, claimed: claimed)
-            for client in clients { serviceOf[client.key] = service }
-            for (key, assignment) in matched { assignments[key] = assignment }
+        var threadsByServer: [Int32: [CodexThreadFile]] = [:]
+        for service in services { threadsByServer[service.pid] = codexServiceIndex.threads(forServer: service.pid) }
+        let routedClients = sessions.filter { ownFiles[codexKey($0)] == nil }.map { agent in
+            CodexRoutedClient(client: CodexClient(key: codexKey(agent), cwd: agent.cwd, resumeId: agent.codexResumeId),
+                              codexHome: agent.codexHome)
         }
+        let routing = CodexServiceRouting.route(clients: routedClients, services: services, threads: threadsByServer,
+                                                previous: codexAssignments, claimed: claimed, defaultHome: defaultHome)
+        let assignments = routing.assignments
+        let serviceOf = routing.serviceOf
         codexAssignments = assignments
-        let serviceHomes = Set(services.map { $0.codexHome ?? defaultHome })
 
         // 4. One verdict per session.
         var verdicts: [String: CodexVerdict] = [:]
@@ -114,13 +113,14 @@ extension AppModel {
                 threadId = assignment.threadId
                 observable = assignment.confidence != .guessed
                 probeKeys = serviceOf[key]?.commandKeys ?? []
-            } else if serviceHomes.contains(agent.codexHome ?? defaultHome) {
-                // The service has the conversation, but none could be paired with this session: say nothing
+            } else if routing.daemonHomes.contains(CodexServiceRouting.homeKey(agent.codexHome, defaultHome: defaultHome)) {
+                // The daemon has the conversation, but none could be paired with this session: say nothing
                 // (the CPU rule decides) rather than guess.
                 continue
             } else {
-                // No service to ask: the last resort is a guess from the files in the session's folder.
-                read = codexRollouts.read(request, now: now)
+                // No daemon to ask: the last resort is a guess from the files in the session's folder, never one of
+                // the chats an editor extension's or an app's Codex server holds.
+                read = codexRollouts.read(request, now: now, excluding: routing.heldOutsideDaemons)
                 observable = false
             }
             guard let found = read else { continue }

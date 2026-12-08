@@ -35,7 +35,8 @@ agent wants permission -> PermissionRequest hook -> keel-ask.sh <claude|codex> P
   1. reads stdin once. Does nothing (prints nothing, exit 0) when KEEL_ASK_OFF=1, when Keel has no fresh heartbeat
      (Keel/ask/.alive: unix seconds + Keel's pid, younger than 45 s, and the pid exists), or for AskUserQuestion.
   2. writes Keel/ask/<id>.json (temp file, then rename): time, tool, the script's parent pids, cap, the hook's JSON.
-  3. polls every 0.5 s for <id>.answer, for 120 s at most, and while the heartbeat stays fresh.
+  3. polls every 0.5 s for <id>.answer, for 120 s at most (30 s for Codex and for a Claude subagent, whose own prompt
+     waits for this hook), and while the heartbeat stays fresh.
 Keel (askQueue)     DispatchSource on the folder (and the heartbeat on every tick) -> AskFolder.readRequests
                     -> main: applyAsk
 applyAsk (main)     AskRules.live (younger than cap + 5 s, a pid still exists) -> AskRules.pending (session by pid,
@@ -72,7 +73,8 @@ the agent shows its own permission dialog.
 | What | What happens |
 | --- | --- |
 | Keel is not running, or quits | No fresh heartbeat: the script prints nothing at once (or within 45 s if Keel stops while it waits). The agent asks in its terminal. |
-| Nobody answers | After the cap (2 minutes) the script prints nothing: the terminal asks. Keel drops the request after cap + 5 s. |
+| Nobody answers | After the cap (2 minutes; 30 s for Codex and a Claude subagent) the script prints nothing: the terminal asks. Keel drops the request after cap + 5 s. |
+| Answered in the terminal or the editor | Claude Code only: once that session's turn ends after the request (Idle from a Stop), Keel hides the request (`AskRules.answeredElsewhere`). |
 | The answer file cannot be written | A toast says so; the script stops at once (its request is gone) and the agent asks in the terminal. |
 | The agent was stopped, or you answered in the terminal | The request file goes with the script; Keel removes the row and the banner. |
 | Nobody answers, and the terminal's own prompt was already showing | Keel's banner goes with the request; the session's "needs you" banner, held until then, is sent now. |

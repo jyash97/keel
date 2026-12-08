@@ -36,7 +36,10 @@ output yet is a command waiting, or running. Decisions (from `docs/DECISIONS.md`
   environment variables, `CODEX_THREAD_ID` and `CODEX_TOOL_CALL_ID`. Keel reads only those.
 - *The background service is a boundary.* A plain terminal `codex` talks to a shared
   `codex app-server --listen unix://` process, which holds the log open and starts the commands.
-  Keel asks the service which files it holds and pairs them with sessions.
+  Keel asks the service which files it holds and pairs them with sessions. Only that daemon serves terminal
+  sessions: Codex for Cursor / VS Code and the Codex and ChatGPT apps start a `codex app-server` of their own over
+  stdio (no `--listen unix://`) for their own chats, and while a daemon runs for a CODEX_HOME a terminal session
+  of that home is never paired with those (`CodexServiceRouting`).
 - *Stable and cheap.* Nothing is read on a timer of its own; the tick drives it, files are read only
   when they changed, and everything is pruned when a session ends.
 
@@ -50,7 +53,9 @@ sessions = running Codex agents                                (ProcessScanner /
 2. service?      CodexServiceIndex.refresh   what each background service holds open
                  (every 30 s, or at once for a session with no conversation yet; head of each NEW
                  file read once through CodexRolloutMetaReader -> CodexRolloutMeta)
-3. pairing       CodexThreadMatcher.match   kept > /new > exact > anchored > guessed
+3. pairing       CodexServiceRouting.route  the daemons of the session's CODEX_HOME (every service of a home
+                 that has no daemon), then
+                 CodexThreadMatcher.match   kept > /new > exact > anchored > guessed
                  -> CodexAssignment { path, threadId, confidence }
 4. read          CodexRolloutReader.read(request, pathHint, hintConfidence)
                  last 64 KB, only when size or date changed -> [CodexEvent] + carried turn boundary
@@ -153,6 +158,21 @@ A conversation goes to at most one session. A sub-agent's conversation, and one 
 own process, is never offered. The confidence travels with the assignment, and `guessed` makes the
 rules treat the session as "cannot tell".
 
+**Which service's conversations are offered (CodexServiceRouting).** Several servers can share one CODEX_HOME: the
+terminal daemon (`codex app-server --listen unix://...`, `ProcInfo.codexListensUnix`, `CodexServiceUsage.isDaemon`)
+and a server an editor extension or an app started over stdio for its own chats. Terminal sessions of a home are
+offered the conversations of that home's daemons only (merged, oldest daemon first). The old rule let the OLDEST
+service of a home take every terminal session, so with Cursor's extension started before the daemon, terminal rows
+were paired with the extension's chats and read Idle. A home with no daemon keeps the old behaviour: all its
+services are offered. A session left unpaired in a home with a daemon gets no guess (the CPU rule decides); elsewhere
+the folder guess never picks a conversation a non-daemon server holds (`CodexRolloutReader.read(excluding:)`).
+
+The Codex and ChatGPT apps ship their `codex` in `<App>.app/Contents/Resources/`. That one program inside a bundle
+has its arguments and CODEX_HOME read (`ProcessClassifier.isBundledCodex`), and it is a Codex service only when it
+runs `app-server`; it stays listed in its app's Memory group. Chats in the extensions and apps get no Now row of
+their own (yet); their open conversations do count for which folder the Codex limits are read from
+(`AccountRules.runningCodexHomes(serviceHomes:)`).
+
 ## Files in reading order
 
 | File | What it is |
@@ -168,6 +188,7 @@ rules treat the session as "cannot tell".
 | `CommandTree.swift` | `CommandTree` (one command the service started and everything below it: kind, port, size, idle and network-quiet times, member rows, thread id, tool call id, folder, `runsCall`, `factsRead`, `isServiceOwned`, `isToolCommand`) and `ProcessActivity` (per-process idle and network-quiet seconds). |
 | `CommandTreeBuilder.swift` | `ReportBuilder.commandTrees`: groups the service's processes into trees, finds the root and service of each process, chooses the tree's kind. |
 | `CommandTreeRules.swift` | Pure: idle, possibly stuck, the idle list and the stricter bulk-stop list (`bulkTrees`) and its label, the confirm line, `tildePath`, `applyFacts`, `quietProcesses`; `CodexServiceBreakdown` (the header line, "mostly dev servers"); `CodexSessionLabel` and `CodexStartedBy`. |
+| `CodexServiceRouting.swift` | Pure: which services a terminal session may be paired with (`servicesServing`: the daemons of its home, else every service of that home), `route` (runs `CodexThreadMatcher` per home and says which service holds each match), `daemonHomes`, `pathsHeldOutsideDaemons` and `homeKey`. Types: `CodexRoutedClient`, `CodexRouting`. |
 | `CodexServiceIndex.swift` | Which rollout files each background service holds open (libproc, every 30 s or on demand, at most 256 paths and 64 new head reads per refresh), the parsed meta per path, and `openThreadCounts` (a service that holds a conversation is in use, so it is not offered as a leftover). |
 
 ## Permissions, safety and privacy
@@ -195,6 +216,8 @@ rules treat the session as "cannot tell".
 - With two sessions in one folder, `/new` cannot be attributed to either; both keep the conversation
   they had, which can be stale until the service lets go of it.
 - Folder guesses are made once per session on purpose.
+- Keel sees the chats of Codex for Cursor / VS Code and of the Codex app only through their server's open files: they
+  have no Now row, and Keel cannot bring one specific chat forward in an editor.
 - A command tree is idle only from when Keel first saw its processes (unless they are old and used almost
   no CPU), and "no network" is a count of connections, not traffic. The words say "possibly".
 - Checks that need a real Codex (approval, `--no-daemon`, `codex resume`): [Manual tests](../../../docs/MANUAL_TESTS.md#codex-sessions).
@@ -202,7 +225,8 @@ rules treat the session as "cannot tell".
 ## Tests
 
 `CodexRolloutMetaTests`, `CodexThreadMatcherTests`, `CodexCommandRulesTests`, `CodexCommandProbeTests`
-and `CodexServiceIndexTests` in `CodexServiceTests.swift`; `CodexEventExtractorTests`,
+and `CodexServiceIndexTests` in `CodexServiceTests.swift`; `CodexServiceRoutingTests` (`CodexServiceRoutingTests.swift`:
+the daemon, not an older extension server, serves terminal sessions); `CodexEventExtractorTests`,
 `CodexTurnRulesTests`, `CodexRolloutReaderTests` and `CodexVerdictAssemblyTests` in
 `CodexTurnTests.swift`; `CodexTokenUsageTests` and `CodexConversationTokensTests` (`CodexTokenUsageTests.swift`) and
 `CodexTokenResetTests` (`SpendParsingTests.swift`: a total that falls after a context-window overflow, across reads); `CodexAppServerClassificationTests`, `CodexAppServerReportTests` and
@@ -215,6 +239,7 @@ and `CodexServiceIndexTests` in `CodexServiceTests.swift`; `CodexEventExtractorT
 swift test --filter CodexTurnRulesTests
 swift test --filter CodexRolloutReaderTests
 swift test --filter CodexThreadMatcherTests
+swift test --filter CodexServiceRoutingTests
 swift test --filter CodexCommandRulesTests
 swift test --filter CodexCommandProbeTests
 swift test --filter CodexServiceIndexTests

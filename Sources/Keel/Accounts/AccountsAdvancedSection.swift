@@ -1,10 +1,11 @@
 // AccountsAdvancedSection.swift
 // Layer: UI (SwiftUI). The account parts of Settings > Advanced: Apps opened from the Dock, which terminal
-// app to open, the exact shell line with Copy line, and each account's Codex folder. SettingsView draws it
-// inside the Advanced disclosure. Pure rendering of AccountsSettingsModel (AccountRows.swift). With one account the
-// switching parts (the Dock switch, the shell line, the footnote) are left out unless they are on: there is nothing
-// to switch between.
+// app to open, the exact shell line with Copy line, "Show the account in terminal tab titles" (TabTitleRules), and
+// each account's Codex folder. SettingsView draws it inside the Advanced disclosure. Pure rendering of
+// AccountsSettingsModel (AccountRows.swift). With one account the switching parts (the Dock switch, the shell line,
+// the tab titles switch, the footnote) are left out unless they are on: there is nothing to switch between.
 import SwiftUI
+import KeelCore
 
 /// The account parts of Settings > Advanced: Apps opened from the Dock, the terminal app, the exact shell
 /// line (with Copy line) and each account's Codex folder. SettingsView draws it inside the Advanced
@@ -44,6 +45,13 @@ struct AccountsAdvancedSection: View {
                     Hairline(inset: Sp.rowH)
                     SettingRow(title: keep.title, caption: keep.caption) {
                         Switch(isOn: keep.isOn, label: keep.title, onChange: { vm.setKeepConfigDir($0) })
+                    }
+                }
+                if model.showsTerminalsSwitch || vm.accountInTabTitles {
+                    Hairline(inset: Sp.rowH)
+                    SettingRow(title: TabTitleText.settingTitle, caption: TabTitleText.settingCaption) {
+                        Switch(isOn: vm.accountInTabTitles, label: TabTitleText.settingTitle,
+                               onChange: { vm.setAccountInTabTitles($0) })
                     }
                 }
             }

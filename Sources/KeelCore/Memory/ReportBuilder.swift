@@ -203,9 +203,12 @@ public enum ReportBuilder {
 
         // Leftovers inside this tree are counted in totalBytes; remember how much, so the overview
         // can show them once (as Leftovers) and not twice.
-        let leftoverInside = descendants.reduce(UInt64(0)) { sum, d in
+        var leftoverInside = descendants.reduce(UInt64(0)) { sum, d in
             leftoverPids.contains(d.pid) ? sum + d.footprint : sum
         }
+        // The root itself can be a leftover (a headless `claude -p` whose starter closed): it is counted as a
+        // leftover too, so it is taken out of the session's share like any leftover below it.
+        if leftoverPids.contains(root.pid) { leftoverInside += root.footprint }
 
         // Commands the agent started and that are alive: neither MCP servers, nor other agent
         // processes (a wrapper script and the program it starts are one agent), nor zombies.
@@ -225,7 +228,8 @@ public enum ReportBuilder {
             if p.pid == root.pid { return .agent }
             return p.kind == .mcp ? .mcp : .helper
         }
-        return AgentSession(
+        let found = hostInfo(of: root, byPid: byPid)
+        var session = AgentSession(
             pid: root.pid, startSec: root.startSec, kind: root.kind,
             cwd: root.cwd, configDir: root.configDir,
             rootBytes: root.footprint,
@@ -233,7 +237,7 @@ public enum ReportBuilder {
             cpuPercent: cpu, mcpChildren: mcp,
             helperCount: helpers.count, helperBytes: helperBytes,
             members: listing.members, hiddenCount: listing.hidden,
-            host: host(of: root, byPid: byPid),
+            host: found?.name,
             workCpuPercent: workCpu, leftoverBytes: leftoverInside,
             codexHome: root.codexHome, hiddenTargets: listing.hiddenTargets,
             turnCpuPercent: turnCpu,
@@ -241,6 +245,12 @@ public enum ReportBuilder {
             agentPids: agentKids.map { $0.pid },
             newestCommandChildStart: liveNonAgents.map { $0.startSec }.max(),
             codexResumeId: root.codexResumeId, commandKeys: probeKeys)
+        // Where the session runs and whether its owner still holds it (Jump, and the rules for sessions left behind).
+        session.hostInfo = found
+        session.rootPpid = root.ppid
+        session.rootHasTTY = root.hasTTY
+        session.sdkDriven = root.sdkDriven
+        return session
     }
 
     /// The Codex background services, oldest first: each server with its updater and everything it
@@ -272,7 +282,7 @@ public enum ReportBuilder {
                 pid: server.pid, startSec: server.startSec, bytes: bytes, childCount: alive.count,
                 mcpCount: alive.filter { $0.kind == .mcp }.count, remoteControl: server.codexRemoteControl,
                 codexHome: server.codexHome, inUse: inUse.contains(server.pid),
-                openThreads: threads[server.pid] ?? 0, commandKeys: keys))
+                openThreads: threads[server.pid] ?? 0, commandKeys: keys, isDaemon: server.codexListensUnix))
         }
         return services
     }
@@ -356,32 +366,17 @@ public enum ReportBuilder {
         return (members, max(0, bySize.count - members.count), hiddenTargets)
     }
 
-    /// Walks up from a session's root (at most 12 steps) to name the app hosting it, falling back
-    /// to the terminal named in the session's environment.
-    /// tmux / screen / zellij win over the terminal because the session lives inside them.
+    /// The app hosting a session: its root's parent chain and environment, read by `HostRules.resolve` (one table for
+    /// every screen). tmux / screen / zellij win over the terminal because the session lives inside them. Terminal and
+    /// iTerm2 start shells through /usr/bin/login, which runs as root and is not in our process list, so the walk
+    /// stops there; the environment (`__CFBundleIdentifier`, TERM_PROGRAM, read once) names the terminal instead.
+    static func hostInfo(of root: ProcInfo, byPid: [Int32: ProcInfo]) -> SessionHost? {
+        HostRules.resolve(root: root, chain: ProcessChain.ancestors(of: root, byPid: byPid))
+    }
+
+    /// The name of the app hosting a session ("iTerm2", "Cursor", "tmux"), nil when no clue names one.
     static func host(of root: ProcInfo, byPid: [Int32: ProcInfo]) -> String? {
-        var pid = root.ppid
-        var steps = 0
-        while pid > 1, steps < 12, let p = byPid[pid] {
-            let n = p.name.lowercased()
-            if n.hasPrefix("tmux") { return "tmux" }
-            if n == "screen" { return "screen" }
-            if n == "zellij" { return "zellij" }
-            if let app = p.bundleName {
-                switch app {
-                case "iTerm", "iTerm2": return "iTerm2"
-                case "Code", "Visual Studio Code", "Code - Insiders": return "VS Code"
-                default: return app
-                }
-            }
-            pid = p.ppid
-            steps += 1
-        }
-        // Terminal and iTerm2 start shells through /usr/bin/login, which runs as root and is
-        // not in our process list, so the walk stops there. TERM_PROGRAM (read once from the
-        // session's environment) names the terminal instead.
-        if let env = root.envOrigin, env != "Claude Code" { return env }
-        return nil
+        hostInfo(of: root, byPid: byPid)?.name
     }
 
     /// All descendants of `pid` (not including `pid`), found with an iterative depth-first walk.

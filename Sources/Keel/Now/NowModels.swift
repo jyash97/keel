@@ -19,7 +19,7 @@ struct SessionRowModel: Identifiable {
     var name: String
     /// "feat/login \u{00B7} 2 h 5 m" (branch and age). The host app is in `help`, not here.
     var subtitle: String
-    /// The tooltip of the row's jump button: "Running in iTerm2. Bring its terminal to the front".
+    /// The tooltip of the row: "Running in iTerm2. Bring its tab to the front", or why there is nothing to jump to.
     var help: String
     var dot: SessionDot
     /// "Needs you" / "Asking you a question" / "Working" / "Idle for 12 min": the word that goes with the dot, so
@@ -49,6 +49,21 @@ struct SessionRowModel: Identifiable {
     var burnLine: String? = nil
     /// `.warn` or `.crit` with a burn line, nil without one (the row crossfades when it changes).
     var burnTone: Tone? = nil
+    /// What Jump does for this session (KeelCore `JumpTargetRules`). With `.none` the row is not a button.
+    var jumpTarget: JumpTarget = .none(reason: .unknown)
+    /// The button of a needs-you row: "Jump" (an exact tab), "Open Cursor" (an editor window), "Switch to Warp" (an
+    /// app). nil when there is nothing to jump to: no button then.
+    var jumpLabel: String? = nil
+    /// VoiceOver's label for that button ("Jump to api in iTerm2"); nil without a button.
+    var jumpSpoken: String? = nil
+    /// VoiceOver's hint for the row ("Brings its tab to the front"); "" when the row is not a button.
+    var jumpHint: String = ""
+    /// "Detached from Cursor · nothing to jump to" / "Not attached to any app": a line of its own when there is
+    /// nothing to jump to (the tooltip says why); nil otherwise.
+    var noTargetLine: String? = nil
+
+    /// False when there is nothing to jump to: the row is drawn as plain content, not a button.
+    var canJump: Bool { jumpTarget.hasTarget }
 
     /// The one extra line under the subtitle: a stuck subagent first, then the burn line, then "2 subagents working".
     var extraLine: (text: String, tone: Tone)? {
@@ -190,6 +205,19 @@ struct NowAccountsModel {
     var waiting: [SessionRowModel] = []
     /// "Your accounts" with two or more accounts, "Limits and sessions" with one (decision 2).
     var heading: String = "Your accounts"
+    /// One folded line per editor that left chats behind (KeelCore LeftBehindRules). Those chats are not session rows.
+    var leftBehind: [NowLeftBehindLineModel] = []
+}
+
+/// "49 chats left behind by Cursor · 9.8 GB" with Review (the Memory tab at "Left running by agents").
+struct NowLeftBehindLineModel: Identifiable {
+    /// "editor:<host>"
+    var id: String
+    var text: String
+    /// Tooltip: "49 Claude Code chats · quiet 12 h".
+    var help: String
+    /// "Review"
+    var button: String
 }
 
 /// One line at the very top of the Now tab about something that keeps Keel from telling the person an agent needs
@@ -201,13 +229,16 @@ struct NowNoticeLineModel: Identifiable {
         case fixNotifications
         /// Show limits and status for this Claude folder (the card's Turn on).
         case turnOn(claudeDir: String)
+        /// Two accounts on one Claude login: sign this one in again (a confirm card first).
+        case signInAgain(accountId: String)
     }
     var id: String
     var title: String
     var message: String
     var buttonTitle: String?
     var action: Action?
-    /// Only the notifications line can be closed ("said once"): the others go when their cause goes.
+    /// The notifications line can be closed ("said once"), and a same-login line ("Keep both": the accounts share one
+    /// login on purpose). The others go when their cause goes.
     var canDismiss: Bool
 }
 
@@ -253,6 +284,9 @@ struct AskRowModel: Identifiable {
     var monospaced: Bool
     /// False when no running session could be matched: there is no terminal to jump to.
     var hasTerminal: Bool
+    /// The button that leaves the answer to the agent's own place and jumps there: "Answer in Cursor", "Answer in
+    /// iTerm2", "Answer in terminal" (no session matched, or inside tmux), "Answer elsewhere" (nothing holds it).
+    var answerLabel: String = AskText.answerInTerminal
     /// What Keel shows of the request (`AskRules.visibility(of:)`): Allow only for `.whole` (decision 10).
     var visibility: AskVisibility = .whole
     /// Why there is no Allow (`AskRules.caption(for:)`); nil when Allow is offered.

@@ -144,6 +144,9 @@ extension AppModel {
         for dir in questionHookProblems.keys.sorted() {
             lines.append(NoticeGaps.questionHookTitle(name: claudeAccountName(forFolder: dir)))
         }
+        for group in sameLoginWarnings.groups {
+            lines.append(SameLoginRules.tooltipLine(labels: group.map { AccountText.displayName($0) }))
+        }
         return lines
     }
 

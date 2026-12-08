@@ -228,6 +228,25 @@ final class AskRulesTests: XCTestCase {
         return s
     }
 
+    func testARequestWhoseTurnEndedWasAnsweredElsewhere() {
+        let req = request(age: 20)
+        var ended = session(pid: 4242)
+        ended.status = .idle
+        ended.statusSince = now.addingTimeInterval(-5)
+        let item = AskPending(request: req, sessionPid: 4242, folder: "api")
+        XCTAssertTrue(AskRules.answeredElsewhere(item, sessions: [ended]), "Stop after the request: decided in the terminal")
+        var before = ended
+        before.statusSince = now.addingTimeInterval(-30)
+        XCTAssertFalse(AskRules.answeredElsewhere(item, sessions: [before]), "an older turn end says nothing")
+        var waiting = ended
+        waiting.status = .needsYou("Claude needs your permission")
+        XCTAssertFalse(AskRules.answeredElsewhere(item, sessions: [waiting]))
+        var codex = req
+        codex.agent = .codex
+        XCTAssertFalse(AskRules.answeredElsewhere(AskPending(request: codex, sessionPid: 4242, folder: "api"),
+                                                  sessions: [ended]), "Codex waits for this hook: never dropped")
+    }
+
     func testTheSessionIsFoundByPidThenConversationThenTheOnlyOneInTheFolder() {
         let mine = session(pid: 4242), other = session(pid: 7)
         XCTAssertEqual(AskRules.match(request(), sessions: [other, mine])?.pid, 4242, "by the script's pid")

@@ -12,7 +12,8 @@
 //                    only repeats the shell, the program, the folder or the iTerm2 profile name
 //                    ("zsh", "claude", "~/code/dunder", "dunder", "Default") is dropped altogether
 //                    (the folder name is shown anyway); a version number in brackets at the end
-//                    ("Fix login (2.0.14)") is dropped; the rest is cut at 60 characters.
+//                    ("Fix login (2.0.14)") is dropped; the rest is cut at 60 characters. A leading
+//                    "<account> · " (Keel's own tab titles, TabTitleRules) is dropped too.
 // Titles are only ever kept in memory and shown in the panel. Nothing here writes anything.
 import Foundation
 
@@ -95,14 +96,17 @@ public enum TerminalTitleRules {
     /// The name to show, or nil when the title says nothing useful. `cwd` is the session's folder
     /// (used to recognise a title that is only the folder), `home` the user's home folder, `profile`
     /// the iTerm2 profile name of the session (a title that is only that name says nothing either).
-    public static func clean(_ raw: String, cwd: String?, home: String, profile: String? = nil) -> String? {
+    /// `accountLabels`: the account names a title may start with while "Show the account in terminal tab titles" is on
+    /// (`TabTitleRules.labels`); a leading "<account> · " is dropped, since the row already shows the account.
+    public static func clean(_ raw: String, cwd: String?, home: String, profile: String? = nil,
+                             accountLabels: [String] = []) -> String? {
         let flat = flatten(raw)
         if flat.isEmpty { return nil }
 
         // Terminal.app builds "dunder — zsh — 80×24" from several parts. Judge each part alone.
         var kept: [String] = []
         for piece in flat.components(separatedBy: " \u{2014} ") {
-            let part = stripSpinner(piece)
+            let part = dropAccountPrefix(stripSpinner(piece), labels: accountLabels)
             if part.isEmpty || isSizeText(part) { continue }
             let trimmed = dropProcessSuffix(part)
             if trimmed.isEmpty || isBoring(trimmed, cwd: cwd, home: home) { continue }
@@ -126,6 +130,18 @@ public enum TerminalTitleRules {
         }
         let words = String(chars).split(whereSeparator: { $0.isWhitespace })
         return words.joined(separator: " ")
+    }
+
+    /// "Personal · fix-login" -> "fix-login" when "Personal" is one of `labels` (the title Keel's tab titles set, see
+    /// TabTitleRules). Anything else is returned as it is.
+    static func dropAccountPrefix(_ text: String, labels: [String]) -> String {
+        for label in labels where !label.isEmpty {
+            let prefix = label + TabTitleRules.separator
+            if text.hasPrefix(prefix) {
+                return String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return text
     }
 
     /// Removes spinner glyphs and spaces from the front (they change every second; the words do not).

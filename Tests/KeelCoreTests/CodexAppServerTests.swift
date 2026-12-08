@@ -120,6 +120,54 @@ final class CodexAppServerClassificationTests: XCTestCase {
         XCTAssertNil(ProcessClassifier.codexResumeId(args: ["codex", "fix the build", id]))
         XCTAssertNil(ProcessClassifier.codexResumeId(args: ["codex", "resume", "not-an-id"]))
     }
+
+    // MARK: Which server is the terminal daemon, and the servers apps ship
+
+    func testCursorsCodexExtensionServerIsAServiceButNotTheDaemon() {
+        // Codex for Cursor / VS Code starts its own server over stdio for the extension's chats.
+        let path = home + "/.cursor/extensions/openai.chatgpt-0.4.46-darwin-arm64/bin/macos-aarch64/codex"
+        let args = [path, "app-server", "--analytics-default-enabled"]
+        XCTAssertTrue(ProcessClassifier.isArgsCandidate(name: "codex", path: path))
+        XCTAssertEqual(classify("codex", path, args), .codexAppServer)
+        XCTAssertEqual(ProcessClassifier.codexServiceRole(args: args), .server)
+        XCTAssertFalse(ProcessClassifier.codexListensUnix(args: args))
+        XCTAssertFalse(ProcessClassifier.codexListensUnix(args: ["codex", "app-server", "--listen", "stdio://"]))
+    }
+
+    func testTheTerminalDaemonListensOnAUnixSocket() {
+        let sock = "unix://" + home + "/.codex/app-server.sock"
+        XCTAssertTrue(ProcessClassifier.codexListensUnix(args: ["codex", "app-server", "--listen", sock]))
+        XCTAssertTrue(ProcessClassifier.codexListensUnix(args: ["codex", "app-server", "--listen=" + sock]))
+        XCTAssertTrue(ProcessClassifier.codexListensUnix(args: ["codex", "app-server", "--listen", "unix://"]))
+        // `--listen` as the last word, or a prompt that mentions a socket, is not a daemon.
+        XCTAssertFalse(ProcessClassifier.codexListensUnix(args: ["codex", "app-server", "--listen"]))
+        XCTAssertFalse(ProcessClassifier.codexListensUnix(args: ["codex", "explain unix:// sockets"]))
+    }
+
+    func testTheCodexAndChatGPTAppsOwnServerIsAService() {
+        for app in ["Codex", "ChatGPT"] {
+            let path = "/Applications/\(app).app/Contents/Resources/codex"
+            XCTAssertTrue(ProcessClassifier.isArgsCandidate(name: "codex", path: path), app)
+            XCTAssertTrue(ProcessClassifier.isBundledCodex(name: "codex", path: path), app)
+            XCTAssertEqual(classify("codex", path, [path, "app-server", "--analytics-default-enabled"]),
+                           .codexAppServer, app)
+            XCTAssertFalse(ProcessClassifier.codexListensUnix(args: [path, "app-server"]), app)
+            // Anything else the bundled program runs stays part of the app, and nothing in a bundle is a session.
+            XCTAssertEqual(classify("codex", path, [path, "login", "status"]), .other, app)
+            XCTAssertEqual(classify("codex", path, [path]), .other, app)
+        }
+    }
+
+    func testOtherProgramsInsideAnAppAreStillLeftAlone() {
+        let cursor = "/Applications/Cursor.app/Contents/MacOS/Cursor"
+        XCTAssertFalse(ProcessClassifier.isArgsCandidate(name: "Cursor", path: cursor))
+        XCTAssertEqual(classify("Cursor", cursor, []), .other)
+        // A `codex` in a bundle but outside Contents/Resources is not read.
+        let helper = "/Applications/Codex.app/Contents/MacOS/codex"
+        XCTAssertFalse(ProcessClassifier.isArgsCandidate(name: "codex", path: helper))
+        XCTAssertEqual(classify("codex", helper, ["codex", "app-server"]), .other)
+        XCTAssertFalse(ProcessClassifier.isArgsCandidate(name: "node", path: "/Applications/Cursor.app/Contents/Resources/node"))
+    }
 }
 
 final class CodexAppServerReportTests: XCTestCase {
@@ -259,6 +307,35 @@ final class CodexAppServerReportTests: XCTestCase {
         // The newest start of anything alive below the root that is not an agent: the MCP server counts too.
         XCTAssertEqual(report.agents[0].newestCommandChildStart, 200)
         XCTAssertTrue(report.codexServices.isEmpty)
+    }
+
+    func testTheDaemonFlagReachesTheService() {
+        var daemon = p(10, 1, "codex", path: server, kind: .codexAppServer, mb: 300, start: 100, role: .server)
+        daemon.codexListensUnix = true
+        let ext = p(30, 1, "codex", path: "/Users/me/.cursor/extensions/openai.chatgpt-1/bin/macos-aarch64/codex",
+                    kind: .codexAppServer, mb: 200, start: 50, role: .server)
+        let report = ReportBuilder.build(procs: [daemon, ext], now: Date(timeIntervalSince1970: 1_000))
+        XCTAssertEqual(report.codexServices.map { $0.pid }, [30, 10])
+        XCTAssertEqual(report.codexServices.map { $0.isDaemon }, [false, true])
+    }
+
+    func testAnAppsOwnServerStaysInTheAppsGroupAndIsAService() {
+        // The Codex app's and the ChatGPT app's bundled `codex app-server` are listed with their app, as before they
+        // were seen as Codex servers, and are now also Codex services (their CODEX_HOME and chats count).
+        for app in ["Codex", "ChatGPT"] {
+            let main = p(5, 1, app, path: "/Applications/\(app).app/Contents/MacOS/\(app)", kind: .other, mb: 200)
+            let bundled = p(10, 5, "codex", path: "/Applications/\(app).app/Contents/Resources/codex",
+                            kind: .codexAppServer, mb: 300, role: .server, home: "/Users/me/.codex")
+            let report = ReportBuilder.build(procs: [main, bundled], now: Date(timeIntervalSince1970: 1_000))
+            let group = report.aiApps.first { $0.name == app }
+            XCTAssertEqual(group?.processCount, 2, app)
+            XCTAssertEqual(group?.bundlePath, "/Applications/\(app).app", app)
+            XCTAssertEqual(group?.members.first { $0.pid == 10 }?.tag, .helper, app)
+            XCTAssertFalse(report.aiApps.contains { $0.name == ReportBuilder.codexServiceGroup }, app)
+            XCTAssertEqual(report.codexServices.map { $0.pid }, [10], app)
+            XCTAssertEqual(report.codexServices.first?.codexHome, "/Users/me/.codex", app)
+            XCTAssertEqual(report.codexServices.first?.isDaemon, false, app)
+        }
     }
 }
 

@@ -1579,6 +1579,22 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   signed out), with "You can sign in after setup: Settings › Accounts, or the account's checklist." Only states Keel
   already reads; unknown says nothing (a missing Codex sign-in file proves nothing). *(OnboardingSignIn)*
 
+## Terminals and accounts that do what they say (owner's request, 2026-12-08)
+
+- **Why.** A friend opened a terminal "as Personal" and ended up working as Work: the new window opened behind an
+  older one, which kept the keyboard; and both folders may have been signed in to one login.
+- **Focus.** "Open terminal as" activates the terminal app first (waiting until it is in front), then opens the
+  window, then raises it by its terminal device; the panel closes first; on macOS 14+ Keel yields activation to the
+  terminal. `TerminalLauncher.openScript` holds both scripts so tests read them.
+- **The window says who it is.** The typed line ends with the account, folder and login email (Keel already shows
+  that email in Settings; never a token), shared logins, credential variables by name, a `claude` wrapper that picks
+  its own folder, and CODEX_HOME. The default account stays `unset`, never `export $HOME/.claude`: Claude Code keys
+  its sign-in on the variable as written.
+- **Same login.** `SameLoginRules`: one email in two folders is one login unless both name different organisations.
+  Shown on the Now tab, the menu bar tooltip and Settings, with Sign in again behind a confirm card and Keep both
+  (folders only saved, never the email). Keel never signs anything in or out on its own.
+- **Not done.** Typing into Warp or Ghostty (no AppleScript to type a line): Copy command instead.
+
 ## Usage from the VS Code extension: the newer of two readings (owner's request, 2026-12-08)
 
 - **Why.** Claude Code's status line runs only in a terminal `claude`. The VS Code and Cursor extension and the Claude
@@ -1593,6 +1609,58 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   percentages only, no reset times, and reported to have stopped updating in late November 2026.
 - **Risk.** The shape is undocumented and Claude Code decides when it refreshes it. Anything not understood gives no
   numbers (never wrong ones); the status line works as before.
+
+## One host table and an honest Jump (owner's request, 2026-12-08)
+
+- **Why.** A friend who works in Cursor saw Jump on chats that have no terminal, and on ~50 Claude Code processes the
+  extension had let go of; clicking one brought Cursor forward through a stale environment value and "succeeded". Eight
+  places named host apps, and disagreed ("vscode" always meant VS Code).
+- **What.** `HostRules` (KeelCore/Sessions) is the one table: kind, bundle ids, .app names, TERM_PROGRAM values, path
+  markers (an editor's extension folder still names the editor after its window reloaded). `resolve` reads the clues
+  in a fixed order (multiplexer, first .app in the chain, path marker, bundle id, TERM_PROGRAM) and says whether the
+  session has a terminal or is a chat panel. `JumpTargetRules` decides the Jump: an exact tab in Terminal and iTerm2;
+  "Switch to Warp" for other terminals and apps; "Open Cursor" opens the chat's folder in the editor (that window comes
+  forward); nothing when the app let go (parent launchd, no terminal) or no clue names one. Then the row is not a
+  button and says "Detached from Cursor · nothing to jump to".
+- **Rule.** A session whose owner is gone never falls back to the inherited bundle id: no Jump is better than a wrong
+  window. The toast names tmux only for a session inside tmux.
+- **For later.** `AgentSession.ownerGone`, `sdkDriven`, `hostInfo` and `rootHasTTY` are there for the "left behind by
+  Cursor" rule.
+
+## Editor chats left behind (owner's request, 2026-12-08)
+
+- **Why.** The Claude Code extension of Cursor and VS Code leaks a `claude` per new chat, closed tab, archived chat or
+  Reload Window. A friend saw ~50 "agents" started 12 h ago at 0 % CPU, 10 GB: fifty idle rows on Now, fifty groups
+  under AI agents, fifty "Quiet for a while" rows with one stop button each.
+- **What.** `LeftBehindRules` (KeelCore/Leftovers) judges editor chats only (a chat panel of an editor, or a program in
+  an editor's extension folder; never a terminal, an unknown host or an agent app), Idle, not held by Keel, no running
+  subagent. *Certain*: the editor let go of it (parent launchd, no terminal) and it is quiet 10 min. *Likely*: 2 h old,
+  quiet 2 h, no hook event for 2 h (6 h of quiet when no event is known), and not the most recently active chat of its
+  editor and folder (that one is probably the open tab and is always kept). They leave the session lists and "Quiet for
+  a while"; the Memory tab has one group per editor under "Left running by agents" ("Left behind by Cursor") with one
+  Stop all through a confirm card (one line per chat), calm when every chat is certain, destructive-styled as soon as
+  one may still be open; the Now tab has one folded line per editor and a "Worth a look" line.
+- **Rule.** Nothing is stopped without the card, and at the confirm only chats still left behind are stopped. A held
+  agent, a working one and one that needs you are never judged.
+- **Also.** An agent root that is itself a leftover (a headless `claude -p` whose starter closed) now counts in its
+  session's `leftoverBytes`, so the memory bar no longer counts it twice.
+
+## The account in terminal tab titles (owner's request, 2026-12-08)
+
+- **Why.** With Personal and Work open side by side, nothing on a tab says which account its agent runs as.
+- **What.** Opt-in (`Config.accountInTabTitles`, off): "Personal · fix-login". Claude Code rewrites the tab title about
+  every second, has no setting for its wording, and a hook cannot write to the terminal. So the active-account files
+  and "Open terminal as" export `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` (Claude Code's title, and its AI session titles,
+  off), the prompt sets the title in an interactive shell, and keel-hook.sh prints a `terminalSequence` on
+  SessionStart and UserPromptSubmit (Claude Code 2.1.141+). The account is looked up by the shell's own
+  `CLAUDE_CONFIG_DIR` in Keel's `tab-titles` list, never `KEEL_ACCOUNT` (a `claude-personal` style wrapper changes only
+  the folder). The headline: the /rename title (`session_title`), else the branch from `.git/HEAD` (not main, master,
+  trunk or develop), else the folder. Keel's panel drops the "<account> · " again (`TerminalTitleRules.clean`).
+- **Not done, on purpose.** `launchctl`: an app from the Dock keeps its own titles. Stop prints only with a session
+  title (Stop has none, and the branch would replace a renamed session's title). fish's `fish_title` is replaced only
+  while it is fish's own. With the setting off every file is byte for byte as before (tested).
+- **Risk.** A Claude Code older than 2.1.141 may report the unknown `terminalSequence` field as a hook error; the
+  setting is off by default.
 
 ## Unreleased builds (unreleased)
 

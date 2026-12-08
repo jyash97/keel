@@ -25,6 +25,10 @@ or AppKit.
 - **Quiet for a while** (idle in code): sessions and processes (dev servers, language servers, build daemons, MCP
   servers, scripts, headless Chrome, test runners) that did nothing for the idle threshold (30 min,
   1 h or 2 h in Settings) and hold at least 200 MB. One stop icon each, no "stop all".
+- **Left behind by Cursor** (editor chats left behind, `LeftBehindRules`): at the top of "Left running by agents",
+  one group per editor ("Left behind by Cursor" over "49 Claude Code chats · quiet 12 h"), one row per chat
+  ("Cursor reloaded or closed its window · quiet 12 h", or "No activity for 12 h · may still be open in a tab"), one
+  stop icon for the group and one per chat. These sessions are not in "Quiet for a while".
 - One batched macOS notification for the second list (Settings > Alerts and prompts > "Something stays quiet for a while", on by default).
 
 **Why.** Agents leave things behind: a dev server after the terminal closed, an MCP server whose
@@ -94,13 +98,15 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
 | `IdleModels.swift` | `IdleKind` (Session, Dev server, Language server, Build daemon, MCP server, Script, Headless Chrome, Test runner, in display order), `QuietProcess`, `IdleItem`, `IdleSummary`, `IdleNotice`. |
 | `LeftoverClassifier.swift` | Which processes can ever be a leftover and their kind label. JS and Python dev tools, Headless Chrome, test runners, MCP servers, plus Go (`go run`, air, dlv, gopls), Rust (`cargo run` / `watch`, target/debug binaries, rust-analyzer) and JVM (Gradle / Kotlin daemons, Spring Boot, Maven, Quarkus, jdtls). `needsArgs` decides whose arguments are read; `canBeServer`; `needsSocketCheck` (servers and package installs); `memberWord` (the word on a row: "Dev server", "Package install", "Test runner", "Script" ...); package-install and dev-script recognition; `reasonNote` (a build daemon note says stopping only slows the next build). |
 | `LeftoverGuards.swift` | The first matching guard wins: Keel itself, macOS (pid <= 1, system paths), a Codex service in use, tmux / screen / zellij ancestors, supervisors (pm2, nodemon, supervisord, foreman, overmind, forever), Docker, known services (postgres, redis, mysql, mongod, nginx, ollama ...), launchd-managed. Also used for the lock icon on any row in an expanded group. |
-| `OriginResolver.swift` | Who started it: from the live parent chain ("Claude Code · folder", else the nearest .app), or from the environment hints read once (`CLAUDECODE`, `TERM_PROGRAM`, `__CFBundleIdentifier`, `VSCODE_PID`) when a process is first seen already orphaned. The Codex service is a boundary. |
+| `OriginResolver.swift` | Who started it: from the live parent chain ("Claude Code · folder", else the nearest .app), or from the environment hints read once (`CLAUDECODE`, `TERM_PROGRAM`, `__CFBundleIdentifier`, `VSCODE_PID`) when a process is first seen already orphaned, named through the host table (`HostRules`, Sessions folder): a known bundle id wins, so Cursor and Windsurf are not "VS Code or Cursor". The Codex service is a boundary. |
 | `IdleTracker.swift` | `IdleState` and `IdleTracker` (CPU time unchanged = idle; a process older than the threshold with under 1 s of CPU counts as idle since its start; `wasBusyRecently` for the busy-parent check, 2 minutes), plus `SocketSnapshot`, `ServerActivity` (last ESTABLISHED) and `SocketMath` (ports are stored in network byte order). |
 | `SocketInspector.swift` | The libproc socket check: `proc_pidinfo(PROC_PIDLISTFDS)` for the descriptors (at most 2048), `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` for each socket, TCP LISTEN port and ESTABLISHED count. No `lsof`. |
 | `AbandonRules.swift` | `AbandonReason` and `AbandonRules.decide` (agent exited > terminal unused > parent exited > unused server; a busy live parent, an orphan in an open tab and an orphan launchd started mean "not abandoned"); `AbandonRules.terminalsInUse` (the terminals a tab still uses); `LeftoverReason` (the reason line, `1h 36m`, no time under a minute, the zombie sentence). |
 | `LeftoverEngine.swift` | `LeftoverEngine.update` (above), `ProcessChain.ancestors` (up to 32 hops, loop safe), the Codex service in-use logic (`codexServicesInUse`), zombie listing after 5 s, the "is anything below it busy" check (`isQuiet`, shared by leftovers and `findQuiet`), and `findQuiet`. |
 | `LeftoverEngine+ServiceActivity.swift` | The clocks and ports for what runs below a Codex service (`serviceActivity`, `listenPorts`), and saving / restoring them across a relaunch (`activityRecords`, `restoreActivity`). Its stored properties sit in `LeftoverEngine.swift`. |
-| `IdleReportRules.swift` | Pure: the quiet clock per session, the list (kind, name, pid order), the Now tab summary and line, the batched notification, and the notified-ids bookkeeping (each item once, a 6 hour pause, ids remembered 7 days). |
+| `IdleReportRules.swift` | Pure: the quiet clock per session, the list (kind, name, pid order; `excluding:` leaves out the editor chats left behind), the Now tab summary and line, the batched notification, and the notified-ids bookkeeping (each item once, a 6 hour pause, ids remembered 7 days). |
+| `LeftBehindRules.swift` | Pure: the editor chats an editor left behind. Only an editor's chat panel (or a program in an editor's extension folder), Idle, not held, no running subagent. Certain (`.ownerGone`): the editor let go of it (parent launchd, no terminal) and it is quiet 10 min. Likely: 2 h old, quiet 2 h, no hook event for 2 h (6 h of quiet with no event known), and not the most recently active chat of its editor and folder (always kept: probably the open tab). `groups` (one per editor, id "editor:<host>") and `lastEventTimes` (the newest hook event per session, by the pids in its tree or its conversation id). |
+| `LeftBehindText.swift` | The words for them: group title and subtitle, row line and pill, the confirm card (title, the one sentence, calm or with the /resume advice), the Now tab's folded line and the "Worth a look" title. |
 
 ## Details worth knowing
 
@@ -205,7 +211,8 @@ map keyed by process identity), `LeftoverGuards` and `AbandonRules` are predicat
 `IdleTrackerTests`, `AbandonRulesTests`, `LeftoverReasonTests`, `OriginResolverTests`,
 `LeftoverEngineTests`, `ConfigLeftoverTests`), `LanguageLeftoverTests.swift`
 (`LanguageClassifierTests`, `LanguageLeftoverEngineTests`), `IdleReportTests.swift`
-(`QuietCandidateTests`, `IdleReportRulesTests`, `IdleSettingsTests`), and the service cases in
+(`QuietCandidateTests`, `IdleReportRulesTests`, `IdleSettingsTests`), `LeftBehindRulesTests.swift`
+(`LeftBehindRulesTests`, `LeftBehindTextTests`), and the service cases in
 `CodexAppServerTests.swift` (`CodexAppServerLeftoverTests`).
 
 ```
@@ -214,6 +221,7 @@ swift test --filter LeftoverGuardsTests
 swift test --filter AbandonRulesTests
 swift test --filter IdleReportRulesTests
 swift test --filter QuietCandidateTests
+swift test --filter LeftBehindRulesTests
 swift test --filter LanguageLeftoverEngineTests
 swift test --filter CodexAppServerLeftoverTests
 ```

@@ -111,10 +111,36 @@ extension ShellHookRules {
     /// `[ -f ~/.key ] && export ANTHROPIC_API_KEY=...` and `if ...; then export X=...; fi` are seen.
     static func simpleCommands(_ line: String) -> [[String]] {
         let flat = line.replacingOccurrences(of: "&&", with: ";").replacingOccurrences(of: "||", with: ";")
-        let openers: Set<String> = ["then", "do", "else", "{", "!"]
         return flat.split(separator: ";").map { command in
-            Array(words(command).drop(while: { openers.contains($0) }))
+            Array(words(command).drop(while: { blockOpeners.contains($0) }))
         }
+    }
+
+    /// The words that only start a block, before a command.
+    private static let blockOpeners: Set<String> = ["then", "do", "else", "{", "!"]
+
+    /// The assignment words of a command that is only assignments (`X=1`, `A=1 X="a b"`, `X=1  # mine`), or nil when
+    /// a command follows them (`X=1 claude "$@"`: set for that one command, not for the shell). The words were split
+    /// on spaces, so a quoted value with a space in it is joined back; a word that starts with `#` outside quotes
+    /// starts a comment.
+    static func assignmentsOnly(_ tokens: [String]) -> [String]? {
+        var result: [String] = []
+        var quote: Character? = nil
+        for token in tokens {
+            if quote == nil {
+                if token.hasPrefix("#") { break }
+                guard token.contains("=") else { return nil }
+                result.append(token)
+            }
+            for character in token {
+                if let open = quote {
+                    if character == open { quote = nil }
+                } else if character == "'" || character == "\"" {
+                    quote = character
+                }
+            }
+        }
+        return result
     }
 
     static func setsVariable(_ line: String, name: String) -> Bool {
@@ -139,11 +165,11 @@ extension ShellHookRules {
                 }
                 continue
             }
-            // Plain assignments at the start of a command: `X=1`, `A=1 X=2`.
-            for token in tokens {
-                guard token.contains("=") else { break }
-                if token.hasPrefix(name + "=") { return true }
-            }
+            // Plain assignments at the start of a command: `X=1`, `A=1 X=2`. Followed by a command
+            // (`X=1 claude "$@"`, a wrapper like `claude-personal`), they are set for that one command only, not
+            // for the shell, so they do not count.
+            guard let assignments = assignmentsOnly(tokens) else { continue }
+            if assignments.contains(where: { $0.hasPrefix(name + "=") }) { return true }
         }
         return false
     }
@@ -166,6 +192,11 @@ extension ShellHookRules {
                     guard rest.first == name else { continue }
                     rest = rest.dropFirst()
                     if let value = rest.first { result.append(value) }
+                    continue
+                }
+                // `NAME=value command ...` sets the variable for that one command, not for the shell.
+                if !declaringWords.contains(first), tokens.allSatisfy({ !$0.hasPrefix("export") }),
+                   assignmentsOnly(Array(tokens.drop(while: { blockOpeners.contains($0) }))) == nil {
                     continue
                 }
                 // Find "NAME=" at the start of a word and read the shell word after it (quotes kept together).

@@ -109,10 +109,10 @@ extension AppModel {
         let app = TerminalCommandRules.resolveApp(choice: config.terminalChoice, hosts: hosts,
                                                   iterm2Installed: platform.isITerm2Installed())
         let launch = TerminalLaunch(app: app, command: "claude update", title: AccountText.updateClaudeTitle)
+        platform.closePanel()   // first, so nothing of Keel's holds the keyboard when the new window comes forward
         platform.openTerminal(launch, completion: { [weak self] ok in
             if !ok { self?.terminalOpenFailed(launch, signIn: false) }
         })
-        platform.closePanel()
         claudeVersionRead = false
     }
 

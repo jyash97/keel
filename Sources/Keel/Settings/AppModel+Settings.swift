@@ -150,7 +150,7 @@ extension AppModel {
                         self.sessionLimitStore.saveGuarded(self.guardInstalled)
                     }
                     if toast {
-                        self.showToast("Showing limits and status for \(profile.label). Limits appear after Claude's next reply.")
+                        self.showToast("Showing limits and status for \(profile.label). Limits appear after Claude's next reply in a terminal, or when you open Account & usage in the Claude Code extension.")
                     }
                     self.track(.accountConnected(.claude))
                     self.markProfilesDirty()

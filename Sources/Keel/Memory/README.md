@@ -35,13 +35,23 @@ for the first 5 visits, then only as the tab's tooltip). A section with nothing 
    reason ("Claude Code has closed · quiet for 1h 36m", "What started it has closed", "Nothing has used it for 3h 8m")
    and the command in monospace. VoiceOver reads every line on the row's first line (`ProcessRowModel.spokenLabel`),
    whether Details is open or not.
+   **Left behind by Cursor** groups come first in this section (`MemoryViewModel+LeftBehind.swift`, KeelCore
+   `LeftBehindRules`): one group per editor, id "editor:<host>", "49 Claude Code chats · quiet 12 h", one row per chat
+   (folder, pill "Left behind" or "Quiet", size, "Cursor reloaded or closed its window · quiet 12 h" or "No activity
+   for 12 h · may still be open in a tab"), a stop icon for the group and one per chat. Both open a confirm card
+   ("Stop 12 Claude Code chats left behind by Cursor?") with one line per chat (size, folder, quiet time), calm when
+   the editor let go of every chat and destructive-styled as soon as one may still be open; at the confirm only chats
+   that are still left behind are stopped. These sessions are left out of "AI agents" and "Quiet for a while", and
+   their memory moves from "AI agents" to "Left running" in the by-owner bar; the section's "can be freed" counts it.
 5. **Quiet for a while**: sessions and processes that did nothing for the threshold, one stop icon each.
 6. **What's using memory**: ONE closed row (`DisclosureRow`; open or closed is `PanelUIState.memoryExplorerExpanded`,
    so it stays as left; `AppModel.showMemorySection("docker")` opens it first because Docker is inside).
    Open, it holds the explorer, built only while it is open:
    - the stacked by-owner bar (the 4 largest apps, AI agents, "Left running", everything else) with a legend
      in words; the kernel's technical caption sits behind a Details link;
-   - **AI agents**: one expandable group per session with a Jump arrow, a stop-everything icon, and the
+   - **AI agents**: one expandable group per session with a Jump arrow (only when there is somewhere to jump to, KeelCore
+     `JumpTargetRules`; its tooltip is `JumpText.help`; an editor chat reads "Claude Code in Cursor", and a session its
+     app let go of says "detached" after the tool), a stop-everything icon, and the
      size with a word when large ("over 2 GB" amber, "over 4 GB" red). Its process rows read "CPU 4% · running
      1h 40m" on line 2, with "Started by …", a protection reason and the command under Details. A group title has
      the layout priority and is cut at its end, never in the middle; when it would be cut beside the small bar, the
@@ -143,6 +153,8 @@ files are the thunks that talk to services and then toast.
 | `MemoryViewModel+Rows.swift` | `memberRow`, `leftoverRow`, `leftovers` (the whole section) and `stopAllAction`. |
 | `MemoryViewModel+Intents.swift` | The click handlers: `requestStopProcess`, `requestGroupAction`, `requestCleanUpAll`, `requestQuit`, `present(targets:notes:)` (builds the confirm card, with the notes about protected or changed processes), jump and show-terminal helpers. |
 | `MemoryViewModel+Idle.swift` | `idleSection` and `requestStopIdle`. |
+| `MemoryViewModel+LeftBehind.swift` | Editor chats left behind: `leftBehindGroups` (one `GroupModel` per editor), their rows, `requestStopLeftBehind` (the group's or one chat's confirm card) and `leftBehindBytes`. `listedAgents` (in `MemoryViewModel.swift`) leaves these sessions out of "AI agents". |
+| `AppModel+LeftBehind.swift` | `evaluateLeftBehind`, called by the tick (work queue): who Keel holds, who runs a subagent, the newest hook event of each session, then `LeftBehindRules.judge`; the result is `AppModel.leftBehind`. |
 | `MemoryViewModel+Service.swift` | The Codex helper group: header breakdown, one row per command tree, the stop icon and the bulk stop, with their confirm cards. |
 | `MemoryViewModel+Offers.swift` | The quiet "Protect your Mac" offer at the top (`pauseOffer`, `openPauseSettings`) and the Docker notes (`dockerNote`, `dockerNoteDetail`). |
 | `MemoryViewModel+Docker.swift` | `dockerSection` (hidden, empty note, list, "as of" note when the reading is older than 90 seconds), the container rows and `requestStopContainer` (a destructive-styled card). |
@@ -185,7 +197,7 @@ files are the thunks that talk to services and then toast.
 
 The view model and the `AppModel` extensions are not unit tested (they need a live `AppModel` and
 AppKit). The rules they use are, in KeelCore: `StopPlanTests`, `MemoryBreakdownTests`,
-`ReportBuilderTests`, `ReportOrderTests`, `LeftoverEngineTests`, `IdleReportRulesTests`,
+`ReportBuilderTests`, `ReportOrderTests`, `LeftoverEngineTests`, `IdleReportRulesTests`, `LeftBehindRulesTests`,
 `DockerParserTests`, `DockerIdleTrackerTests`, `DockerServiceSafetyTests`.
 
 ```

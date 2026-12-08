@@ -90,17 +90,17 @@ final class AccountSharedLoginTests: XCTestCase {
         let intro = "Keel: signing in Work. Your browser decides which Claude account signs in. If it is signed in to"
             + " another account, sign out of claude.ai there first, or open the sign-in page in a private window."
         XCTAssertEqual(work, check + " && echo '" + intro + "'; "
-                       + check + " && claude auth logout; " + check + " && claude auth login; " + check
+                       + check + " && command claude auth logout; " + check + " && command claude auth login; " + check
                        + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so Keel did not sign out or in. Close this window and try again from Keel.'")
         let unset = TerminalCommandRules.claudeReloginCommand(account: defaultAccount, home: home, shell: .bash)
         XCTAssertTrue(unset.hasPrefix("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Personal. "))
-        XCTAssertTrue(unset.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth logout; "))
+        XCTAssertTrue(unset.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && command claude auth logout; "))
         XCTAssertTrue(unset.contains("is not empty, so Keel did not sign out"))
         // With the user's own value kept, the check is for that exact text.
         let kept = TerminalCommandRules.claudeReloginCommand(account: defaultAccount, home: home, shell: .fish,
                                                              keepDefaultConfigDir: "/Users/y/.claude/")
         XCTAssertTrue(kept.hasPrefix("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && echo "))
-        XCTAssertTrue(kept.contains("; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && claude auth logout; "))
+        XCTAssertTrue(kept.contains("; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && command claude auth logout; "))
     }
 
     // MARK: - The default account keeps the user's own CLAUDE_CONFIG_DIR
@@ -128,7 +128,7 @@ final class AccountSharedLoginTests: XCTestCase {
         XCTAssertTrue(line.hasPrefix("export CLAUDE_CONFIG_DIR='~/.claude'; "))   // a quoted ~ stays a ~
         let note = TerminalCommandRules.claudeLoginCommand(account: defaultAccount, home: home, shell: .zsh,
                                                            keepDefaultConfigDir: kept)
-        XCTAssertTrue(note.contains("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && claude auth login"))
+        XCTAssertTrue(note.contains("[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude/' ] && command claude auth login"))
         XCTAssertEqual(TerminalCommandRules.copyableClaudeLogin(account: defaultAccount, home: home, shell: .zsh,
                                                                 keepDefaultConfigDir: kept),
                        "CLAUDE_CONFIG_DIR='/Users/y/.claude/' claude auth login")

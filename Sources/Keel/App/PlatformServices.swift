@@ -145,8 +145,8 @@ final class PlatformServices: PlatformActions {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
-    func activateTerminal(forPid pid: Int32) -> Bool {
-        TerminalLauncher.activateApp(owning: pid)
+    func jump(to target: JumpTarget, pid: Int32) -> Bool {
+        TerminalLauncher.jump(to: target, pid: pid)
     }
 
     func openTerminal(_ launch: TerminalLaunch) {

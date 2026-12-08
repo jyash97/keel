@@ -42,6 +42,7 @@ struct NowView: View {
                 }
                 accountsSection(accounts)
                 otherSessionsSection(accounts)
+                leftBehindSection(accounts.leftBehind)
                 // At most one question card: the usage stats question (it hides itself once decided).
                 AnalyticsAskCard(vm: vm.analytics)
                 worthALookSection
@@ -65,6 +66,7 @@ struct NowView: View {
         }
         key += accounts.otherActive.map { row -> String in "a:\(row.id)" }
         key += accounts.otherIdle.map { row -> String in "i:\(row.id)" }
+        key += accounts.leftBehind.map { line -> String in "lb:" + line.id }
         return key
     }
 
@@ -218,6 +220,43 @@ struct NowView: View {
                 RowGroup {
                     SessionList(active: accounts.otherActive, idle: accounts.otherIdle, idleKey: "other",
                                 idleOpen: accounts.otherIdleOpen, idleTitle: accounts.otherIdleTitle, vm: vm)
+                }
+            }
+            .keelTransition(.reveal)
+        }
+    }
+
+    // MARK: - Left behind by an editor
+
+    /// One quiet line per editor that left chats behind ("49 chats left behind by Cursor · 9.8 GB"), in place of a
+    /// session row each. The whole line opens the Memory tab at "Left running by agents"; nothing is stopped from here.
+    @ViewBuilder
+    private func leftBehindSection(_ lines: [NowLeftBehindLineModel]) -> some View {
+        if !lines.isEmpty {
+            RowGroup {
+                DividedList(items: lines) { line in
+                    Button(action: { vm.reviewLeftBehind() }) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(line.text)
+                                .font(Typo.meta)
+                                .foregroundStyle(Tk.text2)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Text(line.button)
+                                .font(Typo.label)
+                                .foregroundStyle(Tk.text2)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, Sp.rowH)
+                        .padding(.vertical, 10)
+                        // Hit area rule: the whole line is clickable.
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(line.help)
+                    .accessibilityLabel(Text(line.text))
+                    .accessibilityHint(Text("Opens the Memory tab"))
                 }
             }
             .keelTransition(.reveal)

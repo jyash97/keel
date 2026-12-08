@@ -107,6 +107,17 @@ public enum AskRules {
         return nil
     }
 
+    /// True when a Claude Code request was answered somewhere else (in the terminal, in Cursor's panel): its session's
+    /// turn ended after the request was made (a Stop event sets Idle with that event's time). The hook keeps running
+    /// until its own wait ends, so without this Keel would show a decided request, with Allow, for up to two minutes.
+    /// Never for Codex: there the request holds Codex's own prompt back, so it is the only place to answer.
+    public static func answeredElsewhere(_ item: AskPending, sessions: [AgentSession]) -> Bool {
+        guard item.request.agent == .claude, let pid = item.sessionPid,
+              let session = sessions.first(where: { $0.pid == pid }),
+              session.status == .idle, let since = session.statusSince else { return false }
+        return since > item.request.time.addingTimeInterval(1)
+    }
+
     /// The requests joined with their sessions. The folder is the session's folder name, else the last part of the
     /// request's working folder, else the agent's name.
     public static func pending(_ requests: [AskRequest], sessions: [AgentSession]) -> [AskPending] {

@@ -284,6 +284,20 @@ final class ReportOrderTests: XCTestCase {
         XCTAssertTrue(report.otherApps.contains { $0.name == "docker-mcp" })
     }
 
+    func testARootThatIsItselfALeftoverIsNotCountedTwice() {
+        // A headless `claude -p` whose starter closed is a session AND a leftover: its own memory goes in
+        // leftoverBytes too, so the session's share (totalBytes - leftoverBytes) does not count it again.
+        let procs = [p(10, 1, "claude", mb: 100, kind: .claudeCode),
+                     p(11, 10, "node", mb: 300)]
+        let report = ReportBuilder.build(procs: procs, now: Date(),
+                                         leftovers: [leftover(10, mb: 100), leftover(11, mb: 300)])
+        XCTAssertEqual(report.agents[0].totalBytes, 400 * 1_048_576)
+        XCTAssertEqual(report.agents[0].leftoverBytes, 400 * 1_048_576)
+        // Only the root a leftover: just its own memory.
+        let rootOnly = ReportBuilder.build(procs: procs, now: Date(), leftovers: [leftover(10, mb: 100)])
+        XCTAssertEqual(rootOnly.agents[0].leftoverBytes, 100 * 1_048_576)
+    }
+
     func testSessionKnowsItsAgentChildrenAndRunningCommands() {
         // npm-installed Codex: a node wrapper (root) -> the native codex -> a command, an MCP server, a zombie.
         var zombie = p(15, 11, "defunct", start: 300, mb: 0)

@@ -256,6 +256,8 @@ struct TickResult {
     var spend = SpendTickSources()
     /// Claude folders whose status line does not reach Keel, and why (Now/AppModel+StatusLineCheck.swift).
     var statusLineProblems: [String: StatusLineProblem] = [:]
+    /// Editor chats the editor left behind (Memory/AppModel+LeftBehind.swift).
+    var leftBehind: [LeftBehindSession] = []
 }
 
 /// Things only the operating system layer can do. The App layer implements this; view models
@@ -269,8 +271,10 @@ protocol PlatformActions: AnyObject {
     /// Shows an Open dialog for one file with one of these extensions ("json") and returns it
     /// (nil if cancelled).
     func chooseFile(allowedExtensions: [String], completion: @escaping (URL?) -> Void)
-    /// Brings the app that hosts the process (Terminal, iTerm, Cursor ...) to the front.
-    func activateTerminal(forPid pid: Int32) -> Bool
+    /// Jump: brings forward what `target` names for the session whose root is `pid` (KeelCore `JumpTargetRules`): the
+    /// exact tab in Terminal or iTerm2, another terminal app, an editor's window for the session's folder, or an app.
+    /// Returns false when the app could not be found (and always for `.none`, which callers never pass).
+    func jump(to target: JumpTarget, pid: Int32) -> Bool
     /// Opens a new window in Terminal or iTerm2 (`launch.app`), types `launch.command` into its shell
     /// (it sets CLAUDE_CONFIG_DIR and CODEX_HOME for one account) and names the tab `launch.title`.
     func openTerminal(_ launch: TerminalLaunch)

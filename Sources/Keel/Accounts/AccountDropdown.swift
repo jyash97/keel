@@ -22,6 +22,8 @@ struct AccountDropdown: View {
     let switching: SwitchingHelpModel
     let onSelect: (String) -> Void
     let onTerminal: (String) -> Void
+    /// "Copy command for another terminal" (Warp, Ghostty and others Keel cannot open): the account's setup line.
+    var onCopyCommand: (String) -> Void = { _ in }
     /// A row's "not signed in" line: account id, and true for Codex. Starts that sign-in.
     let onSignIn: (String, Bool) -> Void
     /// Remove from Keel (the list only), after the confirm card. Offered while there are two or more accounts,
@@ -80,7 +82,8 @@ struct AccountDropdown: View {
                                    onSelect: { onSelect(row.id) },
                                    onTerminal: { onTerminal(row.id) },
                                    onSignIn: { onSignIn(row.id, $0) },
-                                   onRemove: { onRemove(row.id) })
+                                   onRemove: { onRemove(row.id) },
+                                   onCopyCommand: { onCopyCommand(row.id) })
             }
         }
     }
@@ -129,16 +132,19 @@ private struct AccountDropdownRow: View {
     /// True for the Codex sign-in.
     let onSignIn: (Bool) -> Void
     let onRemove: () -> Void
+    let onCopyCommand: () -> Void
     @State private var hovering = false
 
     init(model: AccountRowModel, canRemove: Bool, onSelect: @escaping () -> Void, onTerminal: @escaping () -> Void,
-         onSignIn: @escaping (Bool) -> Void, onRemove: @escaping () -> Void) {
+         onSignIn: @escaping (Bool) -> Void, onRemove: @escaping () -> Void,
+         onCopyCommand: @escaping () -> Void = {}) {
         self.model = model
         self.canRemove = canRemove
         self.onSelect = onSelect
         self.onTerminal = onTerminal
         self.onSignIn = onSignIn
         self.onRemove = onRemove
+        self.onCopyCommand = onCopyCommand
     }
 
     var body: some View {
@@ -151,7 +157,8 @@ private struct AccountDropdownRow: View {
         .background(hovering ? Tk.raise2 : Color.clear)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Open a New Terminal as \(model.label)", action: onTerminal)
+            Button("Open terminal as \(model.label)", action: onTerminal)
+            Button("Copy command for another terminal", action: onCopyCommand)
             if canRemove {
                 Divider()
                 Button("Remove \(model.label) from Keel\u{2026}", action: onRemove)

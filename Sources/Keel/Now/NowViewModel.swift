@@ -141,7 +141,7 @@ final class NowViewModel: ObservableObject {
                     hint = StatusLineText.usageOff(account: shell.dir.flatMap { app.claudeAccountName(forFolder: $0) })
                     turnOnTitle = turnOnLabel
                 } else {
-                    hint = "Limits appear after Claude's next reply."
+                    hint = "Limits appear after Claude's next reply in a terminal, or when you open Account & usage in the Claude Code extension."
                 }
             }
             // An account Keel knows is not signed in says so at the top of its card, instead of the hint: no usage can
@@ -207,13 +207,30 @@ final class NowViewModel: ObservableObject {
         }
 
         let other = split(rows(grouped.other, showTool: true))
+        // Editor chats left behind are not session rows: one folded line per editor (`leftBehindLines`).
+        let leftBehind = leftBehindLines
         return NowAccountsModel(cards: cards, otherActive: other.active, otherIdle: other.idle,
                                 otherIdleOpen: app.panelUI.nowOpen.contains("idle:other"),
                                 otherIdleTitle: "\(other.idle.count) idle",
-                                summary: sessionSummary, hasSessions: !sessions.isEmpty,
+                                summary: sessionSummary, hasSessions: !sessions.isEmpty || !leftBehind.isEmpty,
                                 otherAccounts: otherAccounts,
                                 waiting: waitingRows(waiting, now: now, settings: settings),
-                                heading: app.showsAccountUI ? "Your accounts" : "Limits and sessions")
+                                heading: app.showsAccountUI ? "Your accounts" : "Limits and sessions",
+                                leftBehind: leftBehind)
+    }
+
+    /// One folded line per editor that left chats behind ("49 chats left behind by Cursor · 9.8 GB"), with Review: the
+    /// Memory tab at "Left running by agents", where they can be stopped. Nothing is stopped from here.
+    var leftBehindLines: [NowLeftBehindLineModel] {
+        LeftBehindRules.groups(app.leftBehind).map { group in
+            NowLeftBehindLineModel(id: group.id, text: LeftBehindText.nowLine(group),
+                                   help: LeftBehindText.groupSubtitle(group), button: "Review")
+        }
+    }
+
+    /// "Review" on a left-behind line: the Memory tab at "Left running by agents".
+    func reviewLeftBehind() {
+        app.showMemorySection("leftovers")
     }
 
     /// The session rows of "Waiting for you": every session that needs the person, oldest first, each naming its tool
@@ -623,7 +640,10 @@ final class NowViewModel: ObservableObject {
         if let provider = Self.limitProvider(for: session.kind), let conversation = session.conversationId, !conversation.isEmpty {
             budgetPause = app.limitPauses.first { $0.target == .conversation(provider, conversation) }?.id
         }
-        var help = session.host.map { "Running in \($0). Bring its terminal to the front" } ?? "Bring its terminal to the front"
+        // What Jump does (one rule, KeelCore `JumpTargetRules`): the row's tooltip, its button word on a needs-you row,
+        // and, when there is nothing to jump to, a line that says so instead of a button.
+        let target = app.jumpTarget(for: session)
+        var help = JumpText.help(target, host: session.hostInfo)
         // Subagents of this session (see Sessions/AppModel+Subagents.swift): one line on the row, one per subagent in the tooltip.
         let reports = app.subagentReports(forSessionKey: session.sessionKey)
         let subagentDetails = SubagentText.detailLines(reports, now: now)
@@ -635,9 +655,10 @@ final class NowViewModel: ObservableObject {
             burnLine = BurnText.rowLine(flag, now: now, calendar: .current)
             burnTone = SpendWords.burnTone(flag.level)
         }
+        let rowName = Self.shortName(SessionLabelRules.titleLine(name: details?.title, folder: session.folderName))
         return SessionRowModel(
             id: session.pid, pid: session.pid,
-            name: Self.shortName(SessionLabelRules.titleLine(name: details?.title, folder: session.folderName)),
+            name: rowName,
             subtitle: subtitle, help: help, dot: dot,
             statusWord: word,
             contextText: session.contextPercent.map { "\(Int($0.rounded()))% context" },
@@ -649,7 +670,12 @@ final class NowViewModel: ObservableObject {
             subagentStuck: reports.contains { $0.status.isStuck },
             subagentDetails: subagentDetails,
             jumpIsPrimary: jumpIsPrimary,
-            burnLine: burnLine, burnTone: burnTone)
+            burnLine: burnLine, burnTone: burnTone,
+            jumpTarget: target,
+            jumpLabel: JumpText.buttonLabel(target),
+            jumpSpoken: JumpText.accessibilityLabel(target, sessionName: rowName),
+            jumpHint: JumpText.hint(target),
+            noTargetLine: JumpText.noTargetLine(target))
     }
 
     /// How long a session has been idle: the time of the hook event that said so, else the quiet clock the
@@ -695,13 +721,22 @@ final class NowViewModel: ObservableObject {
 
     /// Oldest session first. A fixed order keeps rows from swapping places on every refresh
     /// (sorting by memory made two similar sessions trade places every couple of seconds).
+    /// Editor chats left behind (`AppModel.leftBehind`) are left out: they are one folded line per editor instead.
     private var orderedSessions: [AgentSession] {
-        app.sessions.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
+        listedSessions.sorted { ($0.startSec, $0.pid) < ($1.startSec, $1.pid) }
     }
 
-    /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session (zero counts are left out).
+    /// Every session but the editor chats left behind.
+    private var listedSessions: [AgentSession] {
+        let left = app.leftBehindKeys
+        guard !left.isEmpty else { return app.sessions }
+        return app.sessions.filter { !left.contains($0.sessionKey) }
+    }
+
+    /// "1 needs you \u{00B7} 2 working \u{00B7} 3 idle" over every session (zero counts are left out). Editor chats left
+    /// behind are not counted as idle sessions.
     private var sessionSummary: String {
-        let all = app.sessions
+        let all = listedSessions
         return Self.summary(needsYou: all.filter { $0.status.isNeedsYou }.count,
                             working: all.filter { $0.status == .working }.count,
                             idle: all.filter { $0.status == .idle }.count)
@@ -729,7 +764,7 @@ final class NowViewModel: ObservableObject {
     /// The memory line that wins (left running, then growth, then quiet) followed by the cleanup line.
     static func worthALook(memory: [WorthLookRowModel], cleanup: WorthLookRowModel?) -> [WorthLookRowModel] {
         func rank(_ row: WorthLookRowModel) -> Int {
-            if row.id == "leftovers" { return 0 }
+            if row.id == "leftovers" || row.id == "leftbehind" { return 0 }
             if row.id.hasPrefix("leak:") { return 1 }
             return 2
         }
@@ -755,6 +790,13 @@ final class NowViewModel: ObservableObject {
                 id: "idle", icon: "moon.zzz", title: line,
                 subtitle: onlyContainers ? "Containers, doing nothing" : "Still open, but doing nothing",
                 button: "Review", action: .memory(onlyContainers ? "docker" : "idle")))
+        }
+        // Editor chats left behind, before the processes left running (both rank first; the chats are usually more).
+        // Not when the sessions list already shows their line ("49 chats left behind by Cursor"): said once.
+        if leftBehindLines.isEmpty, let title = LeftBehindText.worthALookTitle(LeftBehindRules.groups(app.leftBehind)) {
+            rows.append(WorthLookRowModel(
+                id: "leftbehind", icon: "bubble.left.and.bubble.right", title: title,
+                subtitle: LeftBehindText.worthALookSubtitle, button: "Review", action: .memory("leftovers")))
         }
         let stale = app.report.staleLeftovers
         if !stale.isEmpty {
@@ -849,6 +891,21 @@ final class NowViewModel: ObservableObject {
                 message: NoticeGaps.blindSpotMessage, buttonTitle: turnOnLabel,
                 action: .turnOn(claudeDir: profile.dir), canDismiss: false))
         }
+        // Two accounts on one Claude login: both cards would show one plan's numbers, and "Open terminal as" one of
+        // them runs as the other. Closing the line keeps both on purpose (Config.keptSameLogins).
+        let sameLogin = app.sameLoginWarnings
+        for group in sameLogin.groups {
+            let labels = group.map { AccountText.displayName($0) }
+            let fix = AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: app.claudeVersionOutput).first
+            let email = SameLoginRules.email(of: group, identities: sameLogin.identities)
+            lines.append(NowNoticeLineModel(
+                id: Self.sameLoginPrefix + SameLoginRules.key(group),
+                title: SameLoginRules.title(labels: labels),
+                message: SameLoginRules.message(labels: labels, email: email,
+                                                fixLabel: fix.map { AccountText.displayName($0) }),
+                buttonTitle: fix.map { AccountText.signInAgain(label: AccountText.displayName($0)) },
+                action: fix.map { NowNoticeLineModel.Action.signInAgain(accountId: $0.id) }, canDismiss: true))
+        }
         for (dir, reason) in app.questionHookProblems.sorted(by: { $0.key < $1.key }) {
             lines.append(NowNoticeLineModel(
                 id: "question:" + dir,
@@ -863,13 +920,18 @@ final class NowViewModel: ObservableObject {
         switch line.action {
         case .fixNotifications?: app.fixNoticeProblem()
         case .turnOn(let dir)?: turnOnLimits(claudeDir: dir)
+        case .signInAgain(let id)?: app.confirmSignInAgain(accountId: id)
         case nil: break
         }
     }
 
     func dismissNoticeLine(_ line: NowNoticeLineModel) {
         if line.action == .fixNotifications { app.dismissNoticeProblem() }
+        if line.id.hasPrefix(Self.sameLoginPrefix) { app.keepSameLogin(key: String(line.id.dropFirst(Self.sameLoginPrefix.count))) }
     }
+
+    /// The id prefix of a same-login line; the rest is its "Keep both" key.
+    static let sameLoginPrefix = "samelogin:"
 
     // MARK: - Waiting for you (every session that needs the person, and permission requests in Keel)
 
@@ -888,6 +950,7 @@ final class NowViewModel: ObservableObject {
             return AskRowModel(id: item.id, who: who, action: summary.action,
                                detail: summary.detail, monospaced: summary.monospaced,
                                hasTerminal: item.sessionPid != nil,
+                               answerLabel: JumpText.answerLabel(session.map { app.jumpTarget(for: $0) }),
                                visibility: AskRules.visibility(of: summary), caption: AskRules.caption(for: summary))
         }
     }

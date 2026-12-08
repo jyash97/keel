@@ -145,9 +145,34 @@ final class AccountFilesTests: XCTestCase {
         // Work, and must be told when their shell setup changed CLAUDE_CONFIG_DIR, instead of a terminal that
         // silently runs another account.
         let zsh = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: nil)
-        XCTAssertTrue(zsh.hasSuffix("clear; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ] && echo 'Keel: this terminal uses Work. Claude Code here reads /Users/y/.claude-work.'; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ] || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so claude here would not use Work. Something in your shell setup changed it; close this window and try again from Keel.'"))
+        let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"
+        XCTAssertTrue(zsh.contains("clear; " + check + " && echo 'Keel: this terminal uses Work. Claude Code here reads /Users/y/.claude-work.'"))
+        // The wrong-folder line comes last, so the line ends with status 0 when all is well.
+        XCTAssertTrue(zsh.hasSuffix("; " + check + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so claude here would not use Work. Something in your shell setup changed it; close this window and try again from Keel.'"))
+        XCTAssertTrue(zsh.contains("[ \"$CODEX_HOME\" = '/Users/y/.codex-work' ] || echo 'Keel: CODEX_HOME in this terminal is not /Users/y/.codex-work, so codex here would not use Work.'"))
         let defaultLine = TerminalCommandRules.setupCommand(account: defaultAccount, home: "/Users/y", shell: .bash, extra: nil)
         XCTAssertTrue(defaultLine.contains("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: this terminal uses Personal. Claude Code here reads ~/.claude.'"))
+    }
+
+    func testATerminalNamesWhoIsSignedInAndASharedLogin() {
+        let login = TerminalLoginNote(email: "me@work.com", sharedWith: ["Personal"])
+        let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: nil,
+                                                     login: login)
+        XCTAssertTrue(line.contains("echo 'Keel: this terminal uses Work. Claude Code here reads /Users/y/.claude-work, signed in as me@work.com. Personal is signed in to the same Claude login.'"))
+        XCTAssertEqual(TerminalCommandRules.namesList(["A", "B", "C"]), "A, B and C")
+    }
+
+    func testATerminalNamesCredentialVariablesAndWrappersButNeverTheirValues() {
+        let zsh = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: nil)
+        XCTAssertTrue(zsh.contains("[ -n \"$ANTHROPIC_API_KEY\" ] && echo 'Keel: ANTHROPIC_API_KEY is set in this terminal, so Claude Code uses it instead of Work'\\''s sign-in.'"))
+        XCTAssertFalse(zsh.contains("echo \"$ANTHROPIC_API_KEY"))
+        XCTAssertTrue(zsh.contains("alias claude; declare -f claude;"))
+        XCTAssertTrue(zsh.contains("grep -q '^#!.*sh'"))
+        XCTAssertTrue(zsh.contains("unset _keel_p"))
+        // fish has no `declare -f` or `$( )`: the wrapper check is left out there.
+        let fish = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .fish, extra: nil)
+        XCTAssertFalse(fish.contains("declare -f"))
+        XCTAssertTrue(fish.contains("[ -n \"$CLAUDE_CODE_OAUTH_TOKEN\" ] && echo"))
     }
 
     func testTerminalLineForTheDefaultAccountUnsets() {
@@ -176,7 +201,7 @@ final class AccountFilesTests: XCTestCase {
         let intro = "Keel: signing in Work. Your browser decides which Claude account signs in. If it is signed in to"
             + " another account, sign out of claude.ai there first, or open the sign-in page in a private window."
         XCTAssertEqual(command, "clear; " + check + " && echo '" + intro + "'; "
-                       + check + " && claude auth login && echo 'Keel: Work is signed in. You can close this window.'; "
+                       + check + " && command claude auth login && echo 'Keel: Work is signed in. You can close this window.'; "
                        + check + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so"
                        + " Keel did not start the sign-in. Close this window and try again from Keel.'")
         let line = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: command)
@@ -189,7 +214,7 @@ final class AccountFilesTests: XCTestCase {
     func testSignInToClaudeForTheDefaultAccountNeedsAnEmptyVariable() {
         let standard = TerminalCommandRules.claudeLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
         XCTAssertTrue(standard.hasPrefix("clear; [ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Personal. "))
-        XCTAssertTrue(standard.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth login && echo "))
+        XCTAssertTrue(standard.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && command claude auth login && echo "))
         XCTAssertTrue(standard.hasSuffix("[ -z \"$CLAUDE_CONFIG_DIR\" ] || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not empty, so Keel did not start the sign-in. Close this window and try again from Keel.'"))
     }
 
@@ -199,7 +224,7 @@ final class AccountFilesTests: XCTestCase {
                                                           authLogin: false,
                                                           notes: ["ANTHROPIC_API_KEY is set in ~/.zshrc."])
         let check = "[ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ]"
-        XCTAssertTrue(old.contains("; " + check + " && echo 'ANTHROPIC_API_KEY is set in ~/.zshrc.'; " + check + " && claude; "))
+        XCTAssertTrue(old.contains("; " + check + " && echo 'ANTHROPIC_API_KEY is set in ~/.zshrc.'; " + check + " && command claude; "))
         XCTAssertFalse(old.contains("claude auth login"))
         XCTAssertFalse(old.contains("is signed in. You can close this window"))
     }

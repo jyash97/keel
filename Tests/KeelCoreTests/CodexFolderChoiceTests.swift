@@ -40,6 +40,20 @@ final class CodexFolderChoiceTests: XCTestCase {
         XCTAssertEqual(AccountRules.codexFolderToRead(running: [], activeHome: home + "/.codex-work"),
                        home + "/.codex-work")
     }
+
+    func testAServerWithOpenChatsCountsAsRunning() {
+        // Someone who only uses Codex in Cursor: no terminal session, but the extension's server holds a chat in
+        // ~/.codex-work (the caller passes only servers with open conversations).
+        let running = AccountRules.runningCodexHomes(sessionHomes: [], serviceHomes: [home + "/.codex-work"],
+                                                     defaultHome: home + "/.codex")
+        XCTAssertEqual(running, [home + "/.codex-work"])
+        XCTAssertEqual(AccountRules.codexFolderToRead(running: running, activeHome: home + "/.codex"),
+                       home + "/.codex-work")
+        // A server without CODEX_HOME is ~/.codex; one folder seen twice is listed once.
+        let both = AccountRules.runningCodexHomes(sessionHomes: [nil], serviceHomes: [nil, home + "/.codex/"],
+                                                  defaultHome: home + "/.codex")
+        XCTAssertEqual(both, [home + "/.codex"])
+    }
 }
 
 final class BadgeLetterTests: XCTestCase {

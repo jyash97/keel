@@ -21,6 +21,10 @@
 // user's own text (`export CLAUDE_CONFIG_DIR='/Users/y/.claude'`) instead of unsetting it: see
 // AccountRules.environment. A user's own CODEX_HOME is kept by pairing the default account with that folder
 // (UserCodexHome.swift), so the default account then says `export CODEX_HOME='/Users/y/.config/codex'`.
+//
+// With "Show the account in terminal tab titles" on (TabTitleRules), both files end with the tab title lines:
+// `export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` and a prompt function for interactive shells. They are never part of
+// `launchctl` (LaunchctlEnv uses `folderVariables` only). With the setting off the files are exactly as above.
 import Foundation
 
 public struct ActiveAccountWriter {
@@ -39,30 +43,45 @@ public struct ActiveAccountWriter {
 
     /// The sh / zsh / bash file for an account.
     /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (see AccountRules.environment).
-    public static func shContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
+    /// - tabTitlesMap: "Show the account in terminal tab titles" is on: the path of its folder list
+    ///   (`Paths.tabTitlesFile`), and the title lines (`TabTitleRules.shellLines`) end the file. nil (the setting is
+    ///   off) gives exactly the file Keel wrote before that setting existed.
+    public static func shContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil,
+                                 tabTitlesMap: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        return (shHeader + env.shellLines(fish: false)).joined(separator: "\n") + "\n"
+        var lines = shHeader + env.shellLines(fish: false)
+        if let map = tabTitlesMap { lines += TabTitleRules.shellLines(fish: false, mapPath: map) }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// The fish file for an account (see `AccountEnvironment.shellLines` for why a variable is cleared with
-    /// `set -e -g`, never a bare `set -e`).
-    public static func fishContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil) -> String {
+    /// `set -e -g`, never a bare `set -e`). `tabTitlesMap` as in `shContent`.
+    public static func fishContent(for account: Account, home: String, keepDefaultConfigDir: String? = nil,
+                                   tabTitlesMap: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
-        return (shHeader + env.shellLines(fish: true)).joined(separator: "\n") + "\n"
+        var lines = shHeader + env.shellLines(fish: true)
+        if let map = tabTitlesMap { lines += TabTitleRules.shellLines(fish: true, mapPath: map) }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: - Writing
 
     /// Rewrites both files for `account`. Throws AccountError.writeFailed when a file cannot be written.
+    /// The tab title lines are added while the folder list of "Show the account in terminal tab titles" exists
+    /// (`Paths.tabTitlesFile`, written only while that setting is on: AppModel+TabTitles), so every caller of a switch
+    /// or a rewrite follows the setting without knowing about it.
     public func write(_ account: Account, keepDefaultConfigDir: String? = nil) throws {
         do {
             try paths.ensureSupportDirs()
         } catch {
             throw AccountError.writeFailed(error.localizedDescription)
         }
-        try writeFile(ActiveAccountWriter.shContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir),
+        let map: String? = FileManager.default.fileExists(atPath: paths.tabTitlesFile) ? paths.tabTitlesFile : nil
+        try writeFile(ActiveAccountWriter.shContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir,
+                                                    tabTitlesMap: map),
                       to: paths.activeAccountShFile)
-        try writeFile(ActiveAccountWriter.fishContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir),
+        try writeFile(ActiveAccountWriter.fishContent(for: account, home: paths.home, keepDefaultConfigDir: keepDefaultConfigDir,
+                                                      tabTitlesMap: map),
                       to: paths.activeAccountFishFile)
     }
 

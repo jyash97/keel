@@ -122,6 +122,8 @@ extension AppModel {
         titleReadInFlight = false
         guard detailsWatching else { return }   // the panel closed while the read ran: drop the result
         var next: [String: String] = [:]
+        // Keel's own tab titles start with the account ("Personal · fix-login"): the row shows it already.
+        let labels = workConfig.accountInTabTitles ? TabTitleRules.labels(of: workConfig.accounts) : []
         for session in detailSessions {
             let key = session.sessionKey
             guard let host = session.host, answered.contains(host) else {
@@ -129,7 +131,8 @@ extension AppModel {
                 continue
             }
             guard let tty = sessionTtys[key], let tab = byTty[tty] else { continue }
-            if let name = TerminalTitleRules.clean(tab.title, cwd: session.cwd, home: paths.home, profile: tab.profile) {
+            if let name = TerminalTitleRules.clean(tab.title, cwd: session.cwd, home: paths.home, profile: tab.profile,
+                                                   accountLabels: labels) {
                 next[key] = name
             }
         }

@@ -79,6 +79,8 @@ final class AccountsViewModel: ObservableObject {
     func closeDropdown() { app.accountsDropdownOpen = false }
     func switchTo(_ id: String) { app.switchAccount(to: id, source: .header) }
     func openTerminal(_ id: String) { app.openTerminal(forAccount: id) }
+    /// The setup line on the clipboard, for a terminal Keel cannot open (Warp, Ghostty and others).
+    func copyTerminalCommand(_ id: String) { app.copyTerminalCommand(forAccount: id) }
     /// A row's "Claude not signed in" / "Codex not signed in" line: the list closes and a terminal opens as that account
     /// and starts the sign-in (the same path as Settings, with its guards).
     func signIn(_ id: String, codex: Bool) {
@@ -167,7 +169,13 @@ final class AccountsViewModel: ObservableObject {
             card = app.newAccountSteps(for: account)
         }
 
-        let groups = AccountRules.sharedLoginGroups(accounts: accounts, identities: identities)
+        let allGroups = AccountRules.sharedLoginGroups(accounts: accounts, identities: identities)
+        let groups = SameLoginRules.visible(allGroups, kept: app.config.keptSameLogins)
+        let keptKeys = Set(app.config.keptSameLogins)
+        let kept = allGroups.filter { keptKeys.contains(SameLoginRules.key($0)) }.map {
+            KeptSameLoginModel(id: SameLoginRules.key($0),
+                               text: SameLoginRules.keptLine(labels: $0.map { AccountText.displayName($0) }))
+        }
         let warnings = groups.map { (group: [Account]) -> SharedLoginWarningModel in
             let fixes = AccountRules.sharedLoginFixTargets(group: group, claudeVersionOutput: app.claudeVersionOutput).map {
                 SharedLoginFixModel(id: $0.id, title: AccountText.signInAgain(label: AccountText.displayName($0)))
@@ -178,9 +186,11 @@ final class AccountsViewModel: ObservableObject {
                                     title: AccountText.countAsPartOfButton(label: AccountText.displayName($0.account),
                                                                            into: AccountText.displayName($0.into)))
             }
+            let labels = group.map { AccountText.displayName($0) }
+            let email = SameLoginRules.email(of: group, identities: identities)
             return SharedLoginWarningModel(id: group.map { $0.id }.joined(separator: "|"),
-                                           text: AccountRules.sharedLoginWarning(labels: group.map { AccountText.displayName($0) }),
-                                           fixes: fixes, merges: merges)
+                                           text: AccountRules.sharedLoginWarning(labels: labels, email: email),
+                                           fixes: fixes, merges: merges, keepKey: SameLoginRules.key(group))
         }
 
         let current = app.config.terminalChoice
@@ -212,7 +222,7 @@ final class AccountsViewModel: ObservableObject {
         }
 
         return AccountsSettingsModel(rows: rows, foundTitle: foundTitle, foundExpanded: foundExpanded, found: found,
-                                     newAccount: card, sharedLoginWarnings: warnings,
+                                     newAccount: card, sharedLoginWarnings: warnings, keptSameLogins: kept,
                                      overrideNote: overrideNote(overrides, accounts: accounts),
                                      versionNote: versionNote,
                                      keepConfigDir: keepConfigDirModel(accounts: accounts),
@@ -527,7 +537,13 @@ final class AccountsViewModel: ObservableObject {
     /// Claude Code keeps one sign-in for every folder (older than 2.1.88): no sign-in is started from Settings.
     var claudeNeedsUpdate: Bool { ClaudeLoginRules.needsUpdate(versionOutput: app.claudeVersionOutput) }
     /// "Sign in again in <account>" under the shared-login warning.
-    func signInAgain(_ id: String) { app.openTerminal(forAccount: id, purpose: .claudeSignInAgain) }
+    /// "Keep both": these accounts share one login on purpose; the warning goes everywhere.
+    func keepSameLogin(_ key: String) { app.keepSameLogin(key: key) }
+    /// "Warn me again" on a kept group.
+    func warnSameLoginAgain(_ key: String) { app.warnSameLoginAgain(key: key) }
+
+    /// "Sign in again in <account>": a confirm card first (AppModel+SameLogin).
+    func signInAgain(_ id: String) { app.confirmSignInAgain(accountId: id) }
     /// "Copy sign-in command": a one-liner that signs this account in from any terminal app.
     func copySignInCommand(_ id: String, codex: Bool) { app.copySignInCommand(forAccount: id, codex: codex) }
     /// "Update Claude Code" on the new-account card: a terminal runs `claude update`.
@@ -606,6 +622,9 @@ final class AccountsViewModel: ObservableObject {
     func toggleHook() { app.requestShellHookToggle() }
     func copyHookLine() { app.copyShellHookLine() }
     func setAppsFollowSwitch(_ on: Bool) { app.setAppsFollowSwitch(on) }
+    /// Advanced: "Show the account in terminal tab titles" (AppModel+TabTitles; the words are TabTitleText).
+    var accountInTabTitles: Bool { app.config.accountInTabTitles }
+    func setAccountInTabTitles(_ on: Bool) { app.setAccountInTabTitles(on) }
 
     func chooseTerminal(_ id: String) {
         if let choice = TerminalChoice(rawValue: id) { app.setTerminalChoice(choice) }

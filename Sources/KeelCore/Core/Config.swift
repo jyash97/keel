@@ -120,6 +120,13 @@ public struct Config: Equatable, Codable {
     public var appsFollowSwitch: Bool
     /// Which terminal app "Open terminal" uses. Automatic = Terminal unless iTerm2 hosts more sessions.
     public var terminalChoice: TerminalChoice
+    /// Accounts the person keeps on one Claude login on purpose ("Keep both" on the same-login warning). One entry per
+    /// group: the folders' match keys, sorted and joined with "|" (`SameLoginRules.key`). No email is saved. A group
+    /// that gains another folder gets a new key, so it warns again.
+    public var keptSameLogins: [String] = []
+    /// "Show the account in terminal tab titles" (off by default): tabs read "Personal · fix-login" in terminals Keel
+    /// sets up (TabTitleRules).
+    public var accountInTabTitles: Bool = false
     /// "Keep my CLAUDE_CONFIG_DIR for <Default>": the user's own shell file or launchd sets CLAUDE_CONFIG_DIR to the
     /// default folder, and they chose (on the confirm card of "New terminals use the selected account") that the
     /// default account keeps that value instead of unsetting it. Off by default; older files get off.
@@ -296,7 +303,7 @@ public struct Config: Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case scanRoots, staleDays, worktreeRemoval, worktreeRemovalChosen, leakThresholdGB, awakeBatteryFloor, profileLabels, profileColors
         case idleMinutes, menuBarMode, warnAt, appearance, notifyIdle, notifyFinished
-        case accounts, activeAccountId, appsFollowSwitch, terminalChoice
+        case accounts, activeAccountId, appsFollowSwitch, terminalChoice, keptSameLogins, accountInTabTitles
         case defaultAccountKeepsConfigDir, defaultAccountConfigDir
         case lidModeEnabled, lidModeWarned, lidModeHours, lidRunOpen
         case notifyLimitReset, notifyScheduledReset, confirmedAccountNames, confirmedNamesSeeded
@@ -377,6 +384,8 @@ public struct Config: Equatable, Codable {
         activeAccountId = activeId
         appsFollowSwitch = (try? c.decodeIfPresent(Bool.self, forKey: .appsFollowSwitch)) ?? d.appsFollowSwitch
         terminalChoice = (try? c.decodeIfPresent(TerminalChoice.self, forKey: .terminalChoice)) ?? d.terminalChoice
+        keptSameLogins = (try? c.decodeIfPresent([String].self, forKey: .keptSameLogins)) ?? d.keptSameLogins
+        accountInTabTitles = (try? c.decodeIfPresent(Bool.self, forKey: .accountInTabTitles)) ?? d.accountInTabTitles
         // Keep my CLAUDE_CONFIG_DIR: missing or wrong-typed means off; the text is kept exactly (an empty one is none).
         defaultAccountKeepsConfigDir = (try? c.decodeIfPresent(Bool.self, forKey: .defaultAccountKeepsConfigDir))
             ?? d.defaultAccountKeepsConfigDir

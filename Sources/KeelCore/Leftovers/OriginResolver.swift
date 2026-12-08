@@ -12,21 +12,15 @@ public enum OriginResolver {
     /// The origin of a process the Codex background service started (an MCP server, a command).
     public static let codexService = "Codex helper"
 
-    /// Origin from the environment variables Keel keeps (see ProcArgsParser.defaultEnvKeys).
+    /// Origin from the environment variables Keel keeps (see ProcArgsParser.defaultEnvKeys), named by the one host
+    /// table (`HostRules`). The bundle id comes first: Cursor and Windsurf set TERM_PROGRAM=vscode like VS Code, and
+    /// only their bundle ids tell them apart. A known bundle id names its app even without TERM_PROGRAM.
     public static func fromEnv(_ env: [String: String]) -> String? {
         if env["CLAUDECODE"] == "1" { return "Claude Code" }
-        let bundleId = (env["__CFBundleIdentifier"] ?? "").lowercased()
-        switch env["TERM_PROGRAM"] ?? "" {
-        case "vscode":
-            // Cursor is built on VS Code and sets the same TERM_PROGRAM; its bundle id contains "todesktop".
-            return bundleId.contains("todesktop") ? "Cursor" : "VS Code or Cursor"
-        case "Apple_Terminal": return "Terminal"
-        case "iTerm.app": return "iTerm2"
-        case "ghostty": return "Ghostty"
-        case "WarpTerminal": return "Warp"
-        default: break
-        }
-        if env["VSCODE_PID"] != nil { return bundleId.contains("todesktop") ? "Cursor" : "VS Code or Cursor" }
+        if let id = env["__CFBundleIdentifier"], let app = HostRules.app(forBundleId: id) { return app.name }
+        let program = env["TERM_PROGRAM"] ?? ""
+        if program == "vscode" || env["VSCODE_PID"] != nil { return "VS Code or Cursor" }
+        if let app = HostRules.app(forTermProgram: program) { return app.name }
         return nil
     }
 

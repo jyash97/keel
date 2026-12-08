@@ -36,33 +36,123 @@ public enum TerminalCommandRules {
     /// - extra: a command to run after the variables are set (for example "codex login"); nil clears the screen.
     /// - keepDefaultConfigDir: `Config.defaultConfigDirToKeep` (see AccountRules.environment). The same value must be
     ///   passed to the sign-in lines below, so their check matches what this line set.
+    /// - login: who is signed in to this account's folder, for the line the new window prints (`TerminalLoginNote`).
+    /// - tabTitles: "Show the account in terminal tab titles" is on: `export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`
+    ///   (fish: `set -gx`) right after the folder variables, so Claude Code's own title does not take turns with the
+    ///   one keel-hook.sh asks for (TabTitleRules).
+    /// - checkScript: the path of the installed `TerminalCheckScript`. The window then runs it for the lines about
+    ///   itself, which keeps the typed line short (a shell still starting keeps at most 1,024 typed bytes). nil types
+    ///   the checks in full (`accountCheckLines`).
     public static func setupCommand(account: Account, home: String, shell: ShellKind, extra: String?,
-                                    keepDefaultConfigDir: String? = nil) -> String {
+                                    keepDefaultConfigDir: String? = nil,
+                                    login: TerminalLoginNote = TerminalLoginNote(),
+                                    tabTitles: Bool = false, checkScript: String? = nil) -> String {
         let env = AccountRules.environment(for: account, home: home, keepDefaultConfigDir: keepDefaultConfigDir)
         // The same lines as the active-account files (sh syntax for zsh, bash and any other shell).
         var parts = env.shellLines(fish: shell == .fish)
+        if tabTitles {
+            parts.insert(TabTitleRules.disableLine(fish: shell == .fish), at: min(env.folderVariables.count, parts.count))
+        }
         if let command = extra, !command.isEmpty {
             parts.append(command)
         } else {
             parts.append("clear")
-            parts.append(contentsOf: accountCheckLines(env: env, shell: shell))
+            if let script = checkScript {
+                parts.append(contentsOf: scriptCheckLines(script: script, env: env, home: home, shell: shell, login: login))
+            } else {
+                parts.append(contentsOf: accountCheckLines(env: env, shell: shell, login: login))
+            }
         }
         return parts.joined(separator: "; ")
     }
 
-    /// The last two lines of a plain "Open terminal as <account>": one line says which account this terminal now
-    /// uses and the folder Claude Code reads, so the person can see it worked; or, when CLAUDE_CONFIG_DIR is not the
-    /// account's value right after the line set it (a profile that starts another shell, an alias or function that
-    /// wraps export, a shell that ignored the line), one line says so plainly instead of leaving a terminal that
-    /// silently runs another account.
-    static func accountCheckLines(env: AccountEnvironment, shell: ShellKind) -> [String] {
+    /// The last lines of a plain "Open terminal as <account>". The first says which account this terminal now uses,
+    /// the folder Claude Code reads and, when Keel knows it, who is signed in there ("signed in as me@x.com", and that
+    /// another account is signed in to the same login). Then, by name only (never a value), anything in this shell that
+    /// would still pick another account: a credential variable (`AccountEnvironmentRules.overridingNames`), a `claude`
+    /// alias or function, or a `claude` script on the PATH, that mentions CLAUDE_CONFIG_DIR or a credential. The last
+    /// lines check CLAUDE_CONFIG_DIR and CODEX_HOME and say plainly when either is not the account's value, instead of
+    /// leaving a terminal that silently runs another account. The last command ends with status 0 when all is well.
+    static func accountCheckLines(env: AccountEnvironment, shell: ShellKind,
+                                  login: TerminalLoginNote = TerminalLoginNote()) -> [String] {
         let quote = quoter(shell)
         let (check, expected) = variableCheck("CLAUDE_CONFIG_DIR", value: env.claudeConfigDir, quote: quote)
+        let (codexCheck, codexExpected) = variableCheck("CODEX_HOME", value: env.codexHome, quote: quote)
         let folder = env.claudeConfigDir ?? "~/.claude"
-        let ok = "Keel: this terminal uses \(env.label). Claude Code here reads \(folder)."
+        var ok = "Keel: this terminal uses \(env.label). Claude Code here reads \(folder)"
+        if let email = login.email, !email.isEmpty {
+            ok += ", signed in as \(email)."
+        } else {
+            ok += "."
+        }
+        if !login.sharedWith.isEmpty {
+            ok += " " + namesList(login.sharedWith)
+                + (login.sharedWith.count == 1 ? " is" : " are") + " signed in to the same Claude login."
+        }
         let wrong = "Keel: CLAUDE_CONFIG_DIR in this terminal is not \(expected), so claude here would not use "
             + "\(env.label). Something in your shell setup changed it; close this window and try again from Keel."
-        return [check + " && echo " + quote(ok), check + " || echo " + quote(wrong)]
+        let codexWrong = "Keel: CODEX_HOME in this terminal is not \(codexExpected), so codex here would not use "
+            + "\(env.label)."
+        var lines = [check + " && echo " + quote(ok)]
+        for name in AccountEnvironmentRules.overridingNames {
+            let text = "Keel: \(name) is set in this terminal, so Claude Code uses it instead of \(env.label)'s sign-in."
+            lines.append("[ -n \"$" + name + "\" ] && echo " + quote(text))
+        }
+        if shell != .fish {
+            lines.append(contentsOf: wrapperCheckLines(label: env.label, quote: quote))
+        }
+        lines.append(codexCheck + " || echo " + quote(codexWrong))
+        lines.append(check + " || echo " + quote(wrong))
+        return lines
+    }
+
+    /// The short form of `accountCheckLines`: run the installed `TerminalCheckScript` with the account's values, then
+    /// (zsh and bash) the alias-or-function check, which only the shell itself can answer.
+    static func scriptCheckLines(script: String, env: AccountEnvironment, home: String, shell: ShellKind,
+                                 login: TerminalLoginNote) -> [String] {
+        let quote = quoter(shell)
+        var folder = env.claudeConfigDir ?? "~/.claude"
+        if folder.hasPrefix(home + "/") { folder = "~" + folder.dropFirst(home.count) }
+        var shared = ""
+        if !login.sharedWith.isEmpty {
+            shared = namesList(login.sharedWith) + (login.sharedWith.count == 1 ? " is" : " are")
+                + " signed in to the same Claude login."
+        }
+        let args = [env.label, env.claudeConfigDir ?? "", env.codexHome ?? "", folder, login.email ?? "", shared]
+        var lines = ["sh " + quote(script) + " " + args.map(quote).joined(separator: " ")]
+        if shell != .fish {
+            let wrapper = "Keel: in your shell, claude is an alias or function that picks its own account, so it may "
+                + "not use \(env.label). Type command claude to skip it."
+            lines.append("case \"$( { alias claude; declare -f claude; } 2>/dev/null )\" in "
+                + "*CLAUDE_CONFIG_DIR*|*CLAUDE_CODE_OAUTH_TOKEN*|*ANTHROPIC_API_KEY*) echo " + quote(wrapper) + ";; esac")
+        }
+        return lines
+    }
+
+    /// "Work", "Work and Home", "Work, Home and Lab".
+    static func namesList(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// zsh and bash only: says when `claude` in this shell is an alias or function, or a shell script on the PATH, that
+    /// sets CLAUDE_CONFIG_DIR or a credential itself (`claude` would then not use the account Keel set). A plain alias
+    /// that only adds flags stays quiet. A shell script is told apart from Claude Code's own program by its first line
+    /// (`#!` naming a shell), so the native program and npm's `cli.js` (`#!/usr/bin/env node`) are never searched.
+    static func wrapperCheckLines(label: String, quote: (String) -> String) -> [String] {
+        let pattern = "*CLAUDE_CONFIG_DIR*|*CLAUDE_CODE_OAUTH_TOKEN*|*ANTHROPIC_API_KEY*"
+        let wrapper = "Keel: in your shell, claude is an alias or function that picks its own account, so it may not "
+            + "use \(label). Type command claude to skip it."
+        let script = "Keel: the claude command on your PATH is a script that sets CLAUDE_CONFIG_DIR itself, so it may "
+            + "not use \(label)."
+        return [
+            "case \"$( { alias claude; declare -f claude; } 2>/dev/null )\" in " + pattern + ") echo "
+                + quote(wrapper) + ";; esac",
+            "_keel_p=\"$(command -v claude 2>/dev/null)\"",
+            "case \"$_keel_p\" in /*) head -n 1 \"$_keel_p\" 2>/dev/null | grep -q '^#!.*sh' && grep -q "
+                + "CLAUDE_CONFIG_DIR \"$_keel_p\" 2>/dev/null && echo " + quote(script) + ";; esac",
+            "unset _keel_p",
+        ]
     }
 
     /// The check a sign-in line runs before anything else: CLAUDE_CONFIG_DIR (or CODEX_HOME) in this shell is exactly
@@ -107,9 +197,11 @@ public enum TerminalCommandRules {
         }
         if authLogin {
             let done = "Keel: \(env.label) is signed in. You can close this window."
-            parts.append(check + " && claude auth login && echo " + quote(done))
+            // `command claude`: a `claude` alias or function of the person's (extra flags, another folder) must not
+            // change what Keel runs.
+            parts.append(check + " && command claude auth login && echo " + quote(done))
         } else {
-            parts.append(check + " && claude")
+            parts.append(check + " && command claude")
         }
         let warning = "Keel: CLAUDE_CONFIG_DIR in this terminal is not \(expected), so Keel did not start the sign-in. Close this window and try again from Keel."
         parts.append(check + " || echo " + quote(warning))
@@ -143,7 +235,8 @@ public enum TerminalCommandRules {
         let (check, expected) = variableCheck("CLAUDE_CONFIG_DIR", value: env.claudeConfigDir, quote: quote)
         let warning = "Keel: CLAUDE_CONFIG_DIR in this terminal is not \(expected), so Keel did not sign out or in. Close this window and try again from Keel."
         return check + " && echo " + quote(claudeBrowserIntro(label: env.label)) + "; "
-            + check + " && claude auth logout; " + check + " && claude auth login; " + check + " || echo " + quote(warning)
+            + check + " && command claude auth logout; " + check + " && command claude auth login; " + check
+            + " || echo " + quote(warning)
     }
 
     // MARK: - Commands to copy (any terminal app)
@@ -194,5 +287,19 @@ public enum TerminalCommandRules {
             let terminal = hosts.filter { $0 == "Terminal" }.count
             return iterm > terminal ? .iterm2 : .terminal
         }
+    }
+}
+
+/// Who is signed in to the folder a new "Open terminal as" window uses, for the line it prints. Plain values Keel
+/// already shows in Settings: the email from the folder's `.claude.json` or `claude auth status`, never a token.
+public struct TerminalLoginNote: Equatable {
+    /// The Claude login's email, nil when Keel does not know it.
+    public var email: String?
+    /// The other accounts signed in to the same login (`AccountRules.sharedLoginGroups`), by name.
+    public var sharedWith: [String]
+
+    public init(email: String? = nil, sharedWith: [String] = []) {
+        self.email = email
+        self.sharedWith = sharedWith
     }
 }

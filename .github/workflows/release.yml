@@ -249,7 +249,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           # The first bullet of the notes, for the one-line notice in Keel.
-          NOTES="$(grep -m1 -E '^[-*] ' "$RUNNER_TEMP/notes.md" | sed -E 's/^[-*] +//; s/\*\*//g' | cut -c1-150 || true)"
+          # Its bold title when it has one ("**Check now.** Settings ..." gives "Check now."), else its first sentence,
+          # never a sentence cut in the middle.
+          FIRST="$(grep -m1 -E '^[-*] ' "$RUNNER_TEMP/notes.md" | sed -E 's/^[-*] +//' || true)"
+          NOTES="$(printf '%s' "$FIRST" | sed -nE 's/^\*\*([^*]+)\*\*.*/\1/p' | cut -c1-150)"
+          if [ -z "$NOTES" ]; then
+            NOTES="$(printf '%s' "$FIRST" | sed -E 's/\*\*//g; s/([.!?]) .*/\1/' | cut -c1-150)"
+          fi
           URL="https://github.com/${{ github.repository }}/releases/download/v$VERSION/Keel-$VERSION.dmg"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

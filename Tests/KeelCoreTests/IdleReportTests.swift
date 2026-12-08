@@ -230,6 +230,19 @@ final class IdleReportRulesTests: XCTestCase {
         XCTAssertEqual(items(sessions: [s]).count, 0)   // no clock yet
     }
 
+    func testExcludedSessionsAreLeftOut() {
+        // Editor chats left behind have one group per editor (LeftBehindRules), so they are not listed here as well.
+        let kept = session(10)
+        let left = session(11)
+        let clocks = clock(for: kept, secondsAgo: 9_000).merging(clock(for: left, secondsAgo: 9_000)) { a, _ in a }
+        let all = IdleReportRules.items(sessions: [kept, left], quietClocks: clocks, quiet: [], thresholdSeconds: hour,
+                                        now: t0)
+        XCTAssertEqual(all.map { $0.pid }, [10, 11])
+        let some = IdleReportRules.items(sessions: [kept, left], quietClocks: clocks, quiet: [quietProcess(6)],
+                                         thresholdSeconds: hour, now: t0, excluding: [left.sessionKey])
+        XCTAssertEqual(some.map { $0.pid }.sorted(), [6, 10])
+    }
+
     func testWorkingAndNeedsYouSessionsAreNeverListed() {
         let working = session(10, status: .working)
         let waiting = session(11, status: .needsYou("Waiting for you"))

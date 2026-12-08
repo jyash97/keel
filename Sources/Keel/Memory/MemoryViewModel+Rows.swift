@@ -127,8 +127,12 @@ extension MemoryViewModel {
         for l in all { byOrigin[l.origin, default: []].append(l) }
         // Alphabetical, not by size: groups keep their place while sizes move.
         let ordered = byOrigin.sorted { a, b in a.key < b.key }
+        // Editor chats left behind: one group per editor, first (MemoryViewModel+LeftBehind.swift).
+        let editors = leftBehindGroupsCore
+        let editorBytes = editors.reduce(UInt64(0)) { $0 + $1.bytes }
         // The bar is scaled to the biggest group, wherever it sits in the alphabetical order.
-        let biggest = Double(max(ordered.map { totalBytes($0.value) }.max() ?? 1, 1))
+        let biggest = Double(max(max(ordered.map { totalBytes($0.value) }.max() ?? 1,
+                                     editors.map { $0.bytes }.max() ?? 1), 1))
 
         let groups = ordered.map { entry -> GroupModel in
             let bytes = totalBytes(entry.value)
@@ -147,12 +151,13 @@ extension MemoryViewModel {
         }
 
         let recent = report.recentlyOrphaned.count
+        let freeable = staleBytes + editorBytes
         return LeftoversModel(
             title: "Left running by agents",
             subtitle: "Processes an agent or terminal started that are quiet and no longer needed.",
-            trailing: staleBytes > 0 ? "\(Fmt.bytes(staleBytes)) can be freed" : "",
-            isEmpty: all.isEmpty,
-            groups: groups,
+            trailing: freeable > 0 ? "\(Fmt.bytes(freeable)) can be freed" : "",
+            isEmpty: all.isEmpty && editors.isEmpty,
+            groups: leftBehindGroups(biggest: biggest) + groups,
             cleanUpLabel: stale.isEmpty ? nil : "Stop \(MemoryWords.processes(stale.count)) \u{00B7} \(Fmt.bytes(staleBytes))",
             recentNote: recent > 0 ? "\(recent) more \(recent == 1 ? "was" : "were") left running recently. Keel waits until \(recent == 1 ? "it is" : "they are") quiet before offering to stop \(recent == 1 ? "it" : "them")." : nil)
     }

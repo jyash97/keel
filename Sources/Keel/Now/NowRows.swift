@@ -161,7 +161,8 @@ struct LidCheckCard: View {
 }
 
 /// A permission request: who asks and what for, the command in full (monospaced, never clipped), and three
-/// choices. Allow is primary, Deny secondary, "Answer in terminal" a text button (it also jumps to the terminal).
+/// choices. Allow is primary, Deny secondary, "Answer in Cursor" / "Answer in iTerm2" (the app the agent runs in, from
+/// the model; "Answer in terminal" when no session matched) a text button (it also jumps there).
 /// Allow is there only when ALL of it is on screen (KeelCore `AskRules.visibility(of:)`, carried in the model): a
 /// command cut at 300 characters or with more lines than shown, hidden characters (shown as "<U+202E>" markers), or a
 /// request Keel shows only in part (a file edit, a web fetch, an MCP tool: decision 10) gets a line that says why, and
@@ -209,7 +210,7 @@ struct AskRowView: View {
             }
             HStack(spacing: 8) {
                 if canAllow {
-                    TextButton(title: AskText.answerInTerminal, action: onTerminal)
+                    TextButton(title: model.answerLabel, action: onTerminal)
                 }
                 Spacer(minLength: 0)
                 Button(AskText.deny, action: onDeny)
@@ -219,7 +220,7 @@ struct AskRowView: View {
                         .buttonStyle(KeelButtonStyle(kind: .primary))
                 } else {
                     // Keel can't show all of it, so the answer belongs where all of it is (decision 10).
-                    Button(AskText.answerInTerminal, action: onTerminal)
+                    Button(model.answerLabel, action: onTerminal)
                         .buttonStyle(KeelButtonStyle(kind: .primary))
                 }
             }
@@ -299,59 +300,36 @@ struct LimitPauseRowView: View {
     }
 }
 
-/// One session: state dot, "name \u{00B7} state word", a branch-and-age line, and a trailing column (84 pt) with what the
-/// conversation has used against its budget, the context bar, or Jump (needs you) / Resume (budget pause).
-/// There are no nested buttons: the left part is one button that jumps to the session's terminal; Jump and Resume
-/// are their own buttons beside it. Needs-you rows sit on a soft amber background. Idle rows are quieter and hollow.
+/// One session: state dot, "name \u{00B7} state word", a branch-and-age line, and a trailing column (at least 84 pt) with
+/// what the conversation has used against its budget, the context bar, or the jump button (needs you: "Jump", "Open
+/// Cursor", "Switch to Warp") / Resume (budget pause). There are no nested buttons: the left part is one button that
+/// jumps to the session (KeelCore `JumpTargetRules`); the jump button and Resume are their own buttons beside it. A
+/// session with nothing to jump to (its app let go of it) is not a button at all: it says so on a line of its own, and
+/// the tooltip says why. Needs-you rows sit on a soft amber background. Idle rows are quieter and hollow.
 struct SessionRowView: View {
     let model: SessionRowModel
     let vm: NowViewModel
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Button(action: { vm.jump(pid: model.pid) }) {
-                HStack(spacing: 0) {
-                    // The dot is the row's leading column (10 pt to the text, like the "3 idle" fold) and sits on the
-                    // name's capital letters, so it stays beside the first line when the row wraps to three.
-                    DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
-                        dot
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            headline
-                                .lineLimit(1)
-                            Text(model.subtitle)
-                                .font(Typo.meta)
-                                .foregroundStyle(model.dot == .idle ? Tk.text3 : Tk.text2)
-                                // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
-                                .lineLimit(model.dot == .needsYou ? 3 : 2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            // One extra line at most: a stuck subagent, else using tokens fast, else the subagents at work.
-                            // Words as well as colour: "may be stuck", "fast" and "runs out" are in the text itself.
-                            if let line = model.extraLine {
-                                Text(line.text)
-                                    .font(Typo.meta)
-                                    .foregroundStyle(line.tone == .neutral ? Tk.text3 : Tk.textColor(line.tone))
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 0)
+            if model.canJump {
+                Button(action: { vm.jump(pid: model.pid) }) {
+                    leading
                 }
-                .padding(.leading, Sp.rowH)
-                .padding(.vertical, Sp.rowV)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // Hit area rule: the whole padded area, including the transparent gaps, is clickable.
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help(model.help)
+                .accessibilityLabel(Text(accessibilityText))
+                .accessibilityHint(Text(model.jumpHint))
+            } else {
+                leading
+                    .help(model.help)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(accessibilityText))
             }
-            .buttonStyle(.plain)
-            .help(model.help)
-            .accessibilityLabel(Text(accessibilityText))
-            .accessibilityHint(Text("Brings its terminal to the front"))
 
             if hasTrailing {
                 trailing
-                    .frame(width: 84, alignment: .trailing)
+                    .frame(minWidth: 84, alignment: .trailing)
                     .padding(.trailing, Sp.rowH)
             }
         }
@@ -365,14 +343,62 @@ struct SessionRowView: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// The dot, the name and state word, the subtitle and the extra lines: the jump button's content, or the plain row.
+    private var leading: some View {
+        HStack(spacing: 0) {
+            // The dot is the row's leading column (10 pt to the text, like the "3 idle" fold) and sits on the
+            // name's capital letters, so it stays beside the first line when the row wraps to three.
+            DotLabel(textSize: Typo.bodySize, spacing: Sp.leadGap) {
+                dot
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    headline
+                        .lineLimit(1)
+                    Text(model.subtitle)
+                        .font(Typo.meta)
+                        .foregroundStyle(model.dot == .idle ? Tk.text3 : Tk.text2)
+                        // What a session asked for is never cut with "\u{2026}": it wraps to 3 lines.
+                        .lineLimit(model.dot == .needsYou ? 3 : 2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // One extra line at most: a stuck subagent, else using tokens fast, else the subagents at work.
+                    // Words as well as colour: "may be stuck", "fast" and "runs out" are in the text itself.
+                    if let line = model.extraLine {
+                        Text(line.text)
+                            .font(Typo.meta)
+                            .foregroundStyle(line.tone == .neutral ? Tk.text3 : Tk.textColor(line.tone))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // Nothing to jump to: "Detached from Cursor · nothing to jump to". Quiet; the tooltip says why.
+                    if let line = model.noTargetLine {
+                        Text(line)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.text3)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, Sp.rowH)
+        .padding(.vertical, Sp.rowV)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Hit area rule: the whole padded area, including the transparent gaps, is clickable.
+        .contentShape(Rectangle())
+    }
+
     private var hasTrailing: Bool {
-        model.dot == .needsYou || model.budgetPauseId != nil || model.amountText != nil || model.contextText != nil
+        if model.dot == .needsYou && model.jumpLabel != nil { return true }
+        return model.budgetPauseId != nil || model.amountText != nil
+            || (model.dot != .needsYou && model.contextText != nil)
     }
 
     /// What VoiceOver reads for the jump button: name, state word, what it asked for, amount, context.
     private var accessibilityText: String {
         var parts = [model.name, model.statusWord, model.subtitle]
         if let line = model.extraLine?.text { parts.append(line) }
+        if let line = model.noTargetLine { parts.append(line) }
         parts.append(contentsOf: model.subagentDetails)
         if let amount = model.amountText { parts.append(amount) }
         if let context = model.contextText { parts.append(context) }
@@ -403,10 +429,13 @@ struct SessionRowView: View {
     @ViewBuilder
     private var trailing: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            if model.dot == .needsYou {
-                Button("Jump") { vm.jump(pid: model.pid) }
+            if model.dot == .needsYou, let label = model.jumpLabel {
+                Button(label) { vm.jump(pid: model.pid) }
                     .buttonStyle(KeelButtonStyle(kind: model.jumpIsPrimary ? .primary : .secondary))
-                    .accessibilityLabel(Text("Jump to \(model.name)"))
+                    // "Open Cursor" and "Switch to Warp" keep their full width; the words beside them wrap instead.
+                    .fixedSize()
+                    .help(model.help)
+                    .accessibilityLabel(Text(model.jumpSpoken ?? label))
             } else if let pauseId = model.budgetPauseId {
                 Pill(text: "Paused", tone: .warn)
                 Button("Resume") { vm.resumePause(id: pauseId) }

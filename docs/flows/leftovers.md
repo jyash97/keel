@@ -46,6 +46,19 @@
         ▼ AppModel.apply → MemoryViewModel (groups by origin, rows, labels) → MemoryView
 ```
 
+Editor chats left behind (a second source of the section, sessions rather than processes):
+
+```
+AppModel.tick → evaluateLeftBehind (Memory/AppModel+LeftBehind.swift)
+   quiet clocks (IdleReportRules), newest hook event per session (LeftBehindRules.lastEventTimes),
+   held sessions (limit pause, memory pause, frozen commands), sessions with a running subagent
+   → LeftBehindRules.judge → TickResult.leftBehind; their keys go to IdleReportRules.items(excluding:)
+        │
+        ▼ AppModel.leftBehind → MemoryViewModel+LeftBehind (one group per editor, id "editor:<host>", first in
+          the section; out of "AI agents" and the agents' part of the bar) and NowViewModel (one folded line per
+          editor, the "Worth a look" line; out of the session rows and the idle count)
+```
+
 Rows: `MemoryViewModel.leftoverRow` puts "Quiet for 1h 36m · port 3000" on line 2 (kind only under a minute),
 the pill "Left running" when idle or "Not quiet yet", and the reason behind Details; only idle, non-zombie
 leftovers are in the "Stop N processes" button (`ProcessReport.staleLeftovers`).

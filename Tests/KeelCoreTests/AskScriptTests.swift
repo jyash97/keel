@@ -186,6 +186,35 @@ final class AskScriptTests: XCTestCase {
         process.waitUntilExit()
     }
 
+    /// Codex (on every surface) and a background Claude subagent show their own prompt only after the hook returns,
+    /// so with no cap given the script waits 30 seconds for them instead of 120.
+    func testCodexAndSubagentRequestsWaitLessByDefault() throws {
+        for (tool, body) in [("codex", payload), ("claude", payload.replacingOccurrences(of: "{\"hook_event_name\"", with: "{\"agent_id\":\"a1\",\"hook_event_name\""))] {
+            beat()
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = [paths.askScript, tool, "PermissionRequest"]
+            process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
+            let input = Pipe()
+            process.standardInput = input
+            process.standardOutput = Pipe()
+            process.standardError = Pipe()
+            try process.run()
+            try? input.fileHandleForWriting.write(contentsOf: Data(body.utf8))
+            try? input.fileHandleForWriting.close()
+            let deadline = Date().addingTimeInterval(requestDeadline)
+            while Date() < deadline, requestFiles().isEmpty { Thread.sleep(forTimeInterval: 0.05) }
+            let name = requestFiles().first
+            if let name = name, let data = fm.contents(atPath: paths.askDir + "/" + name) {
+                XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"cap\":30,"), "\(tool): a 30 s wait")
+            } else {
+                XCTFail("\(tool): the script wrote no request file")
+            }
+            process.terminate()
+            process.waitUntilExit()
+        }
+    }
+
     func testWithNoAnswerItGivesUpAtTheCapAndPrintsNothing() throws {
         beat()
         let r = try run(["claude", "PermissionRequest", "2"])

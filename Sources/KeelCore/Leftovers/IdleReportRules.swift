@@ -85,12 +85,15 @@ public enum IdleReportRules {
     /// - sessions: from the tick, with status filled in.
     /// - quietClocks: from `updateQuietClocks`.
     /// - quiet: the leftover engine's quiet processes.
+    /// - excluding: session keys (`AgentSession.sessionKey`) listed elsewhere: the editor chats left behind
+    ///   (LeftBehindRules) have one group per editor, so they are not listed here one by one as well.
     public static func items(sessions: [AgentSession], quietClocks: [String: Date], quiet: [QuietProcess],
-                             thresholdSeconds: TimeInterval, now: Date) -> [IdleItem] {
+                             thresholdSeconds: TimeInterval, now: Date, excluding: Set<String> = []) -> [IdleItem] {
         var out: [IdleItem] = []
 
         for session in sessions where session.pid > 1 {
             let key = SessionActivity.key(pid: session.pid, startSec: session.startSec)
+            if excluding.contains(key) { continue }
             guard let idle = sessionIdleSeconds(session, clock: quietClocks[key], now: now),
                   TimeInterval(idle) >= thresholdSeconds else { continue }
             if let host = session.host, multiplexerHosts.contains(host.lowercased()) { continue }

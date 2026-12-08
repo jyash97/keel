@@ -82,6 +82,7 @@ extension AppModel {
     /// writes the active-account files and looks at the shell hook and the Codex folders.
     func startAccounts() {
         seedConfirmedNamesIfNeeded()   // before the dispatch, so no naming card flashes at launch
+        startTabTitles()               // the tab title list first, so the files below follow the setting
         let snapshot = config
         let discovery = profileDiscovery
         let integration = claude

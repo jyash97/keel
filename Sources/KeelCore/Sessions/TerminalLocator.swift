@@ -6,8 +6,8 @@
 //   2. bundleId:    macOS puts the launching app's id in the environment variable
 //                   __CFBundleIdentifier ("com.apple.Terminal", "com.googlecode.iterm2",
 //                   Cursor's id ...). Shells and everything started from them inherit it.
-//      termProgram: TERM_PROGRAM ("iTerm.app", "ghostty" ...), mapped to a bundle id only when the
-//                   first two are missing (`bundleId(forTermProgram:)`).
+//      termProgram: TERM_PROGRAM ("iTerm.app", "ghostty" ...), mapped to a bundle id through the host table
+//                   (HostRules) only when the first two are missing (`bundleId(forTermProgram:)`).
 //   3. tty:         the session's terminal device ("/dev/ttys003"). Terminal and iTerm2 can be
 //                   asked (AppleScript) which tab owns that device, so Jump selects the exact tab.
 // Only reads; nothing is stored.
@@ -47,16 +47,11 @@ public enum TerminalLocator {
         Libproc.bsdInfo(pid).flatMap { Libproc.ttyPath($0.ttyDev) }
     }
 
-    /// Bundle id for a TERM_PROGRAM value, used only when the other two clues are missing.
+    /// Bundle id for a TERM_PROGRAM value, used only when the other two clues are missing. From the one host table
+    /// (`HostRules`). nil for "vscode": VS Code, Cursor, Windsurf and VSCodium all set it, so it names none of them
+    /// (their bundle id, the second clue, does).
     public static func bundleId(forTermProgram value: String?) -> String? {
-        switch value ?? "" {
-        case "Apple_Terminal": return "com.apple.Terminal"
-        case "iTerm.app": return "com.googlecode.iterm2"
-        case "ghostty": return "com.mitchellh.ghostty"
-        case "WarpTerminal": return "dev.warp.Warp-Stable"
-        case "WezTerm": return "com.github.wez.wezterm"
-        case "vscode": return "com.microsoft.VSCode"
-        default: return nil
-        }
+        guard let value = value, let app = HostRules.app(forTermProgram: value) else { return nil }
+        return app.bundleIds.first
     }
 }

@@ -75,6 +75,13 @@ struct AccountSettingsRowModel: Identifiable, Equatable {
     var isAlwaysKept = false
 }
 
+/// "Work and Personal share one login on purpose" with Warn me again (Settings > Accounts).
+struct KeptSameLoginModel: Identifiable, Equatable {
+    /// The key in Config.keptSameLogins.
+    var id: String
+    var text: String
+}
+
 /// The shared-login warning for one group of accounts: a "Count <account> as part of <account>" button per account
 /// that can be counted as one with the account keeping the login (one login, one account), and a "Sign in again in
 /// <account>" button per account that should get its own login.
@@ -85,6 +92,8 @@ struct SharedLoginWarningModel: Identifiable, Equatable {
     var fixes: [SharedLoginFixModel]
     /// "Count Personal as part of Default" (the id is the account counted as part).
     var merges: [SharedLoginFixModel] = []
+    /// "Keep both": the key saved in Config.keptSameLogins (`SameLoginRules.key`).
+    var keepKey: String = ""
 }
 
 struct SharedLoginFixModel: Identifiable, Equatable {
@@ -242,6 +251,8 @@ struct AccountsSettingsModel {
     var newAccount: NewAccountStepsModel?
     /// One warning per group of accounts that share a Claude login, each with its fix buttons.
     var sharedLoginWarnings: [SharedLoginWarningModel]
+    /// Groups kept on one login on purpose ("Keep both"): one quiet line each, with Warn me again.
+    var keptSameLogins: [KeptSameLoginModel] = []
     /// One calm note when a variable or apiKeyHelper makes accounts use one sign-in; nil when none was found.
     var overrideNote: String? = nil
     /// "Separate sign-ins per account need a recent Claude Code. ..." when `claude --version` is older than 2.1.88.

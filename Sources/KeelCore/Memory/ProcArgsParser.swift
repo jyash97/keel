@@ -19,7 +19,8 @@ public struct ParsedProcArgs: Equatable {
 
 public enum ProcArgsParser {
     /// The first two name the agent profile; the rest are "who started me" hints for leftovers
-    /// (see OriginResolver.fromEnv).
+    /// (see OriginResolver.fromEnv) and for the app a session runs in (`__CFBundleIdentifier` and
+    /// `TERM_PROGRAM`, see HostRules). Only names of folders and apps: never add a key that can hold a secret.
     public static let defaultEnvKeys: Set<String> = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "TERM_PROGRAM",
                                                      "__CFBundleIdentifier", "CLAUDECODE", "VSCODE_PID"]
 

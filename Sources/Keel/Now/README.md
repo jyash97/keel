@@ -82,16 +82,26 @@ line says what the tab is for: "What your agents are doing and how much of your 
      "3 idle". A row is `[button: dot, "name · state word", branch · age]` plus a trailing 84 pt column, with no nested
      buttons. Trailing: what the conversation has used against its budget ("$3.10 of $5" and a 64 pt bar, amber from 70 %;
      Codex "1.2M of 2M"), else just "$3.10" / "1.2M tokens" when known, then "62% context"; **Paused** and **Resume** when
-     this conversation reached its budget; a real **Jump** button on a needs-you row, which keeps its amber
-     background (primary, or secondary while a permission request of that session waits in the "Waiting for you" block:
-     Allow is the action then, `jumpIsPrimary`). The host app is in the row's tooltip ("Running in iTerm2"). Words: "Needs you", "Asking you a question",
+     this conversation reached its budget; a real jump button on a needs-you row, worded for where it leads (**Jump** for a
+     Terminal or iTerm2 tab, **Open Cursor** for an editor chat's window, **Switch to Warp** for an app; KeelCore
+     `JumpText`), which keeps its amber background (primary, or secondary while a permission request of that session
+     waits in the "Waiting for you" block: Allow is the action then, `jumpIsPrimary`). The host app is in the row's
+     tooltip ("Running in iTerm2. Bring its tab to the front"). A session with nothing to jump to (its app let go of it,
+     or none is known) is not a button and has no jump button; a line under it says "Detached from Cursor · nothing to
+     jump to" or "Not attached to any app", and the tooltip says why. The trailing column is at least 84 pt wide. Words: "Needs you", "Asking you a question",
      "Working", "Idle for 12 min" (`NowViewModel.idleWord`).
 3. **Other sessions**: the same rows for sessions that belong to no card (Gemini, opencode, a Claude folder with no card), with
    the tool's name leading the line. Left out when empty. With no card and no session at all: "No agents running" (the first-run
    guidance).
+   **Chats left behind by an editor** (KeelCore `LeftBehindRules`, `AppModel.leftBehind`): a Cursor or VS Code chat the
+   editor left running is not a session row and not in the "N idle" count or the summary. Instead one quiet line per
+   editor under the sessions, "49 chats left behind by Cursor · 9.8 GB" (`NowViewModel.leftBehindLines`, tooltip "49
+   Claude Code chats · quiet 12 h"); the whole line is the Review button and opens the Memory tab at "Left running by
+   agents". Nothing is stopped from here.
 4. **The usage stats question** (at most one ask card; only when the build has the key and nobody has decided): "Help improve
    Keel?" The "Name this account" card is no longer on Now (Settings > Accounts renames an account).
-5. **Worth a look**: at most two lines, amount first, each opening a tab: the one memory issue that wins (processes left running
+5. **Worth a look**: at most two lines, amount first, each opening a tab: the one memory issue that wins (editor chats
+   left behind "9.8 GB · 49 chats left behind by Cursor" and processes left running
    by agents "2.4 GB · 3 left running by agents", else fast growth "2.3 GB · Claude Code in dunder grew in 10 min", else things
    quiet for a while) and the cleanup line ("4.2 GB · 6 old worktrees", or "Old copies of your projects · Not checked yet" with
    Check now; left out once a scan finds nothing old). Review opens the Memory tab at the section or the Cleanup tab. The Memory
@@ -205,7 +215,9 @@ and **Allow** (the one primary button; no key is bound to it). Allow is there on
 (`AskRules.visibility(of:)` and `caption(for:)`, carried in `AskRowModel.visibility` / `caption`): a command cut at 300
 characters, with more than 8 lines, with hidden characters (shown as `<U+202E>` markers), or a request shown only in
 part (a file edit, a web fetch, an MCP or other tool: decision 10) gets the line that says why, and **Answer in
-terminal** becomes the primary button, with Deny. The intents call `AppModel.answerAsk` and `answerAskInTerminal`.
+terminal** becomes the primary button, with Deny. The answer button names where the agent runs when Keel knows it
+(`AskRowModel.answerLabel` from KeelCore `JumpText.answerLabel`: "Answer in Cursor", "Answer in iTerm2"; "Answer in
+terminal" when no session matched or inside tmux). The intents call `AppModel.answerAsk` and `answerAskInTerminal`.
 
 Then one `SessionRowView` per session in `AppModel.waitingSessions` (needs you: a question, a permission prompt in the
 terminal, another dialog; or a subagent that may be stuck), from every account, oldest first, each naming its tool and,

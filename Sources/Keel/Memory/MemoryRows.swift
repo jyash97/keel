@@ -90,9 +90,10 @@ struct GroupActionModel {
     var help: String
 }
 
-/// The Jump icon on an agent group header: bring the session's terminal or editor to the front.
+/// The Jump icon on an agent group header: bring the session's tab, terminal, editor window or app to the front.
+/// Only there when KeelCore `JumpTargetRules` found somewhere to jump to.
 struct GroupJumpModel {
-    /// Tooltip and accessibility label: "Jump to this session in iTerm2", or "Jump to this session".
+    /// Tooltip and accessibility label (`JumpText.help`): "Running in iTerm2. Bring its tab to the front".
     var help: String
 }
 
@@ -117,8 +118,8 @@ struct GroupModel: Identifiable {
     /// The full text of the title and subtitle, shown as a tooltip. When set, the header shows the title
     /// and the subtitle on ONE line each (cut with "…"); nil keeps the subtitle free to wrap to two lines.
     var help: String? = nil
-    /// The Jump icon, drawn before the action icon. nil: the session's host is unknown, or the group is
-    /// not a session; the place of the icon stays empty then. Every group header keeps that place, so
+    /// The Jump icon, drawn before the action icon. nil: there is nothing to jump to (the app let go of the
+    /// session, or none is known), or the group is not a session; the place of the icon stays empty then. Every group header keeps that place, so
     /// the sizes of all sections line up.
     var jump: GroupJumpModel? = nil
     /// A third line under the title, wrapping to at most three lines: the breakdown of the Codex

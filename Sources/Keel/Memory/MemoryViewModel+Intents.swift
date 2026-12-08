@@ -39,6 +39,11 @@ extension MemoryViewModel {
     // MARK: - Stop one process (the stop icon on a row)
 
     func requestStopProcess(pid: Int32) {
+        // A chat an editor left behind (its row under "Left running by agents"): the whole chat, with its own card.
+        if let chat = leftBehindChat(pid: pid) {
+            requestStopLeftBehind(host: chat.host, key: chat.key)
+            return
+        }
         for agent in report.agents {
             if let m = agent.members.first(where: { $0.pid == pid && $0.isSelectable }) {
                 present(targets: [StopTarget(m, detail: m.tag.label)], notes: sessionNotes(agent, [m]))
@@ -95,6 +100,9 @@ extension MemoryViewModel {
                 let members = usage.members.filter { $0.isSelectable }
                 present(targets: members.map { StopTarget($0, detail: $0.tag.label) } + usage.hiddenTargets, notes: [])
             }
+        } else if groupId.hasPrefix("editor:") {
+            // Every chat one editor left behind (MemoryViewModel+LeftBehind.swift).
+            requestStopLeftBehind(host: String(groupId.dropFirst("editor:".count)))
         } else if groupId.hasPrefix("origin:") {
             let origin = String(groupId.dropFirst(7))
             // Same set as the header icon offers: not zombies.

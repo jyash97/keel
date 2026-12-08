@@ -322,8 +322,9 @@ public enum StatusLineText {
 
     /// "How to fix" under `behindStatusLineOff`.
     public static let behindStatusLineOffFix = "Turn on adds Keel's status line to this account's settings.json, so "
-        + "every reply in a terminal brings fresh numbers. Until then Keel shows the usage Claude Code saves itself "
-        + "(the VS Code extension's Account & usage, for example), which can be minutes or hours old."
+        + "every reply in a terminal brings fresh numbers. The Claude Code extension in VS Code or Cursor never runs a "
+        + "status line: there, open Account & usage to refresh what Keel shows. Until then Keel shows the usage Claude "
+        + "Code saved last, which can be minutes or hours old."
 
     /// The words an "Other accounts" line adds for an account whose usage is not on: "usage not on".
     public static let usageOffShort = "usage not on"

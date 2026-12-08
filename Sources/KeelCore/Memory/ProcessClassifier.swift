@@ -28,9 +28,23 @@ public enum ProcessClassifier {
         return lowered.contains("apple-darwin") || lowered.hasPrefix("codex-aarch64") || lowered.hasPrefix("codex-x86_64")
     }
 
-    /// True when the process is not part of an .app bundle and its name or path looks interesting.
+    /// True for the `codex` an app ships inside its bundle (`/Applications/Codex.app/Contents/Resources/codex`,
+    /// the same in ChatGPT.app). The app starts it as `codex app-server` over stdio for its own chats, so it is the
+    /// one program inside a bundle whose arguments and CODEX_HOME are worth reading.
+    public static func isBundledCodex(name: String, path: String) -> Bool {
+        isCodexBinaryName(name.lowercased()) && path.contains(".app/Contents/Resources/")
+    }
+
+    /// True when `path` is inside an app bundle (`X.app/Contents/...`). A folder that only has ".app" in its name
+    /// (`~/Library/Application Support/com.conductor.app/bin/claude`, Conductor's own Claude Code) is not a bundle.
+    static func isInsideBundle(_ path: String) -> Bool {
+        path.range(of: ".app/Contents/", options: .caseInsensitive) != nil
+    }
+
+    /// True when the process is not part of an .app bundle and its name or path looks interesting. The one
+    /// exception inside a bundle is the app's own `codex` (`isBundledCodex`).
     public static func isArgsCandidate(name: String, path: String) -> Bool {
-        if path.contains(".app/") { return false }
+        if isInsideBundle(path) { return isBundledCodex(name: name, path: path) }
         let n = name.lowercased()
         let p = path.lowercased()
         // Codex installed by the Homebrew cask: the file is codex-<target>, in the cask's folder.
@@ -59,7 +73,7 @@ public enum ProcessClassifier {
     }
 
     public static func classify(name: String, path: String, args: [String]) -> ProcKind {
-        let inApp = path.contains(".app/")
+        let inApp = isInsideBundle(path)
         let n = name.lowercased()
         let joined = args.joined(separator: " ")
         let lowered = joined.lowercased()
@@ -72,6 +86,11 @@ public enum ProcessClassifier {
         }
         if !inApp && (isCodexBinaryName(n) || joined.contains("@openai/codex")) {
             return codexKind(path: path, args: args)
+        }
+        // The Codex app's (or ChatGPT app's) own `codex app-server`: a Codex service, so its CODEX_HOME and
+        // conversations are seen. Anything else that bundled program runs stays part of the app.
+        if inApp && isBundledCodex(name: name, path: path) {
+            return codexMode(args: args) == "app-server" ? .codexAppServer : .other
         }
         if !inApp && (joined.contains("@google/gemini-cli") || n == "gemini") { return .gemini }
         if !inApp && n == "opencode" { return .opencode }
@@ -147,6 +166,22 @@ public enum ProcessClassifier {
         args.dropFirst().prefix(32).contains("--remote-control")
     }
 
+    /// True when the server listens on a Unix socket (`--listen unix://...` or `--listen=unix://...`): the shared
+    /// background daemon that terminal `codex` sessions connect to. An editor extension or an app starts a server
+    /// of its own over stdio (no `--listen`, or `--listen stdio://`), and that one holds only the app's own chats.
+    static func codexListensUnix(args: [String]) -> Bool {
+        let words = args.dropFirst().prefix(32).map { $0.lowercased() }
+        let prefix = "--listen="
+        for (index, word) in words.enumerated() {
+            if word.hasPrefix(prefix) {
+                if word.dropFirst(prefix.count).hasPrefix("unix://") { return true }
+            } else if word == "--listen", index + 1 < words.count, words[index + 1].hasPrefix("unix://") {
+                return true
+            }
+        }
+        return false
+    }
+
     /// The thread id of `codex resume <id>` / `codex fork <id>`: the first UUID-shaped word after the
     /// word `resume` or `fork`. nil for a plain session, `resume --last` and the picker.
     static func codexResumeId(args: [String]) -> String? {
@@ -154,6 +189,22 @@ public enum ProcessClassifier {
         guard let at = words.firstIndex(where: { $0 == "resume" || $0 == "fork" }) else { return nil }
         for word in words[(at + 1)...] where isThreadId(word) { return word.lowercased() }
         return nil
+    }
+
+    /// True when an app drives the agent through Claude Code's SDK: `--input-format stream-json`,
+    /// `--input-format=stream-json` or `--output-format stream-json` (either spelling) is in the arguments. An
+    /// editor's chat panel and an agent app start Claude Code this way; a person typing in a terminal never does.
+    /// Reads every argument: the stored command line is cut to 160 characters and can lose the flag.
+    public static func isStreamJsonDriven(args: [String]) -> Bool {
+        let flags: Set<String> = ["--input-format", "--output-format"]
+        var index = 1
+        while index < args.count {
+            let arg = args[index]
+            if flags.contains(arg), index + 1 < args.count, args[index + 1] == "stream-json" { return true }
+            if arg == "--input-format=stream-json" || arg == "--output-format=stream-json" { return true }
+            index += 1
+        }
+        return false
     }
 
     /// "0199a213-81c0-7800-8aa1-bbab2a035a53": 36 characters, hex digits and four dashes.

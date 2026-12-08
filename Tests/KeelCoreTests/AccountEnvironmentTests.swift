@@ -87,7 +87,14 @@ final class AccountEnvironmentTests: XCTestCase {
 
     func testTheOldExportNamesStillWork() {
         XCTAssertEqual(ShellHookRules.userExportNames(in: "typeset -gx CODEX_HOME=/x\n"), ["CODEX_HOME"])
-        XCTAssertEqual(ShellHookRules.userExportNames(in: "A=1 CLAUDE_CONFIG_DIR=/y claude\n"), ["CLAUDE_CONFIG_DIR"])
+        // A prefix before a command sets the variable for that command only (a `claude-personal` wrapper), not for
+        // the shell: it is not "your terminals use this folder".
+        XCTAssertEqual(ShellHookRules.userExportNames(in: "A=1 CLAUDE_CONFIG_DIR=/y claude\n"), [])
+        XCTAssertEqual(ShellHookRules.userExportNames(in: "  CLAUDE_CONFIG_DIR=~/.claude-personal claude \"$@\"\n"), [])
+        XCTAssertEqual(ShellHookRules.userExportNames(in: "A=1 CLAUDE_CONFIG_DIR=/y\n"), ["CLAUDE_CONFIG_DIR"])
+        XCTAssertEqual(ShellHookRules.userExportNames(in: "CLAUDE_CONFIG_DIR=/y\n"), ["CLAUDE_CONFIG_DIR"])
+        XCTAssertEqual(ShellHookRules.assignedValueWords(of: "CLAUDE_CONFIG_DIR", in: "CLAUDE_CONFIG_DIR=/y claude \"$@\"\n"), [])
+        XCTAssertEqual(ShellHookRules.assignedValueWords(of: "CLAUDE_CONFIG_DIR", in: "export CLAUDE_CONFIG_DIR=/y\n"), ["/y"])
         XCTAssertEqual(ShellHookRules.userExportNames(in: "alias c='CLAUDE_CONFIG_DIR=/y claude'\n"), [])
     }
 
