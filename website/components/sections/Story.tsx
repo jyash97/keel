@@ -962,83 +962,93 @@ export function Story({ v }: { v: SceneVals }) {
                     </button>
                   </div>
                 </div>
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: '30px 0 0 0',
-                    zIndex: '10',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '24px',
-                    background: v.ctaScrim,
-                    backdropFilter: `blur(${v.ctaBlur})`,
-                    WebkitBackdropFilter: `blur(${v.ctaBlur})`,
-                    opacity: v.ctaOpacity,
-                    pointerEvents: v.ctaPointer,
-                  }}
-                >
-                  <div style={{ textAlign: 'center', maxWidth: '600px' }}>
-                    <h2
-                      className="big-h"
-                      style={{
-                        margin: '0',
-                        fontSize: '48px',
-                        lineHeight: '1.04',
-                        fontWeight: '600',
-                        letterSpacing: '-0.035em',
-                      }}
+              </div>
+              {/* The closing call to action. It lies over the desk below its menu bar (the same grid cell, after the
+                  desk, so it paints over it) rather than inside it, so on a phone it can leave the small desk and
+                  cover the whole stage instead (landing.css, "Phones: the story"). */}
+              <div
+                className="story-cta"
+                style={{
+                  gridRow: '1',
+                  gridColumn: '1',
+                  minHeight: '0',
+                  position: 'relative',
+                  marginTop: '30px',
+                  borderRadius: '0 0 16px 16px',
+                  overflow: 'hidden',
+                  zIndex: '10',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '24px',
+                  background: v.ctaScrim,
+                  backdropFilter: `blur(${v.ctaBlur})`,
+                  WebkitBackdropFilter: `blur(${v.ctaBlur})`,
+                  opacity: v.ctaOpacity,
+                  pointerEvents: v.ctaPointer,
+                }}
+              >
+                <div style={{ textAlign: 'center', maxWidth: '600px' }}>
+                  <h2
+                    className="big-h"
+                    style={{
+                      margin: '0',
+                      fontSize: '48px',
+                      lineHeight: '1.04',
+                      fontWeight: '600',
+                      letterSpacing: '-0.035em',
+                    }}
+                  >
+                    12 GB of memory and 52 GB of disk back.
+                  </h2>
+                  <p
+                    style={{
+                      margin: '16px auto 0',
+                      maxWidth: '440px',
+                      fontSize: '17px',
+                      color: 'var(--text2)',
+                    }}
+                  >
+                    Your agents kept working, and Keel asked you before it cleared anything.
+                  </p>
+                  <div
+                    // Faded in only at the end of the story.
+                    inert={v.ctaPointer === 'none'}
+                    data-analytics-location="story_end"
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                      justifyContent: 'center',
+                      marginTop: '28px',
+                    }}
+                  >
+                    <a
+                      className="btn btn-primary"
+                      href={v.downloadHref}
+                      style={{ minHeight: '48px', padding: '0 22px' }}
                     >
-                      12 GB of memory and 52 GB of disk back.
-                    </h2>
-                    <p
-                      style={{
-                        margin: '16px auto 0',
-                        maxWidth: '440px',
-                        fontSize: '17px',
-                        color: 'var(--text2)',
-                      }}
+                      Download for Mac
+                    </a>{' '}
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      onClick={v.replay}
+                      data-analytics="replay"
+                      style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
                     >
-                      Your agents kept working, and Keel asked you before it cleared anything.
-                    </p>
-                    <div
-                      // Faded in only at the end of the story.
-                      inert={v.ctaPointer === 'none'}
-                      data-analytics-location="story_end"
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                        justifyContent: 'center',
-                        marginTop: '28px',
-                      }}
-                    >
-                      <a
-                        className="btn btn-primary"
-                        href={v.downloadHref}
-                        style={{ minHeight: '48px', padding: '0 22px' }}
-                      >
-                        Download for Mac
-                      </a>{' '}
-                      <button
-                        className="btn btn-ghost"
-                        type="button"
-                        onClick={v.replay}
-                        data-analytics="replay"
-                        style={{ minHeight: '48px', padding: '0 22px', background: 'var(--glass)' }}
-                      >
-                        Watch again
-                      </button>
-                    </div>
+                      Watch again
+                    </button>
                   </div>
                 </div>
               </div>
               <div
-                className="num"
+                className="num story-cards"
                 aria-hidden="true"
                 style={{ gridRow: '2', gridColumn: '1', display: 'flex', flexWrap: 'wrap', gap: '12px' }}
               >
                 <div
+                  className="story-card"
                   style={{
                     flex: '1 1 260px',
                     minWidth: '0',
@@ -1048,13 +1058,19 @@ export function Story({ v }: { v: SceneVals }) {
                     boxShadow: 'var(--shadow)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
+                  <div
+                    className="sc-head"
+                    style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}
+                  >
                     <span style={{ fontWeight: '600' }}>Memory</span>
                     <span style={{ color: v.memColor, fontWeight: '600' }}>{v.memWord}</span>
-                    <span style={{ flex: '1' }}></span>
-                    <span style={{ color: 'var(--text2)' }}>{v.memText}</span>
+                    <span className="sc-gap" style={{ flex: '1' }}></span>
+                    <span className="sc-val" style={{ color: 'var(--text2)' }}>
+                      {v.memText}
+                    </span>
                   </div>
                   <svg
+                    className="sc-graph"
                     aria-hidden="true"
                     viewBox="0 0 300 56"
                     preserveAspectRatio="none"
@@ -1098,11 +1114,12 @@ export function Story({ v }: { v: SceneVals }) {
                       marginTop: '4px',
                     }}
                   >
-                    <span>Memory today</span>
+                    <span className="sc-label">Memory today</span>
                     <span>9:41 → {v.clock}</span>
                   </div>
                 </div>
                 <div
+                  className="story-card"
                   style={{
                     flex: '1 1 260px',
                     minWidth: '0',
@@ -1112,11 +1129,16 @@ export function Story({ v }: { v: SceneVals }) {
                     boxShadow: 'var(--shadow)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
+                  <div
+                    className="sc-head"
+                    style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}
+                  >
                     <span style={{ fontWeight: '600' }}>Storage</span>
                     <span style={{ color: v.diskColor, fontWeight: '600' }}>{v.diskWord}</span>
-                    <span style={{ flex: '1' }}></span>
-                    <span style={{ color: 'var(--text2)' }}>{v.diskText}</span>
+                    <span className="sc-gap" style={{ flex: '1' }}></span>
+                    <span className="sc-val" style={{ color: 'var(--text2)' }}>
+                      {v.diskText}
+                    </span>
                   </div>
                   <div
                     style={{
@@ -1135,6 +1157,7 @@ export function Story({ v }: { v: SceneVals }) {
                     <span style={{ width: v.segTrash, background: 'var(--a-agents)', opacity: '0.4' }}></span>
                   </div>
                   <div
+                    className="sc-legend"
                     style={{
                       display: 'flex',
                       flexWrap: 'wrap',
@@ -1144,7 +1167,7 @@ export function Story({ v }: { v: SceneVals }) {
                       marginTop: '12px',
                     }}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span className="sc-more" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                       <span
                         style={{
                           width: '8px',
@@ -1155,7 +1178,7 @@ export function Story({ v }: { v: SceneVals }) {
                       ></span>
                       System and apps
                     </span>{' '}
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span className="sc-more" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: '#5B9DFF' }}></span>
                       Documents
                     </span>{' '}
@@ -1171,6 +1194,7 @@ export function Story({ v }: { v: SceneVals }) {
                       Agent worktrees {v.wtText}
                     </span>{' '}
                     <span
+                      className="sc-more"
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',

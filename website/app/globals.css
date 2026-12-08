@@ -123,21 +123,45 @@ summary:focus-visible {
 .dn[data-above] {
   translate: 0 -100%;
 }
+/* The sheet never runs off a short screen (it scrolls inside instead; 100vh where svh is unknown), and its close
+   button and link are 44 px tall touch targets. It rises from the bottom edge. */
 .dn[data-sheet] {
   position: fixed;
   left: 12px;
   right: 12px;
   bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100svh - 24px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dn[data-sheet] .dn-close {
+  width: 44px;
+  height: 44px;
+  margin: -12px -14px -12px 0;
+}
+.dn[data-sheet] .dn-link {
+  min-height: 44px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .dn {
     animation: dn-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .dn[data-sheet] {
+    animation-name: dn-up;
+    animation-duration: 220ms;
   }
 }
 @keyframes dn-in {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes dn-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
 }
 .dn-head {

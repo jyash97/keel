@@ -1430,6 +1430,120 @@
   }
 }
 
+/* ---- Phones: the story (600 px wide and narrower) ----
+   On a phone the stage is the visible height under the header instead of at least 560 px, so nothing in it falls
+   below the fold: 100svh is the viewport with Safari's and Chrome's bars showing (100vh where svh is unknown),
+   down to 400 px. The stage's padding is the page's 16 px gutter, the chapter header is a little smaller and the
+   two cards sit side by side without their secondary lines, so the desk keeps room for the story. The hero and the
+   closing call to action each cover the whole stage (the sticky stage is their containing block) instead of the
+   small desk: the first screen shows the headline, the words and both buttons, and the last one the closing words
+   and both buttons, none of it clipped. */
+@media (max-width: 600px) {
+  .keel {
+    --stageH: max(400px, calc(100vh - 64px));
+  }
+  @supports (height: 100svh) {
+    .keel {
+      --stageH: max(400px, calc(100svh - 64px));
+    }
+  }
+  #keel-story > div {
+    padding: 12px 16px 16px !important;
+    gap: 12px !important;
+  }
+  .hero-ov,
+  .story-cta {
+    position: absolute !important;
+    top: 12px;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    margin: 0 !important;
+    border-radius: 16px !important;
+  }
+  .hero-ov {
+    clip-path: none;
+  }
+  .story-cta {
+    padding: 20px 16px !important;
+    box-shadow: var(--shadowLg);
+  }
+  /* Both buttons on one row on the first and the last screen, each at least 44 px tall. */
+  .hero-ctas .btn,
+  .story-cta .btn {
+    min-height: 44px !important;
+    padding: 0 16px !important;
+    font-size: 14px;
+  }
+  .story-cta [data-analytics-location] {
+    gap: 8px !important;
+    margin-top: 22px !important;
+  }
+  .story-cards {
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+  }
+  .story-card {
+    flex: 1 1 0 !important;
+    padding: 10px 12px !important;
+  }
+  .sc-head {
+    flex-wrap: wrap;
+    gap: 0 6px !important;
+    white-space: nowrap;
+  }
+  .sc-gap,
+  .sc-label,
+  .sc-more {
+    display: none !important;
+  }
+  .sc-val {
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .sc-graph {
+    height: 32px !important;
+    margin-top: 6px !important;
+  }
+  /* Only the worktrees line is left (the free space is in the card's head already): two lines tall either way, so
+     the cards and the desk keep their height when it grows "(in Trash)". */
+  .sc-legend {
+    min-height: calc(2em * 1.55);
+    margin-top: 8px !important;
+  }
+  .sh {
+    column-gap: 12px;
+  }
+  .sh-roll {
+    font-size: 48px;
+  }
+  .sh-of {
+    font-size: 12px;
+  }
+  .sh-name {
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .sh-caps {
+    margin-top: 2px;
+  }
+  .sh-cap {
+    font-size: 17px;
+    line-height: 1.2;
+  }
+  .sh-line {
+    margin-top: 10px;
+  }
+}
+/* On the narrowest phones a card's name and state ("Memory Getting tight") take two lines: keep room for them from
+   the start, so the cards and the desk never change height during the story. */
+@media (max-width: 360px) {
+  .sc-head {
+    min-height: calc(13px * 1.55 * 2 + 12px * 1.55);
+    align-content: flex-start;
+  }
+}
+
 /* ---- Animations ---- */
 @keyframes keelShake {
   0% {
