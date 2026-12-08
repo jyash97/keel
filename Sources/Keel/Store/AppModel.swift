@@ -321,6 +321,9 @@ final class AppModel: ObservableObject {
     let accountWriter: ActiveAccountWriter
     let shellHookInstaller: ShellHookInstaller
     let identityReader: AccountIdentityReader
+    /// The usage numbers Claude Code saved in each folder's `.claude.json` (the VS Code extension writes them too).
+    /// Read on `workQueue` in the tick.
+    let usageCacheReader: ClaudeUsageCacheReader
     let codexLogin: CodexLoginChecker
     let claudeLogin: ClaudeLoginChecker
     let environmentScanner: AccountEnvironmentScanner
@@ -626,6 +629,7 @@ final class AppModel: ObservableObject {
         self.accountWriter = ActiveAccountWriter(paths: paths)
         self.shellHookInstaller = ShellHookInstaller(paths: paths)
         self.identityReader = AccountIdentityReader(paths: paths)
+        self.usageCacheReader = ClaudeUsageCacheReader(paths: paths)
         self.codexLogin = CodexLoginChecker(paths: paths)
         self.claudeLogin = ClaudeLoginChecker(paths: paths)
         self.environmentScanner = AccountEnvironmentScanner(paths: paths)
@@ -906,7 +910,11 @@ final class AppModel: ObservableObject {
 
         // Small files written by Keel's Claude scripts.
         let files = claude.readState(now: now)
-        let claudeLimits = ClaudeStatusParser.limits(from: files.statuses)
+        // Two sources for the same account limits: the status line (terminal sessions only) and the numbers Claude Code
+        // saved itself (also written by the VS Code extension). The newer one counts, so working in the extension no
+        // longer leaves the bars at the last terminal session's numbers.
+        let claudeLimits = ClaudeLimitSources.merged(status: ClaudeStatusParser.limits(from: files.statuses),
+                                                     saved: savedClaudeLimits(config: cfg, now: now))
         let claudeLoginTags = readClaudeLoginTags(claudeLimits)
 
         let codexHome = readCodexIfDue(processReport, config: cfg, now: now)
@@ -1001,6 +1009,25 @@ final class AppModel: ObservableObject {
         dockerQueue.async { [weak self] in
             self?.fetchDockerIfDue(now: now, idleThreshold: idleThreshold, vmRunning: vmRunning, every: dockerEvery)
         }
+    }
+
+    /// The numbers Claude Code saved in each account's Claude folder (and ~/.claude before the first setup). The
+    /// reader keeps them per file and reads a changed file at most once a minute. workQueue.
+    private func savedClaudeLimits(config cfg: Config, now: Date) -> [ProfileLimits] {
+        let defaultDir = ProfileDiscovery.normalize(paths.defaultClaudeDir)
+        var seen = Set<String>()
+        var result: [ProfileLimits] = []
+        // Only the accounts' folders: a folder no account uses (ignored, removed) would otherwise make numbers, reset
+        // notices and history for an account the person set aside.
+        let dirs = cfg.accounts.isEmpty ? [paths.defaultClaudeDir] : cfg.accounts.map { $0.claudeDir }
+        for dir in dirs {
+            let clean = ProfileDiscovery.normalize(dir)
+            guard !clean.isEmpty, seen.insert(ProfileDiscovery.matchKey(clean)).inserted else { continue }
+            if let limits = usageCacheReader.limits(forClaudeDir: dir, isDefault: clean == defaultDir, now: now) {
+                result.append(limits)
+            }
+        }
+        return result
     }
 
     /// Which Claude login each profile's numbers belong to (profile folder -> tag), so a /login to another account

@@ -306,6 +306,25 @@ public enum StatusLineText {
         return "Keel can't see \(name)'s usage yet. Turn on to show its limits."
     }
 
+    /// Numbers are shown, but not from Keel's status line: it is off for this account, so they are the usage Claude Code
+    /// saved itself (`ClaudeUsageCache`, e.g. from the VS Code extension) and can be behind. "These numbers can be
+    /// behind: Keel's status line is off for Personal."
+    public static func behindStatusLineOff(account: String?) -> String {
+        guard let name = account, !name.isEmpty else {
+            return "These numbers can be behind: Keel's status line is off."
+        }
+        return "These numbers can be behind: Keel's status line is off for \(name)."
+    }
+
+    /// The same when Keel's status line is on but has a problem (`StatusLineProblem`): "can't be read" would be wrong
+    /// while numbers show, so this says what they are instead. `fix(problem)` still says what to do.
+    public static let behindStatusLineProblem = "These numbers can be behind: Keel's status line isn't running."
+
+    /// "How to fix" under `behindStatusLineOff`.
+    public static let behindStatusLineOffFix = "Turn on adds Keel's status line to this account's settings.json, so "
+        + "every reply in a terminal brings fresh numbers. Until then Keel shows the usage Claude Code saves itself "
+        + "(the VS Code extension's Account & usage, for example), which can be minutes or hours old."
+
     /// The words an "Other accounts" line adds for an account whose usage is not on: "usage not on".
     public static let usageOffShort = "usage not on"
 

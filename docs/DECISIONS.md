@@ -1579,6 +1579,21 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   signed out), with "You can sign in after setup: Settings › Accounts, or the account's checklist." Only states Keel
   already reads; unknown says nothing (a missing Codex sign-in file proves nothing). *(OnboardingSignIn)*
 
+## Usage from the VS Code extension: the newer of two readings (owner's request, 2026-12-08)
+
+- **Why.** Claude Code's status line runs only in a terminal `claude`. The VS Code and Cursor extension and the Claude
+  desktop app never run it, so a friend who works in the extension saw numbers from his last terminal session.
+- **What.** Claude Code saves the usage it last loaded in each folder's `.claude.json` (`cachedUsageUtilization`, with
+  `fetchedAtMs`). Keel reads only that object (and `oauthAccount.accountUuid`, to check the numbers are this login's)
+  and, per account, shows whichever reading is newer: the status line's or the saved one (`ClaudeLimitSources.merged`;
+  within one window the higher percent stays, as before). The time shown is that reading's own.
+- **Not done, on purpose.** Calling Anthropic's usage address with the Claude Code sign-in (it means reading a token,
+  which Anthropic's terms forbid for other apps), reading claude.ai cookies, guessing from transcripts (off by
+  multiples), and running Claude Code to refresh the numbers. The Claude desktop app's own usage file is left out too:
+  percentages only, no reset times, and reported to have stopped updating in late November 2026.
+- **Risk.** The shape is undocumented and Claude Code decides when it refreshes it. Anything not understood gives no
+  numbers (never wrong ones); the status line works as before.
+
 ## Unreleased builds (unreleased)
 
 - **The newest main for people who ask for it.** Every push to `main` that passes CI replaces one rolling pre-release,

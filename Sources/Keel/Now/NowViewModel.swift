@@ -115,10 +115,25 @@ final class NowViewModel: ObservableObject {
                     }
                 }
             }
+            // Numbers can show without Keel's status line (the usage Claude Code saves itself, e.g. from the VS Code
+            // extension). Then the card still warns, in words that fit numbers on screen: they can be behind.
+            var behindWarning = false
             if let problem = problem, meters.isEmpty || staleNote != nil {
                 hint = StatusLineText.hint(problem)
                 hintDetail = StatusLineText.fix(problem)
                 if problem.keelCanFix { turnOnTitle = StatusLineText.turnOnAgain }
+            } else if let problem = problem, problem == .scriptMissing || problem == .lostFromSettings(replaced: true)
+                        || problem == .lostFromSettings(replaced: false) {
+                // The status line runs nowhere for this account. (A project file or one silent session leaves the
+                // other sessions' numbers coming, so those stay quiet while the numbers are fresh, as before.)
+                hint = StatusLineText.behindStatusLineProblem
+                hintDetail = StatusLineText.fix(problem)
+                if problem.keelCanFix { turnOnTitle = StatusLineText.turnOnAgain }
+            } else if !shell.isCodex && !meters.isEmpty && shell.needsConnect {
+                hint = StatusLineText.behindStatusLineOff(account: shell.dir.flatMap { app.claudeAccountName(forFolder: $0) })
+                hintDetail = StatusLineText.behindStatusLineOffFix
+                turnOnTitle = turnOnLabel
+                behindWarning = true
             } else if !shell.isCodex && meters.isEmpty {
                 if shell.needsConnect {
                     // This account's own usage is not on: say so, with its name, and offer Turn on for its folder.
@@ -149,7 +164,7 @@ final class NowViewModel: ObservableObject {
                 resetNote: shell.provider.flatMap { app.limitResetNote(for: $0, now: now) },
                 hint: hint, offersTurnOn: offersTurnOn,
                 claudeDir: problem != nil && hint != nil ? problemDir : shell.dir, turnOnTitle: turnOnTitle,
-                hintIsWarning: problem != nil && hint != nil,
+                hintIsWarning: (problem != nil || behindWarning) && hint != nil,
                 hintDetail: hintDetail, hintDetailOpen: app.panelUI.nowOpen.contains("fix:" + shell.id),
                 signIn: signIn,
                 pauseId: pause?.id,

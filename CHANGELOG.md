@@ -5,6 +5,10 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Usage from the VS Code extension shows up.** The extension (and the Claude desktop app) never runs Claude Code's status line, so someone who works there saw the numbers of their last terminal session, hours or days old. Keel now also reads the usage Claude Code saves in each account's `.claude.json` (the extension saves it too) and shows whichever reading is newer, with its own "as of" time. Only numbers saved for the login now in that folder count. Read-only: no token, no network, and nothing runs Claude Code.
+- **A warning when Keel's status line is off.** When an account's numbers come only from that saved usage, its card says so in amber, "These numbers can be behind: Keel's status line is off for Personal.", with **Turn on** and a "How to fix" line. The same when the status line is on but cannot run (its script is missing or it was removed from settings.json).
+- **Faster releases, nothing stored.** A release no longer runs the tests again when CI already passed on the same code, and builds Apple silicon and Intel side by side. CI keeps no disk image, and only the newest canary is kept.
+
 ## [1.0.1] - 2026-12-08
 
 - **"Not signed in" where you see the account.** An account that is not signed in to Claude says so at the top of its

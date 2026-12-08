@@ -49,8 +49,8 @@ public enum OAuthAccountParser {
 /// Walks the bytes of a JSON object and copies out one top-level member that is itself an object.
 /// Every other value is stepped over by counting brackets outside strings, so a brace inside a
 /// prompt in the project history cannot confuse it. It does not check that the whole file is valid
-/// JSON; the small piece it returns is parsed by JSONSerialization, which does.
-private struct TopLevelWalker {
+/// JSON; the small piece it returns is parsed by JSONSerialization, which does. Also used by ClaudeUsageCache.
+struct TopLevelWalker {
     let bytes: UnsafeRawBufferPointer
     var i = 0
 

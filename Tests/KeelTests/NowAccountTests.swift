@@ -293,6 +293,15 @@ final class NowCardPerAccountTests: XCTestCase {
                        "Keel can't see Personal's usage yet. Turn on to show its limits.")
     }
 
+    /// Numbers from Claude Code's saved usage while Keel's status line is off: the card warns they can be behind.
+    func testSavedNumbersWithTheStatusLineOffSayTheyCanBeBehind() {
+        XCTAssertEqual(StatusLineText.behindStatusLineOff(account: "Personal"),
+                       "These numbers can be behind: Keel's status line is off for Personal.")
+        XCTAssertEqual(StatusLineText.behindStatusLineOff(account: nil),
+                       "These numbers can be behind: Keel's status line is off.")
+        XCTAssertFalse(StatusLineText.behindStatusLineProblem.contains("can't be read"))
+    }
+
     /// An account Keel knows is not signed in: its folded line ends with "not signed in" instead of "usage not on", and
     /// without numbers the card waits for the sign-in (no controls, no chart).
     func testAnAccountThatIsNotSignedInSaysSoWhenFolded() {
