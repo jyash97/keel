@@ -179,6 +179,13 @@ final class PresentationHelpersTests: XCTestCase {
         XCTAssertEqual(WorkspaceViewModel.removalChoices(selected: .deleteNow).map { $0.isSelected }, [false, true])
     }
 
+    func testTheLineUnderTheCleanupButtonSaysWhatItDoes() {
+        XCTAssertEqual(WorkspaceViewModel.removalSummary(forGood: false, deleteBranches: false),
+                       "Moves to the Trash \u{00B7} branches stay")
+        XCTAssertEqual(WorkspaceViewModel.removalSummary(forGood: true, deleteBranches: true),
+                       "Deletes for good \u{00B7} merged branches deleted")
+    }
+
     func testAppleScriptEscape() {
         XCTAssertEqual(TerminalLauncher.appleScriptEscape("plain"), "plain")
         XCTAssertEqual(TerminalLauncher.appleScriptEscape("say \"hi\""), "say \\\"hi\\\"")

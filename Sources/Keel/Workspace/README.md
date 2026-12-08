@@ -41,14 +41,15 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
 `WorkspaceView.swift`) is pinned under it, so "Move to Trash" is never hidden below the rows. `PanelView` draws it
 between the scrolling content and the Agent Awake footer, only for the Cleanup tab (outside the `ScrollView`, so it
 never covers the last rows). Top to bottom: "Removing 3 worktrees…" (only while an action runs), the choice
-"Move to Trash | Delete for good" (the Trash is the default; a stored mode counts only once the person picked one,
-`Config.worktreeRemovalChosen`; "Delete for good" is the danger choice: red words, and once chosen a red pill with a
-warning sign, read by VoiceOver as "Delete for good, permanent"; its confirm card has a red title and button, the
-Trash's stays neutral), the full-width main button "Move 3 to Trash · 2.1 GB" (or, red, "Delete 3 · 2.1 GB"
-when Delete for good is chosen) and a quiet "Remove node_modules · 1.4 GB" button. It has the panel's raised
-colour and a top hairline, and it is hidden when there is nothing to remove (`WorkspaceViewModel.showsActionBar`:
-a finished scan with old worktrees); the "Removing…" line then shows in the list instead. The red "Remove N anyway"
-button for kept-safe worktrees stays in the list.
+one row: the full-width main button "Move 3 to Trash · 2.1 GB" (or, red, "Delete 3 · 2.1 GB" when Delete for good
+is chosen) and a "…" Options menu beside it with Move to Trash | Delete for good (the Trash is the default; a stored
+mode counts only once the person picked one, `Config.worktreeRemovalChosen`; the confirm card for Delete for good has
+a red title and button), Delete merged PR branches (git branch -d) and "Remove node_modules · 1.4 GB". One quiet line
+under the row says what the button does with those choices ("Moves to the Trash · branches stay",
+`WorkspaceViewModel.removalSummary`; red when it deletes for good), so nothing in the menu is hidden. The bar is kept
+to one row so the list gets the height. It has the panel's raised colour and a top hairline, and it is hidden when
+there is nothing to remove (`WorkspaceViewModel.showsActionBar`: a finished scan with old worktrees); the
+"Removing…" line then shows in the list instead. The red "Remove N anyway" button for kept-safe worktrees stays in the list.
 
 Every confirm card is one sentence ("Delete 6 old worktrees permanently?") with a Details list under it; the list is
 open when it has 5 lines or fewer (`ConfirmRequest.listDetails`) and behind a closed Details link above that.
@@ -140,7 +141,7 @@ and handlers, `PanelUIState` is state lifted out of the component tree so it sur
 | `AppModel+Workspace.swift` | The store side: `scanRoots` (the user's list or the default folders that exist), the cache restore and save, `scanWorkspace`, `finishScan`, progressive sizing, the optimistic list helpers (`removeRowsNow`, `putBack`, `finishWorkspaceAction`), the four actions with their toasts, `openFolderInTerminal`. |
 | `WorkspaceViewModel.swift` | `Phase`, the row models (`WorktreeRowModel`, `ProtectedRowModel`), every label and number ("Delete 3 · 2.1 GB"), the selection (stored in `PanelUIState`), and the plain-language reasons (from `WorkspaceText`), the intents that build confirm cards (`requestTrash`, `requestTrashNodeModules`, `requestRemoveProtected`, `requestPrune`). The buttons are disabled while a scan or an action runs, so a scan cannot publish an older list over an action's result. `actionNote` is the "Removing N worktrees…" line. |
 | `AppModel+FolderAccess.swift` | The blocked-folder card's intents: `blockedScanFolders`, `canAskFolderAccessAgain`, `askFolderAccessAgain(kind:)` (tccutil reset, then scan), `openFilesAndFoldersSettings`, `rescanIfFolderAccessMayHaveChanged` (called when Keel becomes active), `removeBlockedScanFolder`. |
-| `WorkspaceView.swift` | Rendering only: the four phases, the closed "Folders and age" section under the results (`foldersAndAge`: the scan folders with Remove and "Add a folder…", and "Counts as old after"), the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky bar with the choice, the main button and Remove node_modules, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
+| `WorkspaceView.swift` | Rendering only: the four phases, the closed "Folders and age" section under the results (`foldersAndAge`: the scan folders with Remove and "Add a folder…", and "Counts as old after"), the big number, the old worktrees list, the kept-safe disclosure, `WorkspaceActionBar` (the sticky one-row bar: the main button, the "…" Options menu with the removal choice, the branch choice and Remove node_modules, the line saying what the button does, and the "Removing…" line), the footnote ("Old worktrees are deleted for good. node_modules folders go to the Trash.", or the Trash wording). |
 
 Shared pieces it uses: `PanelUIState` and `ConfirmRequest` (Store), `ConfirmCard`, `EmptyNote`,
 `SectionHeader`, `RowGroup`, `Checkbox`, `TabSubtitle` (Panel), `TextButton` (DesignSystem), `PanelViewModel` (creates the

@@ -290,13 +290,15 @@ struct WorkspaceView: View {
 
 // MARK: - The sticky action bar
 
-/// The removal choice, the main Delete / Move button and "Remove node_modules", pinned to the bottom of the Cleanup
-/// tab so they are always in view while the list scrolls. PanelView draws it between the scrolling content and the
-/// Agent Awake footer (only for the Cleanup tab), so it never covers the last rows. It draws nothing when there is
-/// nothing to remove. Order, top to bottom: "Removing N worktrees…" (only while busy), "Move to Trash | Delete for
-/// good", the full-width main button, then a quiet "Remove node_modules · size" button. Colours are the panel's
-/// raised surface with a top hairline; the keyboard and VoiceOver work as on any other button (the segmented
-/// choice reads as "Old worktrees").
+/// The main Move / Delete button, pinned to the bottom of the Cleanup tab so it is always in view while the list
+/// scrolls. PanelView draws it between the scrolling content and the Agent Awake footer (only for the Cleanup tab),
+/// so it never covers the last rows. It draws nothing when there is nothing to remove.
+///
+/// Kept to one row so the list gets the height: the full-width main button and, beside it, an Options menu with the
+/// choices that change it (Move to Trash | Delete for good, Delete merged PR branches) and Remove node_modules. One
+/// quiet line under them says what the button will do with those choices ("Moves to the Trash · branches stay"), so
+/// nothing in the menu is a hidden setting; the confirm card then spells it out again before anything happens.
+/// "Removing N worktrees…" shows above the row while a removal runs.
 struct WorkspaceActionBar: View {
     @ObservedObject var vm: WorkspaceViewModel
 
@@ -304,7 +306,7 @@ struct WorkspaceActionBar: View {
         if vm.showsActionBar {
             VStack(spacing: 0) {
                 Hairline()
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     if let note = vm.actionNote {
                         Text(note)
                             .font(Typo.meta)
@@ -312,31 +314,27 @@ struct WorkspaceActionBar: View {
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    // The choice sits right above the button it changes.
-                    SegmentedChoice(choices: vm.removalChoices, style: .inset, fullWidth: true, label: "Old worktrees",
-                                    onSelect: { vm.chooseRemoval($0) })
-                        .disabled(vm.removalChoiceLocked)
-                    // Off by default: removing an old worktree only removes its folder; every branch stays.
-                    DeleteBranchesRow(isOn: vm.deleteBranchesOn, title: vm.deleteBranchesTitle,
-                                      command: vm.deleteBranchesCommand, help: vm.deleteBranchesHelp,
-                                      onToggle: { vm.toggleDeleteBranches() })
-                        .disabled(vm.removalChoiceLocked)
-                    Button(vm.trashButtonLabel) { vm.requestTrash() }
-                        .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
-                                                     fullWidth: true))
-                        // A new count or amount ("Remove 5 · 12.1 GB") and the red / neutral switch crossfade in
-                        // 150 ms instead of snapping, so the change is noticed. Nothing moves.
-                        .animation(Motion.fade, value: vm.trashButtonLabel)
-                        .animation(Motion.fade, value: vm.removalIsDestructive)
-                        .disabled(!vm.canTrash)
-                    Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
-                        .buttonStyle(KeelButtonStyle(kind: .ghost))
-                        .disabled(!vm.canTrashNodeModules)
-                        .help(vm.nodeModulesCaption)
+                    HStack(spacing: 8) {
+                        Button(vm.trashButtonLabel) { vm.requestTrash() }
+                            .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
+                                                         fullWidth: true))
+                            // A new count or amount and the red / neutral switch crossfade in 150 ms instead of
+                            // snapping, so the change is noticed. Nothing moves.
+                            .animation(Motion.fade, value: vm.trashButtonLabel)
+                            .animation(Motion.fade, value: vm.removalIsDestructive)
+                            .disabled(!vm.canTrash)
+                        WorkspaceOptionsMenu(vm: vm)
+                    }
+                    Text(vm.removalSummary)
+                        .font(Typo.meta)
+                        .foregroundStyle(vm.removalIsDestructive ? Tk.critText : Tk.text3)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(Motion.fade, value: vm.removalSummary)
                 }
-                // The panel's 16 pt edges, so the buttons line up with the list scrolling above them.
+                // The panel's 16 pt edges, so the button lines up with the list scrolling above it.
                 .padding(.horizontal, Sp.pad)
-                .padding(.vertical, Sp.rowH)
+                .padding(.vertical, 10)
             }
             .background(Tk.raise)
             .accessibilityElement(children: .contain)
@@ -345,37 +343,53 @@ struct WorkspaceActionBar: View {
     }
 }
 
-/// "[ ] Delete merged PR branches   git branch -d" in the action bar. The whole row is the click target.
-private struct DeleteBranchesRow: View {
-    let isOn: Bool
-    let title: String
-    let command: String
-    let help: String
-    let onToggle: () -> Void
+/// "Options" beside the main button: a native menu with the removal choice (a tick on the current one), the
+/// branch choice (a tick when on) and Remove node_modules with its size. Locked while a removal runs or waits for a
+/// scan, so a removal does what its card said.
+private struct WorkspaceOptionsMenu: View {
+    @ObservedObject var vm: WorkspaceViewModel
 
     var body: some View {
-        Button(action: onToggle) {
-            HStack(alignment: .firstTextBaseline, spacing: Sp.tileGap) {
-                Checkbox(isOn: isOn)
-                    .centeredOnCapHeight(Typo.bodySize)
-                Text(title)
-                    .font(Typo.body)
-                    .foregroundStyle(Tk.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(command)
-                    .font(Typo.mono)
-                    .foregroundStyle(Tk.text3)
-                    .lineLimit(1)
+        Menu {
+            Section("Old worktrees") {
+                ForEach(vm.removalChoices) { choice in
+                    Button(action: { vm.chooseRemoval(choice.id) }) {
+                        if choice.isSelected {
+                            Label(choice.title, systemImage: "checkmark")
+                        } else {
+                            Text(choice.title)
+                        }
+                    }
+                }
             }
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
+            Section {
+                Button(action: { vm.toggleDeleteBranches() }) {
+                    if vm.deleteBranchesOn {
+                        Label(vm.deleteBranchesMenuTitle, systemImage: "checkmark")
+                    } else {
+                        Text(vm.deleteBranchesMenuTitle)
+                    }
+                }
+            }
+            Section {
+                Button(vm.nodeModulesButtonLabel) { vm.requestTrashNodeModules() }
+                    .disabled(!vm.canTrashNodeModules)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Tk.text)
+                // The main button's height (34 pt, full width implies large), so the row reads as one control.
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: Rad.button, style: .continuous).fill(Tk.raise2))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(Text(title))
-        .accessibilityHint(Text(help))
-        .accessibilityValue(Text(isOn ? "Selected" : "Not selected"))
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(vm.removalChoiceLocked)
+        .help("Move to Trash or delete for good, merged branches, node_modules")
+        .accessibilityLabel(Text("Cleanup options"))
     }
 }
 

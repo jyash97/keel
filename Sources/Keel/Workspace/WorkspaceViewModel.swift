@@ -149,6 +149,20 @@ final class WorkspaceViewModel: ObservableObject {
             + "Your main branch is never deleted. Off: every branch stays."
     }
     func toggleDeleteBranches() { app.setDeleteMergedBranches(!app.config.deleteMergedBranches) }
+    /// The same choice as an item in the action bar's Options menu, with its git command.
+    var deleteBranchesMenuTitle: String { "Delete merged PR branches (git branch -d)" }
+
+    /// The one quiet line under the action bar's button: what it does with the choices in its Options menu, so none
+    /// of them is hidden. Drawn in the destructive colour when it deletes for good.
+    var removalSummary: String {
+        WorkspaceViewModel.removalSummary(forGood: deletesForGood, deleteBranches: app.config.deleteMergedBranches)
+    }
+
+    static func removalSummary(forGood: Bool, deleteBranches: Bool) -> String {
+        let what = forGood ? "Deletes for good" : "Moves to the Trash"
+        let branches = deleteBranches ? "merged branches deleted" : "branches stay"
+        return what + " \u{00B7} " + branches
+    }
 
     // MARK: - Folders and age (the "Folders and age" disclosure; one home for what Settings > Advanced had)
 
