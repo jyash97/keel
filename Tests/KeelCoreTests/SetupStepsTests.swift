@@ -20,13 +20,15 @@ final class SetupStepsTests: XCTestCase {
     // MARK: - The ids
 
     func testEveryStepHasAFixedIdAndAPlaceInTheSetup() {
-        XCTAssertEqual(M.Screen.allCases.map { $0.id }, ["goals", "changes", "done", "folders", "backup"])
-        XCTAssertEqual(M.setupOrder.map { $0.id }, ["goals", "folders", "backup", "changes", "done"])
+        XCTAssertEqual(M.Screen.allCases.map { $0.id },
+                       ["goals", "changes", "done", "folders", "backup", "terminals", "statusline"])
+        XCTAssertEqual(M.setupOrder.map { $0.id },
+                       ["goals", "folders", "terminals", "backup", "statusline", "changes", "done"])
         XCTAssertEqual(Set(M.setupOrder), Set(M.Screen.allCases), "a new step needs its place in the order")
         XCTAssertEqual(M.setupOrder.count, M.Screen.allCases.count, "each step once")
         for step in M.Screen.allCases { XCTAssertEqual(M.Screen(id: step.id), step) }
         XCTAssertNil(M.Screen(id: "codex-hooks"), "an id from a newer Keel is not a step here")
-        XCTAssertEqual(M.Screen.allCases.map { M.number($0) }, [1, 2, 3, 4, 5], "the analytics numbers do not move")
+        XCTAssertEqual(M.Screen.allCases.map { M.number($0) }, [1, 2, 3, 4, 5, 6, 7], "the analytics numbers do not move")
     }
 
     // MARK: - Which steps a run after an update shows
@@ -158,6 +160,8 @@ final class SetupStepsTests: XCTestCase {
         XCTAssertEqual(M.escape(.folders), .back)
         XCTAssertEqual(M.escape(.changes), .back)
         XCTAssertEqual(M.escape(.backup), .skipStep)
+        XCTAssertEqual(M.escape(.terminals), .skipStep)
+        XCTAssertEqual(M.escape(.statusline), .skipStep)
         XCTAssertEqual(M.escape(.done), .screen)
     }
 

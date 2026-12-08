@@ -15,7 +15,8 @@
 //     Code, and SubagentStart and SubagentStop of Codex ("Tell me when a subagent may be stuck"): one small state file
 //     per running subagent in Keel's own subagents folder. It is written on every Connect and refreshed on an
 //     update like the hook script
-// The first two only copy that JSON into small files that Keel reads. The guard only READS files. The ask
+// The first two only copy that JSON into small files that Keel reads (the status line script also prints
+// a status line from it: your own, or Keel's when you have none). The guard only READS files. The ask
 // script writes only inside Keel's own ask folder, and the subagent script only inside the subagents folder.
 // None of them talks to the network.
 // Raw string literals (#"""..."""#) are used so backslashes in the scripts are not interpreted by Swift.
@@ -78,6 +79,7 @@ public enum KeelScripts {
         "1d930b3068c2addf888fc31dc3d42684d43f5b80b63d9d7c9125952dacca2b5b",   // 0.10.0 to 2026-12-05
         "dffec90da8a6e53066076853c92bde8f2fe34fdbbade816df39c77a7d65da729",   // 2026-12-05
         "326f8e72b78449e04214d89a50cf1964d592f1770612187abd1d83315bb71ef6",   // the real-path lookup (2026-12-07)
+        "80ed8906a64fe1eceb25fe3ab17b4a0fc28b318b1f45d1507442f88adc4895a6",   // Keel's own status line (2026-12-08)
     ]
 
     /// True when `data` is exactly a status line wrapper some Keel version wrote.
@@ -85,6 +87,15 @@ public enum KeelScripts {
         knownStatusLineSHA256.contains(UserFileGuard.sha256Hex(data))
     }
 
+    /// The status line wrapper. It saves the status JSON for Keel, then prints a line: the person's own status
+    /// line (saved in `orig-statusline/` at Connect) when they had one, else Keel's own, so turning on "Show limits
+    /// and status" never leaves an empty-looking status line. Keel's own line, parts with no value left out:
+    /// `Work · Opus 4.5 · Worktree: fix-login · 5-hour: 82%, resets 4:10 pm · Week: 12% · Context used: 41%`
+    /// (the account from `$KEEL_ACCOUNT`, the worktree from `worktree.name` or `workspace.git_worktree`, the reset time
+    /// from 70% of the 5-hour limit). Without rate limits (an API key) the session's cost ends the line instead
+    /// (`· $1.23`, left out at $0.00). Values are read with `/usr/bin/plutil` (no jq on macOS 13 and 14), with grep
+    /// and sed when plutil is missing or cannot read the JSON. It always prints at least the model name and exits 0.
+    /// Tested by running it: StatusLineOutputTests.
     public static let statusLine = #"""
 #!/bin/sh
 # Keel status line wrapper: saves Claude Code's status JSON for Keel, then runs your original status line.
@@ -122,9 +133,102 @@ fi
 if [ -s "$orig" ] && [ -z "$KEEL_STATUSLINE_ACTIVE" ] && ! grep -q -e keel-statusline -e tend-statusline "$orig" 2>/dev/null; then
   printf '%s' "$input" | KEEL_STATUSLINE_ACTIVE=1 sh "$orig"
 else
-  model=$(printf '%s' "$input" | grep -o '"display_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 \
-    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//')
-  printf '%s' "${model:-Claude}"
+  # No status line of your own, so Keel shows one. Parts with no value are left out:
+  #   Work · Opus 4.5 · Worktree: fix-login · 5-hour: 82%, resets 4:10 pm · Week: 12% · Context used: 41%
+  # The reset time shows from 70% of the 5-hour limit. Without limits (an API key) the session's cost comes
+  # last instead: "Opus 4.5 · Context used: 41% · $1.23". Plain text, one line, and at least the model name.
+  # Values come from /usr/bin/plutil (on every macOS since 12; jq is not), at most about five calls, since the
+  # line is redrawn often. When plutil is missing or cannot read the JSON, grep and sed read it instead.
+  # Account and worktree names are shown without control characters and cut to 40 characters.
+  flat=$(printf '%s' "$input" | tr '\n\r\t' '   ')
+  pl() { printf '%s' "$input" | /usr/bin/plutil -extract "$1" "${2:-raw}" -o - - 2>/dev/null; }
+  # str KEY [TEXT] / num KEY [TEXT]: the first string / number value of "KEY" in TEXT (the whole JSON when not
+  # given). obj KEY [TEXT]: what is inside "KEY":{...}, for an object with no object inside it (five_hour).
+  str() { printf '%s' "${2-$flat}" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*"//; s/"$//; s/\\*$//'; }
+  num() { printf '%s' "${2-$flat}" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*[-0-9.eE+]*" | head -n 1 \
+    | sed 's/^[^:]*:[[:space:]]*//'; }
+  obj() { printf '%s' "${2-$flat}" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*{[^{}]*}" | head -n 1 \
+    | sed 's/^[^{]*{//; s/}$//'; }
+  # A percent rounded to a whole number ("41.5" -> 42); nothing for anything that is not a plain number.
+  pct() {
+    case "$1" in ''|.*|*.*.*|*[!0-9.]*) return 0 ;; esac
+    pi=${1%%.*}
+    pd=${1#"$pi"}
+    while [ "${#pi}" -gt 1 ] && [ "${pi#0}" != "$pi" ]; do pi=${pi#0}; done
+    [ "${#pi}" -le 6 ] || return 0
+    case "$pd" in .[5-9]*) pi=$((pi + 1)) ;; esac
+    printf '%s' "$pi"
+  }
+  clean() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c 1-40; }
+  ctx=""; rl=""; wt=""; cost=""
+  if [ -x /usr/bin/plutil ] && model=$(pl model.display_name) && [ -n "$model" ]; then
+    usepl=1
+    case "$flat" in *'"context_window"'*) ctx=$(pl context_window.used_percentage) ;; esac
+    case "$flat" in *'"rate_limits"'*) rl=$(pl rate_limits json | tr '\n\r\t' '   ') ;; esac
+    case "$flat" in *'"worktree"'*) wt=$(pl worktree.name) ;; esac
+    case "$flat" in *'"git_worktree"'*) [ -n "$wt" ] || wt=$(pl workspace.git_worktree) ;; esac
+  else
+    usepl=""
+    # First match only, as before: a later "display_name" in the JSON never wins.
+    model=$(str display_name)
+    # five_hour, seven_day and spend_limit have a "used_percentage" too: without them, the one left is the context's.
+    ctx=$(printf '%s' "$flat" | sed -e 's/"five_hour"[[:space:]]*:[[:space:]]*{[^{}]*}//' \
+      -e 's/"seven_day"[[:space:]]*:[[:space:]]*{[^{}]*}//' -e 's/"spend_limit"[[:space:]]*:[[:space:]]*{[^{}]*}//')
+    ctx=$(num used_percentage "$ctx")
+    rl="$flat"
+    wt=$(str name "$(obj worktree)")
+    [ -n "$wt" ] || wt=$(str git_worktree)
+  fi
+  five=$(obj five_hour "$rl")
+  fp=$(pct "$(num used_percentage "$five")")
+  wp=$(pct "$(num used_percentage "$(obj seven_day "$rl")")")
+  cp=$(pct "$ctx")
+  out=""
+  add() { [ -n "$1" ] || return 0; if [ -n "$out" ]; then out="$out · $1"; else out="$1"; fi; }
+  [ -z "$KEEL_ACCOUNT" ] || add "$(clean "$KEEL_ACCOUNT")"
+  model=$(clean "$model")
+  add "${model:-Claude}"
+  [ -z "$wt" ] || add "Worktree: $(clean "${wt##*/}")"
+  if [ -n "$fp" ]; then
+    part="5-hour: $fp%"
+    if [ "$fp" -ge 70 ]; then
+      at=$(num resets_at "$five")
+      at=${at%%.*}
+      case "$at" in ''|*[!0-9]*) at="" ;; esac
+      [ "${#at}" -le 13 ] || at=""
+      [ "${#at}" -le 11 ] || at=${at%???}
+      if [ -n "$at" ]; then
+        # BSD date (macOS) takes -r seconds; GNU date takes -d @seconds.
+        hm=$(LC_ALL=C date -r "$at" '+%I:%M %p' 2>/dev/null || LC_ALL=C date -d "@$at" '+%I:%M %p' 2>/dev/null)
+        hm=${hm#0}
+        case "$hm" in
+          *' AM') part="$part, resets ${hm% AM} am" ;;
+          *' PM') part="$part, resets ${hm% PM} pm" ;;
+        esac
+      fi
+    fi
+    add "$part"
+  fi
+  [ -z "$wp" ] || add "Week: $wp%"
+  [ -z "$cp" ] || add "Context used: $cp%"
+  # The session's cost, only when there are no limits to show (an API key) and it is above zero.
+  if [ -z "$fp" ] && [ -z "$wp" ]; then
+    case "$flat" in
+      *'"total_cost_usd"'*)
+        if [ -n "$usepl" ]; then cost=$(pl cost.total_cost_usd); else cost=$(num total_cost_usd); fi
+        case "$cost" in
+          ''|*[!0-9.eE+-]*|-*) cost="" ;;
+          *) cost=$(LC_ALL=C; export LC_ALL; printf '%.2f' "$cost" 2>/dev/null) ;;
+        esac
+        case "$cost" in
+          [0-9]*.[0-9][0-9]) [ "$cost" = "0.00" ] || add "\$$cost" ;;
+        esac
+        ;;
+    esac
+  fi
+  printf '%s' "$out"
+  exit 0
 fi
 """#
 

@@ -292,6 +292,22 @@ final class NowCardPerAccountTests: XCTestCase {
         XCTAssertEqual(StatusLineText.usageOff(account: "Personal"),
                        "Keel can't see Personal's usage yet. Turn on to show its limits.")
     }
+
+    /// An account Keel knows is not signed in: its folded line ends with "not signed in" instead of "usage not on", and
+    /// without numbers the card waits for the sign-in (no controls, no chart).
+    func testAnAccountThatIsNotSignedInSaysSoWhenFolded() {
+        let id = NowGrouping.claudeCardId(dir: home + "/.claude-personal")
+        let line = CardSignInModel(text: SignInText.claudeCard(account: "Personal"), accountId: "personal",
+                                   codex: false, help: SignInText.rowHelp(label: "Personal", codex: false))
+        let card = AccountCardModel(id: id, isCodex: false, name: "Claude \u{00B7} Personal", usageKey: id,
+                                    badge: AgentBadge(letter: "P", style: .filled), meters: [],
+                                    offersTurnOn: true, signIn: line, showsControls: false, pauseLabel: "",
+                                    pauseEntries: [], budgetLabel: "", budgetEntries: [], showsUsage: false,
+                                    usageExpanded: false, activeRows: [], idleRows: [], idleOpen: false, idleTitle: "")
+        XCTAssertEqual(NowViewModel.otherAccountLine(card), "Claude \u{00B7} Personal \u{00B7} not signed in")
+        XCTAssertTrue(card.waitsForSignIn)
+        XCTAssertEqual(line.text, "Personal isn't signed in to Claude yet.")
+    }
 }
 
 // MARK: - Two or more accounts: which cards stay drawn in full

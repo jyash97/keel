@@ -159,15 +159,22 @@ enum TerminalLauncher {
             // never lands in a window that was already there. (Typing into `window 1` after a short wait,
             // when Terminal was not running, could hit a window macOS restored from the last session, with
             // its own account and maybe a program running in it.) When Terminal starts it may also open its
-            // usual empty window; that one is left alone.
-            // The title is a nicety: if Terminal refuses it, the window and the command still stand.
+            // usual empty window; that one is left alone, but it must not end up in front: a person who looks at
+            // that plain window sees a terminal with no account set (so ~/.claude's) and takes it for this one. So
+            // the script makes the window first and only then activates Terminal, with Keel's window raised to the
+            // front.
+            // The title and the raise are niceties: if Terminal refuses them, the window and the command still stand.
             script = """
             tell application "Terminal"
-                activate
                 set newTab to do script "\(command)"
                 try
                     set custom title of newTab to "\(title)"
                 end try
+                try
+                    set keelWindow to first window whose selected tab is newTab
+                    set index of keelWindow to 1
+                end try
+                activate
             end tell
             """
         case .iterm2:

@@ -157,6 +157,7 @@ extension AppModel {
         accountIdentities.removeValue(forKey: id)
         codexStates.removeValue(forKey: id)
         claudeAuthStates.removeValue(forKey: id)
+        claudeLoginFiles.removeValue(forKey: id)
         lastClaudeAuthCheck.removeValue(forKey: id)
         if newAccountId == id { newAccountId = nil }
         updateMenuBar(now: Date())
@@ -374,8 +375,9 @@ extension AppModel {
         refreshCodexStates(for: list, now: now, force: forceCodex)
         // `claude --version` once per launch, then `claude auth status` on its schedule (see below).
         scheduleClaudeLoginChecks(now: now)
-        // Credential variables, apiKeyHelper and the user's own CLAUDE_CONFIG_DIR: when the panel or Settings opens.
-        if full { scanAccountEnvironment() }
+        // Credential variables, apiKeyHelper and the user's own CLAUDE_CONFIG_DIR: when Settings opens, and once
+        // before that, so the "not signed in" lines know whether a key stands in for a sign-in (SignInRules).
+        if full || !accountEnvironmentScanned { scanAccountEnvironment() }
         if accountRefreshBusy { return }
         if !full && !forceCodex && now.timeIntervalSince(lastAccountRefresh) < 5 { return }
         lastAccountRefresh = now
@@ -385,8 +387,11 @@ extension AppModel {
         let installer = shellHookInstaller
         let discovery = accountDiscovery
         let shell = currentShell()
+        let home = paths.home
+        let keep = config.defaultConfigDirToKeep
         accountQueue.async { [weak self] in
             var identities: [String: ClaudeIdentity] = [:]
+            var loginFiles: [String: Bool] = [:]
             for account in list {
                 // `full` (the panel or Settings was just opened) reads a changed file at once; the
                 // periodic look while the panel is open reads one at most once a minute.
@@ -394,6 +399,9 @@ extension AppModel {
                                                force: full) {
                     identities[account.id] = found
                 }
+                // Whether Claude Code was ever run there: a stat of each `.claude.json` it may read, nothing opened.
+                let files = SignInRules.loginFiles(for: account, home: home, keepDefaultConfigDir: keep)
+                loginFiles[account.id] = files.contains { FileManager.default.fileExists(atPath: $0) }
             }
             var hook: ShellHookState? = nil
             var follows: Bool? = nil
@@ -404,12 +412,13 @@ extension AppModel {
                 codexFolders = discovery.codexFolders()
             }
             let foundIdentities = identities
+            let foundLoginFiles = loginFiles
             let foundHook = hook
             let foundFollows = follows
             let foundFolders = codexFolders
             DispatchQueue.main.async {
-                self?.applyAccountDetails(identities: foundIdentities, hook: foundHook, follows: foundFollows,
-                                          codexFolders: foundFolders)
+                self?.applyAccountDetails(identities: foundIdentities, loginFiles: foundLoginFiles, hook: foundHook,
+                                          follows: foundFollows, codexFolders: foundFolders)
             }
         }
     }
@@ -469,16 +478,24 @@ extension AppModel {
         if list.isEmpty { return }
         accountRefreshBusy = true
         let reader = identityReader
+        let home = paths.home
+        let keep = config.defaultConfigDirToKeep
         accountQueue.async { [weak self] in
             var identities: [String: ClaudeIdentity] = [:]
+            var loginFiles: [String: Bool] = [:]
             for account in list {
                 if let found = reader.identity(forClaudeDir: account.claudeDir, isDefault: account.isDefault) {
                     identities[account.id] = found
                 }
+                // The menu bar's "not signed in" line needs it before the panel first opens (a stat, nothing opened).
+                let files = SignInRules.loginFiles(for: account, home: home, keepDefaultConfigDir: keep)
+                loginFiles[account.id] = files.contains { FileManager.default.fileExists(atPath: $0) }
             }
             let foundIdentities = identities
+            let foundLoginFiles = loginFiles
             DispatchQueue.main.async {
-                self?.applyAccountDetails(identities: foundIdentities, hook: nil, follows: nil, codexFolders: nil)
+                self?.applyAccountDetails(identities: foundIdentities, loginFiles: foundLoginFiles, hook: nil,
+                                          follows: nil, codexFolders: nil)
             }
         }
     }
@@ -516,10 +533,12 @@ extension AppModel {
         if merged != codexStates { codexStates = merged }
     }
 
-    private func applyAccountDetails(identities: [String: ClaudeIdentity], hook: ShellHookState?, follows: Bool?,
-                                     codexFolders: [String]?) {
+    private func applyAccountDetails(identities: [String: ClaudeIdentity], loginFiles: [String: Bool],
+                                     hook: ShellHookState?, follows: Bool?, codexFolders: [String]?) {
         accountRefreshBusy = false
         let ids = Set(config.accounts.map { $0.id })
+        let keptFiles = loginFiles.filter { ids.contains($0.key) }
+        if keptFiles != claudeLoginFiles { claudeLoginFiles = keptFiles }
         let keptIdentities = identities.filter { ids.contains($0.key) }
         if keptIdentities != accountIdentities {
             // A login that changed (a new email, or one that appeared or went) is checked with Claude Code again soon.
@@ -533,6 +552,7 @@ extension AppModel {
         nameMainAccountFromLogin()
         if let hook = hook, hook != shellHookState { shellHookState = hook }
         if let follows = follows, follows != shellHookFollows { shellHookFollows = follows }
+        if hook != nil && follows != nil && !shellHookChecked { shellHookChecked = true }
         if let folders = codexFolders, folders != discoveredCodexHomes { discoveredCodexHomes = folders }
     }
 }

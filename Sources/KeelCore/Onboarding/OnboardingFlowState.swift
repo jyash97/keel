@@ -61,6 +61,12 @@ public struct OnboardingFlowState: Equatable {
     /// The backup step: not pressed yet, running, done (the backup that holds the settings) or failed (why). Memory
     /// only; nothing waits for it (Skip goes on, and Keel backs up by itself before its first change to a file).
     public var backup: OnboardingBackupState
+    /// The terminals step: not pressed yet, working (the check, the backup and the edit run off the main thread), or
+    /// failed (why; the step stays). Memory only. Success moves on to the next step, so it has no state of its own.
+    public var terminals: OnboardingTerminalsState
+    /// The status line step: not pressed yet, working (the folders are being connected), or failed (one line per
+    /// account; the step stays). Memory only.
+    public var statusLine: OnboardingStatusLineState
 
     /// The first setup, or a replay.
     public init(isReplay: Bool = false) {
@@ -86,6 +92,8 @@ public struct OnboardingFlowState: Equatable {
         self.foldersSeen = []
         self.accountsChanged = false
         self.backup = .notStarted
+        self.terminals = .notStarted
+        self.statusLine = .notStarted
     }
 
     /// "Run setup again": nothing is ticked at first and nothing is added by itself.

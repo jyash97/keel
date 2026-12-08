@@ -324,7 +324,7 @@ public final class ClaudeIntegration {
                 if let command = command {
                     try writePrivate(Data(command.utf8), to: base)
                 } else {
-                    try? fm.removeItem(atPath: base)   // no command of the user's: the wrapper shows the model name
+                    try? fm.removeItem(atPath: base)   // no command of the user's: the wrapper shows Keel's own line
                 }
             }
         } catch {

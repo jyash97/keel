@@ -265,6 +265,16 @@ final class AccountTextTests: XCTestCase {
         XCTAssertEqual(AccountText.statusLine(claudeSignedIn: false, codex: .unknown), "Claude not signed in \u{00B7} Codex not detected")
     }
 
+    /// Keel cannot tell (an API key or Bedrock account, or right after launch): the Claude part is left out, never
+    /// guessed as "not signed in".
+    func testStatusLineLeavesClaudeOutWhenUnknown() {
+        XCTAssertEqual(AccountText.statusLine(claudeSignedIn: nil, codex: .noFolder, limitsOn: true), "Limits on")
+        XCTAssertEqual(AccountText.statusLine(claudeSignedIn: nil, codex: .signedIn, limitsOn: false),
+                       "Codex signed in \u{00B7} Limits off")
+        XCTAssertEqual(AccountText.statusLine(claudeSignedIn: nil, codex: .noFolder), "")
+        XCTAssertFalse(AccountText.statusLine(claudeSignedIn: nil, codex: .notSignedIn).contains("Claude"))
+    }
+
     func testSignedInAsJoinsEmailAndOrganisation() {
         XCTAssertEqual(AccountText.signedInAs(["me@work.com", "Acme"]), "Signed in as me@work.com \u{00B7} Acme")
         XCTAssertEqual(AccountText.signedInAs(["me@work.com"]), "Signed in as me@work.com")

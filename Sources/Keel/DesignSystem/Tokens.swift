@@ -65,6 +65,12 @@ enum Tk {
     static let segInset = pair(0x17181B, 0xECECE8)
     static let segOn = pair(0x34363C, 0xFFFFFF)
 
+    // The setup's small drawn terminal (StatusLinePreviewBox): dark in both appearances, as a terminal is. Its text
+    // keeps 4.5:1 or more on its background in both.
+    static let terminalBg = pair(0x0F1012, 0x1C1D21)
+    static let terminalText = pair(0xEDEEF0, 0xEDEEF0)
+    static let terminalDim = pair(0x9296A0, 0xA3A6AE)
+
     // Text
     static let text = pair(0xEDEEF0, 0x16171A)
     static let text2 = pair(0xA3A6AE, 0x4F535C)

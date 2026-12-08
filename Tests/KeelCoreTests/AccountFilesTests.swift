@@ -41,8 +41,8 @@ final class AccountFilesTests: XCTestCase {
         let text = ActiveAccountWriter.shContent(for: defaultAccount, home: "/Users/y")
         XCTAssertTrue(text.contains("unset CLAUDE_CONFIG_DIR\n"))
         XCTAssertTrue(text.contains("unset CODEX_HOME\n"))
-        XCTAssertTrue(text.contains("export KEEL_ACCOUNT='Default'\n"))
-        XCTAssertTrue(text.contains("export TEND_ACCOUNT='Default'\n"), "the name before v0.9.0 is still exported")
+        XCTAssertTrue(text.contains("export KEEL_ACCOUNT='Personal'\n"), "the shown name: an old \"Default\" label is Personal")
+        XCTAssertTrue(text.contains("export TEND_ACCOUNT='Personal'\n"), "the name before v0.9.0 is still exported")
         XCTAssertFalse(text.contains("export CLAUDE_CONFIG_DIR"))
         XCTAssertTrue(text.hasSuffix("\n"))
     }
@@ -135,14 +135,24 @@ final class AccountFilesTests: XCTestCase {
 
     func testTerminalLineForZshAndFish() {
         let zsh = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: nil)
-        XCTAssertEqual(zsh, "export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; export CODEX_HOME='/Users/y/.codex-work'; export KEEL_ACCOUNT='Work'; export TEND_ACCOUNT='Work'; clear")
+        XCTAssertTrue(zsh.hasPrefix("export CLAUDE_CONFIG_DIR='/Users/y/.claude-work'; export CODEX_HOME='/Users/y/.codex-work'; export KEEL_ACCOUNT='Work'; export TEND_ACCOUNT='Work'; clear; "))
         let fish = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .fish, extra: nil)
-        XCTAssertEqual(fish, "set -gx CLAUDE_CONFIG_DIR '/Users/y/.claude-work'; set -gx CODEX_HOME '/Users/y/.codex-work'; set -gx KEEL_ACCOUNT 'Work'; set -gx TEND_ACCOUNT 'Work'; clear")
+        XCTAssertTrue(fish.hasPrefix("set -gx CLAUDE_CONFIG_DIR '/Users/y/.claude-work'; set -gx CODEX_HOME '/Users/y/.codex-work'; set -gx KEEL_ACCOUNT 'Work'; set -gx TEND_ACCOUNT 'Work'; clear; "))
+    }
+
+    func testAPlainTerminalSaysWhichAccountItUsesOrWhyNot() {
+        // "Open terminal as Work" with the shell hook off: the person must be able to see the terminal really is
+        // Work, and must be told when their shell setup changed CLAUDE_CONFIG_DIR, instead of a terminal that
+        // silently runs another account.
+        let zsh = TerminalCommandRules.setupCommand(account: workAccount, home: "/Users/y", shell: .zsh, extra: nil)
+        XCTAssertTrue(zsh.hasSuffix("clear; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ] && echo 'Keel: this terminal uses Work. Claude Code here reads /Users/y/.claude-work.'; [ \"$CLAUDE_CONFIG_DIR\" = '/Users/y/.claude-work' ] || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so claude here would not use Work. Something in your shell setup changed it; close this window and try again from Keel.'"))
+        let defaultLine = TerminalCommandRules.setupCommand(account: defaultAccount, home: "/Users/y", shell: .bash, extra: nil)
+        XCTAssertTrue(defaultLine.contains("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: this terminal uses Personal. Claude Code here reads ~/.claude.'"))
     }
 
     func testTerminalLineForTheDefaultAccountUnsets() {
         let line = TerminalCommandRules.setupCommand(account: defaultAccount, home: "/Users/y", shell: .bash, extra: nil)
-        XCTAssertTrue(line.hasPrefix("unset CLAUDE_CONFIG_DIR; unset CODEX_HOME; export KEEL_ACCOUNT='Default'"))
+        XCTAssertTrue(line.hasPrefix("unset CLAUDE_CONFIG_DIR; unset CODEX_HOME; export KEEL_ACCOUNT='Personal'"))
     }
 
     func testTerminalLineCanRunACommand() {
@@ -155,7 +165,7 @@ final class AccountFilesTests: XCTestCase {
         // "Open terminal as Default" in fish: a bare `set -e CODEX_HOME` would delete the user's own
         // `set -Ux CODEX_HOME ...` for every fish session when no global one exists. Only the global scope.
         let line = TerminalCommandRules.setupCommand(account: defaultAccount, home: "/Users/y", shell: .fish, extra: nil)
-        XCTAssertTrue(line.hasPrefix("set -e -g CLAUDE_CONFIG_DIR; set -e -g CODEX_HOME; set -gx KEEL_ACCOUNT 'Default'"))
+        XCTAssertTrue(line.hasPrefix("set -e -g CLAUDE_CONFIG_DIR; set -e -g CODEX_HOME; set -gx KEEL_ACCOUNT 'Personal'"))
         XCTAssertFalse(line.contains("set -e CLAUDE_CONFIG_DIR"))
         XCTAssertFalse(line.contains("set -e CODEX_HOME"))
     }
@@ -178,7 +188,7 @@ final class AccountFilesTests: XCTestCase {
 
     func testSignInToClaudeForTheDefaultAccountNeedsAnEmptyVariable() {
         let standard = TerminalCommandRules.claudeLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
-        XCTAssertTrue(standard.hasPrefix("clear; [ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Default. "))
+        XCTAssertTrue(standard.hasPrefix("clear; [ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Personal. "))
         XCTAssertTrue(standard.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth login && echo "))
         XCTAssertTrue(standard.hasSuffix("[ -z \"$CLAUDE_CONFIG_DIR\" ] || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not empty, so Keel did not start the sign-in. Close this window and try again from Keel.'"))
     }
@@ -242,7 +252,7 @@ final class AccountFilesTests: XCTestCase {
                        + "/Users/y/.codex-work, so codex login did not run. Close this window and try again from Keel.'")
         // An account on ~/.codex (the default account): the variable must be empty.
         let standard = TerminalCommandRules.codexLoginCommand(account: defaultAccount, home: "/Users/y", shell: .bash)
-        XCTAssertTrue(standard.hasPrefix("[ -z \"$CODEX_HOME\" ] && echo 'Keel: signing in Default to Codex. "))
+        XCTAssertTrue(standard.hasPrefix("[ -z \"$CODEX_HOME\" ] && echo 'Keel: signing in Personal to Codex. "))
         XCTAssertTrue(standard.contains("; [ -z \"$CODEX_HOME\" ] && codex login; [ -z \"$CODEX_HOME\" ] || echo "))
         // fish quoting.
         let odd = Account(id: "odd", label: "Odd", colorIndex: 0, claudeDir: "/Users/y/.claude-odd",

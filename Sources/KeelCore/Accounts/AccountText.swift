@@ -443,7 +443,7 @@ public enum AccountText {
     public static func connectClaudeDetails(file: String) -> [String] {
         [
             "Nothing is sent anywhere.",
-            "Sets the status line to a Keel script. Your current status line, if any, keeps running through it.",
+            "Sets the status line to a Keel script. Your current status line, if any, keeps running through it. Without one, Keel's shows the model, your limits and context.",
             "Adds Keel hooks for session events. Your existing hooks are kept.",
             "Saves a backup first: settings.json.keel-backup next to the file, or in Keel's folder (without secret values) when the file is reached through a link. Only Keel's entries change; the rest of the file stays as you wrote it.",
             "File: \(file)"
@@ -748,11 +748,14 @@ public enum AccountText {
     /// with no Codex folder of its own (it uses the shared ~/.codex; Advanced shows that).
     /// With `limitsOn` the line ends with "Limits on" or "Limits off" (Show limits and status for the account's
     /// Claude folder), so nobody has to open each row to see it; nil leaves that part out.
+    /// - claudeSignedIn: nil when Keel cannot tell (Claude Code was not asked and nothing else decides it: an API key
+    ///   or Bedrock account, or the moment after launch): the Claude part is left out, never guessed.
     /// - codexSharedWith: the name of the account whose Codex folder (and so sign-in) this one uses too; its
     ///   Codex part then says "Shares Default's Codex sign-in" instead.
-    public static func statusLine(claudeSignedIn: Bool, codex: CodexStatus, limitsOn: Bool? = nil,
+    public static func statusLine(claudeSignedIn: Bool?, codex: CodexStatus, limitsOn: Bool? = nil,
                                   codexSharedWith: String? = nil) -> String {
-        var parts = [claudeSignedIn ? "Claude signed in" : "Claude not signed in"]
+        var parts: [String] = []
+        if let signedIn = claudeSignedIn { parts.append(signedIn ? "Claude signed in" : "Claude not signed in") }
         if let owner = codexSharedWith {
             parts.append(codexShared(with: owner))
         } else {

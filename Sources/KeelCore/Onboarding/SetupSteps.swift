@@ -1,7 +1,7 @@
 // SetupSteps.swift
 // Layer: KeelCore / Onboarding / rules (pure: lists of ids in, lists of steps out; no files, no clock).
 // The setup remembers which steps the person has been through, one by one (`Config.setupStepsSeen`, a list of the
-// steps' fixed ids: "goals", "folders", "backup", "changes", "done"). That is what lets a later version show ONLY a new
+// steps' fixed ids: "goals", "folders", "backup", "changes", "done", "terminals", "statusline"). That is what lets a later version show ONLY a new
 // step to people who already did the setup:
 //
 //   first launch      every step that applies, as before (the panel opens by itself)
@@ -25,9 +25,30 @@ import Foundation
 public struct SetupStepFacts: Equatable {
     /// There is a Claude folder or an account besides ~/.claude to choose for (`OnboardingFolders.showsStep`).
     public var hasFoldersToChoose: Bool
+    /// How many accounts the person has, or will have once the folders step's choices are applied
+    /// (`SetupSteps.accountsAfterChoices`). ~/.claude's account always counts.
+    public var accounts: Int
+    /// The person's login shell (the terminals step: Keel can set up zsh, bash and fish).
+    public var shell: ShellKind
+    /// New terminals already use the selected account: Keel's block is in a shell file (any shell's, or a damaged one
+    /// Keel leaves alone), or the person added the line by hand. Then the terminals step has nothing to offer.
+    /// nil while Keel has not looked at the shell files yet (the moment after launch): the step does not show yet,
+    /// so someone whose hook is on never sees it on a guess; it can still come once the answer is in.
+    public var terminalsHookOn: Bool?
+    /// The first setup (`Config.onboardingDone` false): the status line step does not apply there (screen 1's
+    /// "Don't run out of usage" covers it).
+    public var firstSetup: Bool
+    /// The accounts whose Keel status line is off, replaced or missing its script (`OnboardingStatusLine.rows`).
+    public var statusLineAccountsToFix: Int
 
-    public init(hasFoldersToChoose: Bool = false) {
+    public init(hasFoldersToChoose: Bool = false, accounts: Int = 1, shell: ShellKind = .zsh,
+                terminalsHookOn: Bool? = false, firstSetup: Bool = false, statusLineAccountsToFix: Int = 0) {
         self.hasFoldersToChoose = hasFoldersToChoose
+        self.accounts = accounts
+        self.shell = shell
+        self.terminalsHookOn = terminalsHookOn
+        self.firstSetup = firstSetup
+        self.statusLineAccountsToFix = statusLineAccountsToFix
     }
 }
 
@@ -47,13 +68,27 @@ public enum SetupSteps {
     // MARK: - Which steps apply
 
     /// True when a step has something to show on this Mac now. The backup step always applies; the folders step only
-    /// with a folder or an account to choose for. The consent screen always counts (it is skipped at run time when no
-    /// ticked goal edits a file, and keeps its place in the count).
+    /// with a folder or an account to choose for; the terminals step only with two or more accounts (a choice of
+    /// account for new terminals means nothing with one), a shell Keel can set up (zsh, bash, fish) and the hook known
+    /// to be off (not while Keel has not read the shell files yet); the status line step only outside the first setup, with an account whose Keel status line is off or lost.
+    /// The consent screen always counts (it is skipped at run time when no ticked goal edits a file, and keeps its
+    /// place in the count).
     public static func applies(_ step: OnboardingModel.Screen, facts: SetupStepFacts) -> Bool {
         switch step {
         case .goals, .backup, .changes, .done: return true
         case .folders: return facts.hasFoldersToChoose
+        case .terminals: return facts.accounts >= 2 && facts.shell != .other && facts.terminalsHookOn == false
+        case .statusline: return !facts.firstSetup && facts.statusLineAccountsToFix > 0
         }
+    }
+
+    /// The number of accounts once the folders step's choices are applied: the accounts there are now (~/.claude's
+    /// included), less the ones set to "Part of" or Ignore on that step (`accountsLeaving`), plus one for each found
+    /// folder chosen "Separate account" (a found folder "Part of" an account, or ignored, adds none).
+    public static func accountsAfterChoices(accounts: Int, accountsLeaving: Int,
+                                            foundChoices: [ClaudeFolderChoice]) -> Int {
+        let staying = max(accounts - accountsLeaving, 1)
+        return staying + foundChoices.filter { $0 == .separate }.count
     }
 
     /// The steps that apply now.

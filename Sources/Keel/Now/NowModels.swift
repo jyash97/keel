@@ -118,6 +118,9 @@ struct AccountCardModel: Identifiable {
     /// One sentence on what to do about it (`StatusLineText.fix`), folded under "How to fix"; nil otherwise.
     var hintDetail: String? = nil
     var hintDetailOpen = false
+    /// "Personal isn't signed in to Claude yet." with a Sign in button, at the top of the card, when Keel knows the
+    /// card's account has no login (SignInText). It replaces the hint: no usage can arrive before a sign-in.
+    var signIn: CardSignInModel? = nil
     /// "Your sessions are running in Work. Switch to Work to see them here.": on the first card of the account in use
     /// when it has no session and another account's sessions are folded under "Other accounts"; nil otherwise.
     var sessionsElsewhere: String? = nil
@@ -152,6 +155,20 @@ struct AccountCardModel: Identifiable {
 
     /// "1 needs you, above"; nil when none of its sessions waits.
     var waitingNote: String? { NowViewModel.waitingNote(waitingCount) }
+
+    /// Not signed in and no numbers: the card shows its sign-in line only, no controls and no chart.
+    var waitsForSignIn: Bool { signIn != nil && meters.isEmpty }
+}
+
+/// The sign-in line of an account card: what it says and whose sign-in its button starts.
+struct CardSignInModel: Equatable {
+    /// "Personal isn't signed in to Claude yet." / "Codex isn't signed in for Personal yet."
+    var text: String
+    var accountId: String
+    /// The Codex sign-in (`codex login`), else Claude's.
+    var codex: Bool
+    /// "Sign in to Claude as Personal", for VoiceOver and the tooltip.
+    var help: String
 }
 
 /// Everything under "Waiting for you" (its session rows), "Your accounts" and "Other sessions".

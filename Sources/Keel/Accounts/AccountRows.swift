@@ -21,6 +21,20 @@ struct AccountRowModel: Identifiable, Equatable {
     var statusLine: String
     /// ~/.claude's account: it can never be removed from Keel's list, and its row carries the "Always kept" tag.
     var isDefault: Bool = false
+    /// The sign-ins Keel knows are missing (Claude first, then Codex): each is a warn line under the row that starts
+    /// that sign-in when clicked. What they say is left out of `statusLine`. Empty when nothing is known to be missing.
+    var signIns: [AccountRowSignInModel] = []
+}
+
+/// One warn line under a dropdown row: "Claude not signed in" and Sign in.
+struct AccountRowSignInModel: Identifiable, Equatable {
+    /// "claude" or "codex".
+    var id: String
+    /// "Claude not signed in" / "Codex not signed in" (the words of the row's status line).
+    var text: String
+    /// "Sign in to Claude as Personal", for the tooltip and VoiceOver.
+    var help: String
+    var codex: Bool
 }
 
 /// One choice in the list of Codex folders an account can use (Settings > Advanced).

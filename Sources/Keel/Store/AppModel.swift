@@ -246,6 +246,9 @@ final class AppModel: ObservableObject {
     /// What `claude auth status --json` said for each account (account id -> `loggedIn` and `authMethod` only),
     /// see AppModel+AccountLogin.swift. Missing: not asked yet, `claude` not found, or no `.claude.json` there.
     @Published var claudeAuthStates: [String: ClaudeAuthStatus] = [:]
+    /// Whether a `.claude.json` Claude Code may read exists for each account (account id -> exists; missing: not looked
+    /// yet), for the "not signed in" lines (Accounts/AppModel+SignInState.swift). Existence only, read with the emails.
+    @Published var claudeLoginFiles: [String: Bool] = [:]
     /// The output of `claude --version`, read once per launch (nil: not read yet or `claude` not found).
     @Published var claudeVersionOutput: String? = nil
     /// What the last environment scan found: variables or apiKeyHelper that make every account use one sign-in,
@@ -259,6 +262,9 @@ final class AppModel: ObservableObject {
     /// that shell's file, or a line the user added by hand). `shellHookState` is wider: it is
     /// "connected" when any shell's file has the block.
     @Published var shellHookFollows = false
+    /// True once the shell files were read (`shellHookState` is `.notConnected` before that too): the setup's
+    /// terminals step waits for it (SetupStepFacts.terminalsHookOn).
+    @Published var shellHookChecked = false
     /// Editors that were running when the account was switched; the panel offers a restart for each.
     @Published var editorsToRestart: [EditorApp] = []
     /// The account that was just added, whose "next steps" Settings shows until they are dismissed.
@@ -547,6 +553,9 @@ final class AppModel: ObservableObject {
     var claudeAuthBusy = false
     var claudeVersionRead = false
     var lastEnvironmentScan = Date.distantPast
+    /// True once an environment scan has come back: before that Keel cannot rule out a key, so it says no
+    /// "not signed in" (SignInRules).
+    var accountEnvironmentScanned = false
     /// Folder sizes already measured, by worktree path, with the commit they were measured at.
     /// After an action only git re-runs; a worktree at the same commit keeps its size. A manual
     /// "Rescan" clears this. Main thread only. Small: one entry per stale / protected worktree.

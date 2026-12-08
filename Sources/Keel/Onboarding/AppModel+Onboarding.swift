@@ -52,6 +52,13 @@
 import Foundation
 import KeelCore
 
+/// The status line step's failures while its connects run, one per account in the order they came; main thread only.
+/// A class so the connects' completions can all add to it.
+private final class OnboardingStatusLineFailures {
+    var order: [String] = []
+    var byAccount: [String: String] = [:]
+}
+
 /// What went wrong while a batch ran; main thread only. A class so the closures of the file edits can all add to it.
 private final class OnboardingRun {
     /// The first failure of each goal: what failed (may be nil) and why.
@@ -75,19 +82,50 @@ extension AppModel {
 
     /// What decides whether a step applies on this Mac now (`SetupSteps.applies`).
     func onboardingStepFacts() -> SetupStepFacts {
-        SetupStepFacts(hasFoldersToChoose: showsOnboardingFolderStep)
+        let folders = onboardingFolders()
+        // nil until the shell files were read once: `.notConnected` is also the value right after launch.
+        let hookOn: Bool? = shellHookChecked ? (shellHookState != .notConnected || shellHookFollows) : nil
+        return SetupStepFacts(hasFoldersToChoose: OnboardingFolders.showsStep(folders),
+                              accounts: onboardingAccountsAfterChoices(folders),
+                              shell: currentShell(),
+                              terminalsHookOn: hookOn,
+                              firstSetup: !config.onboardingDone,
+                              statusLineAccountsToFix: onboardingStatusLineRows().count)
+    }
+
+    /// How many accounts there are once the folders step's choices are applied (`SetupSteps.accountsAfterChoices`):
+    /// the rows that are accounts now (~/.claude's always), less the accounts set to Part of or Ignore, plus the found
+    /// folders whose choice is Separate account (what is ticked at first until the person picks).
+    func onboardingAccountsAfterChoices(_ folders: [OnboardingFolder]? = nil) -> Int {
+        let rows = folders ?? onboardingFolders()
+        let found = rows.filter { $0.isFound }.map { onboardingFolderChoice($0) }
+        return SetupSteps.accountsAfterChoices(accounts: rows.filter { $0.isAccount }.count,
+                                               accountsLeaving: onboardingAccountChanges().count,
+                                               foundChoices: found)
     }
 
     /// The steps of the run on screen, in order. A run after an update has the steps it started with. The first setup
     /// and a replay follow what applies while the person is on screen 1 (a Claude folder found a moment after the panel
     /// opened adds the folders step) and keep the list they had when they left it (`settleOnboardingSteps`).
+    /// The terminals step depends on the folders step's choices (a found folder chosen "Separate account" makes the
+    /// second account), so in every kind of run it follows what applies while the person is on screen 1 or the folders
+    /// step, and is settled with the rest when they go on past the folders step (`goOnboarding(from:)`). A step seen
+    /// before is never added to a run after an update.
     var onboardingSteps: [OnboardingModel.Screen] {
         let flow = onboardingFlow
-        if flow.isNewSteps || (flow.stepsSettled && flow.screen != .goals) { return flow.steps }
+        let steps: [OnboardingModel.Screen]
         let facts = onboardingStepFacts()
-        return OnboardingModel.setupOrder.filter { step in
-            SetupSteps.applies(step, facts: facts) || (flow.stepsSettled && flow.steps.contains(step))
+        if flow.isNewSteps || (flow.stepsSettled && flow.screen != .goals) {
+            steps = flow.steps
+        } else {
+            steps = OnboardingModel.setupOrder.filter { step in
+                SetupSteps.applies(step, facts: facts) || (flow.stepsSettled && flow.steps.contains(step))
+            }
         }
+        guard flow.screen == .goals || flow.screen == .folders else { return steps }
+        let seenBefore = flow.isNewSteps && config.setupStepsSeen.contains(OnboardingModel.Screen.terminals.id)
+        let terminals = SetupSteps.applies(.terminals, facts: facts) && !seenBefore
+        return OnboardingModel.setupOrder.filter { $0 == .terminals ? terminals : steps.contains($0) }
     }
 
     /// "2 of 5", or "New in Keel · 1 of 2" in a run after an update.
@@ -246,8 +284,11 @@ extension AppModel {
         goOnboarding(from: .backup)
     }
 
-    /// The step's own Skip (Esc on the backup step): on without it, and it counts as seen.
+    /// The step's own Skip (Esc on the backup step, "Not now" on the terminals and status line steps): on without it,
+    /// and it counts as seen. Not while such a step's Turn on is still running (its outcome would land on no step).
     func skipOnboardingStep() {
+        if onboardingFlow.screen == .terminals && onboardingFlow.terminals == .working { return }
+        if onboardingFlow.screen == .statusline && onboardingFlow.statusLine == .working { return }
         goOnboarding(from: onboardingFlow.screen)
     }
 
@@ -261,6 +302,12 @@ extension AppModel {
         let steps = onboardingSteps
         let skipping: Set<OnboardingModel.Screen> = plan.editsFiles ? [] : [.changes]
         let next = OnboardingModel.next(after: screen, in: steps, skipping: skipping)
+        // Past screen 1 and the folders step the run's list is final (the terminals step included): its place no
+        // longer follows the folders step's choices, and turning the hook on does not take the step off the count.
+        if next != .folders && next != .goals && (onboardingFlow.steps != steps || !onboardingFlow.stepsSettled) {
+            onboardingFlow.steps = steps
+            onboardingFlow.stepsSettled = true
+        }
         markSetupSteps(.passed(screen, next: next))
         guard let target = next else {
             endOnboardingWithoutLastScreen(plan: plan)
@@ -388,6 +435,140 @@ extension AppModel {
     func showOnboardingBackupInFinder() {
         guard case .done(let folder, _, _) = onboardingFlow.backup else { return }
         platform.revealInFinder(path: folder)
+    }
+
+    // MARK: - The terminals step
+
+    /// The files the terminals step names (as shown, "~/.zshrc"): the ones Settings' Connect edits for this shell.
+    func onboardingTerminalsFiles() -> [String] {
+        shellHookInstaller.targets(for: currentShell()).map { accountDisplayPath($0) }
+    }
+
+    /// "Turn on" on the terminals step: the same path as Settings' switch (`connectShellHookFromSetup`: the checks, a
+    /// snapshot backup, the block with its own `.keel-backup`). This press is the only way the setup edits a shell file.
+    /// The step says "Turning on..." until the outcome; success goes on to the next step, a problem stays on the step.
+    func turnOnOnboardingTerminals() {
+        guard onboardingFlow.screen == .terminals, onboardingFlow.terminals != .working else { return }
+        onboardingFlow.terminals = .working
+        connectShellHookFromSetup()
+    }
+
+    /// The outcome of the step's Turn on (main thread): nil goes on to the next step (marked seen); a problem shows
+    /// under the buttons and the step stays (Not now still goes on). Dropped when the setup moved on or closed meanwhile.
+    func finishOnboardingTerminals(problem: String?) {
+        guard showsOnboarding, onboardingFlow.screen == .terminals else { return }
+        if let problem = problem {
+            onboardingFlow.terminals = .failed(reason: problem)
+            platform.announce(problem)
+            return
+        }
+        onboardingFlow.terminals = .notStarted
+        goOnboarding(from: .terminals)
+    }
+
+    /// The edit is under way (after the check, and again after "Go on without a backup?").
+    func onboardingTerminalsWorking() {
+        guard showsOnboarding, onboardingFlow.screen == .terminals else { return }
+        if onboardingFlow.terminals != .working { onboardingFlow.terminals = .working }
+    }
+
+    /// A card asks first (a warning about the person's own CLAUDE_CONFIG_DIR, or "Go on without a backup?"): the step's
+    /// button is ready again, since Cancel on the card changes nothing and says nothing back.
+    func onboardingTerminalsWaiting() {
+        guard showsOnboarding, onboardingFlow.screen == .terminals, onboardingFlow.terminals == .working else { return }
+        onboardingFlow.terminals = .notStarted
+    }
+
+    // MARK: - The status line step
+
+    /// Every Claude folder of every account (its own and the ones counted as part of it), only those Keel found on
+    /// this Mac, with whether "Show limits and status" is on and what the status line check found there. An ignored
+    /// folder belongs to no account, so it is never here.
+    func onboardingStatusLineFolders() -> [OnboardingStatusLineFolder] {
+        let found = Set(profiles.map { ProfileDiscovery.matchKey($0.dir) })
+        var seen = Set<String>()
+        var folders: [OnboardingStatusLineFolder] = []
+        for account in config.accounts {
+            let name = AccountText.displayName(account)
+            for profile in claudeProfiles(of: account) {
+                let key = ProfileDiscovery.matchKey(profile.dir)
+                guard found.contains(key), seen.insert(key).inserted else { continue }
+                folders.append(OnboardingStatusLineFolder(dir: profile.dir, account: name, connected: profile.isConnected,
+                                                          problem: statusLineProblem(forClaudeDir: profile.dir)))
+            }
+        }
+        return folders
+    }
+
+    /// The step's rows: one per account whose Keel status line is off, replaced or missing its script.
+    func onboardingStatusLineRows() -> [OnboardingStatusLineRow] {
+        OnboardingStatusLine.rows(onboardingStatusLineFolders())
+    }
+
+    /// "Turn on for 2 accounts" on the status line step: the usual "Show limits and status" card, once for every folder
+    /// it fixes (the same title, words and exact file list as Settings' switch), then the usual connect path for each
+    /// (`connectProfile`: a backup first, Keel's smallest edit, a person's own status line kept running through Keel's;
+    /// a folder whose script is missing gets Keel's scripts written back). Cancel on the card changes nothing. With
+    /// every account on already (fixed meanwhile), the button goes on.
+    func turnOnOnboardingStatusLine() {
+        guard onboardingFlow.screen == .statusline, onboardingFlow.statusLine != .working else { return }
+        let rows = onboardingStatusLineRows()
+        var jobs: [(account: String, profile: ClaudeProfile)] = []
+        for row in rows {
+            for dir in row.dirs {
+                let key = ProfileDiscovery.matchKey(dir)
+                if let profile = profiles.first(where: { ProfileDiscovery.matchKey($0.dir) == key }) {
+                    jobs.append((account: row.account, profile: profile))
+                }
+            }
+        }
+        guard !jobs.isEmpty else {
+            goOnboarding(from: .statusline)
+            return
+        }
+        let label = OnboardingStatusLine.names(rows.map { $0.account })
+        let files = jobs.map { accountDisplayPath($0.profile.dir) + "/settings.json" }.joined(separator: ", ")
+        requestConfirm(ConfirmRequest(
+            title: AccountText.connectClaudeTitle(label: label),
+            message: AccountText.connectClaudeMessage(label: label),
+            details: ConfirmCard.folded(AccountText.connectClaudeDetails(file: files)),
+            confirmLabel: AccountText.turnOn,
+            onConfirm: { [weak self] in self?.connectOnboardingStatusLine(jobs) },
+            shownEvent: .accountConnectShown(.claude)))
+    }
+
+    /// The confirmed connects, one per folder, on the usual path (it queues itself on `actionQueue`). When all are back:
+    /// every one worked -> on to the next step (marked seen); otherwise one line per account that failed, and the step
+    /// stays (its rows show what is still off).
+    private func connectOnboardingStatusLine(_ jobs: [(account: String, profile: ClaudeProfile)]) {
+        guard showsOnboarding, onboardingFlow.screen == .statusline else { return }
+        onboardingFlow.statusLine = .working
+        let failures = OnboardingStatusLineFailures()
+        let group = DispatchGroup()
+        for job in jobs {
+            group.enter()
+            connectProfile(job.profile, toast: false) { problem in
+                if let problem = problem, failures.byAccount[job.account] == nil {
+                    failures.order.append(job.account)
+                    failures.byAccount[job.account] = problem
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self, self.showsOnboarding, self.onboardingFlow.screen == .statusline else { return }
+            self.refreshSoon()
+            if failures.order.isEmpty {
+                self.onboardingFlow.statusLine = .notStarted
+                self.goOnboarding(from: .statusline)
+                return
+            }
+            let lines = failures.order.map {
+                OnboardingStatusLine.failureLine(account: $0, reason: failures.byAccount[$0] ?? "")
+            }
+            self.onboardingFlow.statusLine = .failed(lines: lines)
+            self.platform.announce(lines.joined(separator: " "))
+        }
     }
 
     // MARK: - The folders step

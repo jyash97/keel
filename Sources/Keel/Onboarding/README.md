@@ -16,11 +16,11 @@ Written for a senior React/TypeScript developer who is new to Swift.
 | File | What it is |
 |---|---|
 | `OnboardingView.swift` | The header (Keel mark, "Skip for now", or "Later" in a run after an update) and the switch between the screens. |
-| `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `BackupScreen`, `ChangesScreen`, `DoneScreen`, with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
+| `OnboardingScenes.swift` | The screens: `GoalsScreen`, `FoldersScreen` (only with Claude folders besides ~/.claude), `TerminalsScreen` (two or more accounts), `BackupScreen`, `StatusLineScreen` (not in the first setup), `ChangesScreen`, `DoneScreen`, the drawn status line (`StatusLinePreviewBox`), with the goal rows, the folder rows and the Default account's name block, the bullets, Details, the result rows and the switches. Built from design-system pieces (`Checkbox`, `RowGroup`, `DividedList`, `DetailsDisclosure`, `Switch`, the button style). |
 | `OnboardingViewModel.swift` | What the screens read (found line, goal rows, the backup step's lists and result, bullets, exact files, result rows, switches) and their intents; thin: it calls AppModel. |
 | `AppModel+Onboarding.swift` | `showsOnboarding`, what Keel found, the plan, the screen moves, the backup step (`onboardingBackupFolders`, `startOnboardingBackup`), **`applyOnboardingGoals(_:)`**, the steps of the run (`onboardingSteps`, `onboardingEyebrow`, `markSetupSteps`, `startNewSetupStepsIfDue`), the folders step's account rows and their confirm card (`confirmOnboardingAccountChanges`), Skip / Later / Open Keel (`completeOnboarding`, `postponeOnboarding`, `finishOnboarding`), Esc (`escapeOnboarding`), `restartOnboarding()` (Run setup again) and the migration notice that waits until the setup is done. |
 | `OnboardingWater.swift`, `KeelBoat.swift` | The website's still water and boat along the bottom of the first and last screens; the boat settles once. |
-| `OnboardingBackupPicture.swift` | The backup step's small picture (`BackupTossPicture`): two round characters of Keel's own toss paper sheets into a box marked "On this Mac"; the lid closes when the backup is done. Decoration only (hidden from VoiceOver). |
+| `OnboardingBackupPicture.swift` | The backup step's small picture (`BackupTossPicture`), in quiet line art: two hairline folders, `~/.claude` and `Backups`, inside a frame named "On this Mac", joined by a dotted path. While the backup runs, file outlines cross with their names and copies fill Backups; on done a ring around the lock closes in green with a check, on failure it stops in amber. Draws in once, then rests (the TimelineView pauses); one still per state with Reduce Motion. Decoration only (hidden from VoiceOver). |
 
 ## Runs: the first setup, Run setup again, and the steps that are new after an update
 
@@ -95,6 +95,43 @@ one; Keel still backs up by itself before its first change to a file. The state 
 result that comes back after the setup closed is dropped. **Back** on the consent screen skips over this step (it holds no
 choice and has no Back of its own): `OnboardingModel.screen(before:foldersShown:)`.
 
+## The terminals step (two or more accounts, after the folders step)
+
+**Should new terminals use the account you pick?** only when `SetupSteps.applies(.terminals)`: two or more accounts once
+the folders step's choices are applied (`onboardingAccountsAfterChoices`), zsh, bash or fish (`currentShell`), and the
+shell hook not on (`shellHookState` not connected and `shellHookFollows` false). While the person is on screen 1 or the
+folders step it follows those choices (`onboardingSteps`); going past the folders step fixes the run's list
+(`goOnboarding(from:)`). The screen shows what it means, the file line, the exact lines in a small mono block and how it
+comes out again (KeelCore `OnboardingTerminals`). **Turn on** (`turnOnOnboardingTerminals`) calls
+`connectShellHookFromSetup` (Accounts/AppModel+ShellHook.swift): Settings' checks (another shell, a custom ZDOTDIR),
+the environment scan, the snapshot backup (`backUpFirst`) and the edit with its `.keel-backup`. The step's press is the
+consent, so Settings' card shows only when it carries a warning the step does not (the person's own CLAUDE_CONFIG_DIR,
+with "Turn on and keep it"); while it or "Go on without a backup?" is up the button is ready again (Cancel changes
+nothing). "Turning on…" meanwhile; success shows Settings' toast and goes on (`finishOnboardingTerminals(problem: nil)`);
+a problem shows in red under the buttons and the step stays. **Not now** (Esc) goes on and marks it seen (not while Turn
+on runs). Return is not Turn on (it edits a shell file). No shell file is touched before the press.
+
+## The status line step (not in the first setup, after the backup step)
+
+**Turn on Keel's status line** only when `SetupSteps.applies(.statusline)`: `Config.onboardingDone` (a run after an update
+or Run setup again) and an account with a folder (its own or one counted as part of it, found on this Mac) whose status
+line is off, replaced or missing its script (`onboardingStatusLineFolders` -> KeelCore `OnboardingStatusLine.rows`, from
+`profiles` and `statusLineProblems`). One row per account with its state in words, the drawn status line, then **Turn on
+for N accounts** (`turnOnOnboardingStatusLine`): the usual "Show limits and status for Work and Personal?" card with every
+`settings.json`, then `connectProfile(_:toast:completion:)` for each folder (a backup first; a person's own status line
+keeps running through Keel's; a missing script is written back). All worked: on to the next step. Otherwise one line per
+account in red and the step stays. With every account on meanwhile the button reads Continue. **Not now** (Esc) goes on.
+
+## The drawn status line and sign-in lines
+
+`StatusLinePreviewBox` (OnboardingScenes.swift): a dark rounded box (`Tk.terminalBg`, dark in both appearances) with a
+prompt line and `StatusLinePreview.sample(account:)` in mono, then the caption. On the consent screen when the plan
+connects a Claude folder (`showsStatusLinePreview`) and on the status line step. The account is ~/.claude's name as typed
+when there are two or more accounts. VoiceOver reads it as "Example status line: ...", then the caption.
+The folders step's rows add "Codex: not signed in yet" to the detail line when Codex is on the Mac and `codexStates` says
+the account's Codex folder is signed out, and the quiet hint "You can sign in after setup: ..." under a row Keel knows has
+no Claude or Codex sign-in (KeelCore `OnboardingSignIn`). Nothing new is run or opened for it.
+
 ## The other screens
 
 1. **What do you want Keel to do?** (eyebrow "1 of 4") What Keel found in one line ("Found Claude Code (Work, Personal) and Codex ·
@@ -162,7 +199,8 @@ at launch by an earlier version, are never asked again. `notification_permission
 
 - **Skip for now** (header, every screen but the last) writes nothing but the steps seen (every step of the run, so none
   comes back as "New in Keel"), marks the setup done (`Config.onboardingDone`), leaves the usage-stats consent undecided and
-  sends `onboarding_skipped` (`at_step`: `OnboardingModel.number`, 1 to 3, 4 the folders step, 5 the backup step). It is not
+  sends `onboarding_skipped` (`at_step`: `OnboardingModel.number`, 1 to 3, 4 the folders step, 5 the backup step, 6 the terminals step, 7 the
+  status line step). It is not
   shown on the last screen: the setup is done.
 - **Later** (the header in a run of new steps) marks nothing and shows the tabs; the steps come back on the next launch.
 - **Open Keel** applies Open at login as the switch shows (the existing login item path, with its "Keel is not in your

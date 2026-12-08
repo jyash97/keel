@@ -5,11 +5,41 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **"Not signed in" where you see the account.** An account that is not signed in to Claude says so at the top of its
+  card on the Now tab ("Personal isn't signed in to Claude yet.", with one account "Claude isn't signed in yet.") with
+  **Sign in**, in place of "Keel can't see Personal's usage yet". The same for Codex ("Codex isn't signed in for
+  Personal yet."). A folded account's line ends "not signed in", its row under the account pill gets an amber "Claude
+  not signed in · Sign in" line you can click, and the menu bar tooltip says "Claude isn't signed in for Personal".
+  Keel says it only when it knows (Claude Code said so, or Claude Code never ran in that folder), never as a guess, and
+  not while a key variable or an apiKeyHelper may stand in for a sign-in. Keel does not ask Claude Code any more often.
+  Where Keel cannot tell (an API key or Bedrock account, or the moment after launch), an account's grey status line in
+  Settings and under the account pill now leaves the Claude part out instead of saying "Claude not signed in".
+- **The account's shown name in terminals.** `KEEL_ACCOUNT` (in the active-account files, the terminal lines and Keel's
+  status line) is now the name Keel shows: `~/.claude`'s account saved as "Default" by an older Keel is "Personal" there
+  too. A plain **Open terminal as** ends with one line saying which account the window uses, or that your shell setup
+  changed `CLAUDE_CONFIG_DIR`.
+- **A status line you can see.** When you had no status line of your own, turning on Show limits and status used to
+  show only the model name. Keel's status line now shows `Work · Opus 4.5 · Worktree: fix-login · 5-hour: 38% ·
+  Week: 12% · Context used: 41%`: the account, the model, the worktree, your limits and how full the context is,
+  leaving out what is not known, with the reset time from 70% of the 5-hour limit ("5-hour: 82%, resets 4:10 pm").
+  With an API key, the session's cost instead of limits. Your own status line, if you have one, still runs as before.
 - **The setup remembers each step.** Keel notes which setup steps you have been through, so an update that adds one
   shows only that step: the next time you click the Keel icon (never popped up while you work), in place of the Now
   tab, marked "New in Keel · 1 of 2", with **Later** at the top right (back on the next launch). Updating from 1.0.0
   shows the folders screen (with a second Claude folder or account) and "Back up your settings first", nothing else;
   a run without "You're set." ends with a short "All set.".
+- **New terminals in the setup.** With two or more accounts, the setup asks "Should new terminals use the account you
+  pick?" after the folders screen. It shows the exact lines Keel adds and the file (for example `~/.zshrc`); **Turn on**
+  backs the file up first and adds them, the same as Settings > Accounts, and **Not now** goes on. People who update
+  with two accounts see it once as "New in Keel".
+- **Turn on Keel's status line, when it is off.** After an update (and in Run setup again), an account whose status
+  line is off, replaced by another one, or missing Keel's script gets a setup step: one row per account with its state,
+  then **Turn on for N accounts** (the usual card and backup; your own status line keeps running through Keel's).
+- **See how Claude Code will look.** The setup shows a small drawn terminal with Keel's status line under a prompt
+  (with sample values), and says your own status line stays if you have one.
+- **"Not signed in to Claude yet"** on the setup's folder rows when Keel knows a folder has no sign-in (and "Codex: not
+  signed in yet" for an account's Codex folder), with where to sign in after setup. When Keel cannot tell, it says
+  nothing.
 - **Run setup again** (was "Play introduction" in Settings > Advanced) is also in the menu bar icon's right-click menu.
   Every step that applies shows again, nothing ticked, and nothing changes until you confirm it.
 - **The folders screen covers your accounts too.** Each account besides `~/.claude`'s gets Separate account (what it

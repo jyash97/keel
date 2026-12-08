@@ -225,7 +225,7 @@ final class AccountMigrationTests: XCTestCase {
         let standard = AccountRules.environment(for: account("default", "Default", dir: "/Users/y/.claude", codex: "/Users/y/.codex", isDefault: true), home: home)
         XCTAssertNil(standard.claudeConfigDir)
         XCTAssertNil(standard.codexHome)
-        XCTAssertEqual(standard.label, "Default")
+        XCTAssertEqual(standard.label, "Personal", "the name the UI shows (AccountText.displayName)")
         let work = AccountRules.environment(for: account("work", "Work", codex: "/Users/y/.codex-work"), home: home)
         XCTAssertEqual(work.claudeConfigDir, "/Users/y/.claude-work")
         XCTAssertEqual(work.codexHome, "/Users/y/.codex-work")

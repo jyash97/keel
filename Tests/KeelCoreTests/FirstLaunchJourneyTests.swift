@@ -228,7 +228,7 @@ final class FirstLaunchJourneyTests: XCTestCase {
                                           label: "Work"))
         let main = try XCTUnwrap(accounts.first)
         XCTAssertEqual(AccountRules.environment(for: main, home: home),
-                       AccountEnvironment(claudeConfigDir: nil, codexHome: nil, label: "Default"))
+                       AccountEnvironment(claudeConfigDir: nil, codexHome: nil, label: "Personal"))
         // Two logins: no warning, and each account owns its Codex folder.
         XCTAssertTrue(AccountRules.sharedLoginGroups(accounts: accounts, identities: journeyIdentities(accounts)).isEmpty)
         XCTAssertNil(AccountRules.codexSharedWith(added, accounts: accounts, home: home))
@@ -257,7 +257,7 @@ final class FirstLaunchJourneyTests: XCTestCase {
         XCTAssertEqual(OnboardingFolders.rowNote(dir: copy.dir, shell: nil), OnboardingFolders.looksLikeCopyLine)
         // Signed out: nothing is made on a guess.
         XCTAssertEqual(flow.login(for: lab.dir), .notSignedIn)
-        XCTAssertEqual(OnboardingFolders.loginLine(flow.login(for: lab.dir)), "Not signed in")
+        XCTAssertEqual(OnboardingFolders.loginLine(flow.login(for: lab.dir)), "Not signed in to Claude yet")
         XCTAssertEqual(flow.folderChoice(lab, defaultDir: paths.defaultClaudeDir, linked: false), .ignore)
 
         // Ignore keeps Keel's list as it is: one account, no link.

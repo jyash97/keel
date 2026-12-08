@@ -129,7 +129,17 @@ final class NowViewModel: ObservableObject {
                     hint = "Limits appear after Claude's next reply."
                 }
             }
-            let showsControls = !offersTurnOn && controlsShown.insert(shell.isCodex).inserted
+            // An account Keel knows is not signed in says so at the top of its card, instead of the hint: no usage can
+            // arrive before a sign-in (SignInText.cardLines). Without numbers it shows no controls and no chart either.
+            let signIn = signInLine(for: shell, keys: accountKeys)
+            let lines = SignInText.cardLines(signIn: signIn?.text, hint: hint)
+            if lines.hint == nil {
+                hint = nil
+                hintDetail = nil
+                turnOnTitle = nil
+            }
+            let waitsForSignIn = signIn != nil && meters.isEmpty
+            let showsControls = !offersTurnOn && !waitsForSignIn && controlsShown.insert(shell.isCodex).inserted
             let usageKey = NowGrouping.usageKey(cardId: shell.id, shared: partOfFolders)
             let card = AccountCardModel(
                 id: shell.id, isCodex: shell.isCodex, name: shell.name,
@@ -141,6 +151,7 @@ final class NowViewModel: ObservableObject {
                 claudeDir: problem != nil && hint != nil ? problemDir : shell.dir, turnOnTitle: turnOnTitle,
                 hintIsWarning: problem != nil && hint != nil,
                 hintDetail: hintDetail, hintDetailOpen: app.panelUI.nowOpen.contains("fix:" + shell.id),
+                signIn: signIn,
                 pauseId: pause?.id,
                 pauseNote: pause.map { Self.pauseNote($0, now: now) },
                 showsControls: showsControls,
@@ -151,7 +162,7 @@ final class NowViewModel: ObservableObject {
                 // Keel's own pause wins: its note under the header already says why the account is stopped.
                 plan: pause == nil ? Self.planLine(app.planStates[usageKey], now: now, calendar: .current) : nil,
                 usage: Self.chart(key: usageKey, name: shell.name, in: charts),
-                showsUsage: !offersTurnOn,
+                showsUsage: !offersTurnOn && !waitsForSignIn,
                 usageExpanded: app.panelUI.nowOpen.contains("usage:" + shell.id),
                 activeRows: parts.active, idleRows: parts.idle,
                 idleOpen: app.panelUI.nowOpen.contains("idle:" + shell.id),
@@ -311,7 +322,7 @@ final class NowViewModel: ObservableObject {
         }
         var toolsWithControls = Set<Bool>()
         for index in result.indices {
-            result[index].showsControls = !result[index].offersTurnOn
+            result[index].showsControls = !result[index].offersTurnOn && !result[index].waitsForSignIn
                 && toolsWithControls.insert(result[index].isCodex).inserted
         }
         return (cards: result, otherAccounts: folded.map { otherAccountLine($0) })
@@ -344,10 +355,12 @@ final class NowViewModel: ObservableObject {
         if needsYou == 0 && working == 0 && !card.idleRows.isEmpty { parts.append("\(card.idleRows.count) idle") }
         if let top = card.meters.max(by: { $0.fraction < $1.fraction }) {
             parts.append("\(top.window) \(top.percentText)")
-        } else if card.offersTurnOn {
+        } else if card.offersTurnOn && card.signIn == nil {
             // Its usage is not on: said here too, so it is plain without switching to it (an upgrade from 1.0.0).
             parts.append(StatusLineText.usageOffShort)
         }
+        // Not signed in wins over "usage not on" (no usage can come before a sign-in) and ends the line.
+        if card.signIn != nil { parts.append(SignInText.foldedShort) }
         return parts.joined(separator: " \u{00B7} ")
     }
 
@@ -433,7 +446,41 @@ final class NowViewModel: ObservableObject {
                           badge: AgentBadge(letter: "X", style: .outlined), colorIndex: nil,
                           limits: nil, provider: nil, needsConnect: false))
         }
+        // The account in use has a Codex folder of its own that Keel knows is not signed in: it gets its card, which
+        // says so (`signInLine`), although no number or session can come from that folder before the sign-in.
+        if let active = app.config.activeAccount, let home = active.codexHome, app.codexSignedOut(active) {
+            let key = AccountRules.codexMatchKey(home)
+            if !shells.contains(where: { $0.isCodex && Self.codexFolderKey(cardId: $0.id) == key }) {
+                add(CardShell(id: NowGrouping.codexCardId(home: home), isCodex: true,
+                              name: codexName(home: home, fallback: "Codex"),
+                              badge: AgentBadge(letter: "X", style: .outlined), colorIndex: nil,
+                              limits: nil, provider: nil, needsConnect: false))
+            }
+        }
         return shells
+    }
+
+    /// The sign-in line of a card: only on the card of an account's own Claude folder or of the Codex folder it owns,
+    /// and only when Keel knows that sign-in is missing (`AppModel.claudeSignedOut` / `codexSignedOut`; unknown says
+    /// nothing). One account: no name in it (decision 2).
+    private func signInLine(for shell: CardShell, keys: AccountCardKeys) -> CardSignInModel? {
+        let several = app.showsAccountUI
+        if shell.isCodex {
+            guard let owner = keys.codex[Self.codexFolderKey(cardId: shell.id)], app.codexSignedOut(owner) else {
+                return nil
+            }
+            let label = AccountText.displayName(owner)
+            return CardSignInModel(text: SignInText.codexCard(account: several ? label : nil), accountId: owner.id,
+                                   codex: true, help: SignInText.rowHelp(label: several ? label : nil, codex: true))
+        }
+        // A folder counted as part of an account has a sign-in of its own, which is not the account's: no line.
+        guard let dir = shell.dir, let owner = app.owningAccount(ofClaudeFolder: dir),
+              ProfileDiscovery.matchKey(owner.claudeDir) == ProfileDiscovery.matchKey(dir),
+              app.claudeSignedOut(owner) else { return nil }
+        let label = AccountText.displayName(owner)
+        return CardSignInModel(text: SignInText.claudeCard(account: app.claudeAccountName(forFolder: dir)),
+                               accountId: owner.id, codex: false,
+                               help: SignInText.rowHelp(label: several ? label : nil, codex: false))
     }
 
     /// The two meter lines of a card: only the windows Keel has a number for. A window that holds a pause says
@@ -937,4 +984,9 @@ final class NowViewModel: ObservableObject {
 
     /// The button's label (the same word as the account row's switch in Settings).
     var turnOnLabel: String { AccountText.turnOn }
+
+    /// "Sign in" on a card's sign-in line: a terminal opens as that account and starts the sign-in (as in Settings).
+    func signIn(_ line: CardSignInModel) {
+        app.startSignIn(forAccount: line.accountId, codex: line.codex)
+    }
 }

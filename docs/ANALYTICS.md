@@ -60,7 +60,7 @@ Build each as a PostHog funnel (ordered, unique by `distinct_id`, the conversion
    `onboarding_completed` → `account_connected [tool=claude]` → `limits_first_seen`.
    *Where do new users drop before they see value?*
 2. **Onboarding screens** (1 hour): `onboarding_started` → `onboarding_step_viewed [step=1]` → `onboarding_goals_chosen` →
-   `[step=3]` → `onboarding_completed`. The setup's screens keep fixed numbers (1 goals, 2 "Here's what changes", 3 "You're set.", 4 the folders step when shown, 5 "Back up your settings first", shown to everyone between screen 1 (or 4) and 2 since Dec 2026); screen 2
+   `[step=3]` → `onboarding_completed`. The setup's screens keep fixed numbers (1 goals, 2 "Here's what changes", 3 "You're set.", 4 the folders step when shown, 5 "Back up your settings first", shown to everyone between screen 1 (or 4) and 2 since Dec 2026, 6 the terminals step (two or more accounts, before 5), 7 the status line step (never in the first setup; after 5)); screen 2
    is skipped by people whose goals edit no file, so make step 2 an optional step or compare the two paths. Pair with a trend of
    `onboarding_skipped` broken down by `at_step`. *Which screen loses people?* Before the setup redesign (Nov 2026) `step` and
    `at_step` counted a six-step tour (1 to 6): start any funnel on this one at the version that shipped the setup.

@@ -13,7 +13,8 @@ import KeelCore
 /// lines, one line of controls (pause level and budget, written as a sentence; only on the first card of each tool,
 /// because every account shares them), the daily usage and, under a hairline, the account's own sessions. A Claude
 /// account whose limits are not connected shows its hint and a "Turn on" button instead of meters and controls. When
-/// Keel's status line does not run for the account, an amber hint says where and why, with "How to fix".
+/// Keel's status line does not run for the account, an amber hint says where and why, with "How to fix". An account Keel
+/// knows is not signed in says so under the header, with "Sign in", instead of the hint.
 struct AccountCardView: View {
     let model: AccountCardModel
     let vm: NowViewModel
@@ -22,6 +23,8 @@ struct AccountCardView: View {
         RowGroup {
             VStack(alignment: .leading, spacing: 0) {
                 header
+                // Keel knows this account is not signed in: said first, with the button that starts the sign-in.
+                if let line = model.signIn { signInBlock(line) }
                 if let note = model.pauseNote {
                     Text(note)
                         .font(Typo.meta)
@@ -134,6 +137,28 @@ struct AccountCardView: View {
         }
         .padding(.horizontal, Sp.rowH)
         .padding(.bottom, Sp.rowV)
+    }
+
+    /// "Personal isn't signed in to Claude yet." and Sign in, at the top of the card: amber words with a warning symbol
+    /// (the words say it all; the symbol is hidden from VoiceOver), like the status line hint.
+    private func signInBlock(_ line: CardSignInModel) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(Typo.caption)
+                .foregroundStyle(Tk.textColor(.warn))
+                .accessibilityHidden(true)
+            Text(line.text)
+                .font(Typo.meta)
+                .foregroundStyle(Tk.textColor(.warn))
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            TextButton(title: SignInText.button, action: { vm.signIn(line) })
+                .help(line.help)
+                .accessibilityLabel(Text(line.help))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Sp.rowH)
+        .padding(.bottom, 8)
     }
 
     /// The hint under the meters, with its button ("Turn on", "Turn on again"). When Keel's status line is not running,

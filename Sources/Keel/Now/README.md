@@ -59,6 +59,15 @@ line says what the tab is for: "What your agents are doing and how much of your 
      (`StatusLineText.usageOff`; no name with one account) and **Turn on** for that card's own folder instead of
      meters, chart and controls, never another account's numbers; folded under Other accounts its line says "usage not
      on". One that is connected but has no numbers yet says "Limits appear after Claude's next reply."
+   - *Sign-in line* (`AccountCardModel.signIn`, `CardSignInModel`, drawn by `signInBlock` right under the header): when
+     Keel KNOWS the card's account has no login (`AppModel.claudeSignedOut` / `codexSignedOut`, Accounts/AppModel+
+     SignInState.swift; unknown says nothing), amber words with a warning symbol: "Personal isn't signed in to Claude
+     yet." (one account: "Claude isn't signed in yet.") or "Codex isn't signed in for Personal yet.", and **Sign in**
+     (`NowViewModel.signIn`: a terminal as that account, `.claudeSignIn` / `.codexLogin`, with the version guard). It
+     replaces the hint (`SignInText.cardLines`): no usage can arrive before a sign-in. With no numbers the card then
+     shows no controls and no chart (`waitsForSignIn`). Only on an account's own Claude folder and the Codex folder it
+     owns; the account in use gets a Codex card for its own signed-out Codex folder even with no reading or session.
+     Folded under Other accounts its line ends "not signed in" (instead of "usage not on").
      When Keel's status line does not reach Keel for the folder (`AppModel.statusLineProblems`, see "Status line check"
      below), the hint says where and why instead, in amber words with a warning symbol, also under numbers older than 10
      minutes: "Keel's status line isn't running in api. Its .claude/settings.json sets its own status line, which replaces

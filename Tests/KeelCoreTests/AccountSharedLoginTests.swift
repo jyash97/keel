@@ -93,7 +93,7 @@ final class AccountSharedLoginTests: XCTestCase {
                        + check + " && claude auth logout; " + check + " && claude auth login; " + check
                        + " || echo 'Keel: CLAUDE_CONFIG_DIR in this terminal is not /Users/y/.claude-work, so Keel did not sign out or in. Close this window and try again from Keel.'")
         let unset = TerminalCommandRules.claudeReloginCommand(account: defaultAccount, home: home, shell: .bash)
-        XCTAssertTrue(unset.hasPrefix("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Default. "))
+        XCTAssertTrue(unset.hasPrefix("[ -z \"$CLAUDE_CONFIG_DIR\" ] && echo 'Keel: signing in Personal. "))
         XCTAssertTrue(unset.contains("; [ -z \"$CLAUDE_CONFIG_DIR\" ] && claude auth logout; "))
         XCTAssertTrue(unset.contains("is not empty, so Keel did not sign out"))
         // With the user's own value kept, the check is for that exact text.

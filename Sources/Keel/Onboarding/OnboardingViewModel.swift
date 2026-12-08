@@ -75,6 +75,15 @@ struct OnboardingFolderRowModel: Identifiable {
     /// "Your terminals use this folder today (CLAUDE_CONFIG_DIR in ~/.zshrc).", that it looks like a copy, or (an
     /// account) "Signed in as the same login as Work".
     var note: String? = nil
+    /// "You can sign in after setup: ..." under a row Keel knows has no Claude (or Codex) sign-in yet.
+    var signInHint: String? = nil
+}
+
+/// One row of the status line step: an account and its state in words ("off", "replaced by another status line").
+struct OnboardingStatusLineRowModel: Identifiable, Equatable {
+    let id: String
+    let account: String
+    let stateWords: String
 }
 
 final class OnboardingViewModel: ObservableObject {
@@ -174,15 +183,25 @@ final class OnboardingViewModel: ObservableObject {
         let folders = app.onboardingFolders()
         let accountRows = app.onboardingAccountRows()
         let existing = Set(app.profiles.map { ProfileDiscovery.matchKey($0.dir) })
+        let codexOnMac = found.codex
         return folders.map { folder -> OnboardingFolderRowModel in
-            let login = app.onboardingFlow.login(for: folder.dir)
-            let detail = OnboardingFolders.loginLine(login) + " \u{00B7} " + OnboardingFolders.sessionsLine(folder.sessions)
+            // Said plainly when Keel knows a folder has no sign-in yet (OnboardingSignIn); unknown says nothing. Where the
+            // setup's check could not tell but the account is known to be signed out, the row says what the Now tab
+            // and the dropdown say (words only: the choices below still go by the check).
+            let login = OnboardingSignIn.rowLogin(app.onboardingFlow.login(for: folder.dir),
+                                                  accountSignedOut: onboardingClaudeSignedOut(folder))
+            let codex = OnboardingSignIn.codexLine(codexOnMac: codexOnMac, state: onboardingCodexState(folder))
+            let hint = OnboardingSignIn.hint(claude: login, codexLine: codex)
+            var parts = [OnboardingFolders.loginLine(login)]
+            if let codex = codex { parts.append(codex) }
+            parts.append(OnboardingFolders.sessionsLine(folder.sessions))
+            let detail = parts.joined(separator: " \u{00B7} ")
             let path = app.accountDisplayPath(folder.dir)
             if folder.isDefault {
                 let exists = existing.contains(ProfileDiscovery.matchKey(folder.dir))
                 return OnboardingFolderRowModel(id: folder.dir, title: app.onboardingDefaultName, path: path,
                                                 detail: detail, defaultName: defaultNameModel(exists: exists),
-                                                choices: [], caption: nil)
+                                                choices: [], caption: nil, signInHint: hint)
             }
             if folder.isAccount {
                 let key = ProfileDiscovery.matchKey(folder.dir)
@@ -193,7 +212,7 @@ final class OnboardingViewModel: ObservableObject {
                     id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil,
                     choices: choiceModels(chosen: chosen, partOfLabel: into),
                     caption: OnboardingFolders.accountCaption(chosen, label: folder.label, into: into),
-                    note: row?.reason)
+                    note: row?.reason, signInHint: hint)
             }
             let chosen = app.onboardingFolderChoice(folder)
             // "Part of Work" as soon as the person names ~/.claude's row Work (the name is saved on the way to the end).
@@ -202,8 +221,30 @@ final class OnboardingViewModel: ObservableObject {
                 id: folder.dir, title: folder.label, path: path, detail: detail, defaultName: nil,
                 choices: choiceModels(chosen: chosen, partOfLabel: into),
                 caption: OnboardingFolders.choiceCaption(chosen, label: folder.label, defaultLabel: into),
-                note: OnboardingFolders.rowNote(dir: folder.dir, shell: app.onboardingFlow.shellFolder))
+                note: OnboardingFolders.rowNote(dir: folder.dir, shell: app.onboardingFlow.shellFolder),
+                signInHint: hint)
         }
+    }
+
+    /// True when the row's folder is an account Keel knows has no Claude login (`AppModel.claudeSignedOut`, from what
+    /// Keel already read; nothing is asked here). False for a folder that is not an account yet.
+    private func onboardingClaudeSignedOut(_ folder: OnboardingFolder) -> Bool {
+        let key = ProfileDiscovery.matchKey(folder.dir)
+        guard let account = app.config.accounts.first(where: { ProfileDiscovery.matchKey($0.claudeDir) == key }) else {
+            return false
+        }
+        return app.claudeSignedOut(account)
+    }
+
+    /// The Codex sign-in Keel already has for a row's account (`AppModel.codexStates`, from `codex login status` or the
+    /// sign-in file's existence; nothing new is run or opened here). nil for a found folder (no Codex folder of its
+    /// own) or an account without one.
+    private func onboardingCodexState(_ folder: OnboardingFolder) -> CodexLoginState? {
+        guard folder.isAccount else { return nil }
+        let key = ProfileDiscovery.matchKey(folder.dir)
+        guard let account = app.config.accounts.first(where: { ProfileDiscovery.matchKey($0.claudeDir) == key }),
+              account.codexHome != nil else { return nil }
+        return app.codexStates[account.id]
     }
 
     private func choiceModels(chosen: ClaudeFolderChoice, partOfLabel: String) -> [ChoiceModel] {
@@ -241,6 +282,10 @@ final class OnboardingViewModel: ObservableObject {
     var backupPrimaryTitle: String { OnboardingBackup.primaryTitle(shownBackupState) }
     var backupPrimaryEnabled: Bool { OnboardingBackup.primaryEnabled(shownBackupState) }
 
+    /// What the backup step's picture shows (idle, backing up, done, failed): the same state as the buttons, so a
+    /// backup Settings started counts as running.
+    var backupPictureState: OnboardingBackupState { shownBackupState }
+
     private var shownBackupState: OnboardingBackupState {
         if app.backupBusy && !backupIsDone { return .running }
         return backupState
@@ -276,6 +321,85 @@ final class OnboardingViewModel: ObservableObject {
     /// "Skip" (and Esc): on without a backup. The step counts as seen.
     func skipBackup() { app.skipOnboardingStep() }
     func showBackupInFinder() { app.showOnboardingBackupInFinder() }
+
+    // MARK: - The terminals step
+
+    private var terminalsShell: ShellKind { app.currentShell() }
+
+    /// "Keel adds these lines to ~/.zshrc:" (fish: the file of its own it makes).
+    var terminalsFileLine: String {
+        OnboardingTerminals.fileLine(shell: terminalsShell, files: app.onboardingTerminalsFiles())
+    }
+    /// The exact lines Keel adds, for the small mono block.
+    var terminalsBlockLines: [String] { OnboardingTerminals.blockLines(for: terminalsShell) }
+    var terminalsBlockLabel: String { OnboardingTerminals.blockAccessibilityLabel(for: terminalsShell) }
+    /// "Keel backs the file up first and takes these lines out again when you turn this off."
+    var terminalsUndoLine: String {
+        OnboardingTerminals.undoLine(shell: terminalsShell, fileCount: app.onboardingTerminalsFiles().count)
+    }
+
+    /// True while Turn on runs (the check, the backup and the edit): the buttons wait.
+    var terminalsWorking: Bool { app.onboardingFlow.terminals == .working }
+    var terminalsPrimaryTitle: String {
+        terminalsWorking ? OnboardingTerminals.workingWord : OnboardingTerminals.turnOnWord
+    }
+    /// Why it could not be turned on (the step stays; Not now still goes on).
+    var terminalsFailedLine: String? {
+        guard case .failed(let reason) = app.onboardingFlow.terminals else { return nil }
+        return reason
+    }
+
+    func turnOnTerminals() { app.turnOnOnboardingTerminals() }
+    /// "Not now" (and Esc): on without it; the step counts as seen.
+    func skipTerminals() { app.skipOnboardingStep() }
+
+    // MARK: - The status line step
+
+    /// One row per account whose Keel status line is off, replaced or missing its script.
+    var statusLineRows: [OnboardingStatusLineRowModel] {
+        app.onboardingStatusLineRows().map {
+            OnboardingStatusLineRowModel(id: $0.account, account: $0.account,
+                                         stateWords: OnboardingStatusLine.stateWords($0.state))
+        }
+    }
+
+    var statusLineWorking: Bool { app.onboardingFlow.statusLine == .working }
+
+    /// "Turn on for Personal", "Turn on for 2 accounts", "Turning on..." while it runs, or "Continue" once every
+    /// account has it.
+    var statusLinePrimaryTitle: String {
+        if statusLineWorking { return OnboardingStatusLine.workingWord }
+        let names = app.onboardingStatusLineRows().map { $0.account }
+        return names.isEmpty ? OnboardingStatusLine.continueWord : OnboardingStatusLine.primaryTitle(accounts: names)
+    }
+
+    /// One line per account that could not be turned on.
+    var statusLineFailedLines: [String] {
+        guard case .failed(let lines) = app.onboardingFlow.statusLine else { return [] }
+        return lines
+    }
+
+    func turnOnStatusLine() { app.turnOnOnboardingStatusLine() }
+    /// "Not now" (and Esc): on without it; the step counts as seen.
+    func skipStatusLine() { app.skipOnboardingStep() }
+
+    /// The drawn terminal's account: ~/.claude's name as the person is giving it, when there are (or will be) two or
+    /// more accounts (Keel sets $KEEL_ACCOUNT for the status line only then in practice); nil with one.
+    var statusLinePreviewName: String? {
+        app.onboardingAccountsAfterChoices() >= 2 ? app.onboardingDefaultName : nil
+    }
+
+    /// The status line step's drawn terminal: the first account the step turns on (the step is about that account,
+    /// so a picture naming ~/.claude's account would read as the wrong one); ~/.claude's once every row is done; nil
+    /// with one account.
+    var statusLineStepPreviewName: String? {
+        guard statusLinePreviewName != nil else { return nil }
+        return app.onboardingStatusLineRows().first?.account ?? statusLinePreviewName
+    }
+
+    /// The consent screen shows the drawn terminal when it turns on "Show limits and status" (the change that sets
+    /// Keel's status line).
+    var showsStatusLinePreview: Bool { !app.onboardingPlan().connects.isEmpty }
 
     // MARK: - Screen 2: what changes
 

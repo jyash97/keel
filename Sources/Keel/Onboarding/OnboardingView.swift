@@ -8,7 +8,11 @@
 //   1 goals    what Keel found, five goals to tick, "Set up N things"
 //  (2 folders  one row per Claude folder and account: who it is signed in to, its sessions, Separate account / Part of /
 //              Ignore)
+//  (  terminals "Should new terminals use the account you pick?": only with two or more accounts and the hook off;
+//              the exact lines and file, Not now / Turn on)
 //   2 backup   "Back up your settings first": what is in the backup and what never is, Back up now / Skip
+//  (  statusline "Turn on Keel's status line": not in the first setup; an account's status line off or lost:
+//              one row each, the drawn status line, Not now / Turn on for N accounts)
 //   3 changes  one consent screen: a plain bullet per change, the exact files under Details, Back / Turn on
 //   4 done     the real result of each goal, Open at login, usage stats, Open Keel
 //
@@ -34,6 +38,8 @@ struct OnboardingView: View {
                 case .goals: GoalsScreen(vm: vm).keelTransition(.reveal)
                 case .folders: FoldersScreen(vm: vm).keelTransition(.reveal)
                 case .backup: BackupScreen(vm: vm).keelTransition(.reveal)
+                case .terminals: TerminalsScreen(vm: vm).keelTransition(.reveal)
+                case .statusline: StatusLineScreen(vm: vm).keelTransition(.reveal)
                 case .changes: ChangesScreen(vm: vm).keelTransition(.reveal)
                 case .done: DoneScreen(vm: vm).keelTransition(.reveal)
                 }

@@ -128,7 +128,7 @@ final class AccountSwitchJourneyTests: XCTestCase {
         try writer.write(defaultAccount)
         let fromWork = ["CLAUDE_CONFIG_DIR": home + "/.claude-work", "CODEX_HOME": home + "/.codex-work",
                         "KEEL_ACCOUNT": "Work"]
-        XCTAssertEqual(journeyNewTerminal(reading: zshrc, inherited: fromWork), "-|-|Default")
+        XCTAssertEqual(journeyNewTerminal(reading: zshrc, inherited: fromWork), "-|-|Personal")
 
         // Disconnect: ~/.zshrc is byte for byte what it was, and new terminals no longer follow Keel.
         XCTAssertEqual(try installer.disconnect(), [zshrc])
@@ -171,7 +171,7 @@ final class AccountSwitchJourneyTests: XCTestCase {
         try ActiveAccountWriter(paths: paths).write(defaultAccount)
         XCTAssertEqual(journeyNewTerminal(reading: profile, bash: true,
                                               inherited: ["CLAUDE_CONFIG_DIR": home + "/.claude-work"]),
-                       "-|-|Default")
+                       "-|-|Personal")
 
         XCTAssertEqual(try installer.disconnect(), [profile])
         XCTAssertEqual(fm.contents(atPath: profile), Data(original.utf8))

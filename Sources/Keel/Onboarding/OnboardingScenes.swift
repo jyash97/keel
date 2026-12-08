@@ -10,6 +10,10 @@
 //                  ("Your Claude folders")         folder (who it is signed in to, its sessions, Separate account / Part
 //                                                  of / Ignore; an account's row with why "Part of" is ticked;
 //                                                  ~/.claude's row names its account, "Always kept"), Back / Continue
+//   TerminalsScreen "Should new terminals use the  only with two or more accounts and the shell hook off: what it means,
+//                  account you pick?"              the exact lines and file, Not now / Turn on (Settings' path)
+//   StatusLineScreen "Turn on Keel's status line"  not in the first setup: one row per account whose status line is off
+//                                                  or lost, the drawn status line, Not now / Turn on for N accounts
 //   BackupScreen   "Back up your settings first"   always: the picture, "Recommended", what is in the backup and what
 //                                                  never is, where it is kept, Skip / Back up now (then Continue), the
 //                                                  result under the buttons
@@ -354,6 +358,13 @@ private struct FolderRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // A folder Keel knows has no sign-in yet (the detail line says so): where to sign in later.
+            if let hint = row.signInHint {
+                Text(hint)
+                    .font(Typo.caption)
+                    .foregroundStyle(Tk.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, Sp.rowH)
         .padding(.vertical, Sp.rowV)
@@ -466,7 +477,7 @@ struct BackupScreen: View {
         VStack(spacing: 0) {
             IntroScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    BackupTossPicture(isDone: vm.backupIsDone, reduceMotion: vm.reduceMotion)
+                    BackupTossPicture(state: vm.backupPictureState, reduceMotion: vm.reduceMotion)
                         .padding(.bottom, 12)
                     ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingBackup.title,
                                   subtitle: OnboardingBackup.subtitle, titleTag: OnboardingBackup.tag)
@@ -571,6 +582,199 @@ private struct BackupListBox: View {
     }
 }
 
+// MARK: - The terminals step
+
+/// "Should new terminals use the account you pick?": only with two or more accounts, zsh, bash or fish, and the shell
+/// hook not on yet (KeelCore `SetupSteps.applies`). What it means, the exact lines and the file they go in, how it comes
+/// out again, then Not now / Turn on. Turn on runs Settings' own path (a backup first; a card only when the person's own
+/// CLAUDE_CONFIG_DIR needs a warning); nothing here edits a file before that press. A problem shows under the buttons
+/// and the step stays.
+struct TerminalsScreen: View {
+    @ObservedObject var vm: OnboardingViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IntroScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingTerminals.title,
+                                  subtitle: OnboardingTerminals.subtitle)
+                    Text(vm.terminalsFileLine)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 16)
+                    // The exact lines, in mono, as they will sit in the file.
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(vm.terminalsBlockLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(Typo.monoSmall)
+                                .foregroundStyle(Tk.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.raise))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(vm.terminalsBlockLabel))
+                    .padding(.top, 6)
+                    Text(vm.terminalsUndoLine)
+                        .font(Typo.caption)
+                        .foregroundStyle(Tk.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                }
+                .padding(.horizontal, Intro.side)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    // Esc is Not now here (on without it, counted as seen).
+                    Button(action: { vm.skipTerminals() }) { Text(OnboardingTerminals.notNowWord) }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(vm.terminalsWorking)
+                    Spacer(minLength: 0)
+                    // Return is not Turn on: it edits a shell file, so it takes a click (as the consent screen).
+                    Button(action: { vm.turnOnTerminals() }) { Text(vm.terminalsPrimaryTitle) }
+                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                        .disabled(vm.terminalsWorking)
+                }
+                if let line = vm.terminalsFailedLine {
+                    Text(line)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.critText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, Intro.side)
+            .padding(.vertical, 16)
+        }
+        .task {
+            await MainActor.run {
+                vm.screenShown(.terminals)
+                vm.announce(OnboardingTerminals.title)
+            }
+        }
+    }
+}
+
+// MARK: - The status line step
+
+/// "Turn on Keel's status line": not in the first setup; in a run after an update or Run setup again, when an account's
+/// Keel status line is off, replaced by another one or missing its script (KeelCore `OnboardingStatusLine`). One row per
+/// account with its state in words, the drawn status line, then Not now / Turn on for N accounts. Turn on shows the
+/// usual "Show limits and status" card (one for every folder) and then runs the usual connect path for each folder
+/// (a backup first; a person's own status line keeps running through Keel's). A problem shows under the buttons, one
+/// line per account, and the step stays.
+struct StatusLineScreen: View {
+    @ObservedObject var vm: OnboardingViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IntroScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeading(eyebrow: vm.eyebrow, title: OnboardingStatusLine.title,
+                                  subtitle: vm.statusLineRows.isEmpty ? OnboardingStatusLine.allOnLine
+                                                                      : OnboardingStatusLine.subtitle)
+                    if !vm.statusLineRows.isEmpty {
+                        RowGroup {
+                            DividedList(items: vm.statusLineRows, inset: Sp.rowH) { row in
+                                HStack(alignment: .firstTextBaseline, spacing: Sp.buttonGap) {
+                                    Text(row.account)
+                                        .font(Typo.name)
+                                        .foregroundStyle(Tk.text)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Spacer(minLength: 0)
+                                    Text(row.stateWords)
+                                        .font(Typo.caption)
+                                        .foregroundStyle(Tk.text2)
+                                        .multilineTextAlignment(.trailing)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .padding(.horizontal, Sp.rowH)
+                                .padding(.vertical, Sp.rowV)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .padding(.top, 16)
+                    }
+                    StatusLinePreviewBox(account: vm.statusLineStepPreviewName)
+                        .padding(.top, 12)
+                }
+                .padding(.horizontal, Intro.side)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    // Esc is Not now here (on without it, counted as seen).
+                    Button(action: { vm.skipStatusLine() }) { Text(OnboardingStatusLine.notNowWord) }
+                        .buttonStyle(KeelButtonStyle(kind: .ghost))
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(vm.statusLineWorking)
+                    Spacer(minLength: 0)
+                    // Return is not Turn on: it edits settings.json files (a card asks first anyway).
+                    Button(action: { vm.turnOnStatusLine() }) { Text(vm.statusLinePrimaryTitle) }
+                        .buttonStyle(KeelButtonStyle(kind: .primary, large: true))
+                        .disabled(vm.statusLineWorking)
+                }
+                ForEach(Array(vm.statusLineFailedLines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(Typo.meta)
+                        .foregroundStyle(Tk.critText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, Intro.side)
+            .padding(.vertical, 16)
+        }
+        .task {
+            await MainActor.run {
+                vm.screenShown(.statusline)
+                vm.announce(OnboardingStatusLine.title)
+            }
+        }
+    }
+}
+
+/// The small drawn terminal: a Claude Code prompt line and, under it, the status line Keel's script prints when the
+/// person has none of their own (KeelCore `StatusLinePreview`), then the caption. About two lines tall, so it sits
+/// beside the change without crowding it. The box is a picture: VoiceOver reads it as the sample line, then the caption.
+private struct StatusLinePreviewBox: View {
+    /// An account's name, shown first in the line when there are two or more accounts; nil leaves it out.
+    let account: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(StatusLinePreview.promptLine)
+                    .font(Typo.monoSmall)
+                    .foregroundStyle(Tk.terminalText)
+                    .lineLimit(1)
+                Text(StatusLinePreview.sample(account: account))
+                    .font(Typo.monoSmall)
+                    .foregroundStyle(Tk.terminalDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Rad.compact, style: .continuous).fill(Tk.terminalBg))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(StatusLinePreview.accessibilityLabel(account: account)))
+            Text(StatusLinePreview.caption)
+                .font(Typo.caption)
+                .foregroundStyle(Tk.text3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: - Screen 2: what changes
 
 struct ChangesScreen: View {
@@ -599,6 +803,12 @@ struct ChangesScreen: View {
                         }
                     }
                     .padding(.top, 16)
+                    // How Claude Code will look with Keel's status line, beside the change that sets it ("Show limits
+                    // and status"), so it is seen before Turn on.
+                    if vm.showsStatusLinePreview {
+                        StatusLinePreviewBox(account: vm.statusLinePreviewName)
+                            .padding(.top, 12)
+                    }
                     DetailsDisclosure(title: OnboardingModel.detailsWord) { details }
                         .padding(.top, 12)
                 }

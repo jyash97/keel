@@ -120,6 +120,7 @@ extension AppModel {
         discoveredCodexHomes = codexFolders
         shellHookState = hook
         shellHookFollows = follows
+        if !shellHookChecked { shellHookChecked = true }
         if config.accounts.isEmpty && !migrated.isEmpty {
             let firstId = migrated.first(where: { $0.isDefault })?.id ?? migrated[0].id
             // The profile names and colours the user chose in 0.3.0 stay exactly as they were: the

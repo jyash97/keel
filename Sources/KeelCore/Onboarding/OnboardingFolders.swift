@@ -175,10 +175,11 @@ public enum OnboardingFolders {
 
     public static let checkingWord = "Checking\u{2026}"
     public static let signedInWord = "Signed in"
-    public static let notSignedInWord = "Not signed in"
+    /// Said plainly, so a folder with no sign-in is clear on the row itself (OnboardingSignIn.swift).
+    public static let notSignedInWord = OnboardingSignIn.claudeNotSignedIn
     public static let couldNotCheckWord = "Couldn\u{2019}t check"
 
-    /// "Checking...", "Signed in as me@work.com", "Signed in", "Not signed in", "Couldn't check".
+    /// "Checking...", "Signed in as me@work.com", "Signed in", "Not signed in to Claude yet", "Couldn't check".
     public static func loginLine(_ login: OnboardingFolderLogin) -> String {
         switch login {
         case .checking: return checkingWord

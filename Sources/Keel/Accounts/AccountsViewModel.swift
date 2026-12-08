@@ -54,9 +54,24 @@ final class AccountsViewModel: ObservableObject {
     var dropdownRows: [AccountRowModel] {
         let activeId = app.activeAccount?.id
         return app.accounts.map { (account: Account) -> AccountRowModel in
-            AccountRowModel(id: account.id, label: AccountText.displayName(account), colorIndex: account.colorIndex,
-                            isCurrent: account.id == activeId, statusLine: statusLine(for: account),
-                            isDefault: account.isDefault)
+            let label = AccountText.displayName(account)
+            // A sign-in Keel KNOWS is missing gets its own warn line with Sign in (never a guess: AppModel+SignInState);
+            // the quiet line then leaves those words out, so nothing is said twice or two ways.
+            let claudeOut = app.claudeSignedOut(account)
+            let codexOut = app.codexSignedOut(account)
+            var signIns: [AccountRowSignInModel] = []
+            if claudeOut {
+                signIns.append(AccountRowSignInModel(id: "claude", text: SignInText.claudeRow,
+                                                     help: SignInText.rowHelp(label: label, codex: false), codex: false))
+            }
+            if codexOut {
+                signIns.append(AccountRowSignInModel(id: "codex", text: SignInText.codexRow,
+                                                     help: SignInText.rowHelp(label: label, codex: true), codex: true))
+            }
+            let line = SignInText.statusWithoutSignIn(statusLine(for: account), claude: claudeOut, codex: codexOut)
+            return AccountRowModel(id: account.id, label: label, colorIndex: account.colorIndex,
+                                   isCurrent: account.id == activeId, statusLine: line,
+                                   isDefault: account.isDefault, signIns: signIns)
         }
     }
 
@@ -64,6 +79,12 @@ final class AccountsViewModel: ObservableObject {
     func closeDropdown() { app.accountsDropdownOpen = false }
     func switchTo(_ id: String) { app.switchAccount(to: id, source: .header) }
     func openTerminal(_ id: String) { app.openTerminal(forAccount: id) }
+    /// A row's "Claude not signed in" / "Codex not signed in" line: the list closes and a terminal opens as that account
+    /// and starts the sign-in (the same path as Settings, with its guards).
+    func signIn(_ id: String, codex: Bool) {
+        app.accountsDropdownOpen = false
+        app.startSignIn(forAccount: id, codex: codex)
+    }
     func manageAccounts() { app.openAccountSettings() }
     /// The dropdown's Remove: the list closes, then the same confirm card as Settings > Remove (the list only).
     func removeFromDropdown(_ id: String) {
@@ -117,7 +138,8 @@ final class AccountsViewModel: ObservableObject {
                 statusLine: statusLine(for: account),
                 isExpanded: expandedId == account.id,
                 signedInLine: signedInLine(for: account, identities: identities),
-                claudeNeedsSignIn: !app.claudeSignedIn(account.id),
+                // Only when Keel knows (never a guess): an API key account or one not checked yet says nothing.
+                claudeNeedsSignIn: app.claudeSignedIn(account.id) == false,
                 hooksConnected: app.limitsOn(for: account),
                 showsCodexSignIn: !sharesCodex && (codex == .notSignedIn || codex == .unknown),
                 // ~/.claude's account is never removed from the list.
@@ -458,7 +480,8 @@ final class AccountsViewModel: ObservableObject {
                                           codex: codexSignIn(for: account),
                                           limitsOn: problem == nil ? app.limitsOn(for: account) : nil,
                                           codexSharedWith: owner.map { AccountText.displayName($0) })
-        if problem != nil { line += " \u{00B7} " + StatusLineText.shortState }
+        // The Claude part may be left out (Keel can't tell yet), so the line may be empty here.
+        if problem != nil { line += (line.isEmpty ? "" : " \u{00B7} ") + StatusLineText.shortState }
         return line
     }
 

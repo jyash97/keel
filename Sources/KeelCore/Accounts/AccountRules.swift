@@ -508,7 +508,7 @@ public enum AccountRules {
     // MARK: - The environment an account stands for
 
     /// CLAUDE_CONFIG_DIR is unset for the default account; CODEX_HOME is unset when Codex is not
-    /// paired or paired with ~/.codex (the default needs no variable).
+    /// paired or paired with ~/.codex (the default needs no variable). The label is the account's shown name.
     /// - keepDefaultConfigDir: the user's own CLAUDE_CONFIG_DIR for the default account, exactly as their shell
     ///   file or launchd sets it (`Config.defaultConfigDirToKeep`). When given, the default account EXPORTS that
     ///   text instead of unsetting the variable: Claude Code names the Keychain entry after the variable as written
@@ -522,9 +522,10 @@ public enum AccountRules {
         }
         var codex: String? = account.codexHome
         if let value = codex, ProfileDiscovery.matchKey(value) == ProfileDiscovery.matchKey(home + "/.codex") { codex = nil }
-        let label = cleanLabel(account.label)
-        return AccountEnvironment(claudeConfigDir: claude, codexHome: codex,
-                                  label: label.isEmpty ? account.id : label)
+        // KEEL_ACCOUNT carries the name the UI shows (`AccountText.displayName`: cleaned, the id when empty, and
+        // ~/.claude's old "Default" as "Personal"), so a prompt theme, Keel's status line and the terminal's
+        // "this terminal uses ..." line never say a name Keel itself no longer shows.
+        return AccountEnvironment(claudeConfigDir: claude, codexHome: codex, label: AccountText.displayName(account))
     }
 
     // MARK: - Shared login

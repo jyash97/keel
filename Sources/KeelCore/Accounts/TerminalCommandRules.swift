@@ -45,8 +45,24 @@ public enum TerminalCommandRules {
             parts.append(command)
         } else {
             parts.append("clear")
+            parts.append(contentsOf: accountCheckLines(env: env, shell: shell))
         }
         return parts.joined(separator: "; ")
+    }
+
+    /// The last two lines of a plain "Open terminal as <account>": one line says which account this terminal now
+    /// uses and the folder Claude Code reads, so the person can see it worked; or, when CLAUDE_CONFIG_DIR is not the
+    /// account's value right after the line set it (a profile that starts another shell, an alias or function that
+    /// wraps export, a shell that ignored the line), one line says so plainly instead of leaving a terminal that
+    /// silently runs another account.
+    static func accountCheckLines(env: AccountEnvironment, shell: ShellKind) -> [String] {
+        let quote = quoter(shell)
+        let (check, expected) = variableCheck("CLAUDE_CONFIG_DIR", value: env.claudeConfigDir, quote: quote)
+        let folder = env.claudeConfigDir ?? "~/.claude"
+        let ok = "Keel: this terminal uses \(env.label). Claude Code here reads \(folder)."
+        let wrong = "Keel: CLAUDE_CONFIG_DIR in this terminal is not \(expected), so claude here would not use "
+            + "\(env.label). Something in your shell setup changed it; close this window and try again from Keel."
+        return [check + " && echo " + quote(ok), check + " || echo " + quote(wrong)]
     }
 
     /// The check a sign-in line runs before anything else: CLAUDE_CONFIG_DIR (or CODEX_HOME) in this shell is exactly

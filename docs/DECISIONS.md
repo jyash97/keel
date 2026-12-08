@@ -1508,8 +1508,10 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   take any time; a step before the consent screen ("Back up your settings first", Back up now / Skip) shows what is in
   it and what never is before anything changes, while Skip stays free because Keel already backs up by itself before
   its first change to any file (a forced step would only add a wait). Its list is built from `BackupRules.plan`, so the
-  words cannot drift from what is saved; its small picture is the owner's one exception to "no loops" in Motion (a 3 s
-  toss loop, only while that step waits, still with Reduce motion). *(OnboardingBackup, BackupScreen, BackupTossPicture)*
+  words cannot drift from what is saved. Its small picture is quiet line art (the owner picked it from five options on
+  2026-12-08): two hairline folders in a frame named "On this Mac"; it draws in once and rests, and its only loop runs
+  while the backup itself runs (files crossing to Backups); green appears once, when the backup is done; one still per
+  state with Reduce motion. *(OnboardingBackup, BackupScreen, BackupTossPicture)*
 
 ## Setup steps are remembered one by one (owner's request, 2026-12-08)
 
@@ -1548,8 +1550,34 @@ requires `hookEventName` in the output; whether Codex keeps trusting a hook afte
   in the menu bar icon's right-click menu ("Run setup again…", under Settings…): one name for both. It runs every step
   that applies as a replay (nothing ticked; only what the person confirms is applied) and marks steps seen as it goes.
 - **Usage stats.** No new event and no new value: a run after an update sends `onboarding_step_viewed` with the same
-  fixed screen numbers (1 to 5) for the screens it shows, and not `onboarding_started`, `onboarding_skipped` or
+  fixed screen numbers (1 to 7) for the screens it shows, and not `onboarding_started`, `onboarding_skipped` or
   `onboarding_completed` (those stay the first setup's funnel and the replay's). Later sends nothing.
+- **The terminals step (owner's request, 2026-12-08: "The terminal setup should be part of onboarding").** Id
+  "terminals", after the folders step and before the backup step, only with two or more accounts (counting what the
+  folders step's choices will make), zsh, bash or fish, and the shell hook not on; it follows those choices until the
+  person goes past the folders step, then its place is fixed. It shows the exact lines and file, so its **Turn on** is the
+  consent and runs Settings' own connect path (backup first, `.keel-backup`, the same errors, shown under the buttons);
+  Settings' card appears only when it carries a warning the step does not (the person's own CLAUDE_CONFIG_DIR). Nothing
+  edits a shell file before that press. **Not now** (Esc) counts it as seen. People who update with two accounts see it
+  once as "New in Keel". *(OnboardingTerminals, SetupSteps.applies, AppModel+ShellHook.connectShellHookFromSetup)*
+- **The status line step (owner's request, 2026-12-08: "Detect that Keel's status line is missing or old and ask in
+  onboarding to fix it").** Id "statusline", after the backup step and before the consent screen; never in the first
+  setup (screen 1's "Don't run out of usage" covers it), so it shows in a run after an update (automatically, once, as
+  "New in Keel") and in Run setup again, when an account's folder (its own or one counted as part of it; never an ignored
+  one) has "Show limits and status" off, its status line replaced, or Keel's script missing. A project's own
+  `.claude/settings.json` is not fixable from there (the Now tab says so). An OLD script body needs no step: Keel writes
+  keel-statusline.sh again at every launch. Turn on shows the usual "Show limits and status" card for every folder it
+  fixes, then `connectProfile` for each (backup first; a person's own status line keeps running through Keel's); a
+  failure is one line per account under the buttons. *(OnboardingStatusLine, AppModel+Onboarding.turnOnOnboardingStatusLine)*
+- **The setup shows how Claude Code will look (owner's request, 2026-12-08).** The consent screen, when it turns on
+  "Show limits and status", and the status line step show a small drawn terminal: a prompt line and Keel's own status line
+  with sample values (~/.claude's account name first with two or more accounts), and "Claude Code shows this line under
+  your prompt. If you already have your own status line, yours stays and Keel reads the limits behind it." The sample is
+  `StatusLinePreview.sample`, checked against the real script's output in a test, so the two cannot drift.
+- **A folder with no sign-in says so on its row (owner's request, 2026-12-08).** The folders step says "Not signed in to
+  Claude yet" (and "Codex: not signed in yet" when Codex is on the Mac and the account's Codex folder is known to be
+  signed out), with "You can sign in after setup: Settings › Accounts, or the account's checklist." Only states Keel
+  already reads; unknown says nothing (a missing Codex sign-in file proves nothing). *(OnboardingSignIn)*
 
 ## Unreleased builds (unreleased)
 

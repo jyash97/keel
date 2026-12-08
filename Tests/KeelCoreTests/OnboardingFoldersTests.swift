@@ -128,7 +128,7 @@ final class OnboardingFoldersTests: XCTestCase {
         XCTAssertEqual(F.loginLine(.checking), "Checking\u{2026}")
         XCTAssertEqual(F.loginLine(.signedIn(email: "me@x.com")), "Signed in as me@x.com")
         XCTAssertEqual(F.loginLine(.signedIn(email: nil)), "Signed in")
-        XCTAssertEqual(F.loginLine(.notSignedIn), "Not signed in")
+        XCTAssertEqual(F.loginLine(.notSignedIn), "Not signed in to Claude yet")
         XCTAssertEqual(F.loginLine(.unknown), "Couldn\u{2019}t check")
     }
 

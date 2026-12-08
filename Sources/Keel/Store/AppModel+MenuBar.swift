@@ -41,7 +41,13 @@ extension AppModel {
         // An account carrying on past a limit with usage credits says so, in words ("Claude · Work: on usage credits
         // (≈ $4.20)"), because the icon only changes colour (Usage/AppModel+Spend.swift). Any account: the colour does.
         lines += creditsTooltipLines(providers)
-        if shown.isEmpty && state.mode == .limits { lines.insert(noLimitsTooltipLine, at: 0) }
+        // The account in use has no Claude login (Keel knows, never guesses): that is why no limits come, so it is said
+        // instead of "No limits yet", in any mode (Accounts/AppModel+SignInState.swift).
+        if let signIn = signInTooltipLine {
+            lines.insert(signIn, at: 0)
+        } else if shown.isEmpty && state.mode == .limits {
+            lines.insert(noLimitsTooltipLine, at: 0)
+        }
         // With several accounts the tooltip also names the active one (colour is not needed for it).
         if showsAccountUI, let active = config.activeAccount {
             lines.insert("Account: \(AccountText.displayName(active))", at: 0)

@@ -7,11 +7,16 @@
 //  (2 folders  "Keel found more Claude folders" how to use each one: Separate account, Part of <account>, Ignore;
 //              ("Your Claude folders" when every   for an account: stays separate, counted as part of another, or taken
 //               other folder is an account)        off Keel's list)
+//  (  terminals "Should new terminals use the     only with two or more accounts, zsh/bash/fish and the shell hook off:
+//              account you pick?"                  the exact lines and file, Turn on (the Settings path) / Not now)
 //   2 backup   "Back up your settings first"  one backup before Keel changes anything (Recommended; Skip goes on)
+//  (  statusline "Turn on Keel's status line"   not in the first setup; an account's status line off or lost: one row
+//                                              each, the drawn status line, Turn on (the connect path) / Not now)
 //   3 changes  "Here's what changes"           one consent screen listing every change (skipped when no goal edits a file)
 //   4 done     "You're set."                   the real result of each goal, Open at login, usage stats, Open Keel
 //
-// Each step has a fixed id ("goals", "folders", "backup", "changes", "done") and Keel remembers which ones the person
+// Each step has a fixed id ("goals", "folders", "backup", "changes", "done", "terminals",
+// "statusline") and Keel remembers which ones the person
 // has been through (`Config.setupStepsSeen`, SetupSteps.swift), so an update that adds a step shows only that step.
 //
 // This file holds the screen list and its order, the fixed words of the screens and the boat's timing (the boat
@@ -41,6 +46,12 @@ public enum OnboardingModel {
         case folders
         /// "Back up your settings first": always, after screen 1 and the folders step, before the consent screen.
         case backup
+        /// "Should new terminals use the account you pick?": after the folders step, before the backup step, only with
+        /// two or more accounts, zsh, bash or fish, and the shell hook not on yet (OnboardingTerminals.swift).
+        case terminals
+        /// "Turn on Keel's status line": after the backup step, before the consent screen, only in a run after an update
+        /// or Run setup again, when an account's status line is off or lost (OnboardingStatusLine.swift).
+        case statusline
 
         /// The step's id in config.json (`Config.setupStepsSeen`). Fixed forever: a saved id must keep meaning this
         /// step, so an id is never renamed or reused.
@@ -51,6 +62,8 @@ public enum OnboardingModel {
             case .done: return "done"
             case .folders: return "folders"
             case .backup: return "backup"
+            case .terminals: return "terminals"
+            case .statusline: return "statusline"
             }
         }
 
@@ -63,16 +76,25 @@ public enum OnboardingModel {
 
     /// Every step in the order the person meets them. A step that does not apply (`SetupSteps.applies`) is left out of
     /// a run; the consent screen keeps its place in the count also when it is skipped.
-    public static let setupOrder: [Screen] = [.goals, .folders, .backup, .changes, .done]
+    public static let setupOrder: [Screen] = [.goals, .folders, .terminals, .backup, .statusline, .changes, .done]
 
     /// The screens every setup has: "of 4", also when the consent screen was skipped (so the last screen reads
-    /// "4 of 4"). The folders step, when shown, makes it "of 5".
+    /// "4 of 4"). The folders step, when shown, makes it "of 5"; the terminals step and the status line step one more
+    /// each.
     public static var screenCount: Int { order().count }
 
-    /// The steps of the full setup in order (the first run and Run setup again), with the folders step only when it is
-    /// shown.
-    public static func order(showsFolders: Bool = false) -> [Screen] {
-        setupOrder.filter { $0 != .folders || showsFolders }
+    /// The steps of the full setup in order (the first run and Run setup again), with the folders step, the
+    /// terminals step and the status line step only when they are shown.
+    public static func order(showsFolders: Bool = false, showsTerminals: Bool = false,
+                             showsStatusLine: Bool = false) -> [Screen] {
+        setupOrder.filter { step in
+            switch step {
+            case .folders: return showsFolders
+            case .terminals: return showsTerminals
+            case .statusline: return showsStatusLine
+            case .goals, .backup, .changes, .done: return true
+            }
+        }
     }
 
     /// Where a screen is in the setup the person sees: goals 1, folders 2, then backup, changes and done.
@@ -106,11 +128,16 @@ public enum OnboardingModel {
     }
 
     /// The step Back goes to in a run with these steps, or nil when there is none (the first step of the run, or the
-    /// last screen, which has no Back). The backup step is passed over (see `screen(before:foldersShown:)`).
+    /// last screen, which has no Back). The backup, terminals and status line steps are passed over (see
+    /// `screen(before:foldersShown:)`): none holds a choice for the screens after it, and each has its own way on
+    /// (Back up now / Skip, Turn on / Not now) instead of a Back.
     public static func previous(before screen: Screen, in steps: [Screen]) -> Screen? {
         guard screen != .done, let index = steps.firstIndex(of: screen) else { return nil }
-        return steps[..<index].last(where: { $0 != .backup })
+        return steps[..<index].last(where: { !passedOverByBack.contains($0) })
     }
+
+    /// The steps Back never lands on (see `previous(before:in:)`).
+    public static let passedOverByBack: Set<Screen> = [.backup, .terminals, .statusline]
 
     /// The step after `screen` in a run with these steps (passing over the ones in `skipping`), or nil when the run
     /// ends after it.
@@ -120,7 +147,7 @@ public enum OnboardingModel {
     }
 
     /// The analytics number of a screen (`onboarding_step_viewed`, `onboarding_skipped`): 1 to 3, 4 for the
-    /// folders step and 5 for the backup step. Fixed per screen, so the numbers mean the same with or without the
+    /// folders step, 5 for the backup step, 6 for the terminals step and 7 for the status line step. Fixed per screen, so the numbers mean the same with or without the
     /// folders step, in the first setup and in a run after an update.
     public static func number(_ screen: Screen) -> Int { screen.rawValue + 1 }
 
@@ -140,7 +167,7 @@ public enum OnboardingModel {
         switch screen {
         case .goals: return .leave
         case .folders, .changes: return .back
-        case .backup: return .skipStep
+        case .backup, .terminals, .statusline: return .skipStep
         case .done: return .screen
         }
     }

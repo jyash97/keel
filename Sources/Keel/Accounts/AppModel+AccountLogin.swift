@@ -91,13 +91,19 @@ extension AppModel {
         ClaudeAuthStatusParser.state(claudeAuthStates[accountId])
     }
 
-    /// True when the account's Claude sign-in works as far as Keel can tell: Claude Code says so when it was asked,
-    /// otherwise the email in `.claude.json` stands in.
-    func claudeSignedIn(_ accountId: String) -> Bool {
+    /// Whether the account's Claude sign-in works, as far as Keel can tell: Claude Code's answer when it was asked,
+    /// otherwise the email in `.claude.json` stands in, otherwise the "not signed in" rules (SignInRules: no
+    /// `.claude.json` at all on a Claude Code with a sign-in per folder, and no key that could stand in). nil when
+    /// none of them decides (an API key or Bedrock account, the moment after launch): Keel never guesses
+    /// "not signed in" (AccountText.statusLine then leaves the Claude part out).
+    func claudeSignedIn(_ accountId: String) -> Bool? {
         switch claudeLoginState(for: accountId) {
         case .signedIn, .apiKey, .token: return true
         case .notSignedIn: return false
-        case .unknown: return accountIdentities[accountId] != nil
+        case .unknown:
+            if accountIdentities[accountId] != nil { return true }
+            guard let account = config.accounts.first(where: { $0.id == accountId }) else { return nil }
+            return claudeSignedOut(account) ? false : nil
         }
     }
 
@@ -127,6 +133,7 @@ extension AppModel {
     }
 
     private func applyEnvironmentReport(_ report: AccountEnvironmentReport) {
+        accountEnvironmentScanned = true
         if report != accountEnvironment { accountEnvironment = report }
         // The user's line changed spelling ("~/.claude" to "$HOME/.claude/") while "keep it" is on: keep the new
         // text, exactly, so the default account goes on matching what their own terminals set.
