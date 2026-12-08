@@ -36,14 +36,45 @@ if [ -z "${BUILD_NUMBER:-}" ]; then
   BUILD_NUMBER="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 fi
 
-SWIFT_ARGS=(-c release)
-if [ "$UNIVERSAL" = 1 ]; then
-  SWIFT_ARGS+=(--arch arm64 --arch x86_64)
-fi
-
 echo "Building Keel $VERSION ($BUILD_NUMBER), release..."
-swift build "${SWIFT_ARGS[@]}"
-BIN_DIR="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
+if [ "$UNIVERSAL" = 1 ]; then
+  # The two architectures build at the same time, each in its own folder, and lipo joins them. A release build
+  # compiles each module as one unit, so one build leaves most of the machine's cores idle; two side by side
+  # take about as long as one ("swift build --arch arm64 --arch x86_64" builds them one after the other).
+  LOGS="$(mktemp -d "${TMPDIR:-/tmp}/keel-build.XXXXXX")"
+  PIDS=()
+  for arch in arm64 x86_64; do
+    swift build -c release --arch "$arch" --build-path "$ROOT/.build-$arch" > "$LOGS/$arch.log" 2>&1 &
+    PIDS+=($!)
+  done
+  FAILED=0
+  i=0
+  for arch in arm64 x86_64; do
+    if ! wait "${PIDS[$i]}"; then
+      FAILED=1
+      echo "error: the $arch build failed:" >&2
+      cat "$LOGS/$arch.log" >&2
+    fi
+    i=$((i + 1))
+  done
+  if [ "$FAILED" = 1 ]; then
+    rm -rf "$LOGS"
+    exit 1
+  fi
+  # Warnings still show in the log.
+  grep -h "warning:" "$LOGS"/*.log | sort -u || true
+  rm -rf "$LOGS"
+  BIN_DIR="$ROOT/.build-universal"
+  mkdir -p "$BIN_DIR"
+  lipo -create \
+    "$(swift build -c release --arch arm64 --build-path "$ROOT/.build-arm64" --show-bin-path)/Keel" \
+    "$(swift build -c release --arch x86_64 --build-path "$ROOT/.build-x86_64" --show-bin-path)/Keel" \
+    -output "$BIN_DIR/Keel"
+  lipo -info "$BIN_DIR/Keel"
+else
+  swift build -c release
+  BIN_DIR="$(swift build -c release --show-bin-path)"
+fi
 
 APP="$ROOT/build/Keel.app"
 echo "Creating $APP"

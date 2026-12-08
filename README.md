@@ -116,7 +116,7 @@ behind **Star on GitHub**, and the PostHog key and host for opt-in usage stats. 
 
 Every push to `main` that changes the app publishes a **Keel Canary** (without waiting for CI's tests): its own
 pre-release and tag, `vX.Y.Z-canary.N`, with `Keel-X.Y.Z-canary.N.dmg` and notes listing what is not released yet.
-Older canaries stay on the [releases page](https://github.com/jyash97/keel/releases); nobody is told about them. A real release is one click: **Actions > Prepare release** picks the next
+Only the newest canary is kept on the [releases page](https://github.com/jyash97/keel/releases); nobody is told about it. A real release is one click: **Actions > Prepare release** picks the next
 version (auto reads `[minor]`/`[major]` in commit messages), moves the `[Unreleased]` notes in
 [CHANGELOG.md](CHANGELOG.md) under it, tags it, builds a universal `Keel-<version>.dmg` (notarized when set up),
 publishes the GitHub release and updates [`version.json`](version.json) so installed copies say a new version is out. The whole cycle, betas, hotfixes and rollback are in

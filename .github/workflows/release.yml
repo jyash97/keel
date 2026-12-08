@@ -2,7 +2,8 @@
 # runs when a tag is pushed by hand, and can be re-run for a tag from the Actions tab.
 #   v0.11.0         a stable release:
 #     1. checks the tag matches VERSION and CHANGELOG.md has a section for it (the release notes)
-#     2. tests, then builds a universal (Apple silicon + Intel) Keel.app and Keel-0.11.0.dmg
+#     2. tests (skipped when CI already passed on the same code), then builds a universal (Apple silicon +
+#        Intel, built side by side) Keel.app and Keel-0.11.0.dmg
 #     3. creates the GitHub release with the disk image, its SHA-256 and Keel.dmg (the same file under a fixed
 #        name, for the website's "latest" link)
 #     4. updates version.json on main, which installed copies read once a day to say "a new version is out"
@@ -44,6 +45,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # to see whether CI already passed for the tagged code
 
 concurrency:
   group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
@@ -158,8 +160,33 @@ jobs:
             on { print }
           ' CHANGELOG.md >> "$RUNNER_TEMP/notes.md"
 
-      - name: Test
+      # The tests already ran in CI on the commit before "Release X.Y.Z" (that commit only changes VERSION and
+      # CHANGELOG.md). Running them again here took most of a release's time, so they run only when no passing
+      # CI run covers this exact code: the newest commit on the tag's history (up to 30 back) whose CI passed
+      # and that differs from the tag only in VERSION, CHANGELOG.md, version.json or the website.
+      - name: Did CI already pass for this code?
+        id: ci
         if: steps.exists.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for SHA in $(git rev-list --first-parent --max-count=30 HEAD); do
+            CHANGED="$(git diff --name-only "$SHA" HEAD)"
+            if printf '%s\n' "$CHANGED" | grep -vxE 'VERSION|CHANGELOG\.md|version\.json|website/.*|' >/dev/null; then
+              break   # this commit's code differs from the tag: its CI says nothing about the tag
+            fi
+            PASSED="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --status success \
+                        --json databaseId -q 'length' 2>/dev/null || echo 0)"
+            if [ "${PASSED:-0}" -gt 0 ]; then
+              echo "::notice::CI passed on ${SHA:0:7}, which has the same code as $TAG; the tests are not run again."
+              echo "passed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No passing CI run covers this code; the tests run here."
+
+      - name: Test
+        if: steps.exists.outputs.skip != 'true' && steps.ci.outputs.passed != 'true'
         run: swift test
 
       - name: Import the signing certificate

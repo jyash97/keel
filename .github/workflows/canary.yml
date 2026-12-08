@@ -4,7 +4,8 @@
 #   - Builds a universal Keel.app from the pushed commit and publishes it as its own GitHub pre-release with its own
 #     tag, vX.Y.Z-canary.N: X.Y.Z is the next minor version after the last release (so a canary sorts after the last
 #     release and before the next one), N is this workflow's run number. Files: Keel-X.Y.Z-canary.N.dmg and its
-#     SHA-256. Older canaries are kept, so you can go back to any of them.
+#     SHA-256. Only the newest canary is kept: each run deletes the older canary pre-releases and their tags, so
+#     nothing piles up in the repository (real releases are never touched).
 #   - Its notes list what is on main but not released yet: the [Unreleased] section of CHANGELOG.md and the commits
 #     since the last release tag.
 #   - It never changes VERSION, CHANGELOG.md, version.json or the website, never counts as GitHub's "Latest release",
@@ -135,7 +136,7 @@ jobs:
           CANARY: ${{ steps.canary.outputs.name }}
           TAG: ${{ steps.canary.outputs.tag }}
         run: |
-          # Its own tag and pre-release, kept after newer ones. Pushed with the workflow's token, so it starts no other
+          # Its own tag and pre-release (until the next canary replaces it). Pushed with the workflow's token, so it starts no other
           # workflow (and release.yml skips "-canary." tags anyway).
           # A plain tag: the runner has no git name or email for an annotated one.
           git tag "$TAG"
@@ -144,6 +145,23 @@ jobs:
             --title "Keel $CANARY ($(git rev-parse --short HEAD))" --notes-file "$RUNNER_TEMP/notes.md" \
             --prerelease --latest=false
           echo "### Keel $CANARY published" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only the newest canary is kept. Older canary pre-releases are deleted with their tags, and a canary tag left
+      # without its release is deleted too. Only names with "-canary." are touched: real releases and betas stay.
+      - name: Remove older canaries
+        if: steps.fresh.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.canary.outputs.tag }}
+        run: |
+          OLD_RELEASES="$(gh release list --limit 500 --json tagName -q '.[].tagName' | grep -E -- '-canary\.[0-9]+$' | grep -vxF "$TAG" || true)"
+          for t in $OLD_RELEASES; do
+            gh release delete "$t" --cleanup-tag --yes && echo "Removed $t"
+          done
+          OLD_TAGS="$(git ls-remote --tags --refs origin 'v*-canary.*' | sed 's#.*refs/tags/##' | grep -vxF "$TAG" || true)"
+          for t in $OLD_TAGS; do
+            git push origin --delete "refs/tags/$t" && echo "Removed the tag $t"
+          done
 
       # The rolling "unreleased" pre-release this workflow used to replace on every push. Canaries replace it, so it
       # is removed once (with its tag); later runs find nothing to do.
