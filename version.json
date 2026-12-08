@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
-  "url": "https://github.com/jyash97/keel/releases/download/v1.0.1/Keel-1.0.1.dmg",
+  "version": "1.0.2",
+  "url": "https://github.com/jyash97/keel/releases/download/v1.0.2/Keel-1.0.2.dmg",
   "minimumMacOS": "13.0",
-  "notes": "\"Not signed in\" where you see the account. An account that is not signed in to Claude says so at the top of its"
+  "notes": "Usage from the VS Code extension shows up. The extension (and the Claude desktop app) never runs Claude Code's status line, so someone who works there"
 }
