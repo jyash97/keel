@@ -2,10 +2,11 @@
 // Layer: Features. The "a new version is out" notice.
 // If this build has an update address (KEEL_UPDATE_URL in Info.plist) and "Check for updates" is on,
 // Keel fetches one small JSON file at most once a day (and at launch when the last check is more than a
-// day old). If it names a newer version that this Mac can run, Settings shows "Keel 0.8.1 is out ·
-// Download", the panel footer shows "Update available", and one notification is sent for that version.
+// day old), and right away with "Check now" in Settings (the click is the ask, so it works with the switch off
+// too, and its answer is shown under the button). If it names a newer version that this Mac can run, Settings
+// shows "Keel 0.8.1 is out · Download", the panel footer shows "Update available", and one notification is sent for that version.
 // Keel never downloads or installs anything: Download opens the address in the browser.
-// What is sent: a GET for the file. No body, no version, no identifier. With the switch off, nothing at all.
+// What is sent: a GET for the file. No body, no version, no identifier. With the switch off, nothing unless you click Check now.
 // The saved values (last check, the update found, the version already announced) are in UpdateStore.
 //
 // Threading: `availableUpdate` and `updateFetchInFlight` are main-thread state; the GET runs on
@@ -58,10 +59,35 @@ extension AppModel {
         }
     }
 
+    /// "Check now": one request right away, whatever the once-a-day schedule says. When a check is already running,
+    /// its answer is the one shown.
+    func checkForUpdatesByHand(now: Date = Date()) {
+        guard let url = buildConfig.updateURL else { return }
+        updateCheckByHand = true
+        updateCheckStatus = .checking
+        guard !updateFetchInFlight else { return }
+        updateFetchInFlight = true
+        updateStore.saveLastCheck(now)
+        let client = UpdateClient(transport: updateTransport)
+        updateQueue.async { [weak self] in
+            let result = client.fetch(url)
+            DispatchQueue.main.async { self?.updateFetchFinished(result) }
+        }
+    }
+
     private func updateFetchFinished(_ result: UpdateFetchResult) {
         updateFetchInFlight = false
-        // Switched off while the request ran: forget the answer.
-        guard config.checkForUpdates else { return }
+        let byHand = updateCheckByHand
+        updateCheckByHand = false
+        if byHand {
+            var newer = false
+            if case .info(let info) = result {
+                newer = UpdateRules.isNewer(info, than: AppModel.appVersion, macOS: AppModel.macOSVersion)
+            }
+            updateCheckStatus = UpdateCheckStatus.answer(result, isNewer: newer, current: AppModel.appVersion)
+        }
+        // Switched off while a scheduled request ran: forget the answer. (A click asked for it, so it counts.)
+        guard config.checkForUpdates || byHand else { return }
         guard case .info(let info) = result else { return }   // nothing usable: keep what was known
         guard UpdateRules.isNewer(info, than: AppModel.appVersion, macOS: AppModel.macOSVersion) else {
             updateStore.saveAvailable(nil)
@@ -75,6 +101,8 @@ extension AppModel {
         }
         if UpdateRules.shouldNotify(info, notifiedVersion: updateStore.loadNotifiedVersion()) {
             updateStore.saveNotifiedVersion(info.version)
+            // Found by a click in Settings: the line under the button and the banner say it; no notification.
+            if byHand { return }
             let text = UpdateText.notice(info)
             // A Later notice (decision 5): silent, in the next summary, held in quiet hours, and taken back at the
             // next launch of that version (AppModel+NotificationsDelivery).
@@ -88,6 +116,7 @@ extension AppModel {
     func setCheckForUpdates(_ on: Bool) {
         if on != config.checkForUpdates { trackFeature(.checkForUpdates, on: on, source: .settings) }
         updateConfig { $0.checkForUpdates = on }
+        updateCheckStatus = .idle
         if on {
             checkForUpdateNow(now: Date())   // still at most once a day
             availableUpdate = UpdateRules.visible(rememberedUpdate(), current: AppModel.appVersion,

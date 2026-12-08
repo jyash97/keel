@@ -296,4 +296,20 @@ final class UpdateStoreAndClientTests: XCTestCase {
         let release = FakeTransport(status: 200, body: #"{"version":"9.0.0","url":"https://github.com/o/keel/releases/latest"}"#)
         if case .info = UpdateClient(transport: release).fetch(url) {} else { XCTFail("a GitHub release page is allowed") }
     }
+
+    // MARK: - Check now
+
+    func testCheckNowSaysWhatItFound() {
+        let info = UpdateInfo(version: "1.1.0", url: URL(string: "https://t.example/d") ?? URL(fileURLWithPath: "/"))
+        XCTAssertEqual(UpdateCheckStatus.answer(.info(info), isNewer: true, current: "1.0.1"), .found(version: "1.1.0"))
+        XCTAssertEqual(UpdateCheckStatus.answer(.info(info), isNewer: false, current: "1.1.0"), .upToDate(current: "1.1.0"))
+        XCTAssertEqual(UpdateCheckStatus.answer(.unreachable, isNewer: false, current: "1.0.1"), .unreachable)
+        XCTAssertEqual(UpdateCheckStatus.answer(.invalid, isNewer: false, current: "1.0.1"), .unreadable)
+
+        XCTAssertNil(UpdateText.checkStatus(.idle))
+        XCTAssertEqual(UpdateText.checkStatus(.upToDate(current: "1.0.1")), "You have the newest version, Keel 1.0.1.")
+        XCTAssertEqual(UpdateText.checkStatus(.found(version: "1.1.0")), "Keel 1.1.0 is out. Download it at the top of Settings.")
+        XCTAssertEqual(UpdateText.checkStatus(.unreachable),
+                       "Couldn't reach the update file. Check your connection and try again.")
+    }
 }

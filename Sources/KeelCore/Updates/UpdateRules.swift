@@ -106,6 +106,28 @@ public enum UpdateRules {
     }
 }
 
+/// What the last "Check now" found (Settings > Advanced > Updates).
+public enum UpdateCheckStatus: Equatable {
+    case idle
+    case checking
+    /// No newer version than this build (`current`, e.g. "1.0.1").
+    case upToDate(current: String)
+    case found(version: String)
+    /// No answer, or an error status.
+    case unreachable
+    /// An answer that is not a usable version file.
+    case unreadable
+
+    /// The status for the answer to a check by hand.
+    public static func answer(_ result: UpdateFetchResult, isNewer: Bool, current: String) -> UpdateCheckStatus {
+        switch result {
+        case .unreachable: return .unreachable
+        case .invalid: return .unreadable
+        case .info(let info): return isNewer ? .found(version: info.version) : .upToDate(current: current)
+        }
+    }
+}
+
 public enum UpdateText {
     /// "Keel 0.8.1 is out".
     public static func headline(_ info: UpdateInfo) -> String {
@@ -114,6 +136,18 @@ public enum UpdateText {
 
     /// The quiet line in the panel footer.
     public static let footerLine = "Update available"
+
+    /// The line under "Check now" in Settings, nil before the first click.
+    public static func checkStatus(_ status: UpdateCheckStatus) -> String? {
+        switch status {
+        case .idle: return nil
+        case .checking: return "Checking…"
+        case .upToDate(let current): return "You have the newest version, Keel \(current)."
+        case .found(let version): return "Keel \(version) is out. Download it at the top of Settings."
+        case .unreachable: return "Couldn't reach the update file. Check your connection and try again."
+        case .unreadable: return "The update file couldn't be read. Try again later."
+        }
+    }
 
     /// (title, body) of the notification.
     public static func notice(_ info: UpdateInfo) -> (title: String, body: String) {

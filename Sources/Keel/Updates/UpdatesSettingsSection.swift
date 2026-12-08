@@ -2,8 +2,9 @@
 // Layer: UI / Updates. Two small pieces of Settings, both pure rendering of UpdatesViewModel:
 //   UpdateBanner      "Keel X is out" with Download (opens the browser). It sits at the very top of Settings
 //                     and draws nothing at all when no newer version was found.
-//   UpdateCheckSection  the "Check for updates" switch, inside Settings > Advanced. Not drawn in a build without an
-//                     update address: it could never check there (ux-4 F6).
+//   UpdateCheckSection  the "Check for updates" switch and "Check now" (with what it found under it), inside
+//                     Settings > Advanced. Not drawn in a build without an update address: it could never check
+//                     there (ux-4 F6).
 // The button is a KeelButtonStyle button (its press feedback is the only motion here).
 import SwiftUI
 
@@ -48,6 +49,21 @@ struct UpdateCheckSection: View {
                 RowGroup {
                     SettingRow(title: "Check for updates", caption: vm.checkForUpdatesCaption) {
                         Switch(isOn: vm.checkForUpdatesOn, label: "Check for updates", onChange: { vm.setCheckForUpdates($0) })
+                    }
+                    SettingRow(title: vm.currentVersionCaption, caption: nil) {
+                        Button(vm.isCheckingByHand ? "Checking…" : "Check now") { vm.checkNow() }
+                            .buttonStyle(KeelButtonStyle(kind: .secondary))
+                            .disabled(vm.isCheckingByHand)
+                    }
+                    if let status = vm.checkStatusLine, !vm.isCheckingByHand {
+                        Text(status)
+                            .font(Typo.caption)
+                            .foregroundStyle(vm.checkStatusIsProblem ? Tk.warnText : Tk.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Sp.rowH)
+                            .padding(.bottom, Sp.rowH - 4)
+                            .accessibilityAddTraits(.updatesFrequently)
                     }
                 }
             }

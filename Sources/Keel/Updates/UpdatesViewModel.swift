@@ -28,6 +28,16 @@ final class UpdatesViewModel: ObservableObject {
     var showsCheckSection: Bool { app.buildConfig.updateURL != nil }
     var checkForUpdatesOn: Bool { app.config.checkForUpdates }
     func setCheckForUpdates(_ on: Bool) { app.setCheckForUpdates(on) }
+    /// The line under "Check now", nil before the first click.
+    var checkStatusLine: String? { UpdateText.checkStatus(app.updateCheckStatus) }
+    var checkStatusIsProblem: Bool {
+        app.updateCheckStatus == .unreachable || app.updateCheckStatus == .unreadable
+    }
+    var isCheckingByHand: Bool { app.updateCheckStatus == .checking }
+    func checkNow() { app.checkForUpdatesByHand() }
+    /// "Version 1.0.1" next to Check now.
+    var currentVersionCaption: String { "Version \(AppModel.appVersion)" }
+
     /// The caption under the switch.
     var checkForUpdatesCaption: String {
         if app.buildConfig.updateURL == nil { return "This build has no update address, so it never checks." }

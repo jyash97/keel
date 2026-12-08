@@ -113,6 +113,8 @@ final class AppModel: ObservableObject {
     // Updates (see Updates/AppModel+Updates.swift). Main thread only.
     /// The newer version the update check found, nil when there is none (or checks are off).
     @Published var availableUpdate: UpdateInfo? = nil
+    /// What the last "Check now" found, shown under the button.
+    @Published var updateCheckStatus: UpdateCheckStatus = .idle
 
     // Usage stats (see Analytics/AppModel+Analytics.swift). Main thread only.
     /// The switch on the last introduction step. Starts from the saved consent; Start applies it.
@@ -524,6 +526,8 @@ final class AppModel: ObservableObject {
     /// Updates, main thread only: whether the version file is being fetched, and when the schedule was
     /// last looked at (see AppModel+Updates.swift).
     var updateFetchInFlight = false
+    /// "Check now" was clicked and its answer (or the scheduled check's, when one was already running) is awaited.
+    var updateCheckByHand = false
     var lastUpdateTick = Date.distantPast
     var awakeEnabledAt: Date?
     var awakeAutoOffNote: String?

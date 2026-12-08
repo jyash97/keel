@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Check now.** Settings › Advanced › Updates shows your version with a **Check now** button: one check right away, whatever the once-a-day schedule says, and a line under it with the answer ("You have the newest version, Keel 1.0.1.", "Keel 1.1.0 is out. Download it at the top of Settings.", or why it couldn't check). It works with "Check for updates" off too, since the click is the ask.
+
 ## [1.0.2] - 2026-12-08
 
 - **Usage from the VS Code extension shows up.** The extension (and the Claude desktop app) never runs Claude Code's status line, so someone who works there saw the numbers of their last terminal session, hours or days old. Keel now also reads the usage Claude Code saves in each account's `.claude.json` (the extension saves it too) and shows whichever reading is newer, with its own "as of" time. Only numbers saved for the login now in that folder count. Read-only: no token, no network, and nothing runs Claude Code.
