@@ -1,5 +1,5 @@
 # Puts the Developer ID certificate into a temporary keychain so scripts/make-dmg.sh can sign and notarize.
-# Used by release.yml and canary.yml. With no certificate it does nothing and the app is signed ad hoc.
+# Used by release.yml and canary.yml (canary passes no notary secrets, so it is signed but not notarized). With no certificate it does nothing and the app is signed ad hoc.
 # On success it sets SIGN_IDENTITY (and NOTARY_PROFILE when the notary secrets are given) for later steps.
 name: Import the signing certificate
 description: Optional Developer ID signing and notarization setup for a macOS runner.

@@ -17,7 +17,7 @@
 # Real releases (a version number, its CHANGELOG section, Keel-X.Y.Z.dmg, the update notice) come from
 # Actions > Prepare release, see docs/RELEASING.md.
 #
-# Uses the same optional settings and signing secrets as release.yml.
+# Uses the same optional settings and signing certificate as release.yml, but is not notarized: only releases are.
 name: Canary build
 
 on:
@@ -68,9 +68,9 @@ jobs:
           p12-base64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           p12-password: ${{ secrets.MACOS_CERT_PASSWORD }}
           identity: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          notary-apple-id: ${{ secrets.NOTARY_APPLE_ID }}
-          notary-team-id: ${{ secrets.NOTARY_TEAM_ID }}
-          notary-app-password: ${{ secrets.NOTARY_APP_PASSWORD }}
+          # No notary secrets: a canary is signed with the Developer ID (so macOS keeps its permissions from one
+          # build to the next) but not notarized, which would add minutes, or an hour on Apple's slow days, to
+          # every push. The first open of a canary asks once, as for any app macOS has not checked.
 
       - name: Canary version
         id: canary
@@ -92,8 +92,6 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           CANARY: ${{ steps.canary.outputs.name }}
-          # A canary waits at most 10 minutes for Apple; still in progress, it ships unstapled (make-dmg.sh).
-          NOTARY_WAIT: 10m
         run: |
           ./scripts/make-dmg.sh --universal
           VERSION="$(tr -d '[:space:]' < VERSION)"
