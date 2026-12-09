@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-09
+
 - **Keel's own memory on the Memory tab.** The last line says what Keel itself uses ("Keel itself uses 59 MB memory · 37 MB on disk").
 - Version numbers and Keel's own memory line no longer show gaps around the digit 1.
 - **Chats Cursor or VS Code left behind, gathered in one place.** A new chat, a closed tab or Reload Window can leave the Claude Code extension's old chat running, doing nothing. Keel no longer lists each one as an idle session: the Now tab shows one line, "49 chats left behind by Cursor · 9.8 GB", and the Memory tab one group, "Left behind by Cursor", with a single **Stop** behind a confirm card. Chats the editor let go of are named as such; one that may still be open in a tab is listed only after hours of quiet, and the newest chat of each folder is always kept. Their conversations stay saved.
