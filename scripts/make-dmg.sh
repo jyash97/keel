@@ -82,23 +82,43 @@ if [ -n "${SIGN_IDENTITY:-}" ]; then
   echo "Signing the disk image..."
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
   if [ -n "${NOTARY_PROFILE:-}" ]; then
-    echo "Notarizing (this can take a few minutes)..."
+    # NOTARY_WAIT (default 20m) caps the wait. Apple usually answers in a few minutes, but a team's first submissions
+    # can wait in its queue for an hour or more. Still in progress at the cap: the image ships signed but without the
+    # ticket stapled. That is safe: when someone opens it, macOS asks Apple online, and once Apple finishes it opens
+    # without a warning (until then macOS warns as for an unnotarized app). A rejection still fails the build.
+    WAIT="${NOTARY_WAIT:-20m}"
+    echo "Notarizing (usually a few minutes; waiting at most $WAIT)..."
     # Apple's answer is kept so a rejection prints why (Apple's log lists each file and the reason), instead of
     # only "stapler: Record not found" one step later.
-    RESULT="$(xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" || true
-    echo "$RESULT"
-    STATUS="$(printf '%s' "$RESULT" | /usr/bin/plutil -extract status raw -o - - 2>/dev/null || true)"
-    if [ "$STATUS" != "Accepted" ]; then
-      ID="$(printf '%s' "$RESULT" | /usr/bin/plutil -extract id raw -o - - 2>/dev/null || true)"
+    # Submit first (that gives the submission id), then wait for it: a wait that runs out still knows the id.
+    SUBMITTED="$(xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --output-format json)" || true
+    echo "$SUBMITTED"
+    ID="$(printf '%s' "$SUBMITTED" | /usr/bin/plutil -extract id raw -o - - 2>/dev/null || true)"
+    STATUS=""
+    if [ -n "$ID" ]; then
+      RESULT="$(xcrun notarytool wait "$ID" --keychain-profile "$NOTARY_PROFILE" --timeout "$WAIT" \
+                  --output-format json)" || true
+      echo "$RESULT"
+      # Ask once more for the status itself: a wait that ran out may print nothing usable.
+      INFO="$(xcrun notarytool info "$ID" --keychain-profile "$NOTARY_PROFILE" --output-format json)" || true
+      STATUS="$(printf '%s' "$INFO" | /usr/bin/plutil -extract status raw -o - - 2>/dev/null || true)"
+    fi
+    if [ -n "$ID" ] && [ "$STATUS" = "In Progress" ]; then
+      echo "::warning::Apple is still notarizing $NAME.dmg (submission $ID) after $WAIT. It ships without a stapled ticket; macOS checks with Apple online when it is opened. Check with: xcrun notarytool info $ID"
+      STATUS="Pending"
+    fi
+    if [ "$STATUS" != "Accepted" ] && [ "$STATUS" != "Pending" ]; then
       echo "error: notarization was not accepted (status: ${STATUS:-unknown})." >&2
       if [ -n "$ID" ]; then
         xcrun notarytool log "$ID" --keychain-profile "$NOTARY_PROFILE" >&2 || true
       fi
       exit 1
     fi
-    xcrun stapler staple "$DMG"
-    # The same check Gatekeeper makes when someone opens the downloaded image.
-    spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+    if [ "$STATUS" = "Accepted" ]; then
+      xcrun stapler staple "$DMG"
+      # The same check Gatekeeper makes when someone opens the downloaded image.
+      spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+    fi
   fi
 fi
 

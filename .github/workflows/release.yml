@@ -59,7 +59,7 @@ jobs:
       !contains(github.event.release.tag_name || inputs.tag || github.ref_name, '-canary.') &&
       (github.event_name != 'release' || github.event.release.tag_name != 'unreleased')
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       KEEL_UPDATE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/version.json
@@ -205,6 +205,9 @@ jobs:
         if: steps.exists.outputs.skip != 'true'
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          # A release waits longer for Apple (a stapled ticket opens offline too); still in progress after 40
+          # minutes, it ships unstapled (make-dmg.sh).
+          NOTARY_WAIT: 40m
           VERSION: ${{ steps.version.outputs.version }}
           NAME: ${{ steps.version.outputs.name }}
         run: |

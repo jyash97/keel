@@ -92,6 +92,8 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           CANARY: ${{ steps.canary.outputs.name }}
+          # A canary waits at most 10 minutes for Apple; still in progress, it ships unstapled (make-dmg.sh).
+          NOTARY_WAIT: 10m
         run: |
           ./scripts/make-dmg.sh --universal
           VERSION="$(tr -d '[:space:]' < VERSION)"
