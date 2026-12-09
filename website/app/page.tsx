@@ -6,7 +6,6 @@ import { KeelSite } from '@/components/KeelSite';
 import { DownloadSection } from '@/components/sections/DownloadSection';
 import { FaqSection } from '@/components/sections/FaqSection';
 import { FeatureGrid } from '@/components/sections/FeatureGrid';
-import { FirstOpenSection } from '@/components/sections/FirstOpenSection';
 import { Features } from '@/components/sections/Features';
 import { PrivacySection } from '@/components/sections/PrivacySection';
 import { SetupSection } from '@/components/sections/SetupSection';
@@ -71,7 +70,6 @@ export default function Home() {
             <PrivacySection />
             <SetupSection />
             <DownloadSection />
-            <FirstOpenSection />
             <FaqSection />
             <WaterSection />
           </>

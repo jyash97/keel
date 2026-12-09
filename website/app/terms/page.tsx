@@ -71,9 +71,8 @@ export default function TermsPage() {
           <h2>Installing</h2>
           <div>
             <p>
-              If macOS says it can't verify Keel the first time you open it, confirm in System Settings › Privacy &amp;
-              Security › Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You only do this once per
-              Mac.
+              Keel is signed with its developer's Developer ID and notarized by Apple. New versions install from Keel's
+              Settings with Update now, or from the download on this site.
             </p>
           </div>
         </section>

@@ -55,9 +55,9 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     a: 'Not on its own. Nothing stops until you confirm a card that lists each process. Keel never suggests stopping anything a working agent still uses. If you choose to stop a whole agent session, the card lists everything it started.',
   },
   {
-    id: 'cannot-verify',
-    q: "macOS says it can't verify Keel. Is it safe?",
-    a: "Keel isn't notarized by Apple yet, so macOS can't check who made it and asks you first. It is not a sign that something is wrong. Drag Keel to Applications and open it from there. When macOS stops it, open System Settings › Privacy & Security and click Open Anyway (on macOS 13 and 14, right-click Keel and choose Open). You do this once. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
+    id: 'signed',
+    q: 'Is Keel signed by Apple?',
+    a: "Yes. Keel is signed with its developer's Developer ID and notarized by Apple, so macOS opens it like any app from the web. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
   },
   {
     id: 'not-on-app-store',

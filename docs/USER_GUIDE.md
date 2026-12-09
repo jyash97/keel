@@ -8,12 +8,9 @@ How to install, set up, use and remove Keel. What Keel reads and writes is liste
    (or build it yourself, see the [README](../README.md#build-from-source)).
 2. Open the disk image and drag **Keel** onto **Applications**. Run Keel from Applications, not from the disk
    image or Downloads: macOS runs apps from those places from a temporary copy, and then Open at login cannot work.
-3. Open Keel. If the release is not notarized (releases are notarized once the maintainer has set that up), macOS says it cannot check the app for malicious software and does
-   not open it the first time:
-   - **macOS 15 (Sequoia) and later:** open **System Settings > Privacy & Security**, scroll down to the
-     message about Keel, press **Open Anyway** and confirm with your password or Touch ID.
-   - **macOS 13 and 14:** in Finder, right-click (or Control-click) Keel and choose **Open**, then **Open** again.
-   You do this once; after that Keel opens normally.
+3. Open Keel. Releases from 1.0.3 on are signed with a Developer ID and notarized by Apple, so Keel opens like any
+   app from the web. (An older release, or one you built yourself, may need **System Settings > Privacy & Security >
+   Open Anyway** once on macOS 15, or right-click Keel and **Open** on macOS 13 and 14.)
 4. The Keel icon appears in the menu bar. Click it to open the panel. Opening Keel again while it runs (a double-click
    in Applications, Spotlight) also opens the panel.
 

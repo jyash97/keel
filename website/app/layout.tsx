@@ -5,7 +5,6 @@ import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Analytics } from '@/components/Analytics';
-import { DownloadNotice } from '@/components/DownloadNotice';
 import { site } from '@/lib/site';
 import { themeInitScript } from '@/lib/theme';
 import './globals.css';
@@ -86,8 +85,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         {/* Anonymous visit and click counts (lib/analytics.ts): off without NEXT_PUBLIC_POSTHOG_KEY. */}
         <Analytics />
-        {/* After a click on any disk-image link: what macOS will say on first open (Keel isn't notarized yet). */}
-        <DownloadNotice />
       </body>
     </html>
   );

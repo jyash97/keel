@@ -1,6 +1,6 @@
 // DownloadSection.tsx: the download, in one block. On the left the app (its icon, what it needs, Download for
 // Mac and the release notes); on the right three facts and a quiet invitation to star Keel on GitHub. Under it,
-// a pointer to the next section (FirstOpenSection), for the one thing macOS may ask the first time. Links come from lib/site.ts; the layout is
+// a line saying Keel is signed and notarized, so it opens like any Mac app. Links come from lib/site.ts; the layout is
 // `.dl-*` in app/landing.css. The version and size are not known when the site is built (the button always gets
 // the newest release), so the block says "Latest release" and links to its notes instead of naming a number.
 import { DownloadIcon, GitHubIcon } from '@/components/Icons';
@@ -128,10 +128,8 @@ export function DownloadSection() {
       </div>
 
       <p className="dl-note">
-        <b>First open</b>
-        <span>
-          macOS may say it can’t verify Keel. <a href="#first-open">Here’s what to do</a>.
-        </span>
+        <b>Signed and notarized</b>
+        <span>Keel opens like any Mac app. New versions install from Keel’s Settings with Update now.</span>
       </p>
     </section>
   );
