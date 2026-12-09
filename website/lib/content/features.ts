@@ -61,12 +61,12 @@ export const features: Feature[] = [
     id: 'memory',
     label: 'Memory',
     title: 'Free up memory without losing work.',
-    body: 'Keel finds the dev servers and tools agents left running, and stops them when you confirm. When memory gets very tight, it can pause agents until memory frees up.',
+    body: 'Keel finds the dev servers and tools agents left running, and Claude Code chats that Cursor or VS Code left behind, and stops them when you confirm. When memory gets very tight, it can pause agents until memory frees up.',
     specs: [
       { term: 'No lost work', text: 'Paused agents carry on by themselves.' },
       { term: 'Asks first', text: 'Lists each process before it stops one.' },
+      { term: 'Editor chats', text: 'Says why each chat looks left behind.' },
       { term: 'Freeze', text: 'Optional: also pauses the commands agents started.' },
-      { term: 'Memory leaks', text: 'Tells you when an agent’s memory grows fast.' },
     ],
     mockupLabel:
       "Keel's Now tab: agents paused because memory is very tight, two sessions on hold and four commands frozen, with a Resume now button, and 2.1 GB left running by agents",

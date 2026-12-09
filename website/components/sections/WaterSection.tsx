@@ -52,7 +52,6 @@ export function WaterSection() {
           overflow: 'hidden',
           height: '300px',
           background: 'var(--bg)',
-          borderTop: '1px solid var(--line)',
         }}
       >
         <div

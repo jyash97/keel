@@ -534,12 +534,12 @@ function UpdateArt() {
         <span className="ak-appicon ak-appicon-sm">
           <KeelLogo size={12} />
         </span>
-        <span className="ak-b ak-grow">Keel 0.11.0 is out</span>
+        <span className="ak-b ak-grow">Keel 1.1.0 is out</span>
       </div>
       <div className="ak-row ak-btns">
         <Line w={44} />
         <span className="ak-grow" />
-        <span className="ak-pill ak-pill-sm ak-acc">Download</span>
+        <span className="ak-pill ak-pill-sm ak-acc">Update now</span>
       </div>
     </div>
   );
@@ -592,7 +592,7 @@ const items: Item[] = [
     art: <NodeModulesArt />,
   },
   { term: 'Setup', v: 'setup', text: 'Shows each change first and keeps a backup.', art: <SetupArt /> },
-  { term: 'Updates', v: 'updates', text: 'Checks for a new version once a day.', art: <UpdateArt /> },
+  { term: 'Updates', v: 'updates', text: 'Updates itself when you click Update now.', art: <UpdateArt /> },
   { term: 'Keyboard and VoiceOver', v: 'keys', text: 'Works without a mouse.', art: <KeysArt /> },
 ];
 
