@@ -4,8 +4,9 @@
 // Keel fetches one small JSON file at most once a day (and at launch when the last check is more than a
 // day old), and right away with "Check now" in Settings (the click is the ask, so it works with the switch off
 // too, and its answer is shown under the button). If it names a newer version that this Mac can run, Settings
-// shows "Keel 0.8.1 is out · Download", the panel footer shows "Update available", and one notification is sent for that version.
-// Keel never downloads or installs anything: Download opens the address in the browser.
+// shows "Keel 0.8.1 is out · Update now / Download", the panel footer shows "Update available", and one notification is
+// sent for that version. Download opens the address in the browser; Update now (AppModel+UpdateInstall.swift) is the
+// only time Keel downloads anything, and only after that click.
 // What is sent: a GET for the file. No body, no version, no identifier. With the switch off, nothing unless you click Check now.
 // The saved values (last check, the update found, the version already announced) are in UpdateStore.
 //
@@ -24,6 +25,7 @@ extension AppModel {
 
     /// Called once from `init`: shows the update found earlier, if it is still newer than this build.
     func loadUpdates() {
+        cleanUpdateLeftovers()
         guard config.checkForUpdates else { return }
         availableUpdate = UpdateRules.visible(rememberedUpdate(), current: AppModel.appVersion,
                                               macOS: AppModel.macOSVersion)

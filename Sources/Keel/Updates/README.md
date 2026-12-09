@@ -64,7 +64,8 @@ while the panel is open and shows nothing when there is no update.
 
 ## Limits
 
-- Download opens the browser; the app never downloads or installs anything.
+- Download opens the browser. Update now (`AppModel+UpdateInstall.swift`, `UpdateInstaller.swift`) downloads and
+  installs only after that click, and only into a Developer ID signed copy (see KeelCore's Updates README).
 
 ## Tests
 

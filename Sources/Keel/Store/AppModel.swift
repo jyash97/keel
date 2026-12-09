@@ -36,6 +36,7 @@
 //   Usage/AppModel+Spend.swift          usage credits past a limit (plan lines, notices) and sessions using tokens fast
 //   Library/AppModel+Library.swift      the Skills tab (+GlobalSkills: skills linked for every tool)
 //   Updates/AppModel+Updates.swift      the once-a-day "a new version is out" notice
+//   Updates/AppModel+UpdateInstall.swift "Update now": Keel replaces itself with the newer version and restarts
 //   Onboarding/AppModel+Onboarding.swift  the first-launch setup
 //   Analytics/AppModel+Analytics.swift  opt-in anonymous usage stats: `track(_:)` is the one entry point
 //   Accounts/AppModel+Accounts.swift (+AccountSwitching, +AddAccount, +ShellHook, +AccountDetails, +AccountLogin)
@@ -116,6 +117,10 @@ final class AppModel: ObservableObject {
     @Published var availableUpdate: UpdateInfo? = nil
     /// What the last "Check now" found, shown under the button.
     @Published var updateCheckStatus: UpdateCheckStatus = .idle
+    /// Where "Update now" is (Updates/AppModel+UpdateInstall.swift).
+    @Published var updateInstallState: UpdateInstallState = .idle
+    /// This copy's Team ID, read once: nil when it is ad hoc signed, and then only Download is offered.
+    let updateTeamID: String? = UpdateInstaller.runningTeamID()
 
     // Usage stats (see Analytics/AppModel+Analytics.swift). Main thread only.
     /// The switch on the last introduction step. Starts from the saved consent; Start applies it.

@@ -3,8 +3,8 @@
 // the state line ("Memory · Fine", "62.1 of 64 GB used"), the offer to pause agents when memory is tight (only while
 // that is off), leak alerts, "Left running by agents" and "Quiet for a while" (with their stop buttons), then ONE
 // closed row, "What's using memory", that holds the explorer: the by-owner bar, AI agents, AI apps, Other apps and
-// Docker (all expandable). A section with nothing in it is not drawn. The row is remembered in PanelUIState and
-// opens itself when a link targets something inside it (the Now tab's "Containers, doing nothing" line).
+// Docker (all expandable), and last a quiet line with Keel's own memory and disk use. A section with nothing in it is
+// not drawn. The row is remembered in PanelUIState and opens itself when a link targets something inside it (the Now tab's "Containers, doing nothing" line).
 // Pure rendering from MemoryViewModel.
 // Look (from the design spec): the memory overview sits flat on the panel (space, not a box);
 // lists are raised row groups with the size at the end of each row; amber / red always come with a word.
@@ -33,6 +33,13 @@ struct MemoryView: View {
                 leftoversSection(leftovers)
                 idleSection(idle)
                 explorer
+                // Keel's own cost, last and quiet: the same numbers as the Settings footer.
+                Text(vm.keelSelfLine)
+                    .font(Typo.captionText)
+                    .foregroundStyle(Tk.text3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(vm.keelSelfDetail)
             }
         }
         // Animate a refresh only when the stoppable rows change (see `rowKey`).

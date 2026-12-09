@@ -167,7 +167,8 @@ enum Tk {
 // MARK: - Type
 
 /// Fonts: SF Pro (the system font). Scale from the design spec: 28 display, 15 title, 13 body,
-/// 12 label, 11 caption (the floor). All use tabular digits so numbers do not jitter when they change.
+/// 12 label, 11 caption (the floor). All use tabular digits so numbers do not jitter when they change,
+/// except nameText, metaText and captionText (numbers inside a sentence, see below).
 enum Typo {
     /// The three text sizes a mark (a dot, a checkbox, a small bar) is lined up with: see `centeredOnCapHeight(_:)`.
     static let bodySize: CGFloat = 13
@@ -195,6 +196,13 @@ enum Typo {
     static let meta = Font.system(size: labelSize).monospacedDigit()
     /// 11 / 400: the smallest text allowed.
     static let caption = Font.system(size: captionSize).monospacedDigit()
+    /// The same sizes with the font's own (proportional) digits, for numbers inside a sentence ("Keel 1.0.1 is out",
+    /// "Keel uses 59 MB memory"): equal-width digits leave gaps around a 1 there. The fonts above keep equal-width
+    /// digits for numbers that line up in columns or change while you look (meters, sizes, percentages).
+    static let nameText = Font.system(size: bodySize, weight: .medium)
+    static let metaText = Font.system(size: labelSize)
+    static let captionText = Font.system(size: captionSize)
+
     /// Monospaced only for paths, branches and commands (12, or 11 inside dense process rows).
     static let mono = Font.system(size: labelSize, design: .monospaced)
     static let monoSmall = Font.system(size: captionSize, design: .monospaced)

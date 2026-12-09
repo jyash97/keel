@@ -835,12 +835,12 @@ struct SettingsView: View {
             HStack(spacing: Sp.rowH) {
                 VStack(alignment: .leading, spacing: Sp.lineGap) {
                     Text(vm.versionText)
-                        .font(Typo.meta)
+                        .font(Typo.metaText)
                         .foregroundStyle(Tk.text3)
                         .lineLimit(1)
                     // Keel's own memory and disk use.
                     Text(vm.selfUsageLine)
-                        .font(Typo.caption)
+                        .font(Typo.captionText)
                         .foregroundStyle(Tk.text3)
                         .lineLimit(1)
                         .truncationMode(.tail)

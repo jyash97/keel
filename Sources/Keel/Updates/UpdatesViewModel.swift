@@ -24,6 +24,22 @@ final class UpdatesViewModel: ObservableObject {
     var updateNotes: String? { app.availableUpdate?.notes }
     func downloadUpdate() { app.downloadUpdate() }
 
+    /// "Update now" is offered (a Developer ID signed copy in a folder Keel can write).
+    var canUpdateInPlace: Bool { app.canInstallUpdate }
+    /// True while it downloads, checks or restarts: the buttons give way to the status line.
+    var isInstalling: Bool { app.updateInstallState.isBusy }
+    func installUpdate() { app.installUpdate() }
+    /// "Downloading… 42%", "Checking the update…", a failure, or what Update now does before a click.
+    var installLine: String? {
+        if let status = UpdateInstallText.status(app.updateInstallState) { return status }
+        if canUpdateInPlace { return UpdateInstallText.explainer }
+        return app.updateInstallBlocker.flatMap { UpdateInstallText.blockerLine($0) }
+    }
+    var installLineIsProblem: Bool {
+        if case .failed = app.updateInstallState { return true }
+        return false
+    }
+
     /// The switch is shown only in a build that has an update address (without one it could never check).
     var showsCheckSection: Bool { app.buildConfig.updateURL != nil }
     var checkForUpdatesOn: Bool { app.config.checkForUpdates }
@@ -41,7 +57,7 @@ final class UpdatesViewModel: ObservableObject {
     /// The caption under the switch.
     var checkForUpdatesCaption: String {
         if app.buildConfig.updateURL == nil { return "This build has no update address, so it never checks." }
-        return "Once a day Keel fetches one small file that names the newest version. Nothing is sent but the request. Keel never downloads or installs anything."
+        return "Once a day Keel fetches one small file that names the newest version. Nothing is sent but the request. Keel downloads an update only when you click Update now."
     }
 
     // MARK: - The quiet line in the panel footer

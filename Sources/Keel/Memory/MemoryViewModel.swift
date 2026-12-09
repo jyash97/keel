@@ -55,6 +55,23 @@ final class MemoryViewModel: ObservableObject {
     /// The one plain line under the top of the tab.
     var subtitle: String { PanelTab.memory.subtitle ?? "" }
 
+    /// The quiet last line: "Keel itself uses 59 MB memory · 37 MB on disk" (the Settings footer's numbers).
+    var keelSelfLine: String {
+        var line = "Keel itself uses \(Fmt.bytes(app.selfMemory)) memory"
+        if let storage = app.selfStorage { line += " \u{00B7} \(Fmt.bytes(storage.totalBytes)) on disk" }
+        return line
+    }
+
+    /// Its tooltip: what the memory counts and where the disk use is.
+    var keelSelfDetail: String {
+        var parts = ["Keel\u{2019}s own process, measured like any app\u{2019}s"]
+        if let s = app.selfStorage {
+            parts.append("app \(Fmt.bytes(s.appBytes)), data \(Fmt.bytes(s.dataBytes))"
+                         + (s.cacheBytes > 0 ? ", cache \(Fmt.bytes(s.cacheBytes))" : ""))
+        }
+        return parts.joined(separator: ". ") + "."
+    }
+
     // MARK: - Overview
 
     var overview: OverviewModel {

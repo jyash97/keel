@@ -6,8 +6,8 @@
 // version file's own host or on github.com (`isAllowedDownload`): a changed version file cannot send the
 // Download button to a file:// address, an app's own scheme or some other site. If the version is newer than the one
 // running (and the Mac is new enough), Keel shows "Keel 0.8.1 is out - Download" in Settings, a quiet line
-// in the panel and one notification per version. Keel never downloads or installs anything itself:
-// Download opens the address in the browser.
+// in the panel and one notification per version. Download opens the address in the browser; Update now
+// (UpdateInstallRules) is the only time Keel downloads anything, and only after that click.
 import Foundation
 
 public struct UpdateInfo: Equatable, Codable {

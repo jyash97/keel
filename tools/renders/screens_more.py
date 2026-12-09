@@ -85,7 +85,7 @@ def settings_content(advanced=True):
                                   + setting_block("Counts as stuck after", "No progress for this long, with no tool running.", segmented(["5 min", "10 min", "20 min", "30 min"], "10 min", full=True)))
                       + "</div>")
         updates = (f'<div class="vs" id="updates">{section_header("Updates")}'
-                   + row_group(setting_row("Check for updates", "Once a day Keel fetches one small file that names the newest version. Nothing is sent but the request. Keel never downloads or installs anything.", switch(True))) + "</div>")
+                   + row_group(setting_row("Check for updates", "Once a day Keel fetches one small file that names the newest version. Nothing is sent but the request. Keel downloads an update only when you click Update now.", switch(True))) + "</div>")
         blocks += [resets, terms, thresholds, updates]
     return f'<div class="vs" style="gap:20px">{"".join(blocks)}</div>'
 

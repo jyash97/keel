@@ -34,8 +34,9 @@ builds the same app on your own Mac.
 
 **Updates.** Keel checks a small `version.json` once a day and tells you when a new version is out
 (**Settings > Advanced > Updates** turns this off; a build without an update address has no switch). The notice is a
-Later notification (silent, in the next summary). It never downloads or installs anything itself: download the new disk
-image and drag Keel to Applications again, replacing the old copy.
+Later notification (silent, in the next summary). **Update now** at the top of Settings downloads it, checks it comes
+from the same developer, and restarts Keel (agents keep running); it needs a signed copy of Keel in Applications.
+Otherwise use **Download**: open the disk image and drag Keel to Applications again, replacing the old copy.
 
 **Free.** Keel costs nothing and has no license keys. If it helps you, **Settings > Support Keel** has
 **Star Keel on GitHub**: a star helps other people find it. For help, open an issue on GitHub.

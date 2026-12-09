@@ -14,9 +14,12 @@ AppKit; only Foundation.
 
 **What the user sees.** Once a day Keel may fetch one small JSON file from the address in `KEEL_UPDATE_URL`.
 If it names a newer version that this Mac can run, Settings shows "Keel 0.8.1 is out" with **Download**, the
-panel footer says "Update available" and one notification is sent for that version. Keel never downloads or
-installs anything: Download opens the address in the browser. Settings > Advanced > **Check for updates**
-turns the whole thing off.
+panel footer says "Update available" and one notification is sent for that version. Download opens the address
+in the browser. A copy signed with a Developer ID also offers **Update now** (`UpdateInstallRules.swift`): Keel
+downloads the release's disk image and its SHA-256 from GitHub, checks the checksum, that the Keel.app inside is
+signed by the same Team ID with Keel's bundle id and is the offered version, puts it next to the app, quits, and a
+small script swaps the two copies and opens the new one. That click is the only time Keel downloads anything.
+Settings > Advanced > **Check for updates** turns the notice off.
 
 **Why.** Keel is shared as a plain download, with no Apple Developer ID and no server of its own. A version
 file on a static site is the smallest thing that can tell people a new build exists.
@@ -80,7 +83,9 @@ Nothing runs between ticks. The network call is blocking, so the app runs it on 
 ## Limits
 
 - The release notes line is one line of at most 160 characters.
-- Keel only tells you; it never downloads or installs.
+- Update now needs a Developer ID signed copy installed in a folder Keel can write (not the disk image, not a copy
+  macOS translocated); an ad hoc signed copy (a release made without the signing secrets, or your own build) only
+  offers Download. Keel never asks for an administrator password.
 
 ## Tests
 

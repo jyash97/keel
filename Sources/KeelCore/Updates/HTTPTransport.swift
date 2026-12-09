@@ -2,7 +2,8 @@
 // Layer: KeelCore / Updates / services (network).
 // The one way Keel talks to the network, kept behind a tiny protocol so tests can fake it. It has two
 // callers: the update check (a GET) and, only after the user opts in, the usage stats client (a POST with a
-// JSON body; see Analytics/AnalyticsClient.swift). Nothing else in Keel opens a connection.
+// JSON body; see Analytics/AnalyticsClient.swift). The only other connection is "Update now", after that click: it
+// downloads the release's two files from GitHub with its own session (the app's Updates/UpdateInstaller.swift).
 //
 // The real transport (`URLSessionTransport`) is deliberately plain:
 //   - an ephemeral session: no cookies, no disk cache, no credentials stored
