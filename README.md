@@ -4,89 +4,60 @@
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue.svg)](LICENSE)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black.svg)
 
-A quiet macOS menu bar app that keeps Claude Code and Codex running.
+![Keel: a menu bar app for Claude Code and Codex](website/public/og.png)
 
-**Website:** [keel.jyash97.com](https://keel.jyash97.com) · **Download:** [latest release](https://github.com/jyash97/keel/releases/latest)
+**A menu bar app for Claude Code and Codex.**
 
-Keel shows how much of your Claude Code and Codex limits is left and pauses agents before they run out, tells you
-the moment one needs you (or a subagent looks stuck), holds agents when memory runs out, keeps the Mac awake
-during long runs, and clears the worktrees and processes agents leave behind. It is native Swift (SwiftUI +
-AppKit) with no third-party dependencies, no web views and no account. Usage stats are off unless you opt in.
-It is built to stay small and nearly idle; [docs/PERFORMANCE.md](docs/PERFORMANCE.md) has the targets and how to
-measure them.
+AI coding agents run into usage limits, wait for your answer while you look away, and leave dev servers and project
+copies behind. Keel sits in your menu bar and keeps an eye on all three.
 
-Keel is free and open source under the [GNU GPL v3](LICENSE).
+Free and open source · Runs on your Mac · No account.
 
-## Features
+**[Download Keel](https://github.com/jyash97/keel/releases/latest)** · [keel.jyash97.com](https://keel.jyash97.com) ·
+macOS 13 or later, Apple silicon and Intel
 
-- **Now** - one card for each Claude Code account and for Codex. A card shows the 5-hour and weekly usage limits,
-  when they reset, and a small chart of your daily usage. Under it are the agent sessions (needs you, working,
-  idle) with a **Jump** button to the terminal tab. A session says when a subagent (a helper agent) may be stuck.
-  A line at the bottom, **Worth a look**, points to memory and cleanup wins.
-- **Needs you** - Keel tells you when an agent waits for a permission or asks a question, so you do not have to
-  watch the terminal. Settings > Alerts and prompts shows whether macOS lets Keel's notifications through and
-  has a **Send test** button.
-- **Memory** - memory pressure, agents with their MCP servers, leak alerts (an agent session whose memory grows fast), Docker
-  containers, and **leftovers**: dev servers, test workers and language servers that are idle *and* abandoned
-  by the agent or terminal that started them. Nothing is ever stopped without a confirm card.
-- **Cleanup** - finds git worktrees (extra copies of a project that agents make) in your code folders and
-  marks old ones. Removing an old worktree that passed Keel's safety re-checks (nothing open in it, no unsaved
-  changes, no unpushed commits) moves its folder to the Trash (choose **Delete for good** in the bar at the
-  bottom of the tab to delete it right away instead); `node_modules` and worktrees with unsaved work always go to the Trash.
-  Branches stay unless you tick **Delete merged PR branches** (then fully merged ones go with `git branch -d`).
-  Never `--force`, never `git branch -D`.
-- **Skills** - every skill, MCP server, plugin, command, hook and instruction file across Claude Code, Codex,
-  Gemini CLI and Cursor, in one section for each kind. It has a security check, an exportable lockfile, and a
-  **Use everywhere** switch that shares a skill with every agent and account as links.
-- **Accounts** - switch between Claude Code and Codex profiles; new terminals follow the switch once you turn that on,
-  and each account's menu bar badge takes its colour. `~/.claude` is always the Default account; other Claude folders
-  Keel finds become a separate account, count as the same login as Default, or are ignored, as you choose. Each folder keeps its own sign-in; Keel checks it with `claude auth status`, says
-  when a variable such as `ANTHROPIC_API_KEY` makes every account use one sign-in, and offers "Sign in again" when two
-  accounts share one. Managed settings (`forceLoginOrgUUID`, `apiKeyHelper`) apply to every folder, and the Claude
-  desktop app keeps its own sign-in and ignores Keel.
-- **Agent Awake** - keeps the Mac from idle-sleeping while agents work, with battery, heat and time limits.
-  Agent Awake stops after 4 hours and below a battery floor you set. Optional lid-closed mode (asks for your password; a watchdog restores sleep, and after a crash it comes back at the next restart or with Keel's restore button). After the lid opens, a
-  lid check says whether the Mac really stayed awake.
-- **Pause agents near a limit** - opt-in hooks that pause an agent before its next step near a 5-hour or weekly
-  limit, or a per-conversation budget.
-- **Usage credits** - when a 5-hour or weekly limit is used up and work goes on with paid credits, the account's card,
-  the menu bar and one notification say so. Codex shows the credits left; Claude Code does not report its usage credits,
-  so Keel infers them and shows an estimate ("≈ $4.20 since the 5-hour limit"). Opt-in: pause agents instead of using
-  credits.
-- **Sessions using tokens fast** - the session that eats most of your 5-hour limit says so on its row, and a notification
-  comes when, at that pace, the limit runs out within the hour.
-- **Pause agents when memory is tight** - opt-in: while memory is very tight (or getting tight), working agents
-  wait before their next step and carry on by themselves when memory frees up, with **Resume now**. It stops
-  agents starting new work; it does not free memory they already use. An opt-in extra freezes the commands they
-  started while memory is very tight.
-- **Answer permission prompts in Keel** - opt-in: allow or deny what an agent asks to run from the Now tab or a
-  notification. Keel never allows anything itself; unanswered prompts are asked in the terminal as usual.
-- **Stuck subagents** - Keel tells you when a subagent has made no progress for a while (5, 10, 20 or 30
-  minutes, you choose). It says "may be stuck", never that it is.
-- **Setup** - the first time Keel opens, three short screens ask what you want Keel to do and show exactly what will
-  change before anything is written (a fourth asks how to use any Claude folders besides `~/.claude`).
+## What it does
+
+| Job | What Keel does |
+| --- | --- |
+| **See your usage limit coming.** | 5-hour and weekly meters for every Claude Code account and Codex, when they reset, and 14 days of daily use with whether you are on pace. Optionally, agents pause before their next step at a level you pick, and carry on when the limit resets. A heads-up when work goes on with paid credits. |
+| **Know the moment an agent needs you.** | A notification when an agent asks a question or waits for permission, with **Jump** to its terminal. Optionally answer **Allow** or **Deny** from Keel; Keel never allows anything by itself. It also says when a subagent may be stuck. |
+| **Free up memory without losing work.** | Dev servers, test workers and language servers agents left idle, and Claude Code chats Cursor or VS Code left running after a new chat or a reload, each with the reason Keel thinks so. They stop when you confirm (or, if you turn it on, by themselves once their editor window is gone). When memory is very tight, agents can wait before their next step and carry on by themselves. |
+| **Keep work and personal accounts apart.** | Each account keeps its own sign-in and limits. **Open terminal as** gives you a terminal that says which account it uses, new terminals follow the account you pick, and Keel warns when two accounts are really one login. It never switches by itself. |
+| **Your Mac stays awake while agents work.** | **Agent Awake** keeps the Mac from idle-sleeping during long runs, within battery, heat and time limits. Optional lid-closed mode, with a lid check after you open it. |
+| **Get your disk space back.** | Old git worktrees agents made and forgot, moved to the Trash after Keel checks nothing is open in them and no work is unsaved or unpushed. |
+
+Also in Keel: every skill, MCP server, plugin and instruction file across Claude Code, Codex, Gemini CLI and Cursor in
+one list, with a security check; optional tab names like "Personal · fix-login"; and **Update now**, which updates
+Keel in place and restarts it.
+
+Keel is native Swift (SwiftUI and AppKit) with no third-party dependencies and no web views, built to stay small and
+nearly idle ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)). It asks before it changes anything: a confirm card lists
+exactly what will change or stop, and anything automatic is off until you turn it on.
 
 ## Install
 
 1. Download `Keel-<version>.dmg` from the [latest release](https://github.com/jyash97/keel/releases/latest).
 2. Open it and drag **Keel** to **Applications**, then open Keel from there.
-3. If macOS says it cannot verify the app, open **System Settings > Privacy & Security** and press
-   **Open Anyway** (macOS 15+), or right-click Keel and choose **Open** (macOS 13-14). This is needed once.
+3. A short setup asks what you want Keel to do and shows what will change before anything is written.
 
-Requires macOS 13 (Ventura) or later, on Apple silicon or Intel. The [user guide](docs/USER_GUIDE.md) covers first
-run, permissions, uninstalling and troubleshooting.
+Releases are signed with a Developer ID and notarized by Apple. Later versions install from **Settings › Update now**.
+The [user guide](docs/USER_GUIDE.md) covers first run, permissions, uninstalling and troubleshooting.
 
 ## Privacy
 
-Keel runs entirely on your Mac. It makes two kinds of network request. One is an optional once-a-day check of
-a small `version.json` file (turn it off in **Settings > Advanced > Updates > Check for updates**); it sends no identifier, not even the app
-version. The other exists only if you turn it on: **Share anonymous usage stats** (off by default, in
-**Settings > Advanced > Usage stats** or on the last introduction step) sends a short list of anonymous events about which
-features are used, with a random id you can delete by switching it off, and never a name, path, prompt or code.
-A build made without a PostHog key has neither the switch nor the code path. The exact events are listed in
-**Settings > Advanced > Usage stats > What's sent** and in [docs/PRIVACY.md](docs/PRIVACY.md). It never keeps or sends your transcripts (for Codex it reads the end of the session log in memory, to see its limits and whether it is waiting, and keeps only those numbers and event types), never reads tokens or the Keychain, and never changes a file of yours without a confirm
-card that lists exactly what will change, with a backup first. The full list of what Keel reads and writes is in
-[docs/PRIVACY.md](docs/PRIVACY.md).
+Keel runs on your Mac and needs no account. It never keeps or sends your prompts, code or chats, and never reads
+sign-in tokens or the Keychain. (For Codex it reads the end of the session log in memory, to see its limits and
+whether it is waiting, and keeps only those numbers.)
+
+It goes online in three cases only:
+
+- a once-a-day check of a small `version.json` file, with no identifier (Settings › Advanced › Updates);
+- downloading an update from GitHub, only when you click **Update now**;
+- anonymous usage stats, only if you turn them on (off by default); the exact events are listed in
+  **Settings › Advanced › Usage stats › What's sent**.
+
+The full list of what Keel reads and writes is in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Build from source
 
@@ -104,7 +75,7 @@ Other commands:
 ```sh
 swift build                 # debug build of the bare executable (no notifications or login item)
 swift test                  # unit tests (KeelCore and the app's builders)
-./scripts/build-app.sh      # release build, wrapped as build/Keel.app (ad-hoc signed)
+./scripts/build-app.sh      # release build, wrapped as build/Keel.app (ad-hoc signed unless SIGN_IDENTITY is set)
 ./scripts/make-dmg.sh       # build/Keel.app -> dist/Keel-<version>.dmg (+ .sha256)
 ```
 
