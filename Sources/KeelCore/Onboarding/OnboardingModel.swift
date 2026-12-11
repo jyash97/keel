@@ -189,6 +189,11 @@ public enum OnboardingModel {
 
     public static let goalsTitle = "What do you want Keel to do?"
     public static let goalsSubtitle = "Pick what helps. You can change any of it later."
+    /// A quiet note under the goals, so the macOS folder question that can come up while Keel starts is expected.
+    /// macOS asks before Keel reads inside Desktop, Documents, Downloads or iCloud Drive: the branch name of a chat that
+    /// runs there (GitBranchReader), and the repos and skills of a Cleanup scan folder there.
+    public static let folderPromptTitle = "macOS may ask about your folders"
+    public static let folderPromptLine = "If a chat runs in Desktop, Documents, Downloads or iCloud Drive, macOS asks before Keel looks there. Keel only reads branch names, repos and skills. Don\u{2019}t Allow is fine: limits and sessions keep working."
 
     public static let changesTitle = "Here\u{2019}s what changes"
     public static let changesSubtitle = "Keel does only what is listed here. You can undo each change in Settings."

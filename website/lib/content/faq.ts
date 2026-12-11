@@ -60,6 +60,11 @@ export const faqItems: { id: string; q: string; a: string }[] = [
     a: "Yes. Keel is signed with its developer's Developer ID and notarized by Apple, so macOS opens it like any app from the web. To check the download yourself, compare it with the SHA-256 on the GitHub release, or build Keel from its open source code.",
   },
   {
+    id: 'folder-prompts',
+    q: 'Why does macOS ask to let Keel see my Desktop or Downloads?',
+    a: "Keel shows the git branch of each running chat, read from the chat's folder, and finds old worktrees and skills in the folders you pick in Cleanup. When one of those is in Desktop, Documents, Downloads or iCloud Drive, macOS asks first. Don't Allow is fine: limits, sessions and memory keep working, and only the branch name and Cleanup for that place go missing. You can change it later in System Settings, under Privacy & Security > Files and Folders.",
+  },
+  {
     id: 'not-on-app-store',
     q: "Why isn't it on the Mac App Store?",
     a: "App Store apps can't see or stop other apps' processes, and that is most of what Keel does, so Keel is downloaded from this site and GitHub instead.",

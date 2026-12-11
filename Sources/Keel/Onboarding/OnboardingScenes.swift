@@ -5,7 +5,8 @@
 //
 //   GoalsScreen    "What do you want Keel to do?"  eyebrow 1 of 4 ("New in Keel · 1 of 2" in a run after an update
 //                                                  on every screen), what Keel found (and, with only ~/.claude, its
-//                                                  name), five goal rows, "Set up N things"
+//                                                  name), five goal rows, a note that macOS may ask about folders,
+//                                                  "Set up N things"
 //   FoldersScreen  "Keel found more Claude folders" only with a folder or an account besides ~/.claude: one row per
 //                  ("Your Claude folders")         folder (who it is signed in to, its sessions, Separate account / Part
 //                                                  of / Ignore; an account's row with why "Part of" is ticked;
@@ -202,6 +203,8 @@ struct GoalsScreen: View {
                         }
                     }
                     .padding(.top, 10)
+                    FolderPromptNote()
+                        .padding(.top, 14)
                 }
                 .padding(.horizontal, Intro.side)
                 .padding(.top, 16)
@@ -221,6 +224,31 @@ struct GoalsScreen: View {
                 vm.announce(OnboardingModel.goalsTitle)
             }
         }
+    }
+}
+
+/// Under the goals: macOS may ask to let Keel into Desktop, Documents, Downloads or iCloud Drive, why, and that
+/// Don't Allow is fine. Words only, nothing to press; read as one element by VoiceOver.
+private struct FolderPromptNote: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "folder")
+                .font(Typo.captionText)
+                .foregroundStyle(Tk.text3)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(OnboardingModel.folderPromptTitle)
+                    .font(Typo.captionText.weight(.medium))
+                    .foregroundStyle(Tk.text2)
+                Text(OnboardingModel.folderPromptLine)
+                    .font(Typo.captionText)
+                    .foregroundStyle(Tk.text3)
+                    .lineSpacing(2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

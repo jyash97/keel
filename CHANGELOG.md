@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+- **Folder questions from macOS, explained.** The first setup screen now says macOS may ask to let Keel into Desktop, Documents, Downloads or iCloud Drive: Keel only reads branch names, repos and skills there, and Don't Allow is fine. The site's FAQ and privacy page say the same.
+
 ## [1.0.3] - 2026-12-09
 
 - **Keel's own memory on the Memory tab.** The last line says what Keel itself uses ("Keel itself uses 59 MB memory · 37 MB on disk").

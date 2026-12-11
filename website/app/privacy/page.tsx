@@ -115,7 +115,9 @@ export default function PrivacyPage() {
           <div>
             <p>
               Keel looks for worktrees in your code folders, never in Documents, Desktop or Downloads unless you add
-              them. It reads the skills, commands, hooks, connected tools and instruction files of Claude Code, Codex,
+              them. To show a running chat&apos;s branch, it reads the one small file that names it in the chat&apos;s
+              folder; when that folder is in Desktop, Documents, Downloads or iCloud Drive, macOS asks you first, and
+              Don&apos;t Allow is fine. It reads the skills, commands, hooks, connected tools and instruction files of Claude Code, Codex,
               Gemini CLI and Cursor. Of a connected tool it keeps only the names of environment variables, never their
               values, and command lines are saved with tokens masked.
             </p>

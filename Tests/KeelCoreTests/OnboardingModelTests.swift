@@ -31,6 +31,8 @@ final class OnboardingModelTests: XCTestCase {
         XCTAssertEqual(M.skipWord, "Skip for now")
         XCTAssertEqual(M.goalsTitle, "What do you want Keel to do?")
         XCTAssertEqual(M.goalsSubtitle, "Pick what helps. You can change any of it later.")
+        XCTAssertEqual(M.folderPromptTitle, "macOS may ask about your folders")
+        XCTAssertTrue(M.folderPromptLine.contains("Don\u{2019}t Allow is fine"))
         XCTAssertEqual(M.changesTitle, "Here\u{2019}s what changes")
         XCTAssertEqual(M.doneTitle, "You\u{2019}re set.")
         XCTAssertEqual(M.openKeelWord, "Open Keel")
@@ -42,7 +44,8 @@ final class OnboardingModelTests: XCTestCase {
 
     func testNothingTheOldTourSaidThatWasUntrueIsLeft() {
         let all = [M.goalsTitle, M.goalsSubtitle, M.changesTitle, M.changesSubtitle, M.doneTitle, M.doneSubtitleSomething,
-                   M.doneSubtitleNothing, M.freeLine, M.openAtLoginCaption, M.tabHints]
+                   M.doneSubtitleNothing, M.freeLine, M.openAtLoginCaption, M.tabHints,
+                   M.folderPromptTitle, M.folderPromptLine]
         for text in all {
             XCTAssertFalse(text.lowercased().contains("every feature"), text)
             XCTAssertFalse(text.contains("!"), text)
