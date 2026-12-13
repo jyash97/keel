@@ -3,6 +3,14 @@
 // Owns the menu bar item (NSStatusItem) and the popover that shows the panel.
 // Memory trick: the SwiftUI view tree is created only when the popover opens and thrown away
 // when it closes (`contentViewController = nil`), so a closed panel costs almost nothing.
+//
+// The menu bar button is written only when something on it really changes (picture, tooltip, spoken value), and a
+// light/dark notice redraws only when the light/dark answer changed. With a second display macOS keeps a copy
+// ("replicant") of the item on each menu bar: every write to the button makes AppKit redraw those copies, and while
+// it redraws them it sets each copy's appearance on the button, which fires the appearance notice. Before 1.0.4 the
+// notice re-rendered and re-wrote the title, tooltip and spoken value every time, which made AppKit redraw the copies
+// again: a loop that kept the main thread busy all the time (about 90% CPU, seen on a Mac with two displays), so the
+// icon, the panel and every click were slow.
 import AppKit
 import SwiftUI
 import Combine
@@ -20,6 +28,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var systemThemeObservation: NSKeyValueObservation?
     private var themeMode: AppearanceMode = .dark
     private var lastState = MenuBarState()
+    /// The tooltip and spoken value last written to the button: written again only when they change (see `render`).
+    private var lastToolTip: String?
+    private var lastSpokenValue: String?
+    /// True while a light/dark re-check is queued, so a burst of appearance notices makes one check, not many.
+    private var appearanceCheckQueued = false
     private var closedAt = Date.distantPast
     /// Watches clicks in other apps while the panel is open (closes it, like a menu would).
     private var outsideClickMonitor: Any?
@@ -62,12 +75,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             // The icon is only a picture of numbers: VoiceOver needs a name and a spoken summary (see `render`).
             button.setAccessibilityLabel("Keel")
             // Redraw when the menu bar switches between light and dark.
-            // The redraw is hopped to the main queue: KVO may call back on any thread.
+            // The check is hopped to the main queue (KVO may call back on any thread) and redraws only when the
+            // light/dark answer really changed: AppKit fires this notice on every redraw of the item's copies on
+            // other displays, and redrawing for those would start that redraw again (see the top of this file).
             appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.render(self.lastState)
-                }
+                DispatchQueue.main.async { self?.appearanceMayHaveChanged() }
             }
         }
         render(model.menuBar)
@@ -125,6 +137,21 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
     private var lastIconKey: IconKey?
 
+    /// An appearance notice arrived: redraw only if the menu bar really went from light to dark or back.
+    /// Notices that come in a burst (one per display copy) are folded into one check on the next turn of the main
+    /// loop, after AppKit has put the button's own appearance back.
+    private func appearanceMayHaveChanged() {
+        guard !appearanceCheckQueued else { return }
+        appearanceCheckQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.appearanceCheckQueued = false
+            guard let button = self.statusItem.button else { return }
+            let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if isDark != self.lastIconKey?.isDark { self.render(self.lastState) }
+        }
+    }
+
     private func render(_ state: MenuBarState) {
         lastState = state
         guard let button = statusItem.button else { return }
@@ -142,11 +169,21 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             lastIconKey = key
             drawIcon(glyph, state: state, isDark: isDark, on: button)
         }
+        // Each write below makes AppKit redraw the item (and its copies on other displays), so a value is written
+        // only when it differs from what the button already has.
         // The numbers are drawn inside the image (each next to its badge), so no title text.
-        button.title = ""
-        button.toolTip = state.tooltip.isEmpty ? nil : state.tooltip
+        if !button.title.isEmpty { button.title = "" }
+        let tip: String? = state.tooltip.isEmpty ? nil : state.tooltip
+        if tip != lastToolTip {
+            lastToolTip = tip
+            button.toolTip = tip
+        }
         // Spoken state, refreshed with every change of the menu bar state: "Claude Code: 5 h 41%, week 20% · Memory is fine".
-        button.setAccessibilityValue(MenuBarIcon.accessibilitySummary(for: state))
+        let spoken = MenuBarIcon.accessibilitySummary(for: state)
+        if spoken != lastSpokenValue {
+            lastSpokenValue = spoken
+            button.setAccessibilityValue(spoken)
+        }
     }
 
     private func drawIcon(_ glyph: MenuBarGlyph, state: MenuBarState, isDark: Bool, on button: NSStatusBarButton) {

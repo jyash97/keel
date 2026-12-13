@@ -31,6 +31,11 @@ Written for a senior React/TypeScript developer who is new to Swift.
   SwiftUI tree in `showPopover` and sets `contentViewController = nil` on close, so a closed panel costs
   almost nothing. `popoverDidClose` also cancels an open confirm card: a question must not outlive the
   panel.
+- *The menu bar button is written only when it changes.* `render` sets the picture, tooltip and spoken value only
+  when they differ from what the button has, and the appearance watch redraws only when light/dark really changed.
+  With a second display AppKit redraws a copy of the item on each menu bar after every write, and sets each copy's
+  appearance on the button while it does: re-rendering on those notices was a loop that held the main thread at
+  about 90% CPU (1.0.3, found with a sample in Activity Monitor).
 - *The panel closes like a menu.* A clear click in another app, Esc, the menu bar icon, a Space switch
   and anything that brings another app forward (Jump, Show in Finder, Open in Terminal call
   `closeForHandOff`) close it. Moving the pointer never does. Focus is handed back to the app the user

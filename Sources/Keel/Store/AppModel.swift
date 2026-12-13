@@ -727,9 +727,12 @@ final class AppModel: ObservableObject {
         // with other work, which saves energy.
         let source = DispatchSource.makeTimerSource(queue: workQueue)
         source.setEventHandler { [weak self] in self?.timerFired() }
-        source.schedule(deadline: .now() + 0.2, repeating: TickRhythm.closed, leeway: TickRhythm.leeway(TickRhythm.closed))
+        source.schedule(deadline: .now() + TickRhythm.closed, repeating: TickRhythm.closed,
+                        leeway: TickRhythm.leeway(TickRhythm.closed))
         source.resume()
         timer = source
+        // The first numbers for the menu bar right away, at user-initiated priority (the timer's ticks are utility).
+        refreshSoon(userWaiting: true)
     }
 
     /// Called when the popover opens: sample at `TickRhythm.open` and refresh right away.
@@ -755,7 +758,10 @@ final class AppModel: ObservableObject {
         // nothing else would load it.
         if selectedTab == .library { startLibraryIfNeeded() }
         currentInterval = TickRhythm.open
-        timer?.schedule(deadline: .now() + 0.05, repeating: TickRhythm.open, leeway: TickRhythm.leeway(TickRhythm.open))
+        // Fresh numbers for the panel now, at user-initiated priority; the timer then takes over at the open rhythm.
+        refreshSoon(userWaiting: true)
+        timer?.schedule(deadline: .now() + TickRhythm.open, repeating: TickRhythm.open,
+                        leeway: TickRhythm.leeway(TickRhythm.open))
     }
 
     /// Called when the popover closes: back to the slow rhythm (see `desiredInterval`).
@@ -865,12 +871,17 @@ final class AppModel: ObservableObject {
     }
 
     /// Asks for an immediate extra sample (after an action, for example).
-    func refreshSoon() {
+    /// - userWaiting: someone is looking right now (the panel just opened, Keel just started): the tick runs at
+    ///   user-initiated priority instead of the work queue's utility priority, so a busy Mac (agents compiling, memory
+    ///   pressure) does not push the numbers the person is waiting for to the back of the line.
+    func refreshSoon(userWaiting: Bool = false) {
         // At most ONE extra tick waits in the queue: memory pressure events come in bursts exactly when ticks are
         // slow, and each used to queue a full tick of its own. The flag is cleared right before that tick runs, so
         // a change made while it runs still gets a tick of its own.
         guard tickRequest.claim() else { return }
-        workQueue.async { [weak self] in
+        let qos: DispatchQoS = userWaiting ? .userInitiated : .unspecified
+        let flags: DispatchWorkItemFlags = userWaiting ? .enforceQoS : []
+        workQueue.async(qos: qos, flags: flags) { [weak self] in
             guard let self = self else { return }
             self.tickRequest.clear()
             self.tick()
