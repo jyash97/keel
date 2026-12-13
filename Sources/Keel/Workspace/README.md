@@ -25,7 +25,7 @@ of your projects that agents made (git worktrees), and the space they use." (`Pa
   (a dash when some are ticked; a click ticks all, or clears all when all are ticked), two quiet lines on what the
   buttons do, a collapsed row "Kept safe: 3 — they have unsaved work"
   (lock icon; each row says why it is kept, for example "Has changes you haven't saved — kept", and has Show in
-  Finder and Open in Terminal), the red "Remove N anyway · size" button that appears only once one is ticked,
+  Finder and Open in Terminal; ticking one brings the red "Remove N anyway · size" button into the sticky bar),
   and "N deleted copies are still listed by git" with a "Tidy up" button. Nothing old: "Nothing to clean up"
   with the reason, and the Old worktrees list is left out.
 - **Blocked folders** (any scanned state, above the results): when the scan could not read a scan folder (or a
@@ -48,8 +48,11 @@ a red title and button), Delete merged PR branches (git branch -d) and "Remove n
 under the row says what the button does with those choices ("Moves to the Trash · branches stay",
 `WorkspaceViewModel.removalSummary`; red when it deletes for good), so nothing in the menu is hidden. The bar is kept
 to one row so the list gets the height. It has the panel's raised colour and a top hairline, and it is hidden when
-there is nothing to remove (`WorkspaceViewModel.showsActionBar`: a finished scan with old worktrees); the
-"Removing…" line then shows in the list instead. The red "Remove N anyway" button for kept-safe worktrees stays in the list.
+there is nothing to remove (`WorkspaceViewModel.showsActionBar`: a finished scan with old worktrees, or with
+kept-safe ones ticked); the "Removing…" line then shows in the list instead. Ticked kept-safe worktrees get their red
+"Remove N anyway · size" button in the bar too, so it never scrolls out of view: in the main button's place when no
+old worktree is ticked (the line under it then reads "Saves unsaved work first · moves to the Trash · branches stay",
+`ProtectedRemovalPlan.barSummary`), or as its own row with that line above the main row when both are ticked.
 
 Every confirm card is one sentence ("Delete 6 old worktrees permanently?") with a Details list under it; the list is
 open when it has 5 lines or fewer (`ConfirmRequest.listDetails`) and behind a closed Details link above that.

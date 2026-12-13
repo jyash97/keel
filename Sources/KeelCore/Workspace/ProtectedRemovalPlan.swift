@@ -176,6 +176,10 @@ public enum ProtectedRemovalPlan {
         return text
     }
 
+    /// The quiet line under "Remove N anyway" in the sticky bar: what that button does (always the Trash, whatever
+    /// the main button's choice; unsaved work is saved first; no branch is deleted).
+    public static let barSummary = "Saves unsaved work first \u{00B7} moves to the Trash \u{00B7} branches stay"
+
     /// "Remove 2 anyway · 3.1 GB": names the action, the count and the amount.
     public static func buttonLabel(count: Int, sizeText: String) -> String {
         "Remove \(count) anyway \u{00B7} \(sizeText)"

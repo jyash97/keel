@@ -277,12 +277,9 @@ struct WorkspaceView: View {
                         .keelTransition(.reveal)
                     }
                 }
-                // Separate from the normal Trash button, never pre-selected, never part of "Select all".
-                if vm.hasProtectedSelection {
-                    Button(vm.removeProtectedLabel) { vm.requestRemoveProtected() }
-                        .buttonStyle(KeelButtonStyle(kind: .destructive, fullWidth: true))
-                        .disabled(!vm.canRemoveProtected)
-                }
+                // "Remove N anyway" for the ticked ones is in the sticky bar (WorkspaceActionBar), so it stays in
+                // view however long the list is. Separate from the main button, never pre-selected, never part of
+                // "Select all".
             }
         }
     }
@@ -299,6 +296,9 @@ struct WorkspaceView: View {
 /// quiet line under them says what the button will do with those choices ("Moves to the Trash · branches stay"), so
 /// nothing in the menu is a hidden setting; the confirm card then spells it out again before anything happens.
 /// "Removing N worktrees…" shows above the row while a removal runs.
+///
+/// Ticked kept-safe worktrees get their red "Remove N anyway" here too, so it never scrolls out of view: in the main
+/// button's place when no old worktree is ticked, or as its own row above when both are.
 struct WorkspaceActionBar: View {
     @ObservedObject var vm: WorkspaceViewModel
 
@@ -314,23 +314,32 @@ struct WorkspaceActionBar: View {
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
+                    // Kept-safe worktrees ticked as well as old ones: their own red button sits above the main row.
+                    if vm.hasProtectedSelection && vm.hasStaleSelection {
+                        removeAnywayButton
+                        Text(vm.protectedBarSummary)
+                            .font(Typo.meta)
+                            .foregroundStyle(Tk.critText)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 4)
+                    }
                     HStack(spacing: 8) {
-                        Button(vm.trashButtonLabel) { vm.requestTrash() }
-                            .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
-                                                         fullWidth: true))
-                            // A new count or amount and the red / neutral switch crossfade in 150 ms instead of
-                            // snapping, so the change is noticed. Nothing moves.
-                            .animation(Motion.fade, value: vm.trashButtonLabel)
-                            .animation(Motion.fade, value: vm.removalIsDestructive)
-                            .disabled(!vm.canTrash)
+                        if vm.hasProtectedSelection && !vm.hasStaleSelection {
+                            // Only kept-safe ones ticked: their button takes the main place, rather than a
+                            // disabled "Select old worktrees first" beside it.
+                            removeAnywayButton
+                        } else {
+                            mainButton
+                        }
                         WorkspaceOptionsMenu(vm: vm)
                     }
-                    Text(vm.removalSummary)
+                    Text(summaryText)
                         .font(Typo.meta)
-                        .foregroundStyle(vm.removalIsDestructive ? Tk.critText : Tk.text3)
+                        .foregroundStyle(summaryIsDestructive ? Tk.critText : Tk.text3)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .animation(Motion.fade, value: vm.removalSummary)
+                        .animation(Motion.fade, value: summaryText)
                 }
                 // The panel's 16 pt edges, so the button lines up with the list scrolling above it.
                 .padding(.horizontal, Sp.pad)
@@ -340,6 +349,30 @@ struct WorkspaceActionBar: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Cleanup actions")
         }
+    }
+
+    /// The line under the main row: what its button does.
+    private var protectedInMainPlace: Bool { vm.hasProtectedSelection && !vm.hasStaleSelection }
+    private var summaryText: String { protectedInMainPlace ? vm.protectedBarSummary : vm.removalSummary }
+    private var summaryIsDestructive: Bool { protectedInMainPlace || vm.removalIsDestructive }
+
+    /// "Remove 1 anyway · 1.3 GB" for the ticked kept-safe worktrees; the confirm card lists what is at stake.
+    private var removeAnywayButton: some View {
+        Button(vm.removeProtectedLabel) { vm.requestRemoveProtected() }
+            .buttonStyle(KeelButtonStyle(kind: .destructive, fullWidth: true))
+            .animation(Motion.fade, value: vm.removeProtectedLabel)
+            .disabled(!vm.canRemoveProtected)
+    }
+
+    private var mainButton: some View {
+        Button(vm.trashButtonLabel) { vm.requestTrash() }
+            .buttonStyle(KeelButtonStyle(kind: vm.removalIsDestructive ? .destructive : .primary,
+                                         fullWidth: true))
+            // A new count or amount and the red / neutral switch crossfade in 150 ms instead of
+            // snapping, so the change is noticed. Nothing moves.
+            .animation(Motion.fade, value: vm.trashButtonLabel)
+            .animation(Motion.fade, value: vm.removalIsDestructive)
+            .disabled(!vm.canTrash)
     }
 }
 

@@ -104,7 +104,9 @@ final class WorkspaceViewModel: ObservableObject {
 
     /// True when the sticky action bar (removal choice, main button, Remove node_modules) is drawn: a finished scan
     /// found old worktrees. With nothing to remove the bar is hidden and the summary says "Nothing to clean up".
-    var showsActionBar: Bool { phase == .scanned && hasStale }
+    /// Shown when there are old worktrees, or when kept-safe ones are ticked (their "Remove N anyway" lives here too,
+    /// so it is never scrolled out of view).
+    var showsActionBar: Bool { phase == .scanned && (hasStale || hasProtectedSelection) }
 
     /// The one plain line under the top of the tab.
     var tabSubtitle: String { PanelTab.workspace.subtitle ?? "" }
@@ -452,6 +454,11 @@ final class WorkspaceViewModel: ObservableObject {
 
     // Allowed while a scan runs: the rows go at once and the removal waits for the scan (AppModel.trashWorktrees).
     // Only one removal at a time.
+    /// True when old worktrees are ticked. With none ticked and kept-safe ones ticked, "Remove N anyway" takes the
+    /// main button's place in the sticky bar instead of sitting beside a disabled "Select old worktrees first".
+    var hasStaleSelection: Bool { !selectedWorktrees.isEmpty }
+    var protectedBarSummary: String { ProtectedRemovalPlan.barSummary }
+
     var canTrash: Bool { !selectedWorktrees.isEmpty && !app.isWorkspaceBusy && app.removalAfterScan == nil }
     var canTrashNodeModules: Bool { !nodeModulesTargets.isEmpty && !app.isWorkspaceBusy && !app.isScanningWorktrees }
 

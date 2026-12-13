@@ -354,4 +354,9 @@ final class ReportMembersTests: XCTestCase {
         XCTAssertEqual(report.staleLeftoverBytes, 300 * 1_048_576)
         XCTAssertTrue(report.recentlyOrphaned.isEmpty)
     }
+
+    func testBarSummarySaysTrashAndBranchesStay() {
+        XCTAssertEqual(ProtectedRemovalPlan.barSummary,
+                       "Saves unsaved work first \u{00B7} moves to the Trash \u{00B7} branches stay")
+    }
 }
