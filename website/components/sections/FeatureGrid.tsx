@@ -526,7 +526,8 @@ function SetupArt() {
   );
 }
 
-/** The note Keel shows when a new version is out, with Download. */
+/** The note Keel shows when a new version is out, with Update now. No version number: the picture must never name
+ * a version that is not (or no longer) the newest. */
 function UpdateArt() {
   return (
     <div className="ak-card ak-pad">
@@ -534,7 +535,7 @@ function UpdateArt() {
         <span className="ak-appicon ak-appicon-sm">
           <KeelLogo size={12} />
         </span>
-        <span className="ak-b ak-grow">Keel 1.1.0 is out</span>
+        <span className="ak-b ak-grow">A new version is out</span>
       </div>
       <div className="ak-row ak-btns">
         <Line w={44} />

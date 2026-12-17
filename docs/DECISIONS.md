@@ -557,7 +557,8 @@ Design decisions that follow from them:
 **Superseded in v0.10.0.** Keel is free now: the trial, the license key, Dodo Payments, the seat counter and
 everything under "Selling" and "Licensing" below were removed (see "Free (v0.10.0)"). Only the update notice
 stays; its code moved to `Sources/KeelCore/Updates` and `Sources/Keel/Updates`. The decisions below are kept
-as the record of what v0.8.0 to v0.9.1 did and why.
+as the record of what v0.8.0 to v0.9.1 did and why. Two more were reversed later: releases are signed with a Developer ID and notarized
+since 1.0.3, and Keel installs a new version itself when you click Update now.
 
 Code (until v0.9.1): `Sources/KeelCore/Licensing` (rules, text, Dodo protocol, file store, update rules) and
 `Sources/Keel/Licensing` (AppModel extensions, view model, Settings section, cards). The details were in
