@@ -5,6 +5,8 @@ Keel was called Tend before v0.9.0.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-17
+
 - **Fixed: Keel could keep the CPU busy and open slowly.** With a second display, redrawing the menu bar icon set off another redraw, again and again: Keel used about 90% CPU all the time, so the icon, the panel and clicks were slow. The icon is now redrawn only when its picture, tooltip or spoken value really changes, and only when the menu bar really switches between light and dark.
 - **Fresher numbers when you look.** The refresh when Keel starts and when the panel opens now runs ahead of background work, so a busy Mac (agents compiling, memory pressure) doesn't keep you waiting for them.
 - **Cleanup: "Remove N anyway" stays in view.** For ticked kept-safe worktrees the red button is now in the pinned bar at the bottom, not at the end of the list.
